@@ -1,0 +1,232 @@
+/**
+ * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
+ * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { Save } from "lucide-react";
+import { useState } from "react";
+import { Page } from "../components/layout/app-shell";
+import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
+import { api } from "../lib/api";
+import { meQuery, settingsQuery, useApiMutation } from "../lib/queries";
+
+type FieldDef =
+  | { name: string; label: string; type: "text" | "textarea" | "time"; hint?: string }
+  | { name: string; label: string; type: "number"; step?: number; hint?: string }
+  | { name: string; label: string; type: "checkbox"; hint?: string }
+  | { name: string; label: string; type: "numberList"; hint?: string }
+  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string };
+
+interface Section {
+  key: string;
+  title: string;
+  description?: string;
+  fields: FieldDef[];
+}
+
+const SECTIONS: Section[] = [
+  {
+    key: "company",
+    title: "Perusahaan",
+    description: "Dipakai di template pesan ({{nama_perusahaan}}, {{info_rekening}}).",
+    fields: [
+      { name: "name", label: "Nama perusahaan", type: "text" },
+      { name: "phone", label: "No. WhatsApp CS", type: "text" },
+      { name: "bankInfo", label: "Info rekening pembayaran", type: "textarea", hint: "Contoh: BRI 1234-5678-90 a.n. Nama Pemilik" },
+    ],
+  },
+  {
+    key: "billing",
+    title: "Siklus tagihan",
+    description: "Prabayar bergulir seperti sheet lama: aktif → jatuh tempo lama + siklus; isolir → tanggal bayar + siklus.",
+    fields: [{ name: "cycleDays", label: "Lama siklus (hari)", type: "number" }],
+  },
+  {
+    key: "isolation",
+    title: "Isolir",
+    fields: [
+      { name: "autoIsolate", label: "Isolir otomatis saat lewat jatuh tempo", type: "checkbox", hint: "Biarkan mati sampai integrasi MikroTik diuji (Fase 3)." },
+      { name: "isolateProfile", label: "Nama PPP profile isolir di MikroTik", type: "text" },
+      { name: "graceMonths", label: "Batas isolir sebelum dicabut (bulan)", type: "number" },
+      { name: "runAt", label: "Jam proses harian", type: "time" },
+    ],
+  },
+  {
+    key: "reminders",
+    title: "Reminder jatuh tempo",
+    fields: [
+      { name: "offsetsDays", label: "Kirim H-…", type: "numberList", hint: "Pisahkan dengan koma, mis. 2, 1" },
+      { name: "sendAt", label: "Jam kirim", type: "time" },
+    ],
+  },
+  {
+    key: "optical_thresholds",
+    title: "Ambang redaman (NOC)",
+    description: "Dipakai untuk peringatan redaman ONU (Fase 5).",
+    fields: [
+      { name: "rxWarnDbm", label: "Peringatan bila RX di bawah (dBm)", type: "number", step: 0.5 },
+      { name: "rxCritDbm", label: "Kritis bila RX di bawah (dBm)", type: "number", step: 0.5 },
+      { name: "rxHighDbm", label: "Terlalu kuat bila RX di atas (dBm)", type: "number", step: 0.5 },
+      { name: "baselineDropDb", label: "Turun dari baseline instalasi (dB)", type: "number", step: 0.5 },
+    ],
+  },
+  {
+    key: "provisioning",
+    title: "Provisioning ONU (ZTE C320)",
+    fields: [
+      { name: "dryRun", label: "Mode uji (dry-run): tampilkan perintah tanpa eksekusi", type: "checkbox" },
+      { name: "pppoeVlan", label: "VLAN PPPoE", type: "number" },
+      { name: "hotspotVlan", label: "VLAN hotspot", type: "number" },
+      { name: "vlanProfile", label: "VLAN profile", type: "text" },
+      { name: "tcontProfile", label: "T-CONT profile", type: "text" },
+      { name: "ssidPrefix", label: "Awalan SSID", type: "text" },
+    ],
+  },
+  {
+    key: "whatsapp",
+    title: "WhatsApp (WAHA)",
+    fields: [
+      { name: "autoEnabled", label: "Aktifkan kirim otomatis", type: "checkbox" },
+      { name: "minDelaySec", label: "Jeda minimum antar pesan (detik)", type: "number" },
+      { name: "maxDelaySec", label: "Jeda maksimum (detik)", type: "number" },
+      { name: "dailyLimit", label: "Batas pesan per hari", type: "number" },
+    ],
+  },
+];
+
+function SectionCard({ section, value, canEdit }: { section: Section; value: Record<string, unknown>; canEdit: boolean }) {
+  const [draft, setDraft] = useState<Record<string, unknown>>(value);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+  const save = useApiMutation({
+    fn: () => api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } }),
+    invalidate: [["settings"]],
+    success: `${section.title} disimpan`,
+  });
+
+  const set = (name: string, v: unknown) => setDraft((d) => ({ ...d, [name]: v }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <div>
+          <CardTitle>{section.title}</CardTitle>
+          {section.description && <p className="mt-1 text-sm text-slate-500">{section.description}</p>}
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-4 sm:grid-cols-2">
+        {section.fields.map((f) => {
+          const v = draft[f.name];
+          if (f.type === "checkbox") {
+            return (
+              <div key={f.name} className="sm:col-span-2">
+                <Checkbox label={f.label} checked={Boolean(v)} disabled={!canEdit} onChange={(e) => set(f.name, e.target.checked)} />
+                {f.hint && <p className="ml-6 mt-0.5 text-xs text-slate-500">{f.hint}</p>}
+              </div>
+            );
+          }
+          return (
+            <Field key={f.name} label={f.label} hint={f.hint} className={f.type === "textarea" ? "sm:col-span-2" : undefined}>
+              {(id) =>
+                f.type === "textarea" ? (
+                  <Textarea id={id} rows={3} disabled={!canEdit} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+                ) : f.type === "number" ? (
+                  <Input
+                    id={id}
+                    type="number"
+                    step={f.step ?? 1}
+                    disabled={!canEdit}
+                    value={v === undefined || v === null ? "" : String(v)}
+                    onChange={(e) => set(f.name, e.target.value === "" ? null : Number(e.target.value))}
+                  />
+                ) : f.type === "numberList" ? (
+                  <Input
+                    id={id}
+                    disabled={!canEdit}
+                    defaultValue={Array.isArray(v) ? v.join(", ") : ""}
+                    onChange={(e) =>
+                      set(
+                        f.name,
+                        e.target.value
+                          .split(/[,\s]+/)
+                          .filter(Boolean)
+                          .map(Number)
+                          .filter((n) => Number.isFinite(n)),
+                      )
+                    }
+                  />
+                ) : f.type === "select" ? (
+                  <Select id={id} disabled={!canEdit} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)}>
+                    {f.options.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                ) : (
+                  <Input id={id} type={f.type} disabled={!canEdit} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+                )
+              }
+            </Field>
+          );
+        })}
+        {canEdit && (
+          <div className="flex justify-end sm:col-span-2">
+            <Button size="sm" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(undefined)}>
+              <Save className="size-3.5" /> Simpan
+            </Button>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function SettingsPage() {
+  const settings = useQuery(settingsQuery);
+  const me = useQuery(meQuery);
+  const strategies = useQuery({
+    queryKey: ["settings", "customer-id-strategies"],
+    queryFn: () => api<{ key: string; label: string; description: string }[]>("/settings/customer-id-strategies"),
+  });
+  const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin"));
+
+  const sections: Section[] = [
+    ...SECTIONS.slice(0, 1),
+    {
+      key: "customer_id",
+      title: "Format ID pelanggan",
+      description: "ID yang sudah terbit tidak pernah diubah. Ganti format hanya berlaku untuk pelanggan baru.",
+      fields: [
+        {
+          name: "strategy",
+          label: "Format aktif",
+          type: "select",
+          options: (strategies.data ?? []).map((s) => ({ value: s.key, label: s.label })),
+          hint: strategies.data?.find((s) => s.key === settings.data?.customer_id?.strategy)?.description,
+        },
+      ],
+    },
+    ...SECTIONS.slice(1),
+  ];
+
+  return (
+    <Page className="max-w-4xl">
+      <PageHeader
+        title="Pengaturan"
+        description={canEdit ? "Perubahan tercatat di audit log." : "Hanya Owner / Super Admin yang dapat mengubah pengaturan."}
+      />
+      {settings.isPending || strategies.isPending ? (
+        <LoadingBlock />
+      ) : settings.isError ? (
+        <ErrorBlock error={settings.error} onRetry={() => void settings.refetch()} />
+      ) : (
+        <div className="space-y-6">
+          {sections.map((s) => {
+            const value = settings.data[s.key];
+            return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} /> : null;
+          })}
+        </div>
+      )}
+    </Page>
+  );
+}

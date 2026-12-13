@@ -207,6 +207,7 @@ describe("lampiran: upload", () => {
       ownerId: ids.rk,
       kind: "install_inside",
       source: "upload",
+      restricted: false,
       mimeType: "image/jpeg",
       sizeBytes: JPEG.length,
       isImage: true,
@@ -310,6 +311,37 @@ describe("lampiran: upload", () => {
     expect(webp.status).toBe(201);
     expect((await j(webp)).mimeType).toBe("image/webp");
     expect((await owner.upload({ ownerType: "lead", ownerId: ids.lead, kind: "house", file })).status).toBe(201);
+  });
+
+  it("isi foto KTP (data pribadi) hanya bisa dibuka admin", async () => {
+    const up = await teknisi.upload({ ownerType: "customer", ownerId: ids.customer, kind: "ktp", file: { data: JPEG, name: "ktp.jpg", type: "image/jpeg" } });
+    expect(up.status).toBe(201);
+    const body = await j(up);
+    expect(body).toMatchObject({ kind: "ktp", restricted: true, fileUrl: null, isImage: false });
+    const ktpUrl = `/api/attachments/${body.id}/file`;
+    const byId = (list: { id: string }[]) => list.find((a) => a.id === body.id);
+
+    // role lain tahu lampirannya ada, tapi tidak bisa membuka isinya
+    expect(byId(await j(kasir.get(`/api/attachments?ownerType=customer&ownerId=${ids.customer}`)))).toMatchObject({ restricted: true, fileUrl: null });
+    for (const s of [teknisi, kasir, noc]) {
+      const res = await s.get(ktpUrl);
+      expect(res.status).toBe(403);
+      expect((await j(res)).error).toContain("data pribadi");
+    }
+
+    expect(byId(await j(admin.get(`/api/attachments?ownerType=customer&ownerId=${ids.customer}`)))).toMatchObject({
+      restricted: false,
+      fileUrl: ktpUrl,
+      isImage: true,
+    });
+    expect((await admin.get(ktpUrl)).status).toBe(200);
+    expect((await owner.get(ktpUrl)).status).toBe(200);
+
+    // KTP calon pelanggan yang diunggah sales juga tertutup bagi sales
+    const leadList: { id: string; kind: string }[] = await j(sales.get(`/api/attachments?ownerType=lead&ownerId=${ids.lead}`));
+    const leadKtp = leadList.find((a) => a.kind === "ktp")!;
+    expect(leadKtp).toMatchObject({ restricted: true, fileUrl: null });
+    expect((await sales.get(`/api/attachments/${leadKtp.id}/file`)).status).toBe(403);
   });
 
   it("batas upload untuk browser", async () => {

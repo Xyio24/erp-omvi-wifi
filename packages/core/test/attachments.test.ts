@@ -7,12 +7,14 @@ import {
   attachmentKindLabel,
   canAccessAttachments,
   canDeleteAttachments,
+  canViewAttachmentContent,
   detectFileType,
   isAttachmentKindAllowed,
   isAttachmentOwnerType,
   isGoogleDriveUrl,
   isImageMimeType,
   isUploadMimeType,
+  restrictedKindRoles,
   safeExternalUrl,
   scaleToFit,
   uploadTypesLabel,
@@ -119,6 +121,20 @@ describe("aturan lampiran", () => {
     expect(canDeleteAttachments(["admin"])).toBe(true);
     expect(canDeleteAttachments(["owner"])).toBe(true);
     expect(canDeleteAttachments(["teknisi", "noc"])).toBe(false);
+  });
+
+  it("isi foto KTP hanya untuk admin, walau role lain boleh mengunggah", () => {
+    expect(canAccessAttachments(["teknisi"], "customer")).toBe(true);
+    expect(canViewAttachmentContent(["teknisi"], "customer", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["kasir", "noc"], "customer", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["sales"], "lead", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["admin"], "customer", "ktp")).toBe(true);
+    expect(canViewAttachmentContent(["super_admin"], "lead", "ktp")).toBe(true);
+    // jenis lain cukup akses ke pemiliknya
+    expect(canViewAttachmentContent(["teknisi"], "customer", "house")).toBe(true);
+    expect(canViewAttachmentContent(["sales"], "rk", "install_inside")).toBe(false);
+    expect(restrictedKindRoles("ktp")).toEqual(["admin"]);
+    expect(restrictedKindRoles("house")).toBeUndefined();
   });
 
   it("nama file unduhan aman dan tidak memakai nama dari klien", () => {

@@ -11,7 +11,7 @@ import {
   type AttachmentOwnerType,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ExternalLink, FileText, ImageOff, Images, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, FileText, ImageOff, Images, Lock, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { api } from "../../lib/api";
 import { attachmentsKey, attachmentsQuery, formatBytes, type Attachment } from "../../lib/attachments";
@@ -39,7 +39,15 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
   const label = attachmentKindLabel(a.kind);
   let body: ReactNode;
 
-  if (a.source === "external") {
+  if (a.restricted) {
+    // Data pribadi (mis. KTP): hanya admin yang bisa membuka isinya
+    body = (
+      <div className={cn(tileInner, "bg-slate-50 text-slate-500")} title="Berisi data pribadi, hanya admin yang bisa membuka">
+        <Lock className="size-5" />
+        <span className="text-xs font-medium">Hanya admin</span>
+      </div>
+    );
+  } else if (a.source === "external") {
     body = a.externalUrl ? (
       <a
         href={a.externalUrl}

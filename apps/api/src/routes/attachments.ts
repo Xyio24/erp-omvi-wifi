@@ -18,6 +18,7 @@ import {
   isAttachmentOwnerType,
   isImageMimeType,
   isUploadMimeType,
+  restrictedKindRoles,
   safeExternalUrl,
   UPLOAD_FILE_TYPES,
   uploadTypesLabel,
@@ -110,14 +111,23 @@ function assertCanAccess(user: CurrentUser, ownerType: string): void {
   if (!canAccess(user, ownerType)) throw new HTTPException(403, { message: "Anda tidak punya akses ke lampiran ini" });
 }
 
+/** Jenis sensitif (mis. KTP): isinya hanya untuk role tertentu, walau role lain boleh mengunggah. */
+function canViewContent(user: CurrentUser, ownerType: string, kind: string): boolean {
+  const only = restrictedKindRoles(kind);
+  return canAccess(user, ownerType) && (!only || hasRole(user, only));
+}
+
 async function ownerExists(ownerType: AttachmentOwnerType, ownerId: string): Promise<boolean> {
   const table = OWNER_TABLES[ownerType];
   const rows = await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId)).limit(1);
   return rows.length > 0;
 }
 
-/** Bentuk respons: storageKey (path internal) tidak pernah dikirim ke klien. */
-function toPublic(r: AttachmentRow & { uploadedByName: string | null }) {
+/**
+ * Bentuk respons: storageKey (path internal) tidak pernah dikirim ke klien.
+ * viewable=false (jenis sensitif): lampiran tetap terdaftar, tapi tanpa link ke isinya.
+ */
+function toPublic(r: AttachmentRow & { uploadedByName: string | null }, viewable: boolean) {
   const uploaded = Boolean(r.storageKey);
   return {
     id: r.id,
@@ -125,11 +135,12 @@ function toPublic(r: AttachmentRow & { uploadedByName: string | null }) {
     ownerId: r.ownerId,
     kind: r.kind,
     source: uploaded ? ("upload" as const) : ("external" as const),
+    restricted: !viewable,
     mimeType: r.mimeType,
     sizeBytes: r.sizeBytes,
-    isImage: uploaded && isImageMimeType(r.mimeType),
-    fileUrl: uploaded ? `/api/attachments/${r.id}/file` : null,
-    externalUrl: uploaded ? null : safeExternalUrl(r.externalUrl),
+    isImage: viewable && uploaded && isImageMimeType(r.mimeType),
+    fileUrl: viewable && uploaded ? `/api/attachments/${r.id}/file` : null,
+    externalUrl: viewable && !uploaded ? safeExternalUrl(r.externalUrl) : null,
     uploadedByName: r.uploadedByName,
     createdAt: r.createdAt,
   };
@@ -145,14 +156,15 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
 
   .get("/", v("query", ListQuery), async (c) => {
     const { ownerType, ownerId } = c.req.valid("query");
-    assertCanAccess(c.get("user"), ownerType);
+    const user = c.get("user");
+    assertCanAccess(user, ownerType);
     const rows = await db
       .select({ ...getTableColumns(attachments), uploadedByName: userTable.name })
       .from(attachments)
       .leftJoin(userTable, eq(userTable.id, attachments.uploadedBy))
       .where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId)))
       .orderBy(asc(attachments.createdAt), asc(attachments.id));
-    return c.json(rows.map(toPublic));
+    return c.json(rows.map((r) => toPublic(r, canViewContent(user, r.ownerType, r.kind))));
   })
 
   .post(
@@ -186,7 +198,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
           await audit(c, tx, { action: "attachment.create", entityType: "attachment", entityId: created!.id, after: created });
           return created!;
         });
-        return c.json(toPublic({ ...row, uploadedByName: user.name }), 201);
+        return c.json(toPublic({ ...row, uploadedByName: user.name }, canViewContent(user, ownerType, kind)), 201);
       } catch (e) {
         // Jangan tinggalkan file tanpa baris database
         await storage.delete(stored.key).catch(() => undefined);
@@ -199,7 +211,11 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
     const { id } = c.req.valid("param");
     const [row] = await db.select().from(attachments).where(eq(attachments.id, id));
     if (!row) throw new HTTPException(404, { message: "Lampiran tidak ditemukan" });
-    assertCanAccess(c.get("user"), row.ownerType);
+    const user = c.get("user");
+    assertCanAccess(user, row.ownerType);
+    if (!canViewContent(user, row.ownerType, row.kind)) {
+      throw new HTTPException(403, { message: "Lampiran ini berisi data pribadi dan hanya bisa dibuka admin" });
+    }
     if (!row.storageKey) {
       throw new HTTPException(404, { message: "Lampiran ini berupa link eksternal; buka lewat link-nya" });
     }

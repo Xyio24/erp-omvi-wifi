@@ -13,6 +13,8 @@ export interface Attachment {
   kind: string;
   /** upload = file di server; external = link (Google Drive hasil migrasi). */
   source: "upload" | "external";
+  /** Jenis sensitif (mis. KTP) yang isinya tidak boleh dibuka role ini: tanpa fileUrl/externalUrl. */
+  restricted: boolean;
   mimeType: string | null;
   sizeBytes: number | null;
   isImage: boolean;

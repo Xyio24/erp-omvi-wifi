@@ -60,6 +60,15 @@ export const ATTACHMENT_KIND_KEYS = Object.keys(ATTACHMENT_KINDS) as [Attachment
 /** Role yang boleh menghapus lampiran (owner & super_admin selalu boleh). */
 export const ATTACHMENT_DELETE_ROLES: readonly AttachmentRole[] = ["admin"];
 
+/**
+ * Jenis lampiran berisi data pribadi sensitif (UU PDP): ISI-nya hanya boleh dilihat role ini
+ * (owner & super_admin selalu boleh). Role lain yang punya akses ke pemiliknya tetap boleh
+ * mengunggah dan melihat bahwa lampiran itu ada, tetapi tidak bisa membuka file-nya.
+ */
+export const RESTRICTED_ATTACHMENT_KINDS: Partial<Record<AttachmentKind, readonly AttachmentRole[]>> = {
+  ktp: ["admin"],
+};
+
 const ALWAYS_ALLOWED: readonly string[] = ["owner", "super_admin"];
 
 export function isAttachmentOwnerType(v: unknown): v is AttachmentOwnerType {
@@ -92,6 +101,18 @@ export function canAccessAttachments(userRoles: readonly string[], ownerType: At
 export function canDeleteAttachments(userRoles: readonly string[]): boolean {
   const allowed: readonly string[] = ATTACHMENT_DELETE_ROLES;
   return userRoles.some((r) => ALWAYS_ALLOWED.includes(r) || allowed.includes(r));
+}
+
+/** Role khusus untuk membuka isi lampiran jenis ini; undefined = cukup akses ke pemiliknya. */
+export function restrictedKindRoles(kind: string): readonly AttachmentRole[] | undefined {
+  return isAttachmentKind(kind) ? RESTRICTED_ATTACHMENT_KINDS[kind] : undefined;
+}
+
+/** Boleh membuka isi file/link lampiran ini (akses pemilik + aturan jenis sensitif)? */
+export function canViewAttachmentContent(userRoles: readonly string[], ownerType: AttachmentOwnerType, kind: string): boolean {
+  if (!canAccessAttachments(userRoles, ownerType)) return false;
+  const only: readonly string[] | undefined = restrictedKindRoles(kind);
+  return !only || userRoles.some((r) => ALWAYS_ALLOWED.includes(r) || only.includes(r));
 }
 
 const slug = (s: string) =>

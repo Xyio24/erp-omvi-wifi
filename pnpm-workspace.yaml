@@ -4,3 +4,7 @@ packages:
   - "scripts/*"
 allowBuilds:
   esbuild: true
+overrides:
+  # drizzle-kit membawa esbuild 0.18 lewat @esbuild-kit (GHSA-67mh-4wv8-2f99, dev server).
+  # Dipaksa ke 0.25+ yang sudah diperbaiki; dipakai drizzle-kit hanya untuk transform config.
+  "@esbuild-kit/core-utils>esbuild": "^0.25.12"

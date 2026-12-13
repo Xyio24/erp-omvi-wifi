@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 10
+    groups:
+      # Update minor/patch digabung supaya PR tidak menumpuk
+      minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Hono 5 punya breaking change; upgrade major dilakukan manual
+      - dependency-name: hono
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker-compose
+    directory: /infra
+    schedule:
+      interval: weekly
+      timezone: Asia/Jakarta
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      timezone: Asia/Jakarta

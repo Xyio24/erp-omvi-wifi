@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Hak minimum: workflow hanya membaca isi repo
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, tes & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        # Image yang sama dengan infra/docker-compose.yml (PostGIS + TimescaleDB)
+        image: timescale/timescaledb-ha:pg18
+        env:
+          # Container sementara khusus CI, tidak bisa dijangkau dari luar runner: tanpa password
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: omvi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d omvi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+
+    env:
+      DATABASE_URL: postgres://postgres@localhost:5432/omvi
+      BETTER_AUTH_URL: http://localhost:3100
+      WEB_ORIGIN: http://localhost:5173
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Aktifkan pnpm (corepack)
+        run: corepack enable
+
+      - name: Install dependensi
+        run: pnpm install --frozen-lockfile
+
+      - name: Buat kunci acak sekali pakai untuk tes
+        run: |
+          auth_secret="$(openssl rand -base64 32)"
+          enc_key="$(openssl rand -base64 32)"
+          echo "::add-mask::$auth_secret"
+          echo "::add-mask::$enc_key"
+          {
+            echo "BETTER_AUTH_SECRET=$auth_secret"
+            echo "OMVI_ENCRYPTION_KEY=$enc_key"
+          } >> "$GITHUB_ENV"
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Migrasi database
+        run: pnpm db:migrate
+
+      - name: Tes
+        run: pnpm test
+
+      - name: Build web
+        run: pnpm --filter @omvi/web build
+
+  secrets:
+    name: Pindai rahasia (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

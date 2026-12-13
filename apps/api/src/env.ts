@@ -1,0 +1,30 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { z } from "zod";
+
+const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+
+const base64Key32 = z
+  .string()
+  .refine((v) => Buffer.from(v, "base64").length === 32, "harus 32 byte dalam base64 (openssl rand -base64 32)");
+
+const EnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
+  API_PORT: z.coerce.number().int().positive().default(3100),
+  DATABASE_URL: z.string().min(1),
+  BETTER_AUTH_SECRET: z.string().min(32, "minimal 32 karakter"),
+  BETTER_AUTH_URL: z.url(),
+  /** Origin frontend; boleh lebih dari satu dipisah koma. */
+  WEB_ORIGIN: z.string().min(1),
+  OMVI_ENCRYPTION_KEY: base64Key32,
+});
+
+const parsed = EnvSchema.safeParse(process.env);
+if (!parsed.success) {
+  const lines = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`);
+  throw new Error(`Konfigurasi .env tidak valid:\n${lines.join("\n")}`);
+}
+
+export const env = parsed.data;
+export const webOrigins = env.WEB_ORIGIN.split(",").map((s) => s.trim()).filter(Boolean);

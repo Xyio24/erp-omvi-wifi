@@ -1,0 +1,19 @@
+{
+  "name": "@omvi/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Aturan bisnis murni OMVI ERP (tanpa I/O): kode topologi, ID pelanggan, billing, isolir, template pesan, koordinat",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

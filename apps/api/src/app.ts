@@ -8,6 +8,7 @@ import { db } from "./db";
 import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
+import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { packageRoutes } from "./routes/packages";
@@ -47,7 +48,8 @@ const api = new Hono<AuthedEnv>()
   .route("/packages", packageRoutes)
   .route("/topology", topologyRoutes)
   .route("/map", mapRoutes)
-  .route("/message-templates", messageTemplateRoutes);
+  .route("/message-templates", messageTemplateRoutes)
+  .route("/leads", leadRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

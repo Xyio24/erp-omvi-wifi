@@ -1,0 +1,988 @@
+/**
+ * Pelanggan & layanan (menggantikan sheet "DB Pelanggan Active").
+ *
+ * Hak akses:
+ * - Baca: admin, kasir, noc, teknisi (owner & super_admin selalu boleh).
+ *   Sales/AE sengaja TIDAK bisa membaca data pelanggan: cukup memakai modul Lead, supaya data
+ *   pribadi pelanggan (HP, alamat, NIK) tidak terbuka ke mitra penjualan.
+ * - Tulis: admin (owner & super_admin selalu boleh). ID manual hanya owner/super_admin.
+ * - NIK hanya terlihat oleh owner/super_admin/admin; role lain menerima null (termasuk di riwayat audit).
+ * - Password PPPoE disimpan terenkripsi dan TIDAK pernah dikirim balik (cukup hasPppoePassword).
+ *
+ * ID pelanggan diterbitkan server lewat strategi aktif (Pengaturan "customer_id"), tidak pernah
+ * berubah walau pelanggan pindah port, dan tidak pernah diterbitkan ulang (termasuk ID pelanggan berhenti).
+ */
+import {
+  allowedStatusTransitions,
+  BILLED_STATUSES,
+  dueSoonUntil,
+  escapeLikePattern,
+  firstDueDate,
+  getCustomerIdStrategy,
+  isValidManualCustomerId,
+  isValidPppoeUsername,
+  issueCustomerId,
+  MANUAL_CUSTOMER_ID_STRATEGY,
+  nextPppoeUsername,
+  normalizeMsisdn,
+  normalizeNik,
+  onuInterfaceName,
+  phoneSearchDigits,
+  planActivation,
+  planStatusChange,
+  SUBSCRIPTION_STATUSES,
+  subscriptionDueState,
+  todayLocal,
+  type DueState,
+  type LatLng,
+  type SubscriptionStatus,
+} from "@omvi/core";
+import { and, desc, eq, inArray, ne, or, sql, type DbOrTx, type SQL } from "@omvi/db";
+import {
+  attachments,
+  auditLogs,
+  cashAccounts,
+  customers,
+  isolationEvents,
+  packages,
+  payments,
+  staff,
+  subscriptions,
+  user as userTable,
+  workOrders,
+} from "@omvi/db/schema";
+import { Hono, type Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { db } from "../db";
+import { env } from "../env";
+import { audit } from "../lib/audit";
+import { pgError } from "../lib/errors";
+import { createSecretBox, isSet } from "../lib/secrets";
+import { latLngSchema, uuidParam, v } from "../lib/validate";
+import { hasRole, requireRole } from "../middleware/auth";
+import type { AuthedEnv, CurrentUser } from "../types";
+import { getSetting } from "./settings";
+
+const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
+
+const canRead = requireRole("admin", "kasir", "noc", "teknisi");
+const canWrite = requireRole("admin");
+
+const isSuper = (u: CurrentUser) => u.roles.some((r) => r === "owner" || r === "super_admin");
+/** NIK hanya untuk owner/super_admin/admin. */
+const canSeeNik = (u: CurrentUser) => hasRole(u, ["admin"]);
+
+// ---------------------------------------------------------------------------
+// Skema input
+// ---------------------------------------------------------------------------
+
+/** Teks opsional dari form: "" -> null, dengan batas panjang. */
+const optText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((s) => (s === "" ? null : s))
+    .nullish();
+
+const phoneInput = z
+  .string()
+  .trim()
+  .max(40)
+  .nullish()
+  .transform((s, ctx) => {
+    if (s === undefined) return undefined;
+    if (s === null || s === "") return null;
+    const msisdn = normalizeMsisdn(s);
+    if (!msisdn) {
+      ctx.addIssue({ code: "custom", message: "Nomor WhatsApp tidak valid (contoh: 0812-0000-0001)" });
+      return z.NEVER;
+    }
+    return msisdn;
+  });
+
+const nikInput = z
+  .string()
+  .max(40)
+  .nullish()
+  .transform((s, ctx) => {
+    if (s === undefined) return undefined;
+    try {
+      return normalizeNik(s);
+    } catch (e) {
+      ctx.addIssue({ code: "custom", message: (e as Error).message });
+      return z.NEVER;
+    }
+  });
+
+const pppoeUsernameInput = optText(64).refine(
+  (s) => s === null || s === undefined || isValidPppoeUsername(s),
+  "Username PPPoE hanya huruf, angka, titik, minus, garis bawah, @ (tanpa spasi)",
+);
+
+const pppoePassword = z
+  .string()
+  .min(4, "Password PPPoE minimal 4 karakter")
+  .max(64, "Password PPPoE maksimal 64 karakter")
+  .regex(/^[\x21-\x7E]+$/, "Password PPPoE hanya karakter ASCII tanpa spasi");
+
+const customerFields = {
+  name: z.string().trim().min(1, "Nama wajib diisi").max(120),
+  phone: phoneInput,
+  address: optText(500),
+  location: latLngSchema.nullish(),
+  locationRaw: optText(200),
+  nik: nikInput,
+  closingByStaffId: z.uuid().nullish(),
+  closingByLabel: optText(60),
+  cashbackProgram: optText(120),
+  notes: optText(2000),
+};
+
+const SubscriptionInput = z.object({
+  packageId: z.uuid("Paket wajib dipilih"),
+  odpPortId: z.uuid("Port ODP wajib dipilih"),
+  /** Default menunggu pasang. Admin boleh langsung aktif (data pelanggan lama) dengan tanggal PSB & jatuh tempo. */
+  status: z.enum(["pending_install", "active"]).default("pending_install"),
+  isFasum: z.boolean().default(false),
+  psbDate: z.iso.date().nullish(),
+  nextDueDate: z.iso.date().nullish(),
+  /** Default: ID pelanggan (layanan pertama) atau "<ID>-2", "<ID>-3" (layanan tambahan). */
+  pppoeUsername: pppoeUsernameInput,
+  pppoePassword: z.union([z.literal(""), pppoePassword]).nullish(),
+});
+type SubscriptionInputT = z.infer<typeof SubscriptionInput>;
+
+const CustomerCreate = z.object({
+  ...customerFields,
+  /** Hanya owner/super_admin. Tetap dicek tidak pernah dipakai. */
+  manualCode: optText(32).refine(
+    (s) => s === null || s === undefined || isValidManualCustomerId(s),
+    "ID manual hanya huruf, angka, titik, minus, garis bawah (tanpa spasi), maksimal 32 karakter",
+  ),
+  subscription: SubscriptionInput,
+});
+
+const CustomerPatch = z
+  .object(customerFields)
+  .partial()
+  .extend({ code: z.never("ID pelanggan tidak bisa diubah (dipakai sebagai username PPPoE & deskripsi ONU)").optional() });
+
+const SubscriptionPatch = z
+  .object({
+    packageId: z.uuid().optional(),
+    isFasum: z.boolean().optional(),
+    status: z.enum(SUBSCRIPTION_STATUSES).optional(),
+    /** Alasan perubahan status (wajib saat berhenti). */
+    reason: optText(500),
+    /** Hanya dipakai saat aktivasi (menunggu pasang -> aktif) atau saat fasum dimatikan. */
+    psbDate: z.iso.date().nullish(),
+    nextDueDate: z.iso.date().nullish(),
+  })
+  .refine((p) => p.packageId !== undefined || p.isFasum !== undefined || p.status !== undefined, "Tidak ada perubahan");
+
+const MovePortInput = z.object({ odpPortId: z.uuid("Port ODP wajib dipilih"), reason: optText(500) });
+const PppoePasswordInput = z.object({ password: pppoePassword.nullable() });
+
+const ListQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum([...SUBSCRIPTION_STATUSES, "none"]).optional(),
+  areaId: z.uuid().optional(),
+  odpId: z.uuid().optional(),
+  fasum: z.enum(["0", "1"]).optional(),
+  due: z.enum(["overdue", "soon"]).optional(),
+  sort: z.enum(["code", "name", "createdAt", "nextDueDate", "status"]).default("createdAt"),
+  dir: z.enum(["asc", "desc"]).default("desc"),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+// ---------------------------------------------------------------------------
+// Helper
+// ---------------------------------------------------------------------------
+
+/** Lempar 400 dengan pesan dari aturan core (mis. transisi status tidak sah). */
+function rule<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof HTTPException) throw e;
+    throw new HTTPException(400, { message: (e as Error).message });
+  }
+}
+
+/** Versi async dari rule(); error database tetap diteruskan apa adanya ke errorHandler. */
+async function ruleAsync<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof HTTPException || pgError(e)) throw e;
+    throw new HTTPException(400, { message: (e as Error).message });
+  }
+}
+
+/** Nama interface ONU (gpon-onu_1/1/1:N) bila PON & nomor ONU sudah diketahui. */
+function safeOnuInterface(ponCode: string | null, onuIndex: number | null): string | null {
+  if (!ponCode || !onuIndex) return null;
+  try {
+    return onuInterfaceName(ponCode, onuIndex);
+  } catch {
+    return null;
+  }
+}
+
+/** Buang kunci bernilai undefined (field yang tidak dikirim) sebelum UPDATE. */
+function definedOnly<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, x]) => x !== undefined)) as Partial<T>;
+}
+
+type CustomerRow = typeof customers.$inferSelect;
+type SubscriptionRow = typeof subscriptions.$inferSelect;
+
+function customerPublic(row: CustomerRow, showNik: boolean) {
+  return { ...row, nik: showNik ? row.nik : null };
+}
+
+function subscriptionPublic({ pppoePasswordEnc, ...rest }: SubscriptionRow) {
+  return { ...rest, hasPppoePassword: isSet(pppoePasswordEnc) };
+}
+
+/** Riwayat audit untuk ditampilkan: buang kolom …Enc; NIK disembunyikan untuk role yang tidak berhak. */
+function sanitizeAuditValue(value: unknown, showNik: boolean): unknown {
+  if (Array.isArray(value)) return value.map((x) => sanitizeAuditValue(x, showNik));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([k]) => !k.endsWith("Enc"))
+        .map(([k, x]) => [k, k === "nik" && !showNik ? null : sanitizeAuditValue(x, showNik)]),
+    );
+  }
+  return value;
+}
+
+interface PortInfo extends Record<string, unknown> {
+  odpPortId: string;
+  portNo: number;
+  odpId: string;
+  odpCode: string;
+  odpStatus: string;
+  rkCode: string | null;
+  areaId: string | null;
+  areaName: string | null;
+  ponPortId: string | null;
+  usedBySubscriptionId: string | null;
+}
+
+async function loadPort(tx: DbOrTx, odpPortId: string): Promise<PortInfo | null> {
+  const { rows } = await tx.execute<PortInfo>(sql`
+    select op.id as "odpPortId", op.port_no as "portNo", d.id as "odpId", d.code as "odpCode", d.status as "odpStatus",
+           r.code as "rkCode", a.id as "areaId", a.name as "areaName", a.pon_port_id as "ponPortId",
+           (select s.id from subscriptions s
+             where s.odp_port_id = op.id and s.status <> 'terminated' limit 1) as "usedBySubscriptionId"
+    from odp_ports op
+    join odps d on d.id = op.odp_id
+    left join rk_ports rp on rp.id = d.rk_port_id
+    left join rks r on r.id = rp.rk_id
+    left join areas a on a.id = r.area_id
+    where op.id = ${odpPortId}`);
+  return rows[0] ?? null;
+}
+
+/** Port harus ada, ODP aktif, dan belum dipakai layanan yang masih hidup. */
+async function requireFreePort(tx: DbOrTx, odpPortId: string): Promise<PortInfo> {
+  const port = await loadPort(tx, odpPortId);
+  if (!port) throw new HTTPException(404, { message: "Port ODP tidak ditemukan" });
+  if (port.odpStatus !== "active") throw new HTTPException(400, { message: `ODP ${port.odpCode} belum/tidak aktif` });
+  if (port.usedBySubscriptionId) {
+    throw new HTTPException(409, { message: `Port ${port.portNo} ${port.odpCode} sudah dipakai pelanggan lain` });
+  }
+  return port;
+}
+
+async function requirePackage(tx: DbOrTx, packageId: string) {
+  const [pkg] = await tx.select().from(packages).where(eq(packages.id, packageId));
+  if (!pkg) throw new HTTPException(400, { message: "Paket tidak ditemukan" });
+  if (!pkg.active) throw new HTTPException(400, { message: `Paket ${pkg.name} sudah tidak aktif` });
+  return pkg;
+}
+
+async function requireStaff(tx: DbOrTx, staffId: string | null | undefined) {
+  if (!staffId) return;
+  const [row] = await tx.select({ id: staff.id }).from(staff).where(eq(staff.id, staffId));
+  if (!row) throw new HTTPException(400, { message: "Pegawai closing tidak ditemukan" });
+}
+
+/** ID yang pernah dipakai SIAPA PUN (termasuk pelanggan berhenti). Dibandingkan tanpa beda huruf besar/kecil. */
+async function codeTaken(tx: DbOrTx, code: string): Promise<boolean> {
+  const rows = await tx.select({ id: customers.id }).from(customers).where(sql`lower(${customers.code}) = lower(${code})`).limit(1);
+  return rows.length > 0;
+}
+
+async function pppoeTaken(tx: DbOrTx, username: string, exceptSubscriptionId?: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.pppoeUsername, username),
+        ne(subscriptions.status, "terminated"),
+        exceptSubscriptionId ? ne(subscriptions.id, exceptSubscriptionId) : undefined,
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+/** Terbitkan ID dari strategi aktif. Peringatan strategi selalu disertakan (juga saat bentrok). */
+async function previewCode(tx: DbOrTx, port: PortInfo) {
+  const { strategy: key } = await getSetting("customer_id");
+  const ctx = { odpCode: port.odpCode, odpPort: port.portNo };
+  const strategy = rule(() => getCustomerIdStrategy(key));
+  rule(() => strategy.generate(ctx)); // validasi kode ODP/port (pesan 400 yang jelas)
+  const result = await issueCustomerId(key, ctx, (id) => codeTaken(tx, id));
+  const warnings = rule(() => strategy.warnings?.(ctx) ?? []);
+  return { result, warnings };
+}
+
+async function billingCycleDays(): Promise<number> {
+  return (await getSetting("billing")).cycleDays;
+}
+
+/** Buat layanan (dipakai saat buat pelanggan & tambah layanan). Port harus sudah dicek kosong. */
+async function insertSubscription(
+  c: Context<AuthedEnv>,
+  tx: DbOrTx,
+  opts: { customerId: string; customerCode: string; input: SubscriptionInputT; port: PortInfo; cycleDays: number },
+) {
+  const { input, port } = opts;
+  await requirePackage(tx, input.packageId);
+
+  let pppoeUsername = input.pppoeUsername ?? null;
+  if (pppoeUsername) {
+    if (await pppoeTaken(tx, pppoeUsername)) throw new HTTPException(409, { message: `Username PPPoE ${pppoeUsername} sudah dipakai` });
+  } else {
+    pppoeUsername = await ruleAsync(() => nextPppoeUsername(opts.customerCode, (u) => pppoeTaken(tx, u)));
+  }
+
+  const activation =
+    input.status === "active"
+      ? rule(() =>
+          planActivation({
+            today: todayLocal(),
+            now: new Date(),
+            isFasum: input.isFasum,
+            psbDate: input.psbDate,
+            nextDueDate: input.nextDueDate,
+            cycleDays: opts.cycleDays,
+          }),
+        )
+      : null;
+
+  const [row] = await tx
+    .insert(subscriptions)
+    .values({
+      customerId: opts.customerId,
+      packageId: input.packageId,
+      status: input.status,
+      isFasum: input.isFasum,
+      odpPortId: port.odpPortId,
+      ponPortId: port.ponPortId,
+      pppoeUsername,
+      pppoePasswordEnc: input.pppoePassword ? box.encrypt(input.pppoePassword) : null,
+      psbDate: activation?.psbDate ?? null,
+      activatedAt: activation?.activatedAt ?? null,
+      nextDueDate: activation?.nextDueDate ?? null,
+    })
+    .returning();
+  await audit(c, tx, {
+    action: "subscription.create",
+    entityType: "subscription",
+    entityId: row!.id,
+    after: { ...row, odpCode: port.odpCode, portNo: port.portNo },
+  });
+  return row!;
+}
+
+const LATLNG = (col: string) =>
+  sql.raw(`case when ${col} is null then null else json_build_object('lat', ST_Y(${col}), 'lng', ST_X(${col})) end`);
+
+/** Layanan utama = layanan hidup paling awal (sama dengan pickMainSubscription di core & peta). */
+const MAIN_SUBSCRIPTION = sql`
+  left join lateral (
+    select s.* from subscriptions s where s.customer_id = cu.id
+    order by (s.status <> 'terminated') desc, s.created_at asc
+    limit 1
+  ) m on true
+  left join packages p on p.id = m.package_id
+  left join odp_ports op on op.id = m.odp_port_id
+  left join odps d on d.id = op.odp_id
+  left join rk_ports rp on rp.id = d.rk_port_id
+  left join rks r on r.id = rp.rk_id
+  left join areas a on a.id = r.area_id`;
+
+const BILLED = sql.join(
+  BILLED_STATUSES.map((s) => sql`${s}`),
+  sql`, `,
+);
+
+const SORTS: Record<z.infer<typeof ListQuery>["sort"], SQL> = {
+  code: sql`cu.code`,
+  name: sql`lower(cu.name)`,
+  createdAt: sql`cu.created_at`,
+  nextDueDate: sql`m.next_due_date`,
+  status: sql`m.status`,
+};
+
+interface ListRow {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  hasLocation: boolean;
+  createdAt: string;
+  liveSubscriptionCount: number;
+  main: {
+    id: string;
+    status: SubscriptionStatus;
+    isFasum: boolean;
+    nextDueDate: string | null;
+    psbDate: string | null;
+    pppoeUsername: string;
+    packageId: string | null;
+    packageName: string | null;
+    packagePrice: number | null;
+    odpId: string | null;
+    odpCode: string | null;
+    odpPortNo: number | null;
+    areaId: string | null;
+    areaName: string | null;
+  } | null;
+}
+
+interface SubscriptionDetail {
+  id: string;
+  status: SubscriptionStatus;
+  isFasum: boolean;
+  pppoeUsername: string;
+  hasPppoePassword: boolean;
+  psbDate: string | null;
+  activatedAt: string | null;
+  nextDueDate: string | null;
+  isolatedSince: string | null;
+  terminatedAt: string | null;
+  terminationReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  package: { id: string; name: string; speedMbps: number; price: number; mikrotikProfile: string } | null;
+  topology: {
+    areaId: string | null;
+    areaName: string | null;
+    areaShortCode: string | null;
+    rkId: string | null;
+    rkCode: string | null;
+    odpId: string | null;
+    odpCode: string | null;
+    odpLocation: LatLng | null;
+    odpPortId: string | null;
+    portNo: number | null;
+    ponPortId: string | null;
+    ponCode: string | null;
+    oltId: string | null;
+    oltName: string | null;
+    onuIndex: number | null;
+  };
+  onu: {
+    id: string;
+    assetCode: string;
+    gponSn: string;
+    status: string;
+    modelName: string | null;
+    hasSuperadminCredentials: boolean;
+  } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Routes: /api/customers
+// ---------------------------------------------------------------------------
+
+export const customerRoutes = new Hono<AuthedEnv>()
+  /** Daftar pelanggan + ringkasan layanan utama. */
+  .get("/", canRead, v("query", ListQuery), async (c) => {
+    const f = c.req.valid("query");
+    const today = todayLocal();
+
+    const conds: SQL[] = [];
+    if (f.q) {
+      const like = `%${escapeLikePattern(f.q)}%`;
+      const digits = phoneSearchDigits(f.q);
+      // name/address ILIKE memakai indeks trigram customers_name_trgm & customers_address_trgm
+      conds.push(sql`(cu.name ilike ${like} or cu.address ilike ${like} or cu.code ilike ${like}
+        ${digits ? sql`or cu.phone like ${`%${digits}%`}` : sql``}
+        or exists (select 1 from subscriptions x where x.customer_id = cu.id and x.pppoe_username ilike ${like}))`);
+    }
+    if (f.status === "none") conds.push(sql`m.id is null`);
+    else if (f.status) conds.push(sql`m.status = ${f.status}`);
+    if (f.areaId) conds.push(sql`a.id = ${f.areaId}`);
+    if (f.odpId) conds.push(sql`d.id = ${f.odpId}`);
+    if (f.fasum) conds.push(sql`coalesce(m.is_fasum, false) = ${f.fasum === "1"}`);
+    if (f.due === "overdue") {
+      conds.push(sql`m.status in (${BILLED}) and not m.is_fasum and m.next_due_date <= ${today}::date`);
+    } else if (f.due === "soon") {
+      conds.push(
+        sql`m.status in (${BILLED}) and not m.is_fasum and m.next_due_date > ${today}::date and m.next_due_date <= ${dueSoonUntil(today)}::date`,
+      );
+    }
+    const where = conds.length ? sql`where ${sql.join(conds, sql` and `)}` : sql``;
+    const dir = f.dir === "desc" ? sql`desc` : sql`asc`;
+
+    const [{ rows: countRows }, { rows }] = await Promise.all([
+      db.execute<{ total: number }>(sql`select count(*)::int as total from customers cu ${MAIN_SUBSCRIPTION} ${where}`),
+      db.execute<{ row: ListRow }>(sql`
+        select json_build_object(
+          'id', cu.id, 'code', cu.code, 'name', cu.name, 'phone', cu.phone, 'address', cu.address,
+          'hasLocation', cu.location is not null, 'createdAt', cu.created_at,
+          'liveSubscriptionCount',
+            (select count(*)::int from subscriptions x where x.customer_id = cu.id and x.status <> 'terminated'),
+          'main', case when m.id is null then null else json_build_object(
+            'id', m.id, 'status', m.status, 'isFasum', m.is_fasum, 'nextDueDate', m.next_due_date, 'psbDate', m.psb_date,
+            'pppoeUsername', m.pppoe_username, 'packageId', p.id, 'packageName', p.name, 'packagePrice', p.price,
+            'odpId', d.id, 'odpCode', d.code, 'odpPortNo', op.port_no, 'areaId', a.id, 'areaName', a.name) end
+        ) as row
+        from customers cu ${MAIN_SUBSCRIPTION}
+        ${where}
+        order by ${SORTS[f.sort]} ${dir} nulls last, cu.code asc
+        limit ${f.pageSize} offset ${(f.page - 1) * f.pageSize}`),
+    ]);
+
+    const items = rows.map(({ row }) => ({
+      ...row,
+      main: row.main
+        ? {
+            ...row.main,
+            dueState: subscriptionDueState({ status: row.main.status, isFasum: row.main.isFasum, nextDueDate: row.main.nextDueDate, today }),
+          }
+        : null,
+    }));
+    return c.json({ items, total: countRows[0]?.total ?? 0, page: f.page, pageSize: f.pageSize, today });
+  })
+
+  /** Pratinjau ID dari strategi aktif untuk port tertentu (form PSB). */
+  .get("/code-preview", canWrite, v("query", z.object({ odpPortId: z.uuid("Port ODP tidak valid") })), async (c) => {
+    const { odpPortId } = c.req.valid("query");
+    const port = await loadPort(db, odpPortId);
+    if (!port) throw new HTTPException(404, { message: "Port ODP tidak ditemukan" });
+    const { result, warnings } = await previewCode(db, port);
+    return c.json({
+      code: result.id,
+      strategy: result.strategy,
+      collision: !result.ok,
+      message: result.ok ? null : result.message,
+      warnings,
+      odpCode: port.odpCode,
+      portNo: port.portNo,
+      portFree: !port.usedBySubscriptionId,
+      odpActive: port.odpStatus === "active",
+    });
+  })
+
+  /** Profil 360°: data pelanggan, layanan + topologi, perangkat, tagihan, isolir, WO, lampiran, audit. */
+  .get("/:id", canRead, v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const showNik = canSeeNik(c.get("user"));
+    const today = todayLocal();
+
+    const [found] = await db
+      .select({ customer: customers, closingByStaffName: staff.name })
+      .from(customers)
+      .leftJoin(staff, eq(staff.id, customers.closingByStaffId))
+      .where(eq(customers.id, id));
+    if (!found) throw new HTTPException(404, { message: "Pelanggan tidak ditemukan" });
+
+    const { rows: subRows } = await db.execute<{ sub: SubscriptionDetail }>(sql`
+      select json_build_object(
+        'id', s.id, 'status', s.status, 'isFasum', s.is_fasum, 'pppoeUsername', s.pppoe_username,
+        'hasPppoePassword', coalesce(s.pppoe_password_enc, '') <> '',
+        'psbDate', s.psb_date, 'activatedAt', s.activated_at, 'nextDueDate', s.next_due_date,
+        'isolatedSince', s.isolated_since, 'terminatedAt', s.terminated_at, 'terminationReason', s.termination_reason,
+        'createdAt', s.created_at, 'updatedAt', s.updated_at,
+        'package', case when p.id is null then null else json_build_object(
+          'id', p.id, 'name', p.name, 'speedMbps', p.speed_mbps, 'price', p.price, 'mikrotikProfile', p.mikrotik_profile) end,
+        'topology', json_build_object(
+          'areaId', a.id, 'areaName', a.name, 'areaShortCode', a.short_code, 'rkId', r.id, 'rkCode', r.code,
+          'odpId', d.id, 'odpCode', d.code, 'odpLocation', ${LATLNG("d.location")}, 'odpPortId', op.id, 'portNo', op.port_no,
+          'ponPortId', coalesce(pp.id, apon.id), 'ponCode', coalesce(pp.code, apon.code),
+          'oltId', o.id, 'oltName', o.name, 'onuIndex', s.onu_index),
+        'onu', case when od.id is null then null else json_build_object(
+          'id', od.id, 'assetCode', od.asset_code, 'gponSn', od.gpon_sn, 'status', od.status, 'modelName', om.name,
+          'hasSuperadminCredentials', coalesce(od.superadmin_user_enc, od.superadmin_pass_enc) is not null) end
+      ) as sub
+      from subscriptions s
+      left join packages p on p.id = s.package_id
+      left join odp_ports op on op.id = s.odp_port_id
+      left join odps d on d.id = op.odp_id
+      left join rk_ports rp on rp.id = d.rk_port_id
+      left join rks r on r.id = rp.rk_id
+      left join areas a on a.id = r.area_id
+      left join pon_ports pp on pp.id = s.pon_port_id
+      left join pon_ports apon on apon.id = a.pon_port_id
+      left join olts o on o.id = coalesce(pp.olt_id, apon.olt_id)
+      left join onu_devices od on od.id = s.onu_device_id
+      left join ont_models om on om.id = od.model_id
+      where s.customer_id = ${id}
+      order by (s.status <> 'terminated') desc, s.created_at asc`);
+    const subs = subRows.map(({ sub }, i) => ({
+      ...sub,
+      isMain: i === 0,
+      dueState: subscriptionDueState({ status: sub.status, isFasum: sub.isFasum, nextDueDate: sub.nextDueDate, today }) as DueState,
+      allowedTransitions: allowedStatusTransitions(sub.status),
+      onuInterface: safeOnuInterface(sub.topology.ponCode, sub.topology.onuIndex),
+    }));
+    const subIds = subs.map((s) => s.id);
+
+    const [paymentRows, [paymentSummary], isolationRows, woRows, attachmentRows, auditRows] = await Promise.all([
+      db
+        .select({
+          id: payments.id,
+          code: payments.code,
+          subscriptionId: payments.subscriptionId,
+          amount: payments.amount,
+          method: payments.method,
+          cashAccountName: cashAccounts.name,
+          paidAt: payments.paidAt,
+          proofDate: payments.proofDate,
+          periodStart: payments.periodStart,
+          periodEnd: payments.periodEnd,
+          periods: payments.periods,
+          source: payments.source,
+          cashierName: sql<string | null>`coalesce(${staff.name}, ${payments.cashierLabel})`,
+          notes: payments.notes,
+          voidedAt: payments.voidedAt,
+          voidReason: payments.voidReason,
+        })
+        .from(payments)
+        .leftJoin(staff, eq(staff.id, payments.cashierStaffId))
+        .leftJoin(cashAccounts, eq(cashAccounts.id, payments.cashAccountId))
+        .where(eq(payments.customerId, id))
+        .orderBy(desc(payments.paidAt))
+        .limit(50),
+      db
+        .select({
+          count: sql<number>`count(*)::int`,
+          totalAmount: sql<number>`coalesce(sum(${payments.amount}), 0)::float8`,
+          lastPaidAt: sql<Date | null>`max(${payments.paidAt})`.mapWith(payments.paidAt),
+        })
+        .from(payments)
+        .where(and(eq(payments.customerId, id), sql`${payments.voidedAt} is null`)),
+      subIds.length
+        ? db
+            .select({
+              id: isolationEvents.id,
+              subscriptionId: isolationEvents.subscriptionId,
+              action: isolationEvents.action,
+              reason: isolationEvents.reason,
+              result: isolationEvents.result,
+              detail: isolationEvents.detail,
+              actorName: userTable.name,
+              executedAt: isolationEvents.executedAt,
+            })
+            .from(isolationEvents)
+            .leftJoin(userTable, eq(userTable.id, isolationEvents.actorUserId))
+            .where(inArray(isolationEvents.subscriptionId, subIds))
+            .orderBy(desc(isolationEvents.executedAt))
+            .limit(100)
+        : [],
+      db
+        .select({
+          id: workOrders.id,
+          code: workOrders.code,
+          type: workOrders.type,
+          status: workOrders.status,
+          title: workOrders.title,
+          subscriptionId: workOrders.subscriptionId,
+          scheduledDate: workOrders.scheduledDate,
+          createdAt: workOrders.createdAt,
+          closedAt: workOrders.closedAt,
+        })
+        .from(workOrders)
+        .where(subIds.length ? or(eq(workOrders.customerId, id), inArray(workOrders.subscriptionId, subIds)) : eq(workOrders.customerId, id))
+        .orderBy(desc(workOrders.createdAt))
+        .limit(50),
+      db
+        .select({
+          id: attachments.id,
+          ownerType: attachments.ownerType,
+          ownerId: attachments.ownerId,
+          kind: attachments.kind,
+          mimeType: attachments.mimeType,
+          sizeBytes: attachments.sizeBytes,
+          externalUrl: attachments.externalUrl,
+          hasFile: sql<boolean>`${attachments.storageKey} is not null`,
+          createdAt: attachments.createdAt,
+        })
+        .from(attachments)
+        .where(
+          or(
+            and(eq(attachments.ownerType, "customer"), eq(attachments.ownerId, id)),
+            subIds.length ? and(eq(attachments.ownerType, "subscription"), inArray(attachments.ownerId, subIds)) : undefined,
+          ),
+        )
+        .orderBy(desc(attachments.createdAt))
+        .limit(100),
+      db
+        .select({
+          id: auditLogs.id,
+          at: auditLogs.at,
+          actorLabel: auditLogs.actorLabel,
+          action: auditLogs.action,
+          entityType: auditLogs.entityType,
+          entityId: auditLogs.entityId,
+          before: auditLogs.before,
+          after: auditLogs.after,
+        })
+        .from(auditLogs)
+        .where(
+          or(
+            and(eq(auditLogs.entityType, "customer"), eq(auditLogs.entityId, id)),
+            subIds.length ? and(eq(auditLogs.entityType, "subscription"), inArray(auditLogs.entityId, subIds)) : undefined,
+          ),
+        )
+        .orderBy(desc(auditLogs.at), desc(auditLogs.id))
+        .limit(100),
+    ]);
+
+    return c.json({
+      customer: { ...customerPublic(found.customer, showNik), closingByStaffName: found.closingByStaffName },
+      subscriptions: subs,
+      payments: paymentRows,
+      paymentSummary: paymentSummary ?? { count: 0, totalAmount: 0, lastPaidAt: null },
+      isolationEvents: isolationRows,
+      workOrders: woRows,
+      attachments: attachmentRows,
+      audit: auditRows.map((r) => ({
+        ...r,
+        before: sanitizeAuditValue(r.before, showNik),
+        after: sanitizeAuditValue(r.after, showNik),
+      })),
+      today,
+    });
+  })
+
+  /** Pelanggan baru + layanan pertama dalam satu transaksi. ID diterbitkan server. */
+  .post("/", canWrite, v("json", CustomerCreate), async (c) => {
+    const { subscription: subInput, manualCode, ...input } = c.req.valid("json");
+    const user = c.get("user");
+    if (manualCode && !isSuper(user)) {
+      throw new HTTPException(403, { message: "Hanya owner/super admin yang boleh mengisi ID pelanggan manual" });
+    }
+    const cycleDays = await billingCycleDays();
+
+    const created = await db.transaction(async (tx) => {
+      const port = await requireFreePort(tx, subInput.odpPortId);
+      await requireStaff(tx, input.closingByStaffId);
+
+      let code: string;
+      let idStrategy: string;
+      let warnings: string[] = [];
+      if (manualCode) {
+        if (await codeTaken(tx, manualCode)) {
+          throw new HTTPException(409, { message: `ID ${manualCode} sudah pernah dipakai (termasuk pelanggan yang sudah berhenti)` });
+        }
+        code = manualCode;
+        idStrategy = MANUAL_CUSTOMER_ID_STRATEGY;
+      } else {
+        const preview = await previewCode(tx, port);
+        if (!preview.result.ok) throw new HTTPException(409, { message: preview.result.message });
+        code = preview.result.id;
+        idStrategy = preview.result.strategy;
+        warnings = preview.warnings;
+      }
+
+      const [customer] = await tx.insert(customers).values({ ...input, code, idStrategy }).returning();
+      const sub = await insertSubscription(c, tx, { customerId: customer!.id, customerCode: code, input: subInput, port, cycleDays });
+      await audit(c, tx, {
+        action: "customer.create",
+        entityType: "customer",
+        entityId: customer!.id,
+        after: { ...customer, subscriptionId: sub.id, warnings },
+      });
+      return { customer: customer!, subscription: sub, warnings };
+    });
+
+    return c.json(
+      {
+        customer: customerPublic(created.customer, canSeeNik(user)),
+        subscription: subscriptionPublic(created.subscription),
+        warnings: created.warnings,
+      },
+      201,
+    );
+  })
+
+  /** Ubah data pelanggan. ID (code) tidak bisa diubah. */
+  .patch("/:id", canWrite, v("param", uuidParam), v("json", CustomerPatch), async (c) => {
+    const { id } = c.req.valid("param");
+    const { code: _immutable, ...body } = c.req.valid("json");
+    const input = definedOnly(body);
+    const row = await db.transaction(async (tx) => {
+      const [before] = await tx.select().from(customers).where(eq(customers.id, id));
+      if (!before) throw new HTTPException(404, { message: "Pelanggan tidak ditemukan" });
+      if (!Object.keys(input).length) return before;
+      await requireStaff(tx, input.closingByStaffId);
+      const [updated] = await tx.update(customers).set(input).where(eq(customers.id, id)).returning();
+      await audit(c, tx, { action: "customer.update", entityType: "customer", entityId: id, before, after: updated });
+      return updated!;
+    });
+    return c.json(customerPublic(row, canSeeNik(c.get("user"))));
+  })
+
+  /** Layanan tambahan untuk pelanggan yang sama (port lain). ID pelanggan tidak berubah. */
+  .post("/:id/subscriptions", canWrite, v("param", uuidParam), v("json", SubscriptionInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const cycleDays = await billingCycleDays();
+    const row = await db.transaction(async (tx) => {
+      const [customer] = await tx.select({ id: customers.id, code: customers.code }).from(customers).where(eq(customers.id, id));
+      if (!customer) throw new HTTPException(404, { message: "Pelanggan tidak ditemukan" });
+      const port = await requireFreePort(tx, input.odpPortId);
+      return insertSubscription(c, tx, { customerId: id, customerCode: customer.code, input, port, cycleDays });
+    });
+    return c.json(subscriptionPublic(row), 201);
+  });
+
+// ---------------------------------------------------------------------------
+// Routes: /api/subscriptions
+// ---------------------------------------------------------------------------
+
+async function loadSubscriptionForUpdate(tx: DbOrTx, id: string): Promise<SubscriptionRow> {
+  const [row] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id)).for("update");
+  if (!row) throw new HTTPException(404, { message: "Layanan tidak ditemukan" });
+  return row;
+}
+
+export const subscriptionRoutes = new Hono<AuthedEnv>()
+  /** Ganti paket, fasum, atau status (mengikuti aturan transisi di core). */
+  .patch("/:id", canWrite, v("param", uuidParam), v("json", SubscriptionPatch), async (c) => {
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const user = c.get("user");
+    const cycleDays = await billingCycleDays();
+    const today = todayLocal();
+    const now = new Date();
+
+    const row = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      const changes: Partial<typeof subscriptions.$inferInsert> = {};
+
+      if (before.status === "terminated" && (input.packageId !== undefined || input.isFasum !== undefined)) {
+        throw new HTTPException(409, { message: "Layanan sudah berhenti; data layanan tidak bisa diubah lagi" });
+      }
+      if (input.packageId !== undefined && input.packageId !== before.packageId) {
+        await requirePackage(tx, input.packageId);
+        changes.packageId = input.packageId;
+      }
+      const isFasum = input.isFasum ?? before.isFasum;
+      if (input.isFasum !== undefined && input.isFasum !== before.isFasum) {
+        changes.isFasum = input.isFasum;
+        if (input.isFasum) changes.nextDueDate = null; // fasum tidak punya jatuh tempo
+        else if (BILLED_STATUSES.includes(before.status)) {
+          changes.nextDueDate = input.nextDueDate ?? firstDueDate(today, cycleDays);
+        }
+      }
+
+      let isolationEvent: { action: "isolate" | "restore" } | null = null;
+      if (input.status !== undefined && input.status !== before.status) {
+        const plan = rule(() =>
+          planStatusChange({
+            from: before.status,
+            to: input.status!,
+            today,
+            now,
+            isFasum,
+            isolatedSince: before.isolatedSince,
+            reason: input.reason,
+            activation: { psbDate: input.psbDate, nextDueDate: input.nextDueDate, cycleDays },
+          }),
+        );
+        Object.assign(changes, { status: plan.status, ...plan.changes });
+        isolationEvent = plan.isolationEvent;
+      }
+
+      if (!Object.keys(changes).length) return before;
+      const [updated] = await tx.update(subscriptions).set(changes).where(eq(subscriptions.id, id)).returning();
+      if (isolationEvent) {
+        await tx.insert(isolationEvents).values({
+          subscriptionId: id,
+          action: isolationEvent.action,
+          reason: "manual",
+          result: "skipped",
+          detail: `Perubahan status manual dari ERP${input.reason ? `: ${input.reason}` : ""}. Perangkat (MikroTik) tidak diubah.`,
+          actorUserId: user.id,
+        });
+      }
+      await audit(c, tx, {
+        action: changes.status ? "subscription.status" : "subscription.update",
+        entityType: "subscription",
+        entityId: id,
+        before,
+        after: { ...updated, reason: input.reason ?? null },
+      });
+      return updated!;
+    });
+    return c.json(subscriptionPublic(row));
+  })
+
+  /** Pindah ke port ODP lain yang kosong. ID pelanggan & username PPPoE tetap. */
+  .post("/:id/move-port", canWrite, v("param", uuidParam), v("json", MovePortInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const { odpPortId, reason } = c.req.valid("json");
+    const result = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti; tidak bisa dipindah" });
+      if (before.odpPortId === odpPortId) throw new HTTPException(400, { message: "Layanan sudah berada di port ini" });
+      const from = before.odpPortId ? await loadPort(tx, before.odpPortId) : null;
+      const to = await requireFreePort(tx, odpPortId);
+
+      const warnings: string[] = [];
+      const ponChanged = to.ponPortId !== before.ponPortId;
+      const changes = { odpPortId: to.odpPortId, ponPortId: to.ponPortId, onuIndex: ponChanged ? null : before.onuIndex };
+      if (ponChanged && before.onuIndex !== null) {
+        warnings.push("Pindah ke PON lain: nomor ONU dikosongkan, daftarkan ulang ONU di OLT.");
+      }
+      const [updated] = await tx.update(subscriptions).set(changes).where(eq(subscriptions.id, id)).returning();
+      await audit(c, tx, {
+        action: "subscription.move_port",
+        entityType: "subscription",
+        entityId: id,
+        before: { odpPortId: before.odpPortId, odpCode: from?.odpCode ?? null, portNo: from?.portNo ?? null, ponPortId: before.ponPortId, onuIndex: before.onuIndex },
+        after: { ...changes, odpCode: to.odpCode, portNo: to.portNo, reason: reason ?? null },
+      });
+      return { row: updated!, warnings };
+    });
+    return c.json({ ...subscriptionPublic(result.row), warnings: result.warnings });
+  })
+
+  /** Set / ganti password PPPoE (disimpan terenkripsi, tidak pernah dikirim balik). null = hapus. */
+  .put("/:id/pppoe-password", canWrite, v("param", uuidParam), v("json", PppoePasswordInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const { password } = c.req.valid("json");
+    const row = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
+      const [updated] = await tx
+        .update(subscriptions)
+        .set({ pppoePasswordEnc: password ? box.encrypt(password) : null })
+        .where(eq(subscriptions.id, id))
+        .returning();
+      await audit(c, tx, {
+        action: "subscription.pppoe_password",
+        entityType: "subscription",
+        entityId: id,
+        before: { hasPppoePassword: isSet(before.pppoePasswordEnc) },
+        after: { hasPppoePassword: Boolean(password), pppoeUsername: before.pppoeUsername },
+      });
+      return updated!;
+    });
+    return c.json({ id: row.id, pppoeUsername: row.pppoeUsername, hasPppoePassword: isSet(row.pppoePasswordEnc) });
+  });

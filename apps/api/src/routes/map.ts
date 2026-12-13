@@ -44,8 +44,9 @@ const LAYER_SQL: Record<Layer, SQL> = {
              'status', coalesce(s.status::text, 'none'), 'isFasum', coalesce(s.is_fasum, false),
              'nextDueDate', s.next_due_date, 'packageName', p.name, 'odpCode', d.code, 'odpPort', op.port_no)
     from customers cu
+    -- Layanan utama = layanan hidup paling awal (sama dengan daftar & profil pelanggan)
     left join lateral (
-      select * from subscriptions s where s.customer_id = cu.id order by (${LIVE_SUB}) desc, s.created_at desc limit 1
+      select * from subscriptions s where s.customer_id = cu.id order by (${LIVE_SUB}) desc, s.created_at asc limit 1
     ) s on true
     left join packages p on p.id = s.package_id
     left join odp_ports op on op.id = s.odp_port_id

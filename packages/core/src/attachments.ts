@@ -74,8 +74,8 @@ export function attachmentKindsFor(ownerType: AttachmentOwnerType): readonly Att
   return ATTACHMENT_OWNERS[ownerType].kinds;
 }
 
-export function isAttachmentKindAllowed(ownerType: AttachmentOwnerType, kind: string): boolean {
-  return (ATTACHMENT_OWNERS[ownerType].kinds as readonly string[]).includes(kind);
+export function isAttachmentKindAllowed(ownerType: string, kind: string): boolean {
+  return isAttachmentOwnerType(ownerType) && (ATTACHMENT_OWNERS[ownerType].kinds as readonly string[]).includes(kind);
 }
 
 /** Label jenis lampiran; jenis tak dikenal (data lama) ditampilkan apa adanya. */

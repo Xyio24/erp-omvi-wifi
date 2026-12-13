@@ -1,0 +1,435 @@
+/**
+ * Uji API lampiran: upload, daftar, unduh, hapus.
+ * Upload ditulis ke folder temp (STORAGE_DIR dari vitest.config.ts), bukan storage/ asli.
+ * Data fiktif: email lampiran-*@test.local, area "ABC", "Pelanggan Contoh".
+ * Pemilik lampiran diisi langsung ke DB tanpa koordinat supaya tidak mengganggu tes peta/area lain.
+ */
+import {
+  and,
+  areas,
+  attachments,
+  auditLogs,
+  customers,
+  eq,
+  leads,
+  odps,
+  olts,
+  payments,
+  ponPorts,
+  rkPorts,
+  rks,
+  staff,
+  staffRoles,
+  workOrders,
+} from "@omvi/db";
+import { randomUUID } from "node:crypto";
+import { readdir, readFile, rm, unlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { app } from "../src/app";
+import { db, pool } from "../src/db";
+import { env, webOrigins } from "../src/env";
+import { createLoginAccount } from "../src/lib/accounts";
+import type { StaffRole } from "../src/types";
+
+const ORIGIN = webOrigins[0]!;
+const STORAGE_DIR = resolve(env.STORAGE_DIR);
+const MAX_BYTES = 1024 * 1024; // MAX_UPLOAD_MB=1 di vitest.config.ts
+// Respons JSON di tes cukup bertipe any
+const j = async (r: Response | Promise<Response>): Promise<any> => (await r).json();
+
+// ---------------------------------------------------------------------------
+// Isi file uji (hanya magic bytes yang penting; server tidak men-decode gambar)
+// ---------------------------------------------------------------------------
+const bytes = (...parts: (string | number[])[]) =>
+  Uint8Array.from(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
+
+const JPEG = bytes([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10], "JFIF", [0x00, 0x01, 0x01, 0x00], "foto uji", [0xff, 0xd9]);
+const PNG = bytes([0x89], "PNG", [0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d], "IHDR", [0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0]);
+const WEBP = bytes("RIFF", [0x1a, 0, 0, 0], "WEBPVP8 ", [0x0e, 0, 0, 0], "foto webp uji");
+const PDF = bytes("%PDF-1.4\n1 0 obj <<>> endobj\ntrailer <<>>\n%%EOF\n");
+const HTML = bytes("<!DOCTYPE html><html><body><script>alert(document.cookie)</script></body></html>");
+const SVG = bytes('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="1" height="1"/></svg>');
+
+/** File JPEG "valid" (header benar) dengan ukuran tertentu. */
+function jpegOfSize(size: number): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(size);
+  out.set(JPEG.subarray(0, 4));
+  return out;
+}
+
+interface UploadFields {
+  ownerType?: string;
+  ownerId?: string;
+  kind?: string;
+  file?: { data: Uint8Array<ArrayBuffer>; name: string; type: string } | string;
+}
+
+function form(f: UploadFields): FormData {
+  const fd = new FormData();
+  if (f.ownerType !== undefined) fd.append("ownerType", f.ownerType);
+  if (f.ownerId !== undefined) fd.append("ownerId", f.ownerId);
+  if (f.kind !== undefined) fd.append("kind", f.kind);
+  if (typeof f.file === "string") fd.append("file", f.file);
+  else if (f.file) fd.append("file", new File([f.file.data], f.file.name, { type: f.file.type }));
+  return fd;
+}
+
+// ---------------------------------------------------------------------------
+// Sesi login per role
+// ---------------------------------------------------------------------------
+interface Session {
+  request(path: string, init?: { method?: string; headers?: Record<string, string>; body?: string }): Promise<Response>;
+  get(path: string): Promise<Response>;
+  head(path: string): Promise<Response>;
+  del(path: string): Promise<Response>;
+  upload(fields: UploadFields, extraHeaders?: Record<string, string>): Promise<Response>;
+}
+
+async function session(email: string, roles: StaffRole[]): Promise<Session> {
+  const password = "rahasia-uji-123";
+  const user = await createLoginAccount({ name: `Uji Lampiran ${roles.join("+") || "tanpa role"}`, email, password });
+  const [row] = await db.insert(staff).values({ name: user.name, userId: user.id }).returning();
+  if (roles.length) await db.insert(staffRoles).values(roles.map((role) => ({ staffId: row!.id, role })));
+
+  const res = await app.request("/api/auth/sign-in/email", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: ORIGIN },
+    body: JSON.stringify({ email, password }),
+  });
+  expect(res.status, await res.clone().text()).toBe(200);
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const headers = { cookie, origin: ORIGIN };
+  return {
+    request: async (path, init = {}) => app.request(path, { ...init, headers: { ...headers, ...init.headers } }),
+    get: async (path) => app.request(path, { headers }),
+    head: async (path) => app.request(path, { method: "HEAD", headers }),
+    del: async (path) => app.request(path, { method: "DELETE", headers }),
+    upload: async (fields, extra = {}) => app.request("/api/attachments", { method: "POST", headers: { ...headers, ...extra }, body: form(fields) }),
+  };
+}
+
+/** Semua file di folder upload uji ("YYYY-MM/<nama>"). */
+async function storedFiles(): Promise<string[]> {
+  const out: string[] = [];
+  let months: string[];
+  try {
+    months = await readdir(STORAGE_DIR);
+  } catch (e) {
+    if ((e as { code?: string }).code === "ENOENT") return out;
+    throw e;
+  }
+  for (const m of months) for (const f of await readdir(join(STORAGE_DIR, m))) out.push(`${m}/${f}`);
+  return out.sort();
+}
+
+const diskPath = (key: string) => join(STORAGE_DIR, ...key.split("/"));
+
+// ---------------------------------------------------------------------------
+// Data uji
+// ---------------------------------------------------------------------------
+let owner: Session;
+let admin: Session;
+let teknisi: Session;
+let kasir: Session;
+let noc: Session;
+let sales: Session;
+let noRole: Session;
+const ids = { rk: "", odp: "", customer: "", payment: "", workOrder: "", lead: "" };
+
+beforeAll(async () => {
+  // Pengaman: tes hanya boleh menulis ke folder temp, tidak pernah ke storage/ asli
+  if (!STORAGE_DIR.startsWith(resolve(tmpdir()))) throw new Error(`STORAGE_DIR uji harus di folder temp: ${STORAGE_DIR}`);
+  await rm(STORAGE_DIR, { recursive: true, force: true });
+
+  const [olt] = await db.insert(olts).values({ name: "OLT Lampiran Uji" }).returning();
+  const [pon] = await db.insert(ponPorts).values({ oltId: olt!.id, shelf: 1, slot: 1, port: 1, code: "1.1.1" }).returning();
+  const [area] = await db.insert(areas).values({ name: "Zona Lampiran Uji", shortCode: "ABC", ponPortId: pon!.id }).returning();
+  const [rk] = await db.insert(rks).values({ areaId: area!.id, rkNo: 1, code: "ABC 1.1.1.1" }).returning();
+  const [rkPort] = await db.insert(rkPorts).values({ rkId: rk!.id, portNo: 1 }).returning();
+  const [odp] = await db.insert(odps).values({ rkPortId: rkPort!.id, code: "ABC 1.1.1.1.1" }).returning();
+  const [customer] = await db.insert(customers).values({ code: "990001", name: "Pelanggan Contoh", phone: "081200000001" }).returning();
+  const [payment] = await db
+    .insert(payments)
+    .values({ code: "KW-UJI-0001", customerId: customer!.id, amount: 150_000, method: "transfer", source: "cashier" })
+    .returning();
+  const [wo] = await db.insert(workOrders).values({ code: "WO-UJI-0001", type: "psb", title: "PSB Pelanggan Contoh" }).returning();
+  const [lead] = await db.insert(leads).values({ source: "admin", name: "Calon Pelanggan Contoh", phone: "081200000002" }).returning();
+  Object.assign(ids, { rk: rk!.id, odp: odp!.id, customer: customer!.id, payment: payment!.id, workOrder: wo!.id, lead: lead!.id });
+
+  owner = await session("lampiran-owner@test.local", ["owner"]);
+  admin = await session("lampiran-admin@test.local", ["admin"]);
+  teknisi = await session("lampiran-teknisi@test.local", ["teknisi"]);
+  kasir = await session("lampiran-kasir@test.local", ["kasir"]);
+  noc = await session("lampiran-noc@test.local", ["noc"]);
+  sales = await session("lampiran-sales@test.local", ["sales"]);
+  noRole = await session("lampiran-tanpa-role@test.local", []);
+});
+
+afterAll(async () => {
+  await rm(STORAGE_DIR, { recursive: true, force: true });
+  await pool.end();
+});
+
+// ---------------------------------------------------------------------------
+// Tes
+// ---------------------------------------------------------------------------
+describe("lampiran: upload", () => {
+  let jpegId: string;
+
+  it("tanpa login ditolak", async () => {
+    const res = await app.request("/api/attachments", {
+      method: "POST",
+      headers: { origin: ORIGIN },
+      body: form({ ownerType: "rk", ownerId: ids.rk, kind: "install_inside", file: { data: JPEG, name: "a.jpg", type: "image/jpeg" } }),
+    });
+    expect(res.status).toBe(401);
+    expect((await app.request(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`)).status).toBe(401);
+    expect((await app.request(`/api/attachments/${randomUUID()}/file`)).status).toBe(401);
+  });
+
+  it("teknisi upload foto RK: nama file acak per bulan, nama dari klien diabaikan", async () => {
+    const res = await teknisi.upload({
+      ownerType: "rk",
+      ownerId: ids.rk,
+      kind: "install_inside",
+      file: { data: JPEG, name: "../../../etc/passwd.jpg", type: "image/jpeg" },
+    });
+    expect(res.status, await res.clone().text()).toBe(201);
+    const body = await j(res);
+    jpegId = body.id;
+    expect(body).toMatchObject({
+      ownerType: "rk",
+      ownerId: ids.rk,
+      kind: "install_inside",
+      source: "upload",
+      mimeType: "image/jpeg",
+      sizeBytes: JPEG.length,
+      isImage: true,
+      fileUrl: `/api/attachments/${body.id}/file`,
+      externalUrl: null,
+      uploadedByName: "Uji Lampiran teknisi",
+    });
+    expect(body).not.toHaveProperty("storageKey");
+
+    const [row] = await db.select().from(attachments).where(eq(attachments.id, body.id));
+    expect(row!.storageKey).toMatch(/^\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.jpg$/);
+    expect(new Uint8Array(await readFile(diskPath(row!.storageKey!)))).toEqual(JPEG);
+    expect((await storedFiles()).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+
+    const logs = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, "attachment"), eq(auditLogs.entityId, body.id)));
+    expect(logs.map((l) => l.action)).toEqual(["attachment.create"]);
+    expect(logs[0]!.actorLabel).toBe("Uji Lampiran teknisi");
+  });
+
+  it("jenis file diambil dari isi, bukan dari nama / Content-Type klien", async () => {
+    const res = await noc.upload({ ownerType: "odp", ownerId: ids.odp, kind: "install_far", file: { data: PNG, name: "foto.jpg", type: "image/jpeg" } });
+    expect(res.status).toBe(201);
+    const body = await j(res);
+    expect(body.mimeType).toBe("image/png");
+    const [row] = await db.select().from(attachments).where(eq(attachments.id, body.id));
+    expect(row!.storageKey!.endsWith(".png")).toBe(true);
+  });
+
+  it("menolak file terlalu besar, jenis palsu, SVG, dan file kosong tanpa menyimpan apa pun", async () => {
+    const before = await storedFiles();
+    const up = (data: Uint8Array<ArrayBuffer>, name: string, type: string) =>
+      teknisi.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file: { data, name, type } });
+
+    const big = await up(jpegOfSize(MAX_BYTES + 1), "besar.jpg", "image/jpeg");
+    expect(big.status).toBe(413);
+    expect((await j(big)).error).toBe("Ukuran file melebihi batas 1 MB");
+    // jauh di atas batas: dihentikan body limit sebelum diparse
+    const huge = await up(jpegOfSize(MAX_BYTES + 200 * 1024), "besar-sekali.jpg", "image/jpeg");
+    expect(huge.status).toBe(413);
+    expect((await j(huge)).error).toBe("Ukuran file melebihi batas 1 MB");
+
+    const html = await up(HTML, "foto.jpg", "image/jpeg");
+    expect(html.status).toBe(415);
+    expect((await j(html)).error).toContain("Jenis file tidak didukung");
+    expect((await up(SVG, "logo.svg", "image/svg+xml")).status).toBe(415);
+    expect((await up(new Uint8Array(), "kosong.jpg", "image/jpeg")).status).toBe(400);
+
+    expect(await storedFiles()).toEqual(before);
+  });
+
+  it("validasi jenis pemilik, jenis lampiran, ID pemilik, dan field file", async () => {
+    const file = { data: JPEG, name: "a.jpg", type: "image/jpeg" };
+    const issuesOf = async (r: Promise<Response>) => {
+      const res = await r;
+      expect(res.status).toBe(400);
+      return ((await res.json()) as { issues: { path: string }[] }).issues.map((i) => i.path);
+    };
+
+    expect(await issuesOf(admin.upload({ ownerType: "user", ownerId: ids.rk, kind: "other", file }))).toContain("ownerType");
+    expect(await issuesOf(admin.upload({ ownerType: "rk", ownerId: ids.rk, kind: "selfie", file }))).toContain("kind");
+    // jenis sah, tapi bukan untuk RK
+    expect(await issuesOf(admin.upload({ ownerType: "rk", ownerId: ids.rk, kind: "transfer_proof", file }))).toEqual(["kind"]);
+    expect(await issuesOf(admin.upload({ ownerType: "rk", ownerId: "bukan-uuid", kind: "other", file }))).toContain("ownerId");
+    expect(await issuesOf(admin.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other" }))).toContain("file");
+    expect(await issuesOf(admin.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file: "bukan file" }))).toContain("file");
+
+    // bukan multipart
+    const json = await admin.request("/api/attachments", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ownerType: "rk", ownerId: ids.rk, kind: "other" }),
+    });
+    expect(json.status).toBe(400);
+
+    const missing = await admin.upload({ ownerType: "rk", ownerId: randomUUID(), kind: "other", file });
+    expect(missing.status).toBe(404);
+    expect((await j(missing)).error).toBe("RK tidak ditemukan");
+    expect((await admin.upload({ ownerType: "payment", ownerId: ids.rk, kind: "transfer_proof", file })).status).toBe(404);
+  });
+
+  it("kiriman dari origin lain ditolak (CSRF)", async () => {
+    const file = { data: JPEG, name: "a.jpg", type: "image/jpeg" };
+    const res = await admin.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file }, { origin: "http://contoh-jahat.test" });
+    expect(res.status).toBe(403);
+  });
+
+  it("role per jenis pemilik", async () => {
+    const file = { data: JPEG, name: "a.jpg", type: "image/jpeg" };
+    expect((await sales.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file })).status).toBe(403);
+    expect((await kasir.upload({ ownerType: "odp", ownerId: ids.odp, kind: "other", file })).status).toBe(403);
+    expect((await teknisi.upload({ ownerType: "payment", ownerId: ids.payment, kind: "transfer_proof", file })).status).toBe(403);
+    expect((await noc.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "before", file })).status).toBe(403);
+    expect((await noRole.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file })).status).toBe(403);
+
+    const pdf = await kasir.upload({ ownerType: "payment", ownerId: ids.payment, kind: "transfer_proof", file: { data: PDF, name: "bukti.pdf", type: "application/pdf" } });
+    expect(pdf.status).toBe(201);
+    expect(await j(pdf)).toMatchObject({ mimeType: "application/pdf", isImage: false });
+    expect((await teknisi.upload({ ownerType: "customer", ownerId: ids.customer, kind: "house", file })).status).toBe(201);
+    expect((await teknisi.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "after", file })).status).toBe(201);
+    const webp = await sales.upload({ ownerType: "lead", ownerId: ids.lead, kind: "ktp", file: { data: WEBP, name: "ktp.webp", type: "image/webp" } });
+    expect(webp.status).toBe(201);
+    expect((await j(webp)).mimeType).toBe("image/webp");
+    expect((await owner.upload({ ownerType: "lead", ownerId: ids.lead, kind: "house", file })).status).toBe(201);
+  });
+
+  it("batas upload untuk browser", async () => {
+    const limits = await j(teknisi.get("/api/attachments/limits"));
+    expect(limits).toMatchObject({ maxMb: 1, maxBytes: MAX_BYTES });
+    expect(limits.mimeTypes).toContain("image/jpeg");
+    expect(limits.mimeTypes).not.toContain("image/svg+xml");
+  });
+
+  describe("daftar & unduh", () => {
+    let driveId: string;
+
+    it("daftar berisi upload & link Google Drive hasil migrasi; tanpa storageKey", async () => {
+      const [drive] = await db
+        .insert(attachments)
+        .values({ ownerType: "rk", ownerId: ids.rk, kind: "install_far", externalUrl: "https://drive.google.com/open?id=CONTOH-123" })
+        .returning();
+      driveId = drive!.id;
+      await db.insert(attachments).values({ ownerType: "rk", ownerId: ids.rk, kind: "wo_location", externalUrl: "javascript:alert(1)" });
+
+      const res = await teknisi.get(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`);
+      expect(res.status).toBe(200);
+      const list = await j(res);
+      expect(list).toHaveLength(3);
+      expect(JSON.stringify(list)).not.toContain("storageKey");
+      const byKind = Object.fromEntries(list.map((a: { kind: string }) => [a.kind, a]));
+      expect(byKind.install_inside).toMatchObject({ id: jpegId, source: "upload", isImage: true });
+      expect(byKind.install_far).toMatchObject({
+        source: "external",
+        externalUrl: "https://drive.google.com/open?id=CONTOH-123",
+        fileUrl: null,
+        isImage: false,
+      });
+      // URL selain http/https tidak pernah dikirim ke browser
+      expect(byKind.wo_location).toMatchObject({ source: "external", externalUrl: null });
+
+      expect((await kasir.get(`/api/attachments?ownerType=payment&ownerId=${ids.payment}`)).status).toBe(200);
+      expect((await sales.get(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`)).status).toBe(403);
+      expect((await teknisi.get(`/api/attachments?ownerType=payment&ownerId=${ids.payment}`)).status).toBe(403);
+      expect((await teknisi.get(`/api/attachments?ownerType=rk`)).status).toBe(400);
+      expect((await teknisi.get(`/api/attachments?ownerType=pengguna&ownerId=${ids.rk}`)).status).toBe(400);
+    });
+
+    it("unduh file dengan header aman", async () => {
+      const res = await teknisi.get(`/api/attachments/${jpegId}/file`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("image/jpeg");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("content-disposition")).toMatch(/^inline; filename="rk-install-inside-[0-9a-f]{8}\.jpg"$/);
+      expect(res.headers.get("cache-control")).toMatch(/^private\b/);
+      expect(res.headers.get("content-security-policy")).toContain("sandbox");
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
+
+      const head = await teknisi.head(`/api/attachments/${jpegId}/file`);
+      expect(head.status).toBe(200);
+      expect(head.headers.get("content-length")).toBe(String(JPEG.length));
+
+      const pdfRow = (await j(kasir.get(`/api/attachments?ownerType=payment&ownerId=${ids.payment}`)))[0];
+      const pdf = await kasir.get(pdfRow.fileUrl);
+      expect(pdf.headers.get("content-type")).toBe("application/pdf");
+      expect(pdf.headers.get("content-disposition")).toMatch(/^inline; filename="payment-transfer-proof-[0-9a-f]{8}\.pdf"$/);
+      expect(new Uint8Array(await pdf.arrayBuffer())).toEqual(PDF);
+    });
+
+    it("link eksternal tidak pernah diambil server; akses file mengikuti role", async () => {
+      const ext = await teknisi.get(`/api/attachments/${driveId}/file`);
+      expect(ext.status).toBe(404);
+      expect((await j(ext)).error).toContain("link eksternal");
+
+      expect((await sales.get(`/api/attachments/${jpegId}/file`)).status).toBe(403);
+      expect((await kasir.get(`/api/attachments/${jpegId}/file`)).status).toBe(403);
+      expect((await teknisi.get(`/api/attachments/${randomUUID()}/file`)).status).toBe(404);
+      expect((await teknisi.get(`/api/attachments/bukan-uuid/file`)).status).toBe(400);
+
+      // jenis pemilik di luar daftar (data lama): hanya owner/super admin
+      const [legacy] = await db
+        .insert(attachments)
+        .values({ ownerType: "arsip_lama", ownerId: randomUUID(), kind: "other", externalUrl: "https://contoh.test/x.jpg" })
+        .returning();
+      expect((await admin.get(`/api/attachments/${legacy!.id}/file`)).status).toBe(403);
+      expect((await owner.get(`/api/attachments/${legacy!.id}/file`)).status).toBe(404);
+    });
+
+    it("file yang hilang dari penyimpanan -> 404, bukan error server", async () => {
+      const up = await j(teknisi.upload({ ownerType: "odp", ownerId: ids.odp, kind: "other", file: { data: JPEG, name: "x.jpg", type: "image/jpeg" } }));
+      const [row] = await db.select().from(attachments).where(eq(attachments.id, up.id));
+      await unlink(diskPath(row!.storageKey!));
+      const res = await teknisi.get(`/api/attachments/${up.id}/file`);
+      expect(res.status).toBe(404);
+      expect((await j(res)).error).toContain("tidak ditemukan di penyimpanan");
+    });
+  });
+});
+
+describe("lampiran: hapus", () => {
+  it("hanya admin; baris & file terhapus; tercatat di audit log", async () => {
+    const up = await j(teknisi.upload({ ownerType: "rk", ownerId: ids.rk, kind: "power_reading", file: { data: JPEG, name: "r.jpg", type: "image/jpeg" } }));
+    const [row] = await db.select().from(attachments).where(eq(attachments.id, up.id));
+    const key = row!.storageKey!;
+
+    expect((await teknisi.del(`/api/attachments/${up.id}`)).status).toBe(403);
+    expect((await noc.del(`/api/attachments/${up.id}`)).status).toBe(403);
+    const res = await admin.del(`/api/attachments/${up.id}`);
+    expect(res.status).toBe(204);
+
+    expect(await db.select().from(attachments).where(eq(attachments.id, up.id))).toEqual([]);
+    await expect(readFile(diskPath(key))).rejects.toMatchObject({ code: "ENOENT" });
+    const logs = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, "attachment"), eq(auditLogs.entityId, up.id)));
+    expect(logs.map((l) => l.action).sort()).toEqual(["attachment.create", "attachment.delete"]);
+    expect(logs.find((l) => l.action === "attachment.delete")?.actorLabel).toBe("Uji Lampiran admin");
+
+    expect((await admin.get(`/api/attachments/${up.id}/file`)).status).toBe(404);
+    expect((await admin.del(`/api/attachments/${up.id}`)).status).toBe(404);
+  });
+
+  it("link eksternal bisa dihapus admin", async () => {
+    const [ext] = await db
+      .insert(attachments)
+      .values({ ownerType: "odp", ownerId: ids.odp, kind: "wo_location", externalUrl: "https://drive.google.com/open?id=CONTOH-456" })
+      .returning();
+    expect((await admin.del(`/api/attachments/${ext!.id}`)).status).toBe(204);
+  });
+});

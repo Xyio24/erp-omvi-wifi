@@ -1,0 +1,243 @@
+/**
+ * Lampiran: foto lapangan RK/ODP, KTP, foto rumah, bukti transfer, foto work order.
+ *
+ * - File disimpan lewat StorageAdapter (disk lokal sekarang, S3-compatible nanti).
+ * - Jenis file ditentukan dari MAGIC BYTES, bukan nama file / Content-Type kiriman klien.
+ * - Akses per jenis pemilik (ownerType) mengikuti ATTACHMENT_OWNERS di @omvi/core.
+ * - Link Google Drive hasil migrasi (externalUrl) hanya dikembalikan sebagai link:
+ *   server TIDAK PERNAH mengambil atau mem-proxy URL eksternal.
+ */
+import {
+  ATTACHMENT_DELETE_ROLES,
+  ATTACHMENT_KIND_KEYS,
+  ATTACHMENT_OWNER_TYPES,
+  ATTACHMENT_OWNERS,
+  attachmentFileName,
+  detectFileType,
+  isAttachmentKindAllowed,
+  isAttachmentOwnerType,
+  isImageMimeType,
+  isUploadMimeType,
+  safeExternalUrl,
+  UPLOAD_FILE_TYPES,
+  uploadTypesLabel,
+  type AttachmentOwnerType,
+} from "@omvi/core";
+import {
+  and,
+  asc,
+  attachments,
+  customers,
+  eq,
+  getTableColumns,
+  leads,
+  odps,
+  payments,
+  rks,
+  user as userTable,
+  workOrders,
+} from "@omvi/db";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { csrf } from "hono/csrf";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod";
+import { db } from "../db";
+import { env, webOrigins } from "../env";
+import { audit } from "../lib/audit";
+import { createLocalStorage } from "../lib/storage";
+import { uuidParam, v } from "../lib/validate";
+import { hasRole, requireRole } from "../middleware/auth";
+import type { AuthedEnv, CurrentUser } from "../types";
+
+const storage = createLocalStorage(env.STORAGE_DIR);
+
+const MAX_BYTES = Math.floor(env.MAX_UPLOAD_MB * 1024 * 1024);
+/** Ruang untuk header multipart & field teks di luar isi file. */
+const MULTIPART_OVERHEAD = 64 * 1024;
+const TOO_LARGE = `Ukuran file melebihi batas ${env.MAX_UPLOAD_MB} MB`;
+
+/** Semua role yang boleh upload ke salah satu jenis pemilik (saringan awal sebelum body dibaca). */
+const ANY_UPLOAD_ROLE = [...new Set(Object.values(ATTACHMENT_OWNERS).flatMap((o) => o.roles))];
+
+/** Tabel pemilik: lampiran hanya boleh menempel ke baris yang benar-benar ada. */
+const OWNER_TABLES = {
+  customer: customers,
+  rk: rks,
+  odp: odps,
+  payment: payments,
+  work_order: workOrders,
+  lead: leads,
+} as const satisfies Record<AttachmentOwnerType, unknown>;
+
+/** CSP untuk gambar yang dibuka langsung di tab: tanpa skrip, tanpa konten lain. */
+const IMAGE_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+
+// ---------------------------------------------------------------------------
+// Skema input
+// ---------------------------------------------------------------------------
+
+const ownerTypeSchema = z.enum(ATTACHMENT_OWNER_TYPES, "Jenis pemilik lampiran tidak dikenal");
+const ownerIdSchema = z.uuid("ID pemilik tidak valid");
+
+const UploadForm = z
+  .object({
+    ownerType: ownerTypeSchema,
+    ownerId: ownerIdSchema,
+    kind: z.enum(ATTACHMENT_KIND_KEYS, "Jenis lampiran tidak dikenal"),
+    // Instance Blob/File dari parser multipart; field ganda (array) ditolak
+    file: z.custom<File>((f) => f instanceof Blob, "File wajib diisi (satu file per upload)"),
+  })
+  .refine((f) => isAttachmentKindAllowed(f.ownerType, f.kind), {
+    message: "Jenis lampiran tidak sesuai untuk pemilik ini",
+    path: ["kind"],
+  });
+
+const ListQuery = z.object({ ownerType: ownerTypeSchema, ownerId: ownerIdSchema });
+
+// ---------------------------------------------------------------------------
+// Helper
+// ---------------------------------------------------------------------------
+
+type AttachmentRow = typeof attachments.$inferSelect;
+
+/** Jenis pemilik di luar daftar (data lama) hanya boleh dibuka owner/super admin. */
+function canAccess(user: CurrentUser, ownerType: string): boolean {
+  return hasRole(user, isAttachmentOwnerType(ownerType) ? ATTACHMENT_OWNERS[ownerType].roles : []);
+}
+
+function assertCanAccess(user: CurrentUser, ownerType: string): void {
+  if (!canAccess(user, ownerType)) throw new HTTPException(403, { message: "Anda tidak punya akses ke lampiran ini" });
+}
+
+async function ownerExists(ownerType: AttachmentOwnerType, ownerId: string): Promise<boolean> {
+  const table = OWNER_TABLES[ownerType];
+  const rows = await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId)).limit(1);
+  return rows.length > 0;
+}
+
+/** Bentuk respons: storageKey (path internal) tidak pernah dikirim ke klien. */
+function toPublic(r: AttachmentRow & { uploadedByName: string | null }) {
+  const uploaded = Boolean(r.storageKey);
+  return {
+    id: r.id,
+    ownerType: r.ownerType,
+    ownerId: r.ownerId,
+    kind: r.kind,
+    source: uploaded ? ("upload" as const) : ("external" as const),
+    mimeType: r.mimeType,
+    sizeBytes: r.sizeBytes,
+    isImage: uploaded && isImageMimeType(r.mimeType),
+    fileUrl: uploaded ? `/api/attachments/${r.id}/file` : null,
+    externalUrl: uploaded ? null : safeExternalUrl(r.externalUrl),
+    uploadedByName: r.uploadedByName,
+    createdAt: r.createdAt,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Routes
+// ---------------------------------------------------------------------------
+
+export const attachmentRoutes = new Hono<AuthedEnv>()
+  /** Batas upload untuk ditampilkan & dicek lebih dulu di browser. */
+  .get("/limits", (c) => c.json({ maxBytes: MAX_BYTES, maxMb: env.MAX_UPLOAD_MB, mimeTypes: Object.keys(UPLOAD_FILE_TYPES) }))
+
+  .get("/", v("query", ListQuery), async (c) => {
+    const { ownerType, ownerId } = c.req.valid("query");
+    assertCanAccess(c.get("user"), ownerType);
+    const rows = await db
+      .select({ ...getTableColumns(attachments), uploadedByName: userTable.name })
+      .from(attachments)
+      .leftJoin(userTable, eq(userTable.id, attachments.uploadedBy))
+      .where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId)))
+      .orderBy(asc(attachments.createdAt), asc(attachments.id));
+    return c.json(rows.map(toPublic));
+  })
+
+  .post(
+    "/",
+    // multipart/form-data tidak memicu preflight CORS: tolak kiriman dari origin lain
+    csrf({ origin: webOrigins }),
+    requireRole(...ANY_UPLOAD_ROLE),
+    bodyLimit({ maxSize: MAX_BYTES + MULTIPART_OVERHEAD, onError: (c) => c.json({ error: TOO_LARGE }, 413) }),
+    v("form", UploadForm),
+    async (c) => {
+      const { ownerType, ownerId, kind, file } = c.req.valid("form");
+      const user = c.get("user");
+      assertCanAccess(user, ownerType);
+      if (file.size === 0) throw new HTTPException(400, { message: "File kosong" });
+      if (file.size > MAX_BYTES) throw new HTTPException(413, { message: TOO_LARGE });
+
+      const data = new Uint8Array(await file.arrayBuffer());
+      const type = detectFileType(data);
+      if (!type) throw new HTTPException(415, { message: `Jenis file tidak didukung. Gunakan ${uploadTypesLabel()}.` });
+      if (!(await ownerExists(ownerType, ownerId))) {
+        throw new HTTPException(404, { message: `${ATTACHMENT_OWNERS[ownerType].label} tidak ditemukan` });
+      }
+
+      const stored = await storage.put(data, { ext: type.ext, contentType: type.mime });
+      try {
+        const row = await db.transaction(async (tx) => {
+          const [created] = await tx
+            .insert(attachments)
+            .values({ ownerType, ownerId, kind, storageKey: stored.key, mimeType: type.mime, sizeBytes: stored.size, uploadedBy: user.id })
+            .returning();
+          await audit(c, tx, { action: "attachment.create", entityType: "attachment", entityId: created!.id, after: created });
+          return created!;
+        });
+        return c.json(toPublic({ ...row, uploadedByName: user.name }), 201);
+      } catch (e) {
+        // Jangan tinggalkan file tanpa baris database
+        await storage.delete(stored.key).catch(() => undefined);
+        throw e;
+      }
+    },
+  )
+
+  .get("/:id/file", v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const [row] = await db.select().from(attachments).where(eq(attachments.id, id));
+    if (!row) throw new HTTPException(404, { message: "Lampiran tidak ditemukan" });
+    assertCanAccess(c.get("user"), row.ownerType);
+    if (!row.storageKey) {
+      throw new HTTPException(404, { message: "Lampiran ini berupa link eksternal; buka lewat link-nya" });
+    }
+
+    const file = await storage.stream(row.storageKey);
+    if (!file) throw new HTTPException(404, { message: "File lampiran tidak ditemukan di penyimpanan" });
+
+    const mime = isUploadMimeType(row.mimeType) ? row.mimeType : "application/octet-stream";
+    const headers: Record<string, string> = {
+      "Content-Type": mime,
+      "Content-Length": String(file.size),
+      "Content-Disposition": `${mime === "application/octet-stream" ? "attachment" : "inline"}; filename="${attachmentFileName(row)}"`,
+      "X-Content-Type-Options": "nosniff",
+      // File tidak pernah ditimpa (nama acak), jadi aman di-cache, tapi hanya di browser pengguna
+      "Cache-Control": "private, max-age=86400",
+    };
+    if (isImageMimeType(mime)) headers["Content-Security-Policy"] = IMAGE_CSP;
+
+    if (c.req.method === "HEAD") {
+      await file.body.cancel();
+      return c.body(null, 200, headers);
+    }
+    return c.body(file.body, 200, headers);
+  })
+
+  .delete("/:id", requireRole(...ATTACHMENT_DELETE_ROLES), v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const before = await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(attachments).where(eq(attachments.id, id)).for("update");
+      if (!row) throw new HTTPException(404, { message: "Lampiran tidak ditemukan" });
+      assertCanAccess(c.get("user"), row.ownerType);
+      await tx.delete(attachments).where(eq(attachments.id, id));
+      await audit(c, tx, { action: "attachment.delete", entityType: "attachment", entityId: id, before: row });
+      return row;
+    });
+    // File dihapus setelah commit: bila gagal, yang tersisa hanya file yatim (bukan baris tanpa file)
+    if (before.storageKey) {
+      await storage.delete(before.storageKey).catch((e: unknown) => console.error("Gagal menghapus file lampiran", before.id, e));
+    }
+    return c.body(null, 204);
+  });

@@ -1,0 +1,23 @@
+{
+  "name": "omvi-erp",
+  "private": true,
+  "description": "ERP ISP OMVI NET: pelanggan, work order, billing, inventaris, keuangan, NOC & peta jaringan FTTH",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "corepack pnpm -r --parallel --filter \"./apps/*\" dev",
+    "build": "corepack pnpm -r build",
+    "test": "corepack pnpm -r test",
+    "typecheck": "corepack pnpm -r typecheck",
+    "infra:up": "docker compose -f infra/docker-compose.yml --env-file .env up -d --wait",
+    "infra:up:wa": "docker compose -f infra/docker-compose.yml --env-file .env --profile wa up -d --wait",
+    "infra:down": "docker compose -f infra/docker-compose.yml --env-file .env --profile wa down",
+    "infra:logs": "docker compose -f infra/docker-compose.yml --env-file .env logs -f --tail 100",
+    "db:generate": "corepack pnpm --filter @omvi/db generate",
+    "db:migrate": "corepack pnpm --filter @omvi/db migrate",
+    "db:seed": "corepack pnpm --filter @omvi/db seed",
+    "db:studio": "corepack pnpm --filter @omvi/db studio"
+  }
+}

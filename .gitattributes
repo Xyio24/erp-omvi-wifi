@@ -1,0 +1,13 @@
+# Normalisasi akhir baris: semua file teks disimpan LF di repo
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff2 binary
+
+# Lockfile & migrasi hasil generate tidak perlu di-diff panjang di review
+pnpm-lock.yaml linguist-generated=true -diff
+packages/db/migrations/meta/*.json linguist-generated=true

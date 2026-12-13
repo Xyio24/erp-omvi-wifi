@@ -1,0 +1,51 @@
+# --- Dependensi & hasil build ---
+node_modules/
+dist/
+build/
+coverage/
+.turbo/
+.vite/
+*.tsbuildinfo
+*.log
+
+# --- Rahasia & konfigurasi lokal (repo ini PUBLIK) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+*.kdbx
+secrets/
+credentials*.json
+service-account*.json
+.npmrc
+cloudflared/*.json
+.claude/settings.local.json
+
+# --- Data pelanggan: JANGAN di-commit ---
+# Export spreadsheet/impor berisi data pribadi (nama, no WA, alamat, koordinat rumah)
+data/
+*.xlsx
+*.xls
+*.csv
+*.ods
+*.sql.gz
+*.dump
+
+# --- File upload, backup & sesi WhatsApp lokal ---
+storage/
+backups/
+.sessions/
+
+# --- Editor & OS ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

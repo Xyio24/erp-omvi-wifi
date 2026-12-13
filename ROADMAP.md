@@ -23,10 +23,28 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
 ## Sedang dikerjakan
 
-🔄 **Fase 2: data pelanggan**: halaman daftar & profil pelanggan, lalu migrasi
-DB Pelanggan Active (pelanggan, layanan, port ODP, ONU) dari spreadsheet.
+Pengerjaan dibagi per **gelombang**. Modul yang tidak saling bergantung dibangun paralel,
+lalu digabung, dites penuh, di-review, dan diperbaiki sebelum di-push.
 
-**Berikutnya:** work order + PWA teknisi, kirim WhatsApp via WAHA.
+🔄 **Gelombang 1** (dibangun paralel):
+- Pelanggan & layanan (daftar, profil 360°, ID pelanggan, port ODP, PPPoE)
+- Lead & sales + cek coverage ODP
+- Upload foto & lampiran (penyimpanan lokal)
+- WhatsApp: antrean pesan (worker), WAHA, mode manual, log pesan
+- Driver MikroTik (RouterOS API) & driver OLT ZTE C320/C300 (dengan simulator untuk tes)
+- Artefak deploy produksi (Docker, Caddy, Cloudflare Tunnel, backup, hardening server)
+- Skrip migrasi data pelanggan (dry-run)
+
+**Berikutnya:** work order + PWA teknisi, kasir & billing, integrasi MikroTik, keuangan, inventaris, NOC.
+
+## Butuh keputusan Anda
+
+Pertanyaan yang muncul selama pengerjaan dikumpulkan di sini. Selama belum diputuskan,
+dipakai pilihan paling aman (fitur nonaktif / dry-run).
+
+| # | Pertanyaan | Sementara dipakai |
+|---|---|---|
+| 1 | Merge PR #1 Dependabot: Valkey 8 → 9 (versi mayor)? | Tetap Valkey 8 |
 
 ---
 
@@ -118,3 +136,4 @@ DB Pelanggan Active (pelanggan, layanan, port ODP, ONU) dari spreadsheet.
 | 14 Des 2026 | Repo publik: data asli dibersihkan, CI + gitleaks + Dependabot + CodeQL aktif |
 | 14 Des 2026 | Skrip migrasi topologi selesai: dry-run data asli lolos tanpa error (1 area, 1 RK, 5 ODP, 24 ID pelanggan) |
 | 14 Des 2026 | Dependabot alert esbuild (GHSA-67mh-4wv8-2f99) ditutup |
+| 14 Des 2026 | Data topologi asli dimigrasikan ke database lokal (1 OLT, 1 area, 1 RK, 5 ODP, 18 foto, 54 titik redaman) |

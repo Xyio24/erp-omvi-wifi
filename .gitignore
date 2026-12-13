@@ -27,6 +27,7 @@ service-account*.json
 .npmrc
 cloudflared/*.json
 .claude/settings.local.json
+.claude/worktrees/
 
 # --- Data pelanggan: JANGAN di-commit ---
 # Export spreadsheet/impor berisi data pribadi (nama, no WA, alamat, koordinat rumah)

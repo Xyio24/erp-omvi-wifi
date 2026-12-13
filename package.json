@@ -18,6 +18,7 @@
     "db:generate": "corepack pnpm --filter @omvi/db generate",
     "db:migrate": "corepack pnpm --filter @omvi/db migrate",
     "db:seed": "corepack pnpm --filter @omvi/db seed",
-    "db:studio": "corepack pnpm --filter @omvi/db studio"
+    "db:studio": "corepack pnpm --filter @omvi/db studio",
+    "migrate:sheets": "corepack pnpm --filter @omvi/migrate-sheets migrate"
   }
 }

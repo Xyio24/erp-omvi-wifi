@@ -334,7 +334,9 @@ describe("lampiran: upload", () => {
       fileUrl: ktpUrl,
       isImage: true,
     });
-    expect((await admin.get(ktpUrl)).status).toBe(200);
+    const adminRes = await admin.get(ktpUrl);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers.get("cache-control")).toBe("private, no-store");
     expect((await owner.get(ktpUrl)).status).toBe(200);
 
     // KTP calon pelanggan yang diunggah sales juga tertutup bagi sales

@@ -229,8 +229,9 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       "Content-Length": String(file.size),
       "Content-Disposition": `${mime === "application/octet-stream" ? "attachment" : "inline"}; filename="${attachmentFileName(row)}"`,
       "X-Content-Type-Options": "nosniff",
-      // File tidak pernah ditimpa (nama acak), jadi aman di-cache, tapi hanya di browser pengguna
-      "Cache-Control": "private, max-age=86400",
+      // File tidak pernah ditimpa (nama acak), jadi aman di-cache, tapi hanya di browser pengguna.
+      // Data pribadi (KTP) tidak disimpan di cache supaya tidak terbuka bagi pengguna lain di PC bersama.
+      "Cache-Control": restrictedKindRoles(row.kind) ? "private, no-store" : "private, max-age=86400",
     };
     if (isImageMimeType(mime)) headers["Content-Security-Policy"] = IMAGE_CSP;
 

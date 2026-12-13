@@ -51,6 +51,11 @@ export const SETTING_SCHEMAS = {
       dailyLimit: z.number().int().min(1).max(5000),
     })
     .refine((w) => w.minDelaySec <= w.maxDelaySec, "jeda minimum harus ≤ jeda maksimum"),
+  /** Cek coverage lead: ODP aktif dengan port kosong dalam radius ini dianggap meng-cover. */
+  coverage: z.object({
+    maxDistanceM: z.number().int().min(10).max(5000),
+    maxResults: z.number().int().min(1).max(20),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -60,6 +65,12 @@ export async function getSetting<K extends SettingKey>(key: K): Promise<SettingV
   const [row] = await db.select().from(settings).where(eq(settings.key, key));
   if (!row) throw new HTTPException(500, { message: `Pengaturan '${key}' belum di-seed` });
   return SETTING_SCHEMAS[key].parse(row.value) as SettingValue<K>;
+}
+
+/** Seperti getSetting, tetapi memakai nilai bawaan bila kunci belum di-seed (mis. pengaturan baru setelah update). */
+export async function getSettingOrDefault<K extends SettingKey>(key: K, fallback: SettingValue<K>): Promise<SettingValue<K>> {
+  const [row] = await db.select().from(settings).where(eq(settings.key, key));
+  return row ? (SETTING_SCHEMAS[key].parse(row.value) as SettingValue<K>) : fallback;
 }
 
 const keyParam = z.object({ key: z.enum(Object.keys(SETTING_SCHEMAS) as [SettingKey, ...SettingKey[]]) });

@@ -1,0 +1,113 @@
+/**
+ * Seed data referensi. Idempoten: baris yang sudah ada TIDAK ditimpa,
+ * jadi perubahan dari menu Pengaturan/Template Pesan aman saat seed dijalankan ulang.
+ */
+import { DEFAULT_CUSTOMER_ID_STRATEGY, DEFAULT_MESSAGE_TEMPLATES } from "@omvi/core";
+import type { Db } from "./index";
+import { cashAccounts, cashCategories, messageTemplates, ontModels, packages, settings, waTargets } from "./schema";
+
+const PACKAGES = [
+  { name: "7 Mbps", speedMbps: 7, price: 100_000 },
+  { name: "15 Mbps", speedMbps: 15, price: 120_000 },
+  { name: "30 Mbps", speedMbps: 30, price: 150_000 },
+  { name: "50 Mbps", speedMbps: 50, price: 175_000 },
+  { name: "100 Mbps", speedMbps: 100, price: 250_000 },
+];
+
+/** Dari sheet STOCK "Bank". Counter (lastNumber) diisi oleh skrip migrasi. */
+const ONT_MODELS = [
+  { name: "ZTE F609 - V1", prefix: "F609V1", brand: "ZTE", category: "ZTE Single-Band" },
+  { name: "ZTE F609 - V2", prefix: "F609V2", brand: "ZTE", category: "ZTE Single-Band" },
+  { name: "ZTE F609 - V3", prefix: "F609V3", brand: "ZTE", category: "ZTE Single-Band" },
+  { name: "ZTE F670L - 5G", prefix: "F670L", brand: "ZTE", category: "ZTE Dual-Band" },
+  { name: "ZTE F672Y", prefix: "F672Y", brand: "ZTE", category: "ZTE Single-Band" },
+  { name: "HUAWEI HG8145V5", prefix: "HGV5", brand: "HUAWEI", category: "Huawei Dual-Band" },
+  { name: "HUAWEI EG8145V5", prefix: "EGV5", brand: "HUAWEI", category: "Huawei Dual-Band" },
+  { name: "HUAWEI HG8245H5", prefix: "HG45", brand: "HUAWEI", category: "Huawei Dual-Band" },
+];
+
+const CASH_ACCOUNTS = [
+  { name: "Kas Tunai", type: "cash" as const },
+  { name: "Rekening Transfer", type: "bank" as const },
+];
+
+const CASH_CATEGORIES = [
+  { name: "Pembayaran Pelanggan", direction: "in" as const, system: true },
+  { name: "Biaya Pasang Baru", direction: "in" as const, system: false },
+  { name: "Transfer Antar Akun", direction: "both" as const, system: true },
+  { name: "Fee Teknisi PSB", direction: "out" as const, system: false },
+  { name: "Fee AE/Sales", direction: "out" as const, system: false },
+  { name: "Cashback Pelanggan", direction: "out" as const, system: false },
+  { name: "Pembelian Material", direction: "out" as const, system: false },
+  { name: "Kasbon", direction: "both" as const, system: false },
+  { name: "Operasional", direction: "out" as const, system: false },
+  { name: "Lainnya", direction: "both" as const, system: false },
+];
+
+const WA_TARGETS = [
+  { key: "technician_group", name: "Grup Teknisi" },
+  { key: "noc_group", name: "Grup NOC" },
+];
+
+const SETTINGS: Record<string, unknown> = {
+  company: {
+    name: process.env.COMPANY_NAME ?? "OMVI NET",
+    /** Isi variabel {{info_rekening}}. Sengaja tidak di-hardcode: diisi dari env atau menu Pengaturan. */
+    bankInfo: process.env.COMPANY_BANK_INFO ?? "",
+    phone: process.env.COMPANY_PHONE ?? "",
+  },
+  customer_id: { strategy: DEFAULT_CUSTOMER_ID_STRATEGY },
+  billing: { mode: "rolling", cycleDays: 30 },
+  isolation: {
+    /** Mati sampai integrasi MikroTik diverifikasi. */
+    autoIsolate: false,
+    isolateProfile: "ISOLIR",
+    graceMonths: 3,
+    runAt: "00:05",
+  },
+  reminders: { offsetsDays: [2, 1], sendAt: "09:00" },
+  optical_thresholds: { rxWarnDbm: -25, rxCritDbm: -27, rxHighDbm: -8, baselineDropDb: 2 },
+  provisioning: {
+    dryRun: true,
+    pppoeVlan: 666,
+    hotspotVlan: 999,
+    vlanProfile: "omvinet666",
+    tcontProfile: "100M",
+    ssidPrefix: "OMVI-",
+  },
+  whatsapp: { autoEnabled: false, minDelaySec: 5, maxDelaySec: 20, dailyLimit: 200 },
+};
+
+/** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */
+export async function seedDatabase(db: Db): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(packages)
+      .values(PACKAGES.map((p, i) => ({ ...p, mikrotikProfile: p.name, sortOrder: i + 1 })))
+      .onConflictDoNothing({ target: packages.name });
+
+    await tx.insert(ontModels).values(ONT_MODELS).onConflictDoNothing();
+    await tx.insert(cashAccounts).values(CASH_ACCOUNTS).onConflictDoNothing({ target: cashAccounts.name });
+    await tx.insert(cashCategories).values(CASH_CATEGORIES).onConflictDoNothing({ target: cashCategories.name });
+    await tx.insert(waTargets).values(WA_TARGETS).onConflictDoNothing({ target: waTargets.key });
+
+    await tx
+      .insert(messageTemplates)
+      .values(
+        DEFAULT_MESSAGE_TEMPLATES.map((t) => ({
+          key: t.key,
+          name: t.name,
+          description: t.description,
+          audience: t.audience,
+          sendMode: t.defaultMode,
+          body: t.body,
+        })),
+      )
+      .onConflictDoNothing({ target: messageTemplates.key });
+
+    await tx
+      .insert(settings)
+      .values(Object.entries(SETTINGS).map(([key, value]) => ({ key, value })))
+      .onConflictDoNothing({ target: settings.key });
+  });
+}

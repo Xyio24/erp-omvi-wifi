@@ -1,0 +1,41 @@
+/** Bagian penulisan database yang dipakai bersama oleh semua perintah migrasi. */
+import { and, eq, inArray, type DbOrTx } from "@omvi/db";
+import { attachments } from "@omvi/db/schema";
+
+/** actorLabel di audit log untuk semua perubahan oleh skrip migrasi. */
+export const MIGRATION_ACTOR = "migrasi-spreadsheet";
+
+export interface EntityChanges {
+  created: string[];
+  updated: string[];
+  skipped: string[];
+}
+
+export const emptyChanges = (): EntityChanges => ({ created: [], updated: [], skipped: [] });
+
+/** Dilempar di akhir dry-run supaya transaksi di-rollback; membawa hasil simulasi. */
+export class DryRunRollback<T> extends Error {
+  constructor(readonly result: T) {
+    super("dry-run");
+  }
+}
+
+export interface PhotoLink {
+  kind: string;
+  url: string;
+}
+
+/** Link foto Google Drive disimpan sebagai lampiran eksternal (tanpa duplikat). */
+export async function savePhotos(tx: DbOrTx, ownerType: string, ownerId: string, photos: PhotoLink[]): Promise<number> {
+  if (!photos.length) return 0;
+  const existing = await tx
+    .select({ url: attachments.externalUrl })
+    .from(attachments)
+    .where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId), inArray(attachments.externalUrl, photos.map((p) => p.url))));
+  const have = new Set(existing.map((e) => e.url));
+  const fresh = photos.filter((p) => !have.has(p.url));
+  if (fresh.length) {
+    await tx.insert(attachments).values(fresh.map((p) => ({ ownerType, ownerId, kind: p.kind, externalUrl: p.url })));
+  }
+  return fresh.length;
+}

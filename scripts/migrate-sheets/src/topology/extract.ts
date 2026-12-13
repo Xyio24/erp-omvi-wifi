@@ -10,7 +10,6 @@
 import {
   buildOdpCode,
   buildRkCode,
-  DEFAULT_REFERENCE,
   distanceMeters,
   legacyOdpPortStrategy,
   normalizeAreaShortCode,
@@ -21,8 +20,9 @@ import {
   type LocalDate,
 } from "@omvi/core";
 import { at, type Issues } from "../issues";
+import { chooseReference, type Reference } from "../reference";
 import { customerCode, dbm, length, localDate, number, text, url, wibInstant, yesNo } from "../values";
-import { assertHeaders, cell, colIndex, getSheet, type Cell, type Row, type Workbook } from "../workbook";
+import { assertHeaders, cell, columnValues, getSheet, type Cell, type Row, type Workbook } from "../workbook";
 
 export interface SourceRef {
   sheet: string;
@@ -83,7 +83,7 @@ export interface TopologyPlan {
   areas: PlannedArea[];
   rks: PlannedRk[];
   odps: PlannedOdp[];
-  reference: { point: LatLng; source: string };
+  reference: Reference;
 }
 
 export interface ExtractOptions {
@@ -104,7 +104,8 @@ const RK_PORT_COLS = ["V", "W", "X", "Y", "Z", "AA", "AB", "AC"];
 const FORM_RK_PORT_COLS = ["H", "I", "J", "K", "L", "M", "N", "O"];
 const ODP_PORT_COLS = ["S", "T", "U", "V", "W", "X", "Y", "Z"];
 const FORM_ODP_PORT_COLS = ["G", "H", "I", "J", "K", "L", "M", "N"];
-const ODP_CUSTOMER_COLS = ["AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK"];
+/** Kolom "Customer ID" per port di DB ODP (indeks 0 = port 1); dipakai juga oleh migrasi pelanggan. */
+export const ODP_CUSTOMER_COLS = ["AD", "AE", "AF", "AG", "AH", "AI", "AJ", "AK"];
 
 export function extractTopology(das: Workbook, dbAll: Workbook, issues: Issues, options: ExtractOptions = {}): TopologyPlan {
   const areaRows = getSheet(das, SHEET_AREA);
@@ -531,28 +532,6 @@ function latestByCode(rows: Row[], sheet: string, issues: Issues): Map<string, F
 
 function timeOf(value: Cell): number {
   return value instanceof Date ? value.getTime() : 0;
-}
-
-function columnValues(rows: Row[], cols: string[]): Cell[] {
-  const idx = cols.map(colIndex);
-  return rows.flatMap((row) => idx.map((i) => row[i] ?? null));
-}
-
-/**
- * Titik referensi untuk Plus Code pendek: konfigurasi (VITE_MAP_CENTER), atau rata-rata
- * koordinat desimal di data itu sendiri, atau titik bawaan.
- */
-function chooseReference(configured: LatLng | null, rawCoords: Cell[]): TopologyPlan["reference"] {
-  if (configured) return { point: configured, source: "VITE_MAP_CENTER" };
-  const points = rawCoords
-    .map((c) => parseCoordinate(text(c)))
-    .filter((p): p is NonNullable<typeof p> => p !== null && p.source === "decimal" && p.inIndonesia);
-  if (points.length) {
-    const lat = points.reduce((s, p) => s + p.lat, 0) / points.length;
-    const lng = points.reduce((s, p) => s + p.lng, 0) / points.length;
-    return { point: { lat, lng }, source: `rata-rata ${points.length} koordinat desimal di data` };
-  }
-  return { point: DEFAULT_REFERENCE, source: "titik bawaan" };
 }
 
 interface LocationCandidate {

@@ -67,6 +67,12 @@ export function cell(row: Row | undefined, letters: string): Cell {
   return row?.[colIndex(letters)] ?? null;
 }
 
+/** Semua nilai dari kolom-kolom tertentu (mis. untuk mencari titik referensi koordinat). */
+export function columnValues(rows: Row[], cols: string[]): Cell[] {
+  const idx = cols.map(colIndex);
+  return rows.flatMap((row) => idx.map((i) => row[i] ?? null));
+}
+
 /** Teks sel untuk perbandingan header: huruf kecil, spasi dirapikan. */
 export function headerText(value: Cell): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().toLowerCase() : "";

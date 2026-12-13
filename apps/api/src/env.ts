@@ -12,6 +12,8 @@ const base64Key32 = z
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   API_PORT: z.coerce.number().int().positive().default(3100),
+  /** Alamat bind server. Default hanya lokal; di container diisi 0.0.0.0 agar terjangkau Caddy. */
+  API_HOST: z.string().min(1).default("127.0.0.1"),
   DATABASE_URL: z.string().min(1),
   BETTER_AUTH_SECRET: z.string().min(32, "minimal 32 karakter"),
   BETTER_AUTH_URL: z.url(),

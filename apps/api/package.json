@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "start": "tsx src/index.ts",
+    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
+    "start": "node --enable-source-maps dist/index.mjs",
     "create-admin": "tsx src/scripts/create-admin.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"

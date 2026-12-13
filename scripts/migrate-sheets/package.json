@@ -1,0 +1,23 @@
+{
+  "name": "@omvi/migrate-sheets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Migrasi data dari export spreadsheet lama (xlsx) ke database OMVI ERP: dry-run, laporan, lalu apply",
+  "type": "module",
+  "scripts": {
+    "migrate": "tsx src/index.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "read-excel-file": "^9.3.26"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

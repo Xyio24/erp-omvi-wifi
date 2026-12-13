@@ -84,3 +84,29 @@ export function pointToLatLng(p: GeoPoint): LatLng {
 export function latLngToPoint(p: LatLng): GeoPoint {
   return { type: "Point", coordinates: [p.lng, p.lat] };
 }
+
+const EARTH_RADIUS_M = 6_371_008.8;
+
+/**
+ * Lingkaran berjari-jari `radiusM` meter sebagai Polygon GeoJSON (mis. radius coverage di peta).
+ * Memakai model bola; selisihnya dengan jarak PostGIS (spheroid) < 1% untuk radius ratusan meter.
+ */
+export function circlePolygon(center: LatLng, radiusM: number, steps = 64): GeoPolygon {
+  if (!(radiusM > 0) || !Number.isFinite(radiusM)) throw new Error(`Radius harus lebih dari 0 meter, didapat: ${radiusM}`);
+  if (!Number.isInteger(steps) || steps < 8) throw new Error(`Jumlah titik lingkaran minimal 8, didapat: ${steps}`);
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const toDeg = (r: number) => (r * 180) / Math.PI;
+  const lat1 = toRad(center.lat);
+  const lng1 = toRad(center.lng);
+  const angular = radiusM / EARTH_RADIUS_M;
+  const ring: Position[] = [];
+  for (let i = 0; i < steps; i++) {
+    const bearing = (2 * Math.PI * i) / steps;
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angular) + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing));
+    const lng2 =
+      lng1 + Math.atan2(Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1), Math.cos(angular) - Math.sin(lat1) * Math.sin(lat2));
+    ring.push([toDeg(lng2), toDeg(lat2)]);
+  }
+  ring.push(ring[0]!);
+  return { type: "Polygon", coordinates: [ring] };
+}

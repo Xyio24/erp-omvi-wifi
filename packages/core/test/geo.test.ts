@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { latLngToPoint, parseEwkb, pointToLatLng } from "../src/geo";
+import { distanceMeters } from "../src/coordinates";
+import { circlePolygon, latLngToPoint, parseEwkb, pointToLatLng } from "../src/geo";
 
 // Sampel hex dari PostGIS 3.7 (SRID 4326), koordinat sintetis di sekitar Monas, Jakarta
 const POINT = "0101000020E610000073F22213F0B45A408EEBDFF599B318C0";
@@ -47,5 +48,32 @@ describe("parseEwkb", () => {
 
   it("latLngToPoint memakai urutan GeoJSON [lng, lat]", () => {
     expect(latLngToPoint({ lat: -6.2, lng: 106.8 })).toEqual({ type: "Point", coordinates: [106.8, -6.2] });
+  });
+});
+
+describe("circlePolygon (radius coverage di peta)", () => {
+  const center = { lat: -6.1712, lng: 106.8213 };
+
+  it("ring tertutup dengan jumlah titik sesuai, semua titik berjarak = radius", () => {
+    const g = circlePolygon(center, 250, 32);
+    expect(g.type).toBe("Polygon");
+    const ring = g.coordinates[0]!;
+    expect(ring).toHaveLength(33);
+    expect(ring[0]).toEqual(ring[32]);
+    for (const [lng, lat] of ring) {
+      expect(distanceMeters(center, { lat, lng })).toBeCloseTo(250, 6);
+    }
+  });
+
+  it("titik pertama tepat di utara pusat (bearing 0)", () => {
+    const [lng, lat] = circlePolygon(center, 100).coordinates[0]![0]!;
+    expect(lng).toBeCloseTo(center.lng, 9);
+    expect(lat).toBeGreaterThan(center.lat);
+  });
+
+  it("menolak radius/jumlah titik tidak masuk akal", () => {
+    expect(() => circlePolygon(center, 0)).toThrow(/Radius/);
+    expect(() => circlePolygon(center, Number.NaN)).toThrow(/Radius/);
+    expect(() => circlePolygon(center, 100, 4)).toThrow(/minimal 8/);
   });
 });

@@ -1,0 +1,386 @@
+/**
+ * Peta jaringan: area, OLT, RK, ODP (warna = sisa port), rumah pelanggan (warna = status),
+ * garis RK→ODP→rumah, jalur kabel, dan pencarian ODP terdekat dengan port kosong.
+ */
+import { useQuery } from "@tanstack/react-query";
+import {
+  GeoJSONSource,
+  LngLatBounds,
+  Map as MapLibreMap,
+  Marker,
+  NavigationControl,
+  Popup,
+  ScaleControl,
+  type MapLayerMouseEvent,
+  type StyleSpecification,
+} from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { Crosshair, Layers, LocateFixed, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button, Card, Checkbox, Spinner } from "../components/ui";
+import { api, errorMessage } from "../lib/api";
+import { MAP_CENTER } from "../lib/config";
+import { mapFeaturesQuery } from "../lib/queries";
+import type { FeatureCollection, NearestOdp } from "../lib/types";
+import { cn, STATUS_META } from "../lib/utils";
+
+/** Tipe data GeoJSON yang diterima MapLibre (tanpa bergantung pada @types/geojson global). */
+type GeoJSONData = Exclude<Parameters<GeoJSONSource["setData"]>[0], string>;
+
+const OSM_STYLE: StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: "raster",
+      tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a>',
+    },
+  },
+  layers: [{ id: "osm", type: "raster", source: "osm" }],
+};
+
+/** Ganti basemap lewat VITE_MAP_STYLE_URL (mis. style vector MapTiler/self-host). */
+const MAP_STYLE: string | StyleSpecification = import.meta.env.VITE_MAP_STYLE_URL || OSM_STYLE;
+
+type LayerKey = "areas" | "cables" | "links" | "customers" | "odps" | "rks" | "olts";
+const LAYER_GROUPS: { key: LayerKey; label: string; ids: string[] }[] = [
+  { key: "olts", label: "OLT", ids: ["olts"] },
+  { key: "rks", label: "RK", ids: ["rks"] },
+  { key: "odps", label: "ODP", ids: ["odps"] },
+  { key: "customers", label: "Pelanggan", ids: ["customers"] },
+  { key: "links", label: "Garis topologi", ids: ["links"] },
+  { key: "cables", label: "Jalur kabel", ids: ["cables"] },
+  { key: "areas", label: "Cakupan area", ids: ["areas-fill", "areas-line"] },
+];
+const CLICKABLE = ["olts", "rks", "odps", "customers", "cables"];
+
+const ODP_COLORS = { full: "#dc2626", low: "#d97706", ok: "#16a34a" };
+
+function esc(v: unknown): string {
+  return String(v ?? "–").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+function popupHtml(p: Record<string, unknown>): string {
+  const row = (k: string, v: unknown) => `<div class="flex justify-between gap-4"><span class="text-slate-500">${k}</span><span class="font-medium">${esc(v)}</span></div>`;
+  switch (p.kind) {
+    case "customer": {
+      const status = p.isFasum ? "fasum" : String(p.status);
+      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p><p class="mb-1">${esc(p.name)}</p>
+        ${row("Status", STATUS_META[status]?.label ?? status)}${row("Paket", p.packageName)}
+        ${row("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${row("Jatuh tempo", p.nextDueDate)}`;
+    }
+    case "odp":
+      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${row("Terpakai", `${p.usedCount}/${p.totalPorts}`)}${row("Port kosong", p.freeCount)}`;
+    case "rk":
+      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${row("ODP", `${p.odpCount}/8`)}`;
+    case "olt":
+      return `<p class="text-sm font-semibold">${esc(p.name)}</p>${row("Model", p.model)}`;
+    case "cable":
+      return `<p class="text-sm font-semibold">${esc(p.name ?? "Kabel")}</p>${row("Tipe", p.cableType)}${row("Core", p.coreCount)}${row("Panjang", p.lengthM ? `${p.lengthM} m` : null)}`;
+    default:
+      return esc(p.kind);
+  }
+}
+
+function addNetworkLayers(map: MapLibreMap, data: FeatureCollection) {
+  map.addSource("net", { type: "geojson", data: data as unknown as GeoJSONData });
+  const kind = (k: string) => ["==", ["get", "kind"], k] as ["==", ["get", string], string];
+
+  map.addLayer({ id: "areas-fill", type: "fill", source: "net", filter: kind("area"), paint: { "fill-color": "#0d9488", "fill-opacity": 0.07 } });
+  map.addLayer({ id: "areas-line", type: "line", source: "net", filter: kind("area"), paint: { "line-color": "#0d9488", "line-width": 1.5, "line-dasharray": [3, 2] } });
+  map.addLayer({ id: "cables", type: "line", source: "net", filter: kind("cable"), paint: { "line-color": "#7c3aed", "line-width": 3, "line-opacity": 0.8 } });
+  map.addLayer({
+    id: "links",
+    type: "line",
+    source: "net",
+    filter: kind("link"),
+    paint: {
+      "line-color": ["match", ["get", "level"], "rk-odp", "#0f766e", "#64748b"],
+      "line-width": ["match", ["get", "level"], "rk-odp", 2, 1],
+      "line-opacity": 0.7,
+      "line-dasharray": [2, 1.5],
+    },
+  });
+  map.addLayer({
+    id: "customers",
+    type: "circle",
+    source: "net",
+    filter: kind("customer"),
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 7],
+      "circle-color": [
+        "case",
+        ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]],
+        STATUS_META.fasum!.color,
+        ["match", ["get", "status"], "active", STATUS_META.active!.color, "isolated", STATUS_META.isolated!.color, "pending_install", STATUS_META.pending_install!.color, "suspended", STATUS_META.suspended!.color, STATUS_META.none!.color],
+      ],
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 1.5,
+    },
+  });
+  map.addLayer({
+    id: "odps",
+    type: "circle",
+    source: "net",
+    filter: kind("odp"),
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 4, 17, 9],
+      "circle-color": ["case", ["<=", ["get", "freeCount"], 0], ODP_COLORS.full, ["<=", ["get", "freeCount"], 2], ODP_COLORS.low, ODP_COLORS.ok],
+      "circle-stroke-color": "#0f172a",
+      "circle-stroke-width": 2,
+    },
+  });
+  map.addLayer({
+    id: "rks",
+    type: "circle",
+    source: "net",
+    filter: kind("rk"),
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 6, 17, 12],
+      "circle-color": "#0f766e",
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 3,
+    },
+  });
+  map.addLayer({
+    id: "olts",
+    type: "circle",
+    source: "net",
+    filter: kind("olt"),
+    paint: { "circle-radius": 12, "circle-color": "#0f172a", "circle-stroke-color": "#99f6e4", "circle-stroke-width": 3 },
+  });
+}
+
+function fitToData(map: MapLibreMap, data: FeatureCollection) {
+  const bounds = new LngLatBounds();
+  let n = 0;
+  for (const f of data.features) {
+    if (f.geometry.type === "Point") {
+      bounds.extend(f.geometry.coordinates as [number, number]);
+      n++;
+    }
+  }
+  if (n > 0) map.fitBounds(bounds, { padding: 60, maxZoom: 17, duration: 0 });
+}
+
+export function MapPage() {
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
+  const markerRef = useRef<Marker | null>(null);
+  const pickModeRef = useRef(false);
+  const features = useQuery(mapFeaturesQuery);
+  const [visible, setVisible] = useState<Record<LayerKey, boolean>>({
+    areas: true,
+    cables: true,
+    links: true,
+    customers: true,
+    odps: true,
+    rks: true,
+    olts: true,
+  });
+  const [pickMode, setPickMode] = useState(false);
+  const [nearest, setNearest] = useState<{ loading: boolean; items: NearestOdp[]; error?: string } | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+
+  pickModeRef.current = pickMode;
+
+  // Buat peta sekali
+  useEffect(() => {
+    if (!container.current) return;
+    const map = new MapLibreMap({
+      container: container.current,
+      style: MAP_STYLE,
+      center: [MAP_CENTER.lng, MAP_CENTER.lat],
+      zoom: 15,
+      attributionControl: { compact: true },
+    });
+    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
+    mapRef.current = map;
+
+    const showPopup = (e: MapLayerMouseEvent) => {
+      if (pickModeRef.current) return;
+      const f = e.features?.[0];
+      if (!f) return;
+      new Popup({ maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(`<div class="space-y-0.5 text-xs">${popupHtml(f.properties)}</div>`).addTo(map);
+    };
+    for (const id of CLICKABLE) {
+      map.on("click", id, showPopup);
+      map.on("mouseenter", id, () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", id, () => (map.getCanvas().style.cursor = pickModeRef.current ? "crosshair" : ""));
+    }
+
+    map.on("click", async (e) => {
+      if (!pickModeRef.current) return;
+      markerRef.current?.remove();
+      markerRef.current = new Marker({ color: "#2563eb" }).setLngLat(e.lngLat).addTo(map);
+      setNearest({ loading: true, items: [] });
+      try {
+        const items = await api<NearestOdp[]>(`/topology/odps/nearest?lat=${e.lngLat.lat}&lng=${e.lngLat.lng}&limit=5`);
+        setNearest({ loading: false, items });
+      } catch (err) {
+        setNearest({ loading: false, items: [], error: errorMessage(err) });
+      }
+    });
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Isi / perbarui data
+  useEffect(() => {
+    const map = mapRef.current;
+    const data = features.data;
+    if (!map || !data) return;
+    const apply = () => {
+      const src = map.getSource("net");
+      if (src instanceof GeoJSONSource) {
+        void src.setData(data as unknown as GeoJSONData);
+      } else {
+        addNetworkLayers(map, data);
+        fitToData(map, data);
+      }
+    };
+    if (map.isStyleLoaded()) apply();
+    else map.once("load", apply);
+  }, [features.data]);
+
+  // Tampil/sembunyikan layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const apply = () => {
+      for (const g of LAYER_GROUPS) {
+        for (const id of g.ids) {
+          if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible[g.key] ? "visible" : "none");
+        }
+      }
+    };
+    if (map.getSource("net")) apply();
+    else map.once("idle", apply);
+  }, [visible, features.data]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map) map.getCanvas().style.cursor = pickMode ? "crosshair" : "";
+    if (!pickMode) {
+      markerRef.current?.remove();
+      setNearest(null);
+    }
+  }, [pickMode]);
+
+  function flyTo(item: NearestOdp) {
+    mapRef.current?.flyTo({ center: [item.location.lng, item.location.lat], zoom: 18 });
+  }
+
+  const counts = (features.data?.features ?? []).reduce<Record<string, number>>((acc, f) => {
+    acc[f.properties.kind] = (acc[f.properties.kind] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  return (
+    <div className="relative h-full min-h-[480px]">
+      <div ref={container} className="absolute inset-0" />
+
+      <div className="absolute left-3 top-3 z-10 flex w-72 max-w-[calc(100%-4.5rem)] flex-col gap-2">
+        <Card className="overflow-hidden">
+          <button
+            className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-semibold text-slate-800"
+            onClick={() => setPanelOpen((v) => !v)}
+          >
+            <span className="inline-flex items-center gap-2">
+              <Layers className="size-4" /> Layer peta
+            </span>
+            {features.isFetching ? <Spinner className="size-4" /> : <span className="text-xs font-normal text-slate-400">{panelOpen ? "tutup" : "buka"}</span>}
+          </button>
+          {panelOpen && (
+            <div className="space-y-3 border-t border-slate-100 px-4 py-3">
+              {features.isError && <p className="text-xs text-red-600">{errorMessage(features.error)}</p>}
+              <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
+                {LAYER_GROUPS.map((g) => (
+                  <Checkbox
+                    key={g.key}
+                    label={
+                      <span>
+                        {g.label}{" "}
+                        <span className="text-xs text-slate-400">
+                          {counts[{ areas: "area", cables: "cable", links: "link", customers: "customer", odps: "odp", rks: "rk", olts: "olt" }[g.key]] ?? 0}
+                        </span>
+                      </span>
+                    }
+                    checked={visible[g.key]}
+                    onChange={(e) => setVisible((v) => ({ ...v, [g.key]: e.target.checked }))}
+                  />
+                ))}
+              </div>
+              <div className="space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                <p className="font-medium text-slate-700">ODP (sisa port)</p>
+                <div className="flex gap-3">
+                  <Legend color={ODP_COLORS.ok} label="> 2" ring />
+                  <Legend color={ODP_COLORS.low} label="1–2" ring />
+                  <Legend color={ODP_COLORS.full} label="penuh" ring />
+                </div>
+                <p className="pt-1 font-medium text-slate-700">Pelanggan</p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1">
+                  {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
+                    <Legend key={k} color={STATUS_META[k]!.color} label={STATUS_META[k]!.label} />
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2 border-t border-slate-100 pt-3">
+                <Button size="sm" variant={pickMode ? "primary" : "outline"} className="flex-1" onClick={() => setPickMode((v) => !v)}>
+                  <Crosshair className="size-3.5" /> {pickMode ? "Klik titik di peta…" : "Cari ODP terdekat"}
+                </Button>
+                <Button size="icon" variant="outline" onClick={() => void features.refetch()} title="Muat ulang data" aria-label="Muat ulang data">
+                  <RefreshCw className="size-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {nearest && (
+          <Card className="px-4 py-3 text-sm">
+            <p className="mb-2 font-semibold text-slate-800">ODP terdekat dengan port kosong</p>
+            {nearest.loading ? (
+              <Spinner />
+            ) : nearest.error ? (
+              <p className="text-xs text-red-600">{nearest.error}</p>
+            ) : nearest.items.length === 0 ? (
+              <p className="text-xs text-slate-500">Tidak ada ODP aktif dengan port kosong yang punya koordinat.</p>
+            ) : (
+              <ul className="space-y-1">
+                {nearest.items.map((o) => (
+                  <li key={o.id}>
+                    <button onClick={() => flyTo(o)} className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100">
+                      <span className="inline-flex items-center gap-1.5 font-mono text-xs">
+                        <LocateFixed className="size-3 text-slate-400" /> {o.code}
+                      </span>
+                      <span className={cn("text-xs tabular-nums", o.distanceM > 250 ? "text-amber-700" : "text-slate-600")}>
+                        {o.distanceM} m · {o.freeCount} kosong
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-[11px] text-slate-400">Jarak garis lurus; panjang kabel aktual biasanya lebih jauh.</p>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Legend({ color, label, ring }: { color: string; label: string; ring?: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <span className={cn("size-2.5 rounded-full", ring && "ring-2 ring-slate-900")} style={{ backgroundColor: color }} />
+      {label}
+    </span>
+  );
+}

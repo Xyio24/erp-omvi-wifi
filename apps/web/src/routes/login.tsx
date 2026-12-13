@@ -1,0 +1,69 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { Button, Field, Input } from "../components/ui";
+import { authClient } from "../lib/auth";
+
+export function LoginPage({ redirectTo }: { redirectTo?: string }) {
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    const { error: err } = await authClient.signIn.email({ email, password });
+    setLoading(false);
+    if (err) {
+      setError(err.status === 401 ? "Email atau password salah" : (err.message ?? "Gagal masuk"));
+      return;
+    }
+    await qc.invalidateQueries({ queryKey: ["me"] });
+    // Hanya izinkan redirect internal
+    const target = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//") ? redirectTo : "/";
+    await navigate({ to: target });
+  }
+
+  return (
+    <div className="flex min-h-full items-center justify-center bg-gradient-to-br from-brand-900 via-brand-800 to-slate-900 px-4 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex items-center justify-center gap-3 text-white">
+          <img src="/favicon.svg" alt="" className="size-10" />
+          <div>
+            <p className="text-lg font-semibold leading-tight">OMVI ERP</p>
+            <p className="text-sm text-brand-200">Sistem manajemen ISP FTTH</p>
+          </div>
+        </div>
+        <form onSubmit={onSubmit} className="space-y-4 rounded-xl bg-white p-6 shadow-xl">
+          <h1 className="text-base font-semibold text-slate-900">Masuk</h1>
+          <Field label="Email">
+            {(id) => (
+              <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            )}
+          </Field>
+          <Field label="Password">
+            {(id) => (
+              <Input
+                id={id}
+                type="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            )}
+          </Field>
+          {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <Button type="submit" loading={loading} className="w-full justify-center">
+            Masuk
+          </Button>
+          <p className="text-center text-xs text-slate-500">Akun dibuat oleh Owner / Super Admin.</p>
+        </form>
+      </div>
+    </div>
+  );
+}

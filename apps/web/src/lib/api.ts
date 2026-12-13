@@ -1,0 +1,48 @@
+export interface ApiIssue {
+  path: string;
+  message: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly issues: ApiIssue[] = [],
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+
+  /** Pesan lengkap untuk toast: error utama + detail validasi. */
+  get detail(): string {
+    if (!this.issues.length) return this.message;
+    return `${this.message}: ${this.issues.map((i) => (i.path ? `${i.path} – ${i.message}` : i.message)).join("; ")}`;
+  }
+}
+
+export const isUnauthorized = (e: unknown) => e instanceof ApiError && e.status === 401;
+
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export async function api<T>(path: string, init: { method?: Method; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const res = await fetch(`/api${path}`, {
+    method: init.method ?? "GET",
+    credentials: "include",
+    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    signal: init.signal,
+  });
+  if (res.status === 204) return undefined as T;
+  const data: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const d = (data ?? {}) as { error?: string; message?: string; issues?: ApiIssue[] };
+    throw new ApiError(d.error ?? d.message ?? `Gagal (HTTP ${res.status})`, res.status, d.issues);
+  }
+  return data as T;
+}
+
+export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError) return e.detail;
+  if (e instanceof Error) return e.message;
+  return "Terjadi kesalahan";
+}

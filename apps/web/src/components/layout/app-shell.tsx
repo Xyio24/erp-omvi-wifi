@@ -1,0 +1,184 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, Outlet, useNavigate } from "@tanstack/react-router";
+import {
+  Banknote,
+  Boxes,
+  ClipboardList,
+  LayoutDashboard,
+  LogOut,
+  Map as MapIcon,
+  Menu,
+  MessageSquareText,
+  Network,
+  RadioTower,
+  Settings,
+  UserCog,
+  Users,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import { useState } from "react";
+import { authClient } from "../../lib/auth";
+import { meQuery } from "../../lib/queries";
+import { ROLE_LABELS } from "../../lib/types";
+import { cn } from "../../lib/utils";
+import { Button } from "../ui";
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  soon?: string;
+}
+
+const NAV: { section: string; items: NavItem[] }[] = [
+  {
+    section: "Utama",
+    items: [
+      { to: "/", label: "Dashboard", icon: LayoutDashboard },
+      { to: "/map", label: "Peta Jaringan", icon: MapIcon },
+      { to: "/topology", label: "Topologi FTTH", icon: Network },
+    ],
+  },
+  {
+    section: "Operasional",
+    items: [
+      { to: "/customers", label: "Pelanggan", icon: Users, soon: "Fase 2" },
+      { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
+      { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
+      { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },
+      { to: "/noc", label: "NOC", icon: RadioTower, soon: "Fase 5" },
+    ],
+  },
+  {
+    section: "Sistem",
+    items: [
+      { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
+      { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
+      { to: "/settings", label: "Pengaturan", icon: Settings },
+    ],
+  },
+];
+
+function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  return (
+    <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
+      {NAV.map((group) => (
+        <div key={group.section}>
+          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand-200/70">{group.section}</p>
+          <ul className="space-y-0.5">
+            {group.items.map((item) => (
+              <li key={item.to}>
+                {item.soon ? (
+                  <span
+                    className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-brand-100/40"
+                    title={`Menyusul di ${item.soon}`}
+                  >
+                    <item.icon className="size-4" />
+                    <span className="flex-1">{item.label}</span>
+                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px]">{item.soon}</span>
+                  </span>
+                ) : (
+                  <Link
+                    to={item.to}
+                    onClick={onNavigate}
+                    activeOptions={{ exact: item.to === "/" }}
+                    className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-brand-50/85 transition-colors hover:bg-white/10 hover:text-white"
+                    activeProps={{ className: "bg-white/15 font-medium text-white" }}
+                  >
+                    <item.icon className="size-4" />
+                    {item.label}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-5">
+      <img src="/favicon.svg" alt="" className="size-7" />
+      <div className="leading-tight">
+        <p className="text-sm font-semibold text-white">OMVI ERP</p>
+        <p className="text-[11px] text-brand-200/80">ISP FTTH</p>
+      </div>
+    </div>
+  );
+}
+
+export function AppShell() {
+  const { data: me } = useQuery(meQuery);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+
+  async function logout() {
+    await authClient.signOut();
+    qc.clear();
+    await navigate({ to: "/login" });
+  }
+
+  return (
+    <div className="flex h-full">
+      {/* Sidebar desktop */}
+      <aside className="hidden w-60 shrink-0 flex-col bg-brand-900 lg:flex">
+        <Brand />
+        <Sidebar />
+      </aside>
+
+      {/* Sidebar mobile */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setMobileOpen(false)} />
+          <aside className="relative flex h-full w-64 flex-col bg-brand-900">
+            <button
+              className="absolute right-2 top-3 rounded p-1.5 text-white/80 hover:bg-white/10"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Tutup menu"
+            >
+              <X className="size-5" />
+            </button>
+            <Brand />
+            <Sidebar onNavigate={() => setMobileOpen(false)} />
+          </aside>
+        </div>
+      )}
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:px-6">
+          <button className="rounded p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu">
+            <Menu className="size-5" />
+          </button>
+          <div className="flex-1" />
+          {me && (
+            <div className="flex items-center gap-3">
+              <div className="hidden text-right leading-tight sm:block">
+                <p className="text-sm font-medium text-slate-800">{me.name}</p>
+                <p className="text-xs text-slate-500">{me.roles.map((r) => ROLE_LABELS[r]).join(", ") || "Tanpa role"}</p>
+              </div>
+              <div className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800">
+                {me.name.slice(0, 1).toUpperCase()}
+              </div>
+              <Button variant="ghost" size="icon" onClick={logout} title="Keluar" aria-label="Keluar">
+                <LogOut className="size-4" />
+              </Button>
+            </div>
+          )}
+        </header>
+        <main className={cn("min-h-0 flex-1 overflow-y-auto")}>
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  );
+}
+
+/** Pembungkus konten halaman standar (padding & lebar maksimum). */
+export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <div className={cn("mx-auto max-w-7xl px-4 py-6 lg:px-8", className)}>{children}</div>;
+}

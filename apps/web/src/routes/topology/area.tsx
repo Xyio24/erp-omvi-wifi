@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, MapPin, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Images, MapPin, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -24,6 +24,7 @@ import { areaTreeQuery, useApiMutation } from "../../lib/queries";
 import type { AreaTree, NodeDetail, NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
 import { cn, formatDbm, STATUS_META, subscriptionColor } from "../../lib/utils";
 import { LocationInput, locationFrom, type LocationValue } from "./location-input";
+import { NodeDetailDialog } from "./node-detail";
 
 const TOPOLOGY_KEYS = [["topology"]];
 
@@ -121,9 +122,13 @@ type DialogState =
   | { kind: "edit-rk"; rk: TreeRk }
   | { kind: "add-odp"; rk: TreeRk; rkPort: number }
   | { kind: "edit-odp"; odp: TreeOdp }
+  | { kind: "detail-rk"; rk: TreeRk }
+  | { kind: "detail-odp"; odp: TreeOdp }
   | null;
 
-function NodeDialog({ state, area, onClose }: { state: Exclude<DialogState, null>; area: AreaTree; onClose: () => void }) {
+type FormDialogState = Extract<DialogState, { kind: "add-rk" | "edit-rk" | "add-odp" | "edit-odp" }>;
+
+function NodeDialog({ state, area, onClose }: { state: FormDialogState; area: AreaTree; onClose: () => void }) {
   const existing = state.kind === "edit-rk" ? state.rk : state.kind === "edit-odp" ? state.odp : null;
   const [form, setForm] = useState<NodeForm>(existing ? formFrom(existing) : emptyForm());
 
@@ -236,9 +241,14 @@ function RkCard({ rk, onDialog }: { rk: TreeRk; onDialog: (d: DialogState) => vo
             )}
           </p>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => onDialog({ kind: "edit-rk", rk })}>
-          <Pencil className="size-3.5" /> Ubah
-        </Button>
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => onDialog({ kind: "detail-rk", rk })}>
+            <Images className="size-3.5" /> Detail & foto
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => onDialog({ kind: "edit-rk", rk })}>
+            <Pencil className="size-3.5" /> Ubah
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {rk.ports.map((port) =>
@@ -247,18 +257,36 @@ function RkCard({ rk, onDialog }: { rk: TreeRk; onDialog: (d: DialogState) => vo
               <div className="mb-2 flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium uppercase text-slate-400">Port RK {port.portNo}</p>
-                  <p className="truncate font-mono text-sm font-semibold text-slate-800">{port.odp.code}</p>
+                  <button
+                    type="button"
+                    className="block max-w-full truncate font-mono text-sm font-semibold text-slate-800 hover:text-brand-700 hover:underline"
+                    onClick={() => onDialog({ kind: "detail-odp", odp: port.odp! })}
+                    title="Detail & foto"
+                  >
+                    {port.odp.code}
+                  </button>
                   <p className="text-[11px] text-slate-500">
                     {port.odp.ports.filter((p) => p.subscription).length}/8 terpakai · {formatDbm(port.odp.inputPowerDbm)}
                   </p>
                 </div>
-                <button
-                  className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                  onClick={() => onDialog({ kind: "edit-odp", odp: port.odp! })}
-                  aria-label={`Ubah ${port.odp.code}`}
-                >
-                  <Pencil className="size-3.5" />
-                </button>
+                <div className="flex shrink-0">
+                  <button
+                    type="button"
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    onClick={() => onDialog({ kind: "detail-odp", odp: port.odp! })}
+                    aria-label={`Detail & foto ${port.odp.code}`}
+                    title="Detail & foto"
+                  >
+                    <Images className="size-3.5" />
+                  </button>
+                  <button
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    onClick={() => onDialog({ kind: "edit-odp", odp: port.odp! })}
+                    aria-label={`Ubah ${port.odp.code}`}
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                </div>
               </div>
               <OdpPortsGrid odp={port.odp} />
             </div>
@@ -336,7 +364,25 @@ export function AreaPage({ areaId }: { areaId: string }) {
         ))}
       </div>
 
-      {dialog && <NodeDialog key={JSON.stringify(dialog.kind)} state={dialog} area={area} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "detail-rk" && (
+        <NodeDetailDialog
+          key={`detail-${dialog.rk.id}`}
+          target={{ type: "rk", node: dialog.rk }}
+          onClose={() => setDialog(null)}
+          onEdit={() => setDialog({ kind: "edit-rk", rk: dialog.rk })}
+        />
+      )}
+      {dialog?.kind === "detail-odp" && (
+        <NodeDetailDialog
+          key={`detail-${dialog.odp.id}`}
+          target={{ type: "odp", node: dialog.odp }}
+          onClose={() => setDialog(null)}
+          onEdit={() => setDialog({ kind: "edit-odp", odp: dialog.odp })}
+        />
+      )}
+      {dialog && dialog.kind !== "detail-rk" && dialog.kind !== "detail-odp" && (
+        <NodeDialog key={JSON.stringify(dialog.kind)} state={dialog} area={area} onClose={() => setDialog(null)} />
+      )}
     </Page>
   );
 }

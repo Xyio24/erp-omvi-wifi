@@ -1,0 +1,133 @@
+# OMVI ERP — ERP untuk ISP FTTH
+
+[![CI](https://github.com/Xyio24/erp-omvi-wifi/actions/workflows/ci.yml/badge.svg)](https://github.com/Xyio24/erp-omvi-wifi/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node 24](https://img.shields.io/badge/node-24-339933?logo=node.js&logoColor=white)
+![PostgreSQL 18](https://img.shields.io/badge/PostgreSQL-18%20%2B%20PostGIS%20%2B%20TimescaleDB-4169E1?logo=postgresql&logoColor=white)
+
+ERP berbasis web untuk ISP FTTH skala kecil–menengah: data pelanggan, topologi jaringan & peta,
+work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik, OLT ZTE, ONT).
+Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
+ketika pelanggan bertambah.
+
+> Status: **dalam pengembangan aktif** (Fase 1). Lihat [Roadmap](#roadmap).
+
+## Fitur
+
+**Sudah tersedia**
+- **Topologi FTTH terstruktur**: OLT → PON port (1 port = 1 area) → splitter 1:2 → RK 1 & RK 2 (1:8)
+  → ODP (1:8, bisa ODP terusan) → pelanggan. Kode RK/ODP dibuat otomatis, maksimal 128 pelanggan per PON.
+- **Peta jaringan** (MapLibre + OpenStreetMap): area, OLT, RK, ODP (warna = sisa port), rumah pelanggan,
+  garis RK → ODP → rumah, dan pencarian **ODP terdekat yang masih punya port kosong** (PostGIS).
+- **Input koordinat toleran format lapangan**: desimal dengan pemisah campur, urutan terbalik,
+  Plus Code Google Maps, atau GPS dari HP.
+- **ID pelanggan pluggable**: skema lama (angka kode ODP + port) tetap dipakai, dengan deteksi bentrok.
+  Format baru bisa ditambah tanpa mengubah ID lama.
+- **Template Pesan WhatsApp** di menu tersendiri: variabel `{{nama}}`, `{{jatuh_tempo}}`, dsb.,
+  pratinjau, mode manual (salin / wa.me) atau otomatis (WAHA).
+- **Pegawai & hak akses (RBAC)**: owner, super admin, admin/CS, kasir, NOC, teknisi, sales.
+- **Pengaturan bisnis** dari UI: siklus tagihan, isolir, reminder, ambang redaman, VLAN.
+- **Audit log** untuk setiap perubahan data penting.
+
+**Direncanakan**: lead & PSB, work order + PWA teknisi, kasir & kuitansi, isolir otomatis via MikroTik,
+buku kas & fee, stok & aset ONT, monitoring redaman PON & status ONU (SNMP ZTE C320/C300),
+traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON), provisioning ONU.
+
+## Stack
+
+| Bagian | Teknologi |
+|---|---|
+| Web | React 19, Vite 8, TanStack Router & Query, Tailwind CSS v4, MapLibre GL |
+| API | Node.js 24, Hono 4, Zod 4, better-auth (sesi cookie), RBAC + audit log |
+| Database | PostgreSQL 18 + PostGIS 3.7 + TimescaleDB 2.32, Drizzle ORM |
+| Antrean | Valkey (BullMQ) |
+| WhatsApp | [WAHA](https://waha.devlike.pro/) self-hosted |
+| Deploy | Docker Compose di Ubuntu Server, Caddy / Cloudflare Tunnel |
+
+## Struktur repo
+
+```
+apps/api          REST API (Hono)                    → src/routes/*
+apps/web          Antarmuka web (React)              → src/routes/*
+packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
+                  isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
+packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
+infra/            docker-compose.yml (PostgreSQL, Valkey, WAHA)
+.github/          CI (typecheck, tes, build, gitleaks) & Dependabot
+```
+
+## Menjalankan (development)
+
+Prasyarat: **Node.js 24** dan **Docker**. pnpm dipanggil lewat `corepack pnpm`
+(atau jalankan `corepack enable` sekali dengan hak admin agar cukup mengetik `pnpm`).
+
+```bash
+corepack pnpm install
+cp .env.example .env            # isi password & kunci (cara membuatnya ada di komentar file)
+corepack pnpm infra:up          # PostgreSQL + Valkey
+corepack pnpm db:migrate
+corepack pnpm db:seed           # paket, model ONT, template pesan, pengaturan awal
+corepack pnpm --filter @omvi/api create-admin --email <email> --name "<nama>"
+corepack pnpm dev               # API :3100 + web http://localhost:5173
+```
+
+Bila port 5432 atau 3100 sudah dipakai aplikasi lain, ubah `POSTGRES_PORT`/`DATABASE_URL`
+atau `API_PORT`/`BETTER_AUTH_URL` di `.env`.
+
+WhatsApp (WAHA): `corepack pnpm infra:up:wa`, lalu scan QR di `http://127.0.0.1:3001/dashboard`.
+
+### Perintah lain
+
+| Perintah | Fungsi |
+|---|---|
+| `corepack pnpm test` | Semua tes. Tes API memakai database terpisah `<db>_test` yang dibuat otomatis |
+| `corepack pnpm typecheck` | Pemeriksaan tipe seluruh workspace |
+| `corepack pnpm db:generate` | Buat migrasi dari perubahan skema di `packages/db/src/schema` |
+| `corepack pnpm db:studio` | Drizzle Studio (lihat isi database) |
+| `corepack pnpm infra:down` | Matikan container |
+
+## Konfigurasi
+
+Semua konfigurasi lewat `.env` (lihat [`.env.example`](.env.example)). Yang penting:
+
+| Variabel | Keterangan |
+|---|---|
+| `DATABASE_URL` | Koneksi PostgreSQL. Wajib, tidak ada nilai bawaan di kode |
+| `BETTER_AUTH_SECRET` | Secret sesi login (`openssl rand -base64 32`) |
+| `OMVI_ENCRYPTION_KEY` | Kunci AES-256-GCM untuk kredensial perangkat. **Cadangkan**: tanpa kunci ini data terenkripsi tidak bisa dibaca |
+| `COMPANY_BANK_INFO` | Isi `{{info_rekening}}` di template pesan |
+| `VITE_MAP_CENTER` | Pusat peta & referensi Plus Code pendek, format `lat,lng` |
+| `VITE_MAP_STYLE_URL` | Opsional, style basemap MapLibre (default OpenStreetMap) |
+
+## Kustomisasi cepat
+
+- **Warna/tema**: token `@theme` di `apps/web/src/styles.css`.
+- **Teks WhatsApp**: menu *Template Pesan* di aplikasi, tanpa mengubah kode.
+- **Aturan bisnis** (siklus tagihan, isolir, reminder, ambang redaman, VLAN): menu *Pengaturan*.
+- **Format ID pelanggan baru**: tambah strategi di `packages/core/src/customer-id/`, lalu pilih di Pengaturan.
+
+## Keamanan
+
+Repo ini publik: tidak ada kredensial maupun data pelanggan di dalamnya. Ringkasnya:
+
+- Rahasia hanya di `.env` (di-ignore). Export spreadsheet berisi data pribadi disimpan di `data/` (di-ignore).
+- Kredensial OLT/MikroTik, password PPPoE, dan superadmin ONT dienkripsi AES-256-GCM dan tidak pernah dikirim ke browser.
+- Pendaftaran akun publik dimatikan; port layanan hanya di-bind ke `127.0.0.1`.
+- CI menjalankan [gitleaks](https://github.com/gitleaks/gitleaks) di setiap push.
+
+Menemukan celah? Baca [SECURITY.md](SECURITY.md). Jangan laporkan lewat issue publik.
+
+## Roadmap
+
+- [x] **Fase 0**: fondasi (monorepo, database, auth/RBAC, audit log, pengaturan, layout)
+- [x] **Fase 1** (sebagian): topologi OLT/PON/area/RK/ODP, peta jaringan, ODP terdekat, Template Pesan, Pegawai
+- [ ] **Fase 1** (sisa): skrip migrasi data dari spreadsheet
+- [ ] **Fase 2**: lead, work order + PWA teknisi, pelanggan, kirim WhatsApp (WAHA)
+- [ ] **Fase 3**: billing, kasir, isolir otomatis via MikroTik, buku kas
+- [ ] **Fase 4**: inventaris & aset ONT
+- [ ] **Fase 5**: NOC (SNMP ZTE C320/C300, traffic MikroTik, alarm, provisioning ONU)
+- [ ] **Fase 6**: helpdesk, portal pelanggan, payment gateway, GenieACS
+
+## Lisensi
+
+[MIT](LICENSE)

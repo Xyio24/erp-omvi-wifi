@@ -1,0 +1,71 @@
+import type { Context } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { ZodError } from "zod";
+
+interface PgLikeError {
+  code?: string;
+  constraint?: string;
+  detail?: string;
+}
+
+/** Drizzle membungkus error pg di `cause`. */
+export function pgError(e: unknown): PgLikeError | null {
+  let cur: unknown = e;
+  for (let i = 0; i < 3 && cur && typeof cur === "object"; i++) {
+    const c = cur as PgLikeError & { cause?: unknown };
+    if (typeof c.code === "string" && /^[0-9A-Z]{5}$/.test(c.code)) return c;
+    cur = c.cause;
+  }
+  return null;
+}
+
+/** Pesan ramah untuk constraint yang sering kena. */
+// Nama constraint persis seperti yang dibuat drizzle-kit (lihat packages/db/migrations).
+const CONSTRAINT_MESSAGES: Record<string, string> = {
+  subscriptions_odp_port_live: "Port ODP ini sudah dipakai pelanggan lain",
+  subscriptions_onu_slot_live: "Nomor ONU ini sudah dipakai di PON tersebut",
+  subscriptions_pppoe_live: "Username PPPoE sudah dipakai",
+  customers_code_unique: "ID pelanggan sudah dipakai (termasuk pelanggan yang sudah berhenti)",
+  odps_rk_port_unique: "Port RK ini sudah mencatu ODP lain",
+  odps_code_unique: "Kode ODP sudah ada (port RK ini sudah mencatu ODP lain)",
+  rks_code_unique: "RK dengan nomor ini sudah ada di area tersebut",
+  rks_areaId_rkNo_unique: "RK dengan nomor ini sudah ada di area tersebut",
+  rks_rk_no_range: "Nomor RK hanya 1 atau 2 (splitter 1:2)",
+  areas_name_unique: "Nama area sudah dipakai",
+  areas_shortCode_unique: "Singkatan area sudah dipakai",
+  areas_ponPortId_unique: "PON port ini sudah dipakai area lain (1 PON = 1 area)",
+  olts_name_unique: "Nama OLT sudah dipakai",
+  pon_ports_oltId_code_unique: "PON port ini sudah terdaftar",
+  pon_ports_oltId_shelf_slot_port_unique: "PON port ini sudah terdaftar",
+  packages_name_unique: "Nama paket sudah dipakai",
+  message_templates_key_unique: "Kunci template sudah dipakai",
+  onu_devices_gponSn_unique: "SN ONT sudah terdaftar",
+  onu_devices_assetCode_unique: "Kode aset ONT sudah dipakai",
+  user_email_unique: "Email sudah dipakai akun lain",
+  staff_userId_unique: "Akun login ini sudah terhubung ke pegawai lain",
+};
+
+export function errorHandler(err: Error, c: Context) {
+  if (err instanceof HTTPException) {
+    return c.json({ error: err.message || "Permintaan ditolak" }, err.status);
+  }
+  if (err instanceof ZodError) {
+    return c.json({ error: "Data tidak valid", issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) }, 400);
+  }
+  const pg = pgError(err);
+  if (pg?.code) {
+    const friendly = pg.constraint ? CONSTRAINT_MESSAGES[pg.constraint] : undefined;
+    switch (pg.code) {
+      case "23505":
+        return c.json({ error: friendly ?? "Data sudah ada (duplikat)", constraint: pg.constraint }, 409);
+      case "23503":
+        return c.json({ error: friendly ?? "Data masih dipakai atau referensi tidak ditemukan", constraint: pg.constraint }, 409);
+      case "23514":
+        return c.json({ error: friendly ?? "Nilai di luar batas yang diizinkan", constraint: pg.constraint }, 400);
+      case "22P02":
+        return c.json({ error: "Format ID/nilai tidak valid" }, 400);
+    }
+  }
+  console.error(err);
+  return c.json({ error: "Terjadi kesalahan pada server" }, 500);
+}

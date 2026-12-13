@@ -1,5 +1,5 @@
 {
-  "id": "63fcdc80-8b4d-4b23-83d8-0d3f1e94aa40",
+  "id": "4d53b895-55bd-4681-a3e4-d73e5eaadbb6",
   "prevId": "23e25f04-8e63-4300-8535-79336d5972f5",
   "version": "7",
   "dialect": "postgresql",
@@ -4918,6 +4918,21 @@
           "columns": [
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "message_outbox_sent_at_index": {
+          "name": "message_outbox_sent_at_index",
+          "columns": [
+            {
+              "expression": "sent_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

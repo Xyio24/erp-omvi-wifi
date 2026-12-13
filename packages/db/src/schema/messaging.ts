@@ -67,5 +67,7 @@ export const messageOutbox = pgTable(
     index().on(t.refType, t.refId),
     index().on(t.providerMessageId),
     index().on(t.createdAt),
+    // Kuota harian: hitung pesan terkirim hari ini
+    index().on(t.sentAt),
   ],
 );

@@ -1,0 +1,120 @@
+# Roadmap & Progres OMVI ERP
+
+Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
+[riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
+
+**Terakhir diperbarui:** 14 Desember 2026
+
+Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
+
+## Ringkasan
+
+| Fase | Fokus | Progres | |
+|---|---|---|---|
+| 0 | Fondasi | ██████████ 100% | 8/8 ✅ |
+| 1 | Topologi & peta | ██████░░░░ 62% | 5/8 🔄 |
+| 2 | Operasional PSB | █░░░░░░░░░ 12% | 1/8 |
+| 3 | Billing & isolir (cutover dari spreadsheet) | █░░░░░░░░░ 12% | 1/8 |
+| 4 | Inventaris & aset ONT | ░░░░░░░░░░ 0% | 0/5 |
+| 5 | NOC (MikroTik, OLT ZTE, ONT) | ░░░░░░░░░░ 0% | 0/6 |
+| 6 | Fitur lanjutan | ░░░░░░░░░░ 0% | 0/5 |
+| – | Deploy & operasional | ░░░░░░░░░░ 0% | 0/5 |
+| | **Total** | ███░░░░░░░ **28%** | **15/53** |
+
+## Sedang dikerjakan
+
+🔄 **Skrip migrasi topologi dari spreadsheet**: membaca export xlsx, menormalkan koordinat
+(desimal campur & Plus Code) dan redaman, membuat laporan *dry-run*, lalu menulis area, RK, ODP,
+port, redaman instalasi, dan link foto ke database.
+
+**Berikutnya:** Fase 2, yaitu data pelanggan & migrasi pelanggan, lalu work order + PWA teknisi.
+
+---
+
+## Fase 0: Fondasi ✅
+
+- [x] Monorepo pnpm + TypeScript (apps/api, apps/web, packages/core, packages/db)
+- [x] Docker Compose development: PostgreSQL 18 + PostGIS + TimescaleDB, Valkey, WAHA
+- [x] Skema database semua modul + migrasi (hypertable NOC, view saldo stok & kas) + seed awal
+- [x] Login & sesi (better-auth), hak akses 7 peran (RBAC), audit log
+- [x] Enkripsi kredensial perangkat, PPPoE & ONT (AES-256-GCM)
+- [x] Layout web, halaman login & dashboard awal
+- [x] Menu Pengaturan & Pegawai
+- [x] Repo publik aman: CI (typecheck, tes, build), gitleaks, Dependabot, CodeQL, secret scanning
+
+## Fase 1: Topologi & peta 🔄
+
+- [x] CRUD OLT, PON, area, RK, ODP dengan kode otomatis & batas kapasitas (2 RK/area, 8 port)
+- [x] Pohon topologi OLT → PON → RK → ODP
+- [x] Peta jaringan: layer area, OLT, RK, ODP (warna = sisa port), pelanggan, garis distribusi
+- [x] Cari ODP terdekat yang masih punya port kosong
+- [x] Input koordinat toleran format lapangan (pemisah campur, urutan terbalik, Plus Code, GPS)
+- [ ] 🔄 Skrip migrasi topologi dari spreadsheet (area, RK, ODP, redaman, foto)
+- [ ] Pilih koordinat langsung di peta pada form RK/ODP
+- [ ] Gambar & edit jalur kabel di peta
+
+## Fase 2: Operasional PSB
+
+- [x] Menu Template Pesan WhatsApp (edit, pratinjau, kembalikan ke bawaan)
+- [ ] Lead & sales: form AE, pipeline, cek coverage otomatis
+- [ ] Data pelanggan & profil 360° (layanan, lokasi topologi, perangkat, tagihan)
+- [ ] Work order RK/ODP/PSB/gangguan dengan riwayat lengkap (tidak pernah dihapus)
+- [ ] PWA teknisi: foto, GPS, redaman, material, SN ONT dari HP
+- [ ] Validasi super admin dengan checklist kelengkapan
+- [ ] Kirim WhatsApp: otomatis via WAHA (antrean, rate-limit) & manual (wa.me)
+- [ ] Migrasi pelanggan, ONU & work order terbuka dari spreadsheet
+
+## Fase 3: Billing & isolir (titik cutover dari spreadsheet)
+
+- [x] Aturan jatuh tempo, status & masa isolir (`packages/core`, teruji)
+- [ ] Kasir: pembayaran, nominal & jatuh tempo otomatis, kuitansi
+- [ ] Integrasi MikroTik: secret PPPoE, isolir & buka isolir otomatis
+- [ ] Job harian isolir & reminder H-n
+- [ ] Halaman isolir untuk pelanggan
+- [ ] Buku kas per akun, fee PSB/AE, cashback, kasbon
+- [ ] Migrasi LOG Payment & buku kas
+- [ ] Parallel run 1 siklus tagihan, lalu cutover dari spreadsheet
+
+## Fase 4: Inventaris & aset ONT
+
+- [ ] Master barang, stok masuk/keluar
+- [ ] Aset ONT: kode PREFIX-NNN, QC, kredensial superadmin terenkripsi
+- [ ] Potong stok otomatis dari work order
+- [ ] RAB → pembelian → stok masuk, peringatan stok menipis
+- [ ] Migrasi STOCK BARANG
+
+## Fase 5: NOC
+
+- [ ] Poller SNMP ZTE C320/C300: status ONU & redaman PON
+- [ ] Traffic pelanggan dari MikroTik + grafik live
+- [ ] Alarm dengan korelasi root cause (ONU → ODP → RK → PON → OLT)
+- [ ] Tiket otomatis & notifikasi grup WhatsApp NOC
+- [ ] Provisioning ONU (pratinjau → eksekusi, default dry-run)
+- [ ] Remote ONU (reboot, ganti SSID/password WiFi) & PPPoE
+
+## Fase 6: Fitur lanjutan
+
+- [ ] Helpdesk / tiket gangguan penuh
+- [ ] Portal pelanggan
+- [ ] Payment gateway QRIS / virtual account
+- [ ] GenieACS (TR-069) untuk ONT multi-merk
+- [ ] Voucher hotspot
+
+## Deploy & operasional
+
+- [ ] Server Ubuntu 26.04 + Docker Compose produksi
+- [ ] HTTPS dengan Caddy + akses luar lewat Cloudflare Tunnel
+- [ ] Hardening: ufw, fail2ban, update keamanan otomatis
+- [ ] Backup harian off-site + uji restore
+- [ ] UAT bersama admin, kasir, teknisi & super admin
+
+---
+
+## Log progres
+
+| Tanggal | Selesai |
+|---|---|
+| 14 Des 2026 | Fondasi: monorepo, database PostGIS + TimescaleDB, auth & RBAC, audit log, enkripsi kredensial |
+| 14 Des 2026 | Topologi OLT/PON/area/RK/ODP, peta jaringan, ODP terdekat, Template Pesan, Pegawai, Pengaturan |
+| 14 Des 2026 | Repo publik: data asli dibersihkan, CI + gitleaks + Dependabot + CodeQL aktif |
+| 14 Des 2026 | Mulai skrip migrasi topologi dari spreadsheet |

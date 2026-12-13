@@ -119,14 +119,17 @@ Menemukan celah? Baca [SECURITY.md](SECURITY.md). Jangan laporkan lewat issue pu
 
 ## Roadmap
 
-- [x] **Fase 0**: fondasi (monorepo, database, auth/RBAC, audit log, pengaturan, layout)
-- [x] **Fase 1** (sebagian): topologi OLT/PON/area/RK/ODP, peta jaringan, ODP terdekat, Template Pesan, Pegawai
-- [ ] **Fase 1** (sisa): skrip migrasi data dari spreadsheet
-- [ ] **Fase 2**: lead, work order + PWA teknisi, pelanggan, kirim WhatsApp (WAHA)
-- [ ] **Fase 3**: billing, kasir, isolir otomatis via MikroTik, buku kas
-- [ ] **Fase 4**: inventaris & aset ONT
-- [ ] **Fase 5**: NOC (SNMP ZTE C320/C300, traffic MikroTik, alarm, provisioning ONU)
-- [ ] **Fase 6**: helpdesk, portal pelanggan, payment gateway, GenieACS
+Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **[ROADMAP.md](ROADMAP.md)**.
+
+| Fase | Fokus | Status |
+|---|---|---|
+| 0 | Fondasi | ✅ selesai |
+| 1 | Topologi & peta | 🔄 berjalan |
+| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | ⬜ |
+| 3 | Billing & isolir MikroTik | ⬜ |
+| 4 | Inventaris & aset ONT | ⬜ |
+| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | ⬜ |
+| 6 | Helpdesk, portal pelanggan, payment gateway | ⬜ |
 
 ## Lisensi
 

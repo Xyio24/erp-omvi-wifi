@@ -12,22 +12,21 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 | Fase | Fokus | Progres | |
 |---|---|---|---|
 | 0 | Fondasi | ██████████ 100% | 8/8 ✅ |
-| 1 | Topologi & peta | ██████░░░░ 62% | 5/8 🔄 |
-| 2 | Operasional PSB | █░░░░░░░░░ 12% | 1/8 |
+| 1 | Topologi & peta | ███████░░░ 75% | 6/8 |
+| 2 | Operasional PSB | █░░░░░░░░░ 12% | 1/8 🔄 |
 | 3 | Billing & isolir (cutover dari spreadsheet) | █░░░░░░░░░ 12% | 1/8 |
 | 4 | Inventaris & aset ONT | ░░░░░░░░░░ 0% | 0/5 |
 | 5 | NOC (MikroTik, OLT ZTE, ONT) | ░░░░░░░░░░ 0% | 0/6 |
 | 6 | Fitur lanjutan | ░░░░░░░░░░ 0% | 0/5 |
 | – | Deploy & operasional | ░░░░░░░░░░ 0% | 0/5 |
-| | **Total** | ███░░░░░░░ **28%** | **15/53** |
+| | **Total** | ███░░░░░░░ **30%** | **16/53** |
 
 ## Sedang dikerjakan
 
-🔄 **Skrip migrasi topologi dari spreadsheet**: membaca export xlsx, menormalkan koordinat
-(desimal campur & Plus Code) dan redaman, membuat laporan *dry-run*, lalu menulis area, RK, ODP,
-port, redaman instalasi, dan link foto ke database.
+🔄 **Fase 2: data pelanggan**: halaman daftar & profil pelanggan, lalu migrasi
+DB Pelanggan Active (pelanggan, layanan, port ODP, ONU) dari spreadsheet.
 
-**Berikutnya:** Fase 2, yaitu data pelanggan & migrasi pelanggan, lalu work order + PWA teknisi.
+**Berikutnya:** work order + PWA teknisi, kirim WhatsApp via WAHA.
 
 ---
 
@@ -42,22 +41,22 @@ port, redaman instalasi, dan link foto ke database.
 - [x] Menu Pengaturan & Pegawai
 - [x] Repo publik aman: CI (typecheck, tes, build), gitleaks, Dependabot, CodeQL, secret scanning
 
-## Fase 1: Topologi & peta 🔄
+## Fase 1: Topologi & peta
 
 - [x] CRUD OLT, PON, area, RK, ODP dengan kode otomatis & batas kapasitas (2 RK/area, 8 port)
 - [x] Pohon topologi OLT → PON → RK → ODP
 - [x] Peta jaringan: layer area, OLT, RK, ODP (warna = sisa port), pelanggan, garis distribusi
 - [x] Cari ODP terdekat yang masih punya port kosong
 - [x] Input koordinat toleran format lapangan (pemisah campur, urutan terbalik, Plus Code, GPS)
-- [ ] 🔄 Skrip migrasi topologi dari spreadsheet (area, RK, ODP, redaman, foto)
+- [x] Skrip migrasi topologi dari spreadsheet (area, RK, ODP, redaman, foto) dengan dry-run & laporan
 - [ ] Pilih koordinat langsung di peta pada form RK/ODP
 - [ ] Gambar & edit jalur kabel di peta
 
-## Fase 2: Operasional PSB
+## Fase 2: Operasional PSB 🔄
 
 - [x] Menu Template Pesan WhatsApp (edit, pratinjau, kembalikan ke bawaan)
 - [ ] Lead & sales: form AE, pipeline, cek coverage otomatis
-- [ ] Data pelanggan & profil 360° (layanan, lokasi topologi, perangkat, tagihan)
+- [ ] 🔄 Data pelanggan & profil 360° (layanan, lokasi topologi, perangkat, tagihan)
 - [ ] Work order RK/ODP/PSB/gangguan dengan riwayat lengkap (tidak pernah dihapus)
 - [ ] PWA teknisi: foto, GPS, redaman, material, SN ONT dari HP
 - [ ] Validasi super admin dengan checklist kelengkapan
@@ -117,4 +116,5 @@ port, redaman instalasi, dan link foto ke database.
 | 14 Des 2026 | Fondasi: monorepo, database PostGIS + TimescaleDB, auth & RBAC, audit log, enkripsi kredensial |
 | 14 Des 2026 | Topologi OLT/PON/area/RK/ODP, peta jaringan, ODP terdekat, Template Pesan, Pegawai, Pengaturan |
 | 14 Des 2026 | Repo publik: data asli dibersihkan, CI + gitleaks + Dependabot + CodeQL aktif |
-| 14 Des 2026 | Mulai skrip migrasi topologi dari spreadsheet |
+| 14 Des 2026 | Skrip migrasi topologi selesai: dry-run data asli lolos tanpa error (1 area, 1 RK, 5 ODP, 24 ID pelanggan) |
+| 14 Des 2026 | Dependabot alert esbuild (GHSA-67mh-4wv8-2f99) ditutup |

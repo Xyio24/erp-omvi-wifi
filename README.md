@@ -76,6 +76,19 @@ atau `API_PORT`/`BETTER_AUTH_URL` di `.env`.
 
 WhatsApp (WAHA): `corepack pnpm infra:up:wa`, lalu scan QR di `http://127.0.0.1:3001/dashboard`.
 
+### Migrasi dari spreadsheet
+
+Download keempat spreadsheet lama sebagai `.xlsx` ke `data/sheets/` (folder ini di-ignore git
+karena berisi data pribadi). Nama file bebas; workbook dikenali dari nama tab-nya.
+
+```bash
+corepack pnpm migrate:sheets topology           # dry-run: periksa data + simulasi, tidak menyimpan
+corepack pnpm migrate:sheets topology --apply   # simpan area, RK, ODP, redaman & link foto
+```
+
+Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
+ditulis ke `data/reports/`. Migrasi aman diulang: data yang sudah ada dilewati, kecuali dengan `--update`.
+
 ### Perintah lain
 
 | Perintah | Fungsi |
@@ -124,8 +137,8 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 | Fase | Fokus | Status |
 |---|---|---|
 | 0 | Fondasi | ✅ selesai |
-| 1 | Topologi & peta | 🔄 berjalan |
-| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | ⬜ |
+| 1 | Topologi & peta | 🔄 75% |
+| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 dimulai |
 | 3 | Billing & isolir MikroTik | ⬜ |
 | 4 | Inventaris & aset ONT | ⬜ |
 | 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | ⬜ |

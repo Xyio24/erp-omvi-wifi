@@ -1,0 +1,57 @@
+import { sql } from "@omvi/db";
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { logger } from "hono/logger";
+import { secureHeaders } from "hono/secure-headers";
+import { auth } from "./auth";
+import { db } from "./db";
+import { env, webOrigins } from "./env";
+import { errorHandler } from "./lib/errors";
+import { requireAuth, sessionMiddleware } from "./middleware/auth";
+import { mapRoutes } from "./routes/map";
+import { messageTemplateRoutes } from "./routes/message-templates";
+import { packageRoutes } from "./routes/packages";
+import { settingsRoutes } from "./routes/settings";
+import { meRoutes, staffRoutes } from "./routes/staff";
+import { topologyRoutes } from "./routes/topology";
+import type { AppEnv, AuthedEnv } from "./types";
+
+const base = new Hono<AppEnv>();
+if (env.NODE_ENV === "development") base.use("*", logger());
+
+base
+  .use("*", secureHeaders())
+  .use(
+    "/api/*",
+    cors({
+      origin: webOrigins,
+      credentials: true,
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowHeaders: ["Content-Type", "Authorization"],
+      maxAge: 600,
+    }),
+  )
+  // Publik: login/logout/session (better-auth) & health check
+  .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+  .get("/api/health", async (c) => {
+    await db.execute(sql`select 1`);
+    return c.json({ ok: true, time: new Date().toISOString() });
+  })
+  // Semua route di bawah ini wajib login
+  .use("/api/*", sessionMiddleware, requireAuth);
+
+const api = new Hono<AuthedEnv>()
+  .route("/me", meRoutes)
+  .route("/staff", staffRoutes)
+  .route("/settings", settingsRoutes)
+  .route("/packages", packageRoutes)
+  .route("/topology", topologyRoutes)
+  .route("/map", mapRoutes)
+  .route("/message-templates", messageTemplateRoutes);
+
+export const app = base.route("/api", api as unknown as Hono<AppEnv>);
+app.onError(errorHandler);
+app.notFound((c) => c.json({ error: "Tidak ditemukan" }, 404));
+
+/** Tipe route untuk klien RPC (hono/client) di frontend. */
+export type ApiType = typeof api;

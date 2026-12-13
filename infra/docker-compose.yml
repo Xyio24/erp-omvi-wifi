@@ -1,0 +1,66 @@
+# OMVI ERP: layanan pendukung.
+# Jalankan dari root repo:  pnpm infra:up   (= docker compose -f infra/docker-compose.yml --env-file .env up -d)
+# WAHA (WhatsApp) memakai profile "wa":  pnpm infra:up:wa
+# Port hanya di-bind ke 127.0.0.1; akses dari luar lewat Caddy / Cloudflare Tunnel (ditambahkan di fase deploy).
+name: omvi
+
+services:
+  postgres:
+    # PostgreSQL 18 + TimescaleDB + PostGIS dalam satu image
+    image: timescale/timescaledb-ha:pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omvi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env}
+      POSTGRES_DB: ${POSTGRES_DB:-omvi}
+      TZ: Asia/Jakarta
+      PGTZ: Asia/Jakarta
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/home/postgres/pgdata
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  valkey:
+    # Antrean job BullMQ (billing harian, isolir, outbox WA, poller NOC)
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    # BullMQ mensyaratkan noeviction
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    volumes:
+      - valkeydata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  waha:
+    # WhatsApp HTTP API (self-hosted). Scan QR sekali lewat dashboard: http://127.0.0.1:3001/dashboard
+    image: devlikeapro/waha:latest
+    profiles: ["wa"]
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
+      WAHA_API_KEY: ${WAHA_API_KEY:?WAHA_API_KEY wajib diisi di .env}
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?WAHA_DASHBOARD_PASSWORD wajib diisi di .env}
+      WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-NOWEB}
+      WHATSAPP_HOOK_URL: ${WAHA_HOOK_URL:-}
+      WHATSAPP_HOOK_EVENTS: session.status,message.ack
+    ports:
+      - "127.0.0.1:${WAHA_PORT:-3001}:3000"
+    volumes:
+      - waha_sessions:/app/.sessions
+
+volumes:
+  pgdata:
+  valkeydata:
+  waha_sessions:

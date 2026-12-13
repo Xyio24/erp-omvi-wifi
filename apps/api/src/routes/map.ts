@@ -1,0 +1,94 @@
+/**
+ * Data peta jaringan (GeoJSON) untuk MapLibre: area, OLT, RK, ODP, pelanggan,
+ * garis topologi RK->ODP->rumah, dan jalur kabel.
+ */
+import { Hono } from "hono";
+import { sql, type SQL } from "@omvi/db";
+import { z } from "zod";
+import { db } from "../db";
+import { v } from "../lib/validate";
+import type { AuthedEnv } from "../types";
+
+export const MAP_LAYERS = ["areas", "olts", "rks", "odps", "customers", "links", "cables"] as const;
+type Layer = (typeof MAP_LAYERS)[number];
+
+const LIVE_SUB = sql.raw(`s.status <> 'terminated'`);
+
+const LAYER_SQL: Record<Layer, SQL> = {
+  areas: sql`
+    select ST_AsGeoJSON(a.coverage)::json as geometry,
+           json_build_object('kind', 'area', 'id', a.id, 'name', a.name, 'shortCode', a.short_code) as properties
+    from areas a where a.coverage is not null`,
+  olts: sql`
+    select ST_AsGeoJSON(o.location)::json, json_build_object('kind', 'olt', 'id', o.id, 'name', o.name, 'model', o.model)
+    from olts o where o.location is not null`,
+  rks: sql`
+    select ST_AsGeoJSON(r.location)::json,
+           json_build_object('kind', 'rk', 'id', r.id, 'code', r.code, 'status', r.status, 'areaId', r.area_id,
+             'odpCount', (select count(*)::int from odps d join rk_ports rp on rp.id = d.rk_port_id where rp.rk_id = r.id))
+    from rks r where r.location is not null`,
+  odps: sql`
+    select ST_AsGeoJSON(d.location)::json,
+           json_build_object('kind', 'odp', 'id', d.id, 'code', d.code, 'status', d.status,
+             'usedCount', u.used, 'freeCount', u.total - u.used, 'totalPorts', u.total)
+    from odps d
+    cross join lateral (
+      select count(*)::int as total,
+             count(*) filter (where exists (select 1 from subscriptions s where s.odp_port_id = op.id and ${LIVE_SUB}))::int as used
+      from odp_ports op where op.odp_id = d.id
+    ) u
+    where d.location is not null`,
+  customers: sql`
+    select ST_AsGeoJSON(cu.location)::json,
+           json_build_object('kind', 'customer', 'id', cu.id, 'code', cu.code, 'name', cu.name,
+             'status', coalesce(s.status::text, 'none'), 'isFasum', coalesce(s.is_fasum, false),
+             'nextDueDate', s.next_due_date, 'packageName', p.name, 'odpCode', d.code, 'odpPort', op.port_no)
+    from customers cu
+    left join lateral (
+      select * from subscriptions s where s.customer_id = cu.id order by (${LIVE_SUB}) desc, s.created_at desc limit 1
+    ) s on true
+    left join packages p on p.id = s.package_id
+    left join odp_ports op on op.id = s.odp_port_id
+    left join odps d on d.id = op.odp_id
+    where cu.location is not null`,
+  links: sql`
+    select ST_AsGeoJSON(ST_MakeLine(r.location, d.location))::json,
+           json_build_object('kind', 'link', 'level', 'rk-odp', 'fromId', r.id, 'toId', d.id)
+    from odps d join rk_ports rp on rp.id = d.rk_port_id join rks r on r.id = rp.rk_id
+    where r.location is not null and d.location is not null
+    union all
+    select ST_AsGeoJSON(ST_MakeLine(d.location, cu.location))::json,
+           json_build_object('kind', 'link', 'level', 'odp-customer', 'fromId', d.id, 'toId', cu.id)
+    from subscriptions s
+    join odp_ports op on op.id = s.odp_port_id join odps d on d.id = op.odp_id
+    join customers cu on cu.id = s.customer_id
+    where ${LIVE_SUB} and d.location is not null and cu.location is not null`,
+  cables: sql`
+    select ST_AsGeoJSON(cs.path)::json,
+           json_build_object('kind', 'cable', 'id', cs.id, 'name', cs.name, 'cableType', cs.cable_type,
+             'coreCount', cs.core_count, 'lengthM', cs.length_m)
+    from cable_segments cs`,
+};
+
+const MapQuery = z.object({
+  layers: z
+    .string()
+    .optional()
+    .transform((s) => (s ? s.split(",").map((x) => x.trim()) : [...MAP_LAYERS]))
+    .pipe(z.array(z.enum(MAP_LAYERS)).min(1)),
+});
+
+export const mapRoutes = new Hono<AuthedEnv>().get("/features", v("query", MapQuery), async (c) => {
+  const { layers } = c.req.valid("query");
+  const union = sql.join(
+    layers.map((l) => sql`(${LAYER_SQL[l]})`),
+    sql` union all `,
+  );
+  const { rows } = await db.execute<{ fc: unknown }>(sql`
+    select json_build_object(
+      'type', 'FeatureCollection',
+      'features', coalesce(json_agg(json_build_object('type', 'Feature', 'geometry', f.geometry, 'properties', f.properties)), '[]'::json)
+    ) as fc
+    from (${union}) as f(geometry, properties)`);
+  return c.json(rows[0]?.fc ?? { type: "FeatureCollection", features: [] });
+});

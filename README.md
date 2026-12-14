@@ -10,7 +10,7 @@ work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik
 Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
 ketika pelanggan bertambah.
 
-> Status: **dalam pengembangan aktif** (Fase 2, gelombang 2). Lihat [Roadmap](#roadmap).
+> Status: **dalam pengembangan aktif** (Fase 2, gelombang 3 berikutnya). Lihat [Roadmap](#roadmap).
 
 ## Fitur
 
@@ -41,14 +41,26 @@ ketika pelanggan bertambah.
 - **Pengaturan bisnis** dari UI: siklus tagihan, isolir, reminder, ambang redaman, VLAN, cek coverage, WhatsApp.
 - **Audit log** untuk setiap perubahan data penting.
 - **Migrasi dari spreadsheet**: topologi, pelanggan, layanan & ONU, dengan dry-run dan laporan per sel.
-- **Driver perangkat (belum terhubung ke menu)**: MikroTik RouterOS API (PPPoE, isolir, traffic) dan
-  OLT ZTE C320/C300 (provisioning ONU, parser CLI, peta OID SNMP). Default dry-run, dites ke simulator.
-- **Siap deploy**: image Docker, compose produksi, Caddy, Cloudflare Tunnel, hardening server,
-  backup restic harian + uji restore ([panduan](docs/deploy.md)).
+- **Work order**: RK, ODP, pasang baru (PSB) dan gangguan dengan riwayat lengkap (tidak pernah dihapus);
+  lead yang dijadwalkan dikonversi menjadi WO PSB.
+- **Kasir & billing**: pembayaran, nominal & jatuh tempo otomatis, kuitansi, tunda isolir per pelanggan,
+  mode isolir manual/otomatis di Pengaturan.
+- **Integrasi MikroTik**: secret PPPoE (password unik buatan sistem, terenkripsi), isolir & buka isolir
+  lewat antrean worker, rekonsiliasi secret. **Dry-run secara bawaan**; mode live per router hanya
+  dinyalakan owner dan setiap tulis diverifikasi (hanya jalur PPP secret/active).
+- **Keuangan**: buku kas per akun, setoran kasir, fee PSB/AE, cashback, kasbon.
+- **Inventaris & aset ONT**: master barang, stok masuk/keluar, kode aset PREFIX-NNN, QC, RAB,
+  pembelian dan peringatan stok menipis.
+- **Poller NOC**: status ONU, redaman PON (SNMP ZTE) dan pengumpulan traffic pelanggan;
+  nonaktif bawaan, OID menunggu verifikasi NOC.
+- **Editor peta**: pilih koordinat langsung di peta pada form RK/ODP, gambar & edit jalur kabel.
+- **Driver OLT ZTE C320/C300** (provisioning ONU, parser CLI, peta OID SNMP): default dry-run,
+  dites ke simulator, belum terhubung ke menu.
+- **Siap deploy on-prem**: image Docker, compose produksi, Nginx Proxy Manager, hardening server,
+  backup harian ke NAS + uji restore, notifikasi reboot ke NOC ([panduan](docs/deploy.md)).
 
-**Direncanakan**: work order + PWA teknisi, kasir & kuitansi, isolir otomatis via MikroTik,
-buku kas & fee, stok & aset ONT, monitoring redaman PON & status ONU (SNMP ZTE C320/C300),
-traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON), provisioning ONU.
+**Direncanakan**: PWA teknisi, validasi super admin & aktivasi otomatis, job isolir & reminder,
+helpdesk, provisioning & remote ONU, grafik traffic live, dashboard NOC & bisnis.
 
 ## Stack
 
@@ -59,14 +71,14 @@ traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON)
 | Database | PostgreSQL 18 + PostGIS 3.7 + TimescaleDB 2.32, Drizzle ORM |
 | Antrean | Valkey (BullMQ) |
 | WhatsApp | [WAHA](https://waha.devlike.pro/) self-hosted |
-| Deploy | Docker Compose di Ubuntu Server, Caddy / Cloudflare Tunnel, backup restic ([panduan](docs/deploy.md)) |
+| Deploy | Docker Compose di Ubuntu Server, Cloudflare + Nginx Proxy Manager, backup ke NAS ([panduan](docs/deploy.md)) |
 
 ## Struktur repo
 
 ```
 apps/api          REST API (Hono)                    → src/routes/*
 apps/web          Antarmuka web (React)              → src/routes/*
-apps/worker       Worker latar (BullMQ di Valkey)    → antrean WhatsApp via WAHA
+apps/worker       Worker latar (BullMQ di Valkey)    → antrean WhatsApp via WAHA, isolir/PPPoE MikroTik
 packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
                   isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
 packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
@@ -123,6 +135,9 @@ corepack pnpm migrate:sheets topology            # dry-run: periksa data + simul
 corepack pnpm migrate:sheets topology --apply    # simpan area, RK, ODP, redaman & link foto
 corepack pnpm migrate:sheets customers           # dry-run pelanggan, layanan & ONU (setelah topologi)
 corepack pnpm migrate:sheets customers --apply   # simpan pelanggan, layanan, ONU, redaman & link foto
+corepack pnpm migrate:sheets payments            # dry-run LOG Payment (setelah customers; --apply menunggu persetujuan)
+corepack pnpm migrate:sheets cash                # dry-run buku kas CASH & TRANSFER (setelah payments)
+corepack pnpm migrate:sheets stock               # dry-run model ONT, barang, saldo awal, RAB (--apply menunggu persetujuan)
 ```
 
 Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
@@ -193,13 +208,13 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 | Fase | Fokus | Status |
 |---|---|---|
 | 0 | Fondasi | ✅ selesai |
-| 1 | Topologi & peta | 🔄 75% |
-| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 60% |
-| 3 | Billing & isolir MikroTik | 🔄 22% (driver MikroTik siap) |
-| 4 | Inventaris & aset ONT | ⬜ |
-| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 14% (driver OLT ZTE siap) |
+| 1 | Topologi & peta | ✅ selesai |
+| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 72% |
+| 3 | Billing & isolir MikroTik | 🔄 70% (isolir masih dry-run) |
+| 4 | Inventaris & aset ONT | 🔄 80% |
+| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 37% (poller siap, OID belum diverifikasi) |
 | 6 | Helpdesk, portal pelanggan, payment gateway | ⬜ |
-| – | Deploy & operasional | 🔄 16% (artefak siap, belum di server) |
+| – | Deploy & operasional | 🔄 28% (artefak siap, belum di server) |
 
 ## Lisensi
 

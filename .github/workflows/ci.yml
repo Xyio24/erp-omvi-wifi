@@ -79,6 +79,63 @@ jobs:
       - name: Build web
         run: pnpm --filter @omvi/web build
 
+  docker:
+    # Image produksi & stack compose harus selalu bisa dibangun dan dijalankan (tanpa push)
+    name: Image Docker & stack produksi
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck skrip infra
+        run: >-
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x
+          infra/prod.sh infra/server/setup.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh
+
+      - name: Env produksi sementara (rahasia acak sekali pakai)
+        run: |
+          env_file="$RUNNER_TEMP/env.production"
+          storage="$RUNNER_TEMP/storage"
+          mkdir -p "$storage" && chmod 777 "$storage"
+          pg_pw="$(openssl rand -hex 32)"
+          auth_secret="$(openssl rand -base64 32)"
+          enc_key="$(openssl rand -base64 32)"
+          echo "::add-mask::$pg_pw"
+          echo "::add-mask::$auth_secret"
+          echo "::add-mask::$enc_key"
+          sed -e "s#^POSTGRES_PASSWORD=.*#POSTGRES_PASSWORD=$pg_pw#" \
+              -e "s#^BETTER_AUTH_SECRET=.*#BETTER_AUTH_SECRET=$auth_secret#" \
+              -e "s#^OMVI_ENCRYPTION_KEY=.*#OMVI_ENCRYPTION_KEY=$enc_key#" \
+              -e "s#^BETTER_AUTH_URL=.*#BETTER_AUTH_URL=http://127.0.0.1:8080#" \
+              -e "s#^WEB_ORIGIN=.*#WEB_ORIGIN=http://127.0.0.1:8080#" \
+              -e "s#^CADDY_HTTP_PORT=.*#CADDY_HTTP_PORT=8080#" \
+              -e "s#^CADDY_HTTPS_PORT=.*#CADDY_HTTPS_PORT=8443#" \
+              -e "s#^OMVI_STORAGE_DIR=.*#OMVI_STORAGE_DIR=$storage#" \
+              .env.production.example > "$env_file"
+          echo "OMVI_ENV_FILE=$env_file" >> "$GITHUB_ENV"
+
+      - name: Validasi docker compose produksi
+        run: ./infra/prod.sh config --quiet
+
+      - name: Build image api & web (tanpa push)
+        run: ./infra/prod.sh build
+
+      - name: Smoke test stack produksi
+        run: |
+          ./infra/prod.sh up -d --wait --wait-timeout 300
+          curl -fsS http://127.0.0.1:8080/api/health
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+
+      - name: Log container bila gagal
+        if: failure()
+        run: ./infra/prod.sh logs --no-color --tail 200 || true
+
+      - name: Bersihkan stack
+        if: always()
+        run: ./infra/prod.sh down -v --remove-orphans || true
+
   secrets:
     name: Pindai rahasia (gitleaks)
     runs-on: ubuntu-latest

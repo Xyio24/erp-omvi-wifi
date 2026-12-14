@@ -1,0 +1,336 @@
+# OMVI ERP: stack PRODUKSI (server Ubuntu di NOC). Panduan lengkap: docs/deploy.md
+#
+# Selalu jalankan lewat pembungkus supaya env file & nama project konsisten:
+#   ./infra/prod.sh build          # build image api & web dari kode di repo ini
+#   ./infra/prod.sh up -d          # migrasi DB (sekali jalan) -> api -> caddy
+#   ./infra/prod.sh ps | logs -f api | exec api node dist/create-admin.mjs ...
+#
+# Konfigurasi & rahasia HANYA dari .env.production (salin dari .env.production.example, chmod 600).
+# Profile opsional (isi COMPOSE_PROFILES di .env.production, dipisah koma):
+#   tunnel  cloudflared (Cloudflare Tunnel): akses dari internet tanpa membuka port
+#   wa      WAHA (WhatsApp HTTP API)
+#   worker  worker antrean BullMQ (aktifkan setelah apps/worker tersedia)
+#
+# Jaringan:
+#   data  internal (tanpa akses internet): postgres, valkey + app yang memakainya
+#   edge  caddy, api, worker, waha, cloudflared (api/worker butuh keluar ke perangkat & WAHA)
+# Hanya caddy yang mempublikasikan port. Default di-bind ke 127.0.0.1 (cukup untuk Cloudflare
+# Tunnel); isi CADDY_BIND=0.0.0.0 hanya bila Caddy melayani HTTPS langsung dari internet/LAN.
+# Ingat: port yang dipublikasikan Docker TIDAK disaring ufw.
+name: omvi-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Image app server (bundle Node). Satu image untuk migrasi, API, dan worker/poller.
+x-app: &app
+  image: omvi/api:${OMVI_IMAGE_TAG:-local}
+  # Image lokal: jangan pernah ditarik dari registry (nama bisa bentrok dengan image orang lain)
+  pull_policy: never
+  restart: unless-stopped
+  logging: *logging
+  env_file:
+    - path: ${OMVI_ENV_FILE:-../.env.production}
+      required: true
+  environment: &app-environment
+    NODE_ENV: production
+    TZ: Asia/Jakarta
+    API_HOST: 0.0.0.0
+    API_PORT: "3100"
+    # Alamat layanan internal: menimpa nilai development di env file
+    DATABASE_URL: postgres://${POSTGRES_USER:-omvi}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.production}@postgres:5432/${POSTGRES_DB:-omvi}
+    REDIS_URL: redis://valkey:6379
+    WAHA_URL: http://waha:3000
+    STORAGE_DIR: /app/storage
+    # Rahasia khusus infrastruktur tidak perlu sampai ke app (prinsip hak minimum)
+    CLOUDFLARE_TUNNEL_TOKEN: ""
+    WAHA_DASHBOARD_PASSWORD: ""
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  networks: [data, edge]
+
+# File upload (foto dll.) di host supaya mudah dibackup. Folder harus sudah ada & dimiliki uid 10001
+# (dibuat infra/server/setup.sh); sengaja tidak dibuat otomatis agar salah path langsung ketahuan.
+x-storage: &storage
+  type: bind
+  source: ${OMVI_STORAGE_DIR:-/srv/omvi/storage}
+  target: /app/storage
+  bind:
+    create_host_path: false
+
+services:
+  postgres:
+    # PostgreSQL 18 + TimescaleDB + PostGIS (sama dengan development)
+    image: ${POSTGRES_IMAGE:-timescale/timescaledb-ha:pg18}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omvi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.production}
+      POSTGRES_DB: ${POSTGRES_DB:-omvi}
+      TZ: Asia/Jakarta
+      PGTZ: Asia/Jakarta
+    # Tuning dasar untuk server kecil (SSD). Sesuaikan lewat .env.production, mis. shared_buffers
+    # ~25% RAM yang dijatahkan ke Postgres dan effective_cache_size ~50-75%.
+    command:
+      - postgres
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-128MB}
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - wal_compression=on
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - checkpoint_completion_target=0.9
+      - -c
+      - log_min_duration_statement=1000
+      - -c
+      - log_lock_waits=on
+      - -c
+      - timezone=Asia/Jakarta
+      - -c
+      - log_timezone=Asia/Jakarta
+      - -c
+      - timescaledb.telemetry_level=off
+    volumes:
+      - pgdata:/home/postgres/pgdata
+    shm_size: 512mb
+    mem_limit: ${PG_MEM_LIMIT:-2g}
+    stop_grace_period: 60s
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      # Lewat TCP: saat inisialisasi pertama server sementara hanya mendengar di socket
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+    networks: [data]
+
+  valkey:
+    # Antrean job BullMQ. noeviction wajib (job tidak boleh dibuang diam-diam); AOF supaya job
+    # tidak hilang saat restart. maxmemory < mem_limit: penuh = tulis ditolak, bukan OOM-kill.
+    image: ${VALKEY_IMAGE:-valkey/valkey:8-alpine}
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - ${VALKEY_MAXMEMORY:-384mb}
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - valkeydata:/data
+    mem_limit: ${VALKEY_MEM_LIMIT:-512m}
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [data]
+
+  migrate:
+    # Sekali jalan sebelum api/worker start: menerapkan migrasi database yang belum ada
+    <<: *app
+    command: ["node", "dist/migrate.mjs"]
+    restart: "no"
+    mem_limit: 512m
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [data]
+
+  api:
+    <<: *app
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: api
+    command: ["node", "dist/index.mjs"]
+    volumes:
+      - *storage
+    mem_limit: ${API_MEM_LIMIT:-768m}
+    stop_grace_period: 20s
+    healthcheck:
+      test: ["CMD", "node", "/app/apps/api/dist/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  worker:
+    # PLACEHOLDER: proses antrean BullMQ (apps/worker) memakai image yang sama dengan api.
+    # Belum aktif (profile "worker") sampai apps/worker punya skrip build; lihat docs/deploy.md.
+    # Poller NOC nanti cukup menyalin service ini dengan command lain, mis.
+    #   command: ["node", "/app/apps/poller/dist/index.mjs"]
+    <<: *app
+    profiles: ["worker"]
+    command: ["node", "/app/apps/worker/dist/index.mjs"]
+    working_dir: /app/apps/worker
+    environment:
+      <<: *app-environment
+      # Health check mode heartbeat: worker wajib men-touch file ini berkala (mis. tiap 30 detik)
+      HEALTHCHECK_FILE: /tmp/worker.alive
+      HEALTHCHECK_MAX_AGE_SEC: "120"
+    volumes:
+      - *storage
+    mem_limit: ${WORKER_MEM_LIMIT:-512m}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "/app/apps/api/dist/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  caddy:
+    # Web (SPA) + reverse proxy /api + header keamanan. Konfigurasi: infra/caddy/Caddyfile
+    image: omvi/web:${OMVI_IMAGE_TAG:-local}
+    pull_policy: never
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: web
+      args:
+        # Dibakukan ke JavaScript publik saat build: jangan isi rahasia
+        VITE_MAP_CENTER: ${VITE_MAP_CENTER:-}
+        VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-}
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      CADDY_MAX_BODY: ${CADDY_MAX_BODY:-25MB}
+      CSP_MAP_SOURCES: ${CSP_MAP_SOURCES:-}
+    ports:
+      - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    healthcheck:
+      # Situs internal :2080 di Caddyfile (hanya 127.0.0.1 di dalam container)
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    depends_on:
+      api:
+        condition: service_started
+    networks: [edge]
+
+  waha:
+    # WhatsApp HTTP API. Tidak dipublikasikan: api memanggil http://waha:3000. Untuk scan QR
+    # sekali, buka dashboard lewat infra/docker-compose.waha-dashboard.yml (lihat docs/deploy.md).
+    image: ${WAHA_IMAGE:-devlikeapro/waha:latest}
+    profiles: ["wa"]
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      TZ: Asia/Jakarta
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:-admin}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:-}
+      WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-NOWEB}
+      WHATSAPP_HOOK_URL: http://api:3100/api/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: session.status,message.ack
+    volumes:
+      - waha_sessions:/app/.sessions
+    mem_limit: ${WAHA_MEM_LIMIT:-1g}
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      # Cek port saja (tanpa curl di image): WAHA dianggap hidup bila port 3000 menerima koneksi
+      test: ["CMD", "node", "-e", "require('net').connect(3000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    networks: [edge]
+
+  cloudflared:
+    # Cloudflare Tunnel: koneksi keluar ke Cloudflare, tanpa port masuk. Token dari .env.production.
+    # Aturan hostname -> http://caddy:80 diatur di dashboard Zero Trust, atau lewat
+    # infra/cloudflared/config.yml (salin dari config.example.yml).
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    logging: *logging
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      # Endpoint /ready untuk health check, hanya di dalam container
+      TUNNEL_METRICS: 127.0.0.1:20241
+    volumes:
+      - ./cloudflared:/etc/cloudflared:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    depends_on:
+      caddy:
+        condition: service_started
+    networks: [edge]
+
+volumes:
+  pgdata:
+  valkeydata:
+  caddy_data:
+  caddy_config:
+  waha_sessions:
+
+networks:
+  data:
+    internal: true
+  edge: {}

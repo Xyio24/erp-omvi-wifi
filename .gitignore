@@ -12,6 +12,8 @@ coverage/
 .env
 .env.*
 !.env.example
+!.env.production.example
+*.env
 *.pem
 *.key
 *.crt
@@ -26,6 +28,9 @@ credentials*.json
 service-account*.json
 .npmrc
 cloudflared/*.json
+infra/cloudflared/config.yml
+rclone.conf
+restic-password*
 .claude/settings.local.json
 .claude/worktrees/
 

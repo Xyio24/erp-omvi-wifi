@@ -1,0 +1,22 @@
+# Uji restore mingguan: backup terbaru direstore ke container Postgres sementara & dicek.
+#   sudo cp infra/backup/systemd/omvi-restore-test.* /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now omvi-restore-test.timer
+# Jalankan manual: sudo systemctl start omvi-restore-test  |  log: journalctl -u omvi-restore-test
+[Unit]
+Description=Uji restore backup OMVI ERP
+Wants=network-online.target
+After=network-online.target docker.service omvi-backup.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=BACKUP_ENV_FILE=/etc/omvi/backup.env
+Environment=RESTIC_CACHE_DIR=/var/cache/omvi-restic
+CacheDirectory=omvi-restic
+ExecStart=/opt/omvi/infra/backup/restore-test.sh
+TimeoutStartSec=4h
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectSystem=full
+NoNewPrivileges=true

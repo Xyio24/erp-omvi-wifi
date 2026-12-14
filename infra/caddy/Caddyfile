@@ -1,0 +1,87 @@
+# OMVI ERP: Caddy di depan web (SPA hasil build) & API.
+# Dibakukan ke image "web" (infra/docker/Dockerfile). Nilai di bawah diambil dari environment
+# container (lihat infra/docker-compose.prod.yml dan .env.production.example):
+#
+#   SITE_ADDRESS     ":80" (default) = HTTP polos, dipakai di belakang Cloudflare Tunnel / di LAN.
+#                    Nama domain (mis. erp.example.com) = Caddy mengurus sertifikat HTTPS sendiri
+#                    (butuh port 80/443 bisa dijangkau dari internet).
+#   CADDY_MAX_BODY   batas ukuran body request ke /api, mis. upload foto (default 25MB).
+#                    Jaga tetap di atas MAX_UPLOAD_MB milik API.
+#   CSP_MAP_SOURCES  host tambahan untuk basemap bila memakai VITE_MAP_STYLE_URL
+#                    (mis. "https://api.maptiler.com"), dipisah spasi.
+{
+	# Admin API hanya dari dalam container (dipakai `caddy reload`)
+	admin localhost:2019
+
+	servers {
+		# Header IP klien hanya dipercaya dari jaringan privat (cloudflared di jaringan Docker)
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+}
+
+# Health check internal untuk Docker (port ini tidak dipublikasikan)
+http://:2080 {
+	bind 127.0.0.1
+	respond /healthz "ok" 200
+	respond 404
+}
+
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# `defer`: diterapkan saat respons ditulis, sehingga juga menimpa header bawaan API
+	header {
+		# MapLibre: tile OpenStreetMap (fetch + gambar), worker dari blob:. Toast (sonner)
+		# menyisipkan <style>, jadi style-src butuh 'unsafe-inline'. Script hanya dari origin sendiri.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org {$CSP_MAP_SOURCES}; connect-src 'self' https://tile.openstreetmap.org {$CSP_MAP_SOURCES}; font-src 'self' data:; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		# Tile OpenStreetMap mensyaratkan Referer yang valid; strict-origin hanya mengirim origin
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+		defer
+	}
+
+	# HSTS hanya bila pengguna memakai HTTPS (langsung ke Caddy atau lewat Cloudflare)
+	@https expression `{scheme} == "https" || {header.X-Forwarded-Proto} == "https"`
+	header @https >Strict-Transport-Security "max-age=31536000"
+
+	handle /api/* {
+		request_body {
+			max_size {$CADDY_MAX_BODY:25MB}
+		}
+		reverse_proxy api:3100 {
+			# API (better-auth: rate limit per IP) membaca Cf-Connecting-Ip lebih dulu. Selalu timpa
+			# dengan IP klien hasil evaluasi trusted_proxies, supaya header palsu dari klien yang
+			# langsung ke Caddy (tanpa Cloudflare) tidak ikut diteruskan.
+			header_up Cf-Connecting-Ip {client_ip}
+			header_up X-Forwarded-For {client_ip}
+			# Saat API restart (deploy), tahan request sebentar daripada langsung 502
+			lb_try_duration 15s
+			lb_try_interval 500ms
+		}
+	}
+
+	# Aset hasil build Vite memakai hash di nama file: aman di-cache selamanya
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# SPA: path lain jatuh ke index.html. Selalu revalidasi supaya rilis baru langsung terpakai.
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

@@ -20,5 +20,8 @@
     "db:seed": "corepack pnpm --filter @omvi/db seed",
     "db:studio": "corepack pnpm --filter @omvi/db studio",
     "migrate:sheets": "corepack pnpm --filter @omvi/migrate-sheets migrate"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

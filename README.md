@@ -42,7 +42,7 @@ traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON)
 | Database | PostgreSQL 18 + PostGIS 3.7 + TimescaleDB 2.32, Drizzle ORM |
 | Antrean | Valkey (BullMQ) |
 | WhatsApp | [WAHA](https://waha.devlike.pro/) self-hosted |
-| Deploy | Docker Compose di Ubuntu Server, Caddy / Cloudflare Tunnel |
+| Deploy | Docker Compose di Ubuntu Server, Caddy / Cloudflare Tunnel, backup restic ([panduan](docs/deploy.md)) |
 
 ## Struktur repo
 
@@ -52,7 +52,10 @@ apps/web          Antarmuka web (React)              → src/routes/*
 packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
                   isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
 packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
-infra/            docker-compose.yml (PostgreSQL, Valkey, WAHA)
+infra/            docker-compose.yml (development: PostgreSQL, Valkey, WAHA)
+                  docker-compose.prod.yml + prod.sh, Dockerfile, Caddy, Cloudflare Tunnel,
+                  setup server, backup restic -> panduan: docs/deploy.md
+tools/bundle.mjs  Bundler produksi app server (esbuild)
 .github/          CI (typecheck, tes, build, gitleaks) & Dependabot
 ```
 

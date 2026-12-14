@@ -1,0 +1,23 @@
+# Backup harian OMVI ERP -> restic. Pasang (lihat docs/deploy.md):
+#   sudo cp infra/backup/systemd/omvi-backup.* /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now omvi-backup.timer
+# Jalankan manual: sudo systemctl start omvi-backup   |  log: journalctl -u omvi-backup
+[Unit]
+Description=Backup OMVI ERP (pg_dump + storage -> restic)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=BACKUP_ENV_FILE=/etc/omvi/backup.env
+Environment=RESTIC_CACHE_DIR=/var/cache/omvi-restic
+CacheDirectory=omvi-restic
+ExecStart=/opt/omvi/infra/backup/backup.sh
+TimeoutStartSec=6h
+# Jangan ganggu layanan: prioritas CPU & disk rendah
+Nice=10
+IOSchedulingClass=idle
+PrivateTmp=true
+ProtectSystem=full
+NoNewPrivileges=true

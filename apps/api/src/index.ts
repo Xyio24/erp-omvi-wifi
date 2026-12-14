@@ -3,7 +3,7 @@ import { app } from "./app";
 import { pool } from "./db";
 import { env } from "./env";
 
-const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: "127.0.0.1" }, (info) => {
+const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
   console.log(`OMVI API berjalan di http://${info.address}:${info.port} (${env.NODE_ENV})`);
 });
 

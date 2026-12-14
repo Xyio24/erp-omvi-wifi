@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# Uji restore backup OMVI ERP (mingguan lewat systemd timer, atau manual):
+#   sudo /opt/omvi/infra/backup/restore-test.sh
+#
+# Langkah:
+#   1. restic check (struktur repo) lalu ambil snapshot terbaru bertag "omvi" dari host ini
+#   2. restore dump database ke container Postgres SEMENTARA (tanpa jaringan, dihapus di akhir);
+#      database produksi tidak disentuh sama sekali
+#   3. bandingkan jumlah baris tiap tabel dengan row-counts.tsv yang dicatat saat backup
+#      (snapshot transaksi yang sama dengan dump, jadi harus persis sama)
+#   4. tabel wajib (RESTORE_TEST_REQUIRED_TABLES, default "user staff settings") tidak boleh kosong
+#   5. jumlah file storage di snapshot dicocokkan dengan catatan backup (beda = peringatan saja,
+#      karena upload bisa terjadi saat backup berjalan)
+# Exit 0 = backup bisa direstore & lengkap. Konfigurasi sama dengan backup.sh.
+set -Eeuo pipefail
+umask 077
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=infra/backup/lib.sh
+source "$SCRIPT_DIR/lib.sh"
+OMVI_LOG_TAG=omvi-restore-test
+
+load_config
+require_cmd docker restic flock od
+acquire_lock omvi-restore-test
+
+PING_URL="${RESTORE_TEST_PING_URL:-}"
+REQUIRED_TABLES="${RESTORE_TEST_REQUIRED_TABLES:-user staff settings}"
+READY_TIMEOUT="${RESTORE_TEST_READY_TIMEOUT:-300}"
+PG_IMAGE="${RESTORE_TEST_IMAGE:-$(env_value "$OMVI_ENV_FILE" POSTGRES_IMAGE)}"
+PG_IMAGE="${PG_IMAGE:-timescale/timescaledb-ha:pg18}"
+# Superuser container uji = user produksi: katalog TimescaleDB (bgw_job.owner) mereferensikan role ini
+PG_USER="$(env_value "$OMVI_ENV_FILE" POSTGRES_USER)"
+PG_USER="${PG_USER:-omvi}"
+[[ $PG_USER =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || die "POSTGRES_USER tidak valid untuk uji restore"
+
+work_dir="$(mktemp -d "${TMPDIR:-/tmp}/omvi-restore-test.XXXXXX")"
+container="omvi-restore-test-$$"
+
+on_exit() {
+  local status=$1
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  rm -rf "$work_dir"
+  if ((status != 0)); then
+    log "Uji restore GAGAL (exit $status)" >&2
+    ping_monitor "$PING_URL" /fail
+  fi
+}
+trap 'on_exit $?' EXIT
+trap 'log "error di baris $LINENO" >&2' ERR
+
+# psql di container uji sebagai superuser lokal; argumen tambahan diteruskan apa adanya
+pg() { docker exec -i "$container" psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PG_USER" "$@"; }
+
+ping_monitor "$PING_URL" /start
+check_restic_repo
+
+log "Cek struktur repo restic..."
+restic check >/dev/null
+
+# Kunci ke satu snapshot (ID), supaya semua file diambil dari snapshot yang sama
+snapshot=$(restic snapshots --json --latest 1 --tag "$BACKUP_TAG" --host "$BACKUP_HOST" |
+  grep -o '"id":"[0-9a-f]\{64\}"' | head -n 1 | cut -d'"' -f4) || true
+[[ -n $snapshot ]] || die "belum ada snapshot bertag '$BACKUP_TAG' dari host '$BACKUP_HOST'"
+log "Snapshot terbaru: ${snapshot:0:8}"
+
+dump_path=$(restic ls "$snapshot" | grep -E '/db/omvi\.dump$' | head -n 1) || true
+[[ -n $dump_path ]] || die "snapshot ${snapshot:0:8} tidak berisi db/omvi.dump"
+db_dir=${dump_path%/omvi.dump}
+
+restic dump "$snapshot" "$dump_path" >"$work_dir/omvi.dump"
+restic dump "$snapshot" "$db_dir/row-counts.tsv" >"$work_dir/row-counts.tsv"
+restic dump "$snapshot" "$db_dir/backup-info.txt" >"$work_dir/backup-info.txt" || : >"$work_dir/backup-info.txt"
+log "Dump: $(wc -c <"$work_dir/omvi.dump" | tr -d ' ') byte, $(wc -l <"$work_dir/row-counts.tsv" | tr -d ' ') tabel tercatat"
+
+log "Menyalakan Postgres sementara ($PG_IMAGE)..."
+password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+docker run -d --name "$container" --network none --label omvi.restore-test=true \
+  --memory "${RESTORE_TEST_MEM_LIMIT:-1g}" --shm-size 512m -e POSTGRES_USER="$PG_USER" -e POSTGRES_DB=postgres -e POSTGRES_PASSWORD="$password" \
+  "$PG_IMAGE" >/dev/null
+
+# Lewat TCP: server sementara saat inisialisasi hanya mendengar di socket. Harus siap 3x berturut-turut.
+ready=0
+for ((i = 0; i < READY_TIMEOUT; i += 2)); do
+  if docker exec "$container" pg_isready -q -h 127.0.0.1 -U "$PG_USER" -d postgres >/dev/null 2>&1; then
+    ready=$((ready + 1))
+    ((ready >= 3)) && break
+  else
+    ready=0
+  fi
+  sleep 2
+done
+((ready >= 3)) || die "Postgres sementara tidak siap dalam $READY_TIMEOUT detik"
+
+log "Restore dump..."
+docker exec -i "$container" sh -c 'cat >/tmp/omvi.dump' <"$work_dir/omvi.dump"
+pg -d postgres -c "CREATE DATABASE restore_test"
+# TimescaleDB: restore harus diapit pre_restore/post_restore
+pg -d restore_test -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()" >/dev/null
+docker exec "$container" pg_restore -U "$PG_USER" -d restore_test --no-owner --no-acl --exit-on-error /tmp/omvi.dump
+pg -d restore_test -c "SELECT timescaledb_post_restore()" >/dev/null
+
+log "Membandingkan jumlah baris..."
+restored_tsv="$work_dir/restored.tsv"
+counts_to_tsv "$(pg -d restore_test -c "$ROW_COUNT_SQL")" >"$restored_tsv"
+
+failures=0
+declare -A restored=()
+while IFS=$'\t' read -r table n; do
+  [[ -n $table ]] && restored[$table]=$n
+done <"$restored_tsv"
+
+printf '%-32s %12s %12s  %s\n' "TABEL" "BACKUP" "RESTORE" "STATUS"
+while IFS=$'\t' read -r table expected; do
+  [[ -n $table ]] || continue
+  actual=${restored[$table]:-HILANG}
+  status=OK
+  if [[ $actual != "$expected" ]]; then
+    status=BEDA
+    failures=$((failures + 1))
+  fi
+  printf '%-32s %12s %12s  %s\n' "$table" "$expected" "$actual" "$status"
+done <"$work_dir/row-counts.tsv"
+
+read -r -a required <<<"$REQUIRED_TABLES"
+for table in "${required[@]}"; do
+  if [[ ${restored[$table]:-0} -lt 1 ]]; then
+    warn "tabel wajib '$table' kosong / tidak ada di hasil restore"
+    failures=$((failures + 1))
+  fi
+done
+
+expected_files=$(grep -E '^storage_files=' "$work_dir/backup-info.txt" | cut -d= -f2) || true
+storage_dir=$(grep -E '^storage_dir=' "$work_dir/backup-info.txt" | cut -d= -f2-) || true
+if [[ -n $storage_dir && -n $expected_files && $expected_files -gt 0 ]]; then
+  snapshot_files=$(restic ls --long --recursive "$snapshot" "$storage_dir" | grep -c '^-') || true
+  if [[ $snapshot_files != "$expected_files" ]]; then
+    warn "file storage di snapshot: $snapshot_files, tercatat saat backup: $expected_files"
+  else
+    log "File storage: $snapshot_files (cocok)"
+  fi
+fi
+
+((failures == 0)) || die "$failures pemeriksaan gagal: backup TIDAK utuh"
+log "Uji restore BERHASIL: snapshot ${snapshot:0:8} bisa direstore & jumlah baris cocok"
+ping_monitor "$PING_URL"

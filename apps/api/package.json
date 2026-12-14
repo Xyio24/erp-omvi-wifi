@@ -9,8 +9,10 @@
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "start": "tsx src/index.ts",
+    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts src/scripts/rotate-encryption-key.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
+    "start": "node --enable-source-maps dist/index.mjs",
     "create-admin": "tsx src/scripts/create-admin.ts",
+    "rotate-encryption-key": "tsx src/scripts/rotate-encryption-key.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -27,6 +29,7 @@
     "@types/node": "^26.6.12",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   }
 }

@@ -1,0 +1,12 @@
+[Unit]
+Description=Jadwal backup harian OMVI ERP
+
+[Timer]
+# Tiap hari 02:30 WIB, jeda acak sampai 15 menit. Persistent: bila server mati saat jadwal,
+# backup dijalankan begitu server menyala lagi.
+OnCalendar=*-*-* 02:30:00 Asia/Jakarta
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

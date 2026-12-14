@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Pembungkus `docker compose` untuk stack produksi OMVI ERP (infra/docker-compose.prod.yml).
+# Memastikan env file & file compose yang dipakai selalu sama, dari folder mana pun dijalankan.
+#
+#   ./infra/prod.sh build                 # build image api & web
+#   ./infra/prod.sh up -d                 # migrasi DB lalu jalankan semua service
+#   ./infra/prod.sh ps
+#   ./infra/prod.sh logs -f --tail 100 api
+#   ./infra/prod.sh exec api node dist/create-admin.mjs --email pemilik@example.com --name "Nama Pemilik"
+#
+# Env file default: <repo>/.env.production. Ganti dengan OMVI_ENV_FILE=/path/ke/file.
+set -Eeuo pipefail
+
+repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+env_file="${OMVI_ENV_FILE:-$repo_dir/.env.production}"
+
+if [[ ! -f $env_file ]]; then
+  echo "Env file tidak ditemukan: $env_file" >&2
+  echo "Salin dulu: cp .env.production.example .env.production && chmod 600 .env.production" >&2
+  exit 1
+fi
+
+# Dipakai compose untuk env_file service app (path absolut, lepas dari folder kerja)
+OMVI_ENV_FILE="$(cd "$(dirname "$env_file")" && pwd)/$(basename "$env_file")"
+export OMVI_ENV_FILE
+
+exec docker compose -f "$repo_dir/infra/docker-compose.prod.yml" --env-file "$OMVI_ENV_FILE" "$@"

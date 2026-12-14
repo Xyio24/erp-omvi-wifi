@@ -24,7 +24,6 @@ import {
   formatDateId,
   formatPaymentCode,
   formatRupiah,
-  PAYMENT_CASH_CATEGORY,
   PAYMENT_METHOD_LABELS,
   paymentCounterKey,
   planPayment,
@@ -37,7 +36,6 @@ import {
 import { and, asc, desc, eq, isNull, type DbOrTx } from "@omvi/db";
 import {
   cashAccounts,
-  cashCategories,
   cashTransactions,
   customers,
   messageTemplates,
@@ -55,6 +53,7 @@ import { wahaConfigured } from "../lib/whatsapp";
 import { getSetting } from "../routes/settings";
 import type { AuthedEnv } from "../types";
 import { enqueueTemplateMessage } from "./messages";
+import { systemCategoryId } from "./cash-ledger";
 import { enqueueNetworkAction } from "./network-actions";
 
 export type PaymentRow = typeof payments.$inferSelect;
@@ -164,19 +163,6 @@ async function resolveCashAccount(tx: DbOrTx, method: PaymentMethod, cashAccount
   throw new HTTPException(400, { message: "Rekening tujuan wajib dipilih untuk pembayaran non-tunai" });
 }
 
-/** ID kategori kas sistem "Pembayaran Pelanggan" (dibuat bila belum ada). */
-async function paymentCategoryId(tx: DbOrTx): Promise<string> {
-  const find = () => tx.select({ id: cashCategories.id }).from(cashCategories).where(eq(cashCategories.name, PAYMENT_CASH_CATEGORY));
-  const [found] = await find();
-  if (found) return found.id;
-  await tx
-    .insert(cashCategories)
-    .values({ name: PAYMENT_CASH_CATEGORY, direction: "in", system: true })
-    .onConflictDoNothing({ target: cashCategories.name });
-  const [created] = await find();
-  return created!.id;
-}
-
 /** Catat pembayaran. Lihat komentar di atas file. */
 export async function recordPayment(tx: DbOrTx, input: RecordPaymentInput): Promise<RecordPaymentResult> {
   const key = input.idempotencyKey ?? null;
@@ -276,7 +262,8 @@ export async function recordPayment(tx: DbOrTx, input: RecordPaymentInput): Prom
       direction: "in",
       amount,
       txDate: paymentDate,
-      categoryId: await paymentCategoryId(tx),
+      // Kategori sistem "Pembayaran Pelanggan" milik modul Keuangan (dicari lewat systemKey)
+      categoryId: await systemCategoryId(tx, "customer_payment"),
       description: `Pembayaran ${code} · ${customer.code} ${customer.name}`,
       refType: "payment",
       refId: payment.id,
@@ -402,6 +389,8 @@ export async function voidPayment(tx: DbOrTx, input: VoidPaymentInput): Promise<
         description: `Pembatalan ${payment.code}: ${reason}`,
         refType: "payment_void",
         refId: payment.id,
+        // Baris pembalik buku kas: baris asli tampil "sudah dikoreksi" dan saldo tetap benar
+        reversalOfId: original.id,
         customerId: payment.customerId,
         picLabel: input.actor.label,
         createdBy: input.actor.userId,

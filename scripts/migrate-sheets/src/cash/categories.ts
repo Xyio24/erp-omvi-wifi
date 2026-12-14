@@ -2,20 +2,24 @@
  * Kategori mutasi buku kas lama (tab CASH & TRANSFER) dari kata kunci di keterangan. Fungsi murni.
  * Aturan dicek berurutan; yang pertama cocok dipakai. Tidak ada yang cocok -> "other" + perlu ditinjau.
  */
+import { SYSTEM_CASH_CATEGORIES } from "@omvi/core";
 
 export type CashCategoryKey = "payment" | "psb_fee" | "ae_fee" | "cashback" | "kasbon" | "purchase" | "transfer" | "operational" | "other";
 export type Direction = "in" | "out";
 
-/** Nama kategori di tabel cash_categories (sama dengan seed). */
+/**
+ * Nama kategori di tabel cash_categories: kategori sistem modul Keuangan (SYSTEM_CASH_CATEGORIES di
+ * @omvi/core, dibuat migrasi 0006 & seed) supaya baris hasil migrasi masuk ke kategori yang sama.
+ */
 export const CATEGORY_NAMES: Record<CashCategoryKey, string> = {
-  payment: "Pembayaran Pelanggan",
-  psb_fee: "Fee Teknisi PSB",
-  ae_fee: "Fee AE/Sales",
-  cashback: "Cashback Pelanggan",
-  kasbon: "Kasbon",
-  purchase: "Pembelian Material",
-  transfer: "Transfer Antar Akun",
-  operational: "Operasional",
+  payment: SYSTEM_CASH_CATEGORIES.customer_payment.name,
+  psb_fee: SYSTEM_CASH_CATEGORIES.psb_fee.name,
+  ae_fee: SYSTEM_CASH_CATEGORIES.ae_fee.name,
+  cashback: SYSTEM_CASH_CATEGORIES.cashback.name,
+  kasbon: SYSTEM_CASH_CATEGORIES.advance.name,
+  purchase: SYSTEM_CASH_CATEGORIES.purchase.name,
+  transfer: SYSTEM_CASH_CATEGORIES.transfer.name,
+  operational: SYSTEM_CASH_CATEGORIES.operational.name,
   other: "Lainnya",
 };
 

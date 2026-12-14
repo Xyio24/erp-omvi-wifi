@@ -88,6 +88,7 @@ export function categoryAllowsManualEntry(systemKey: string | null | undefined):
 /** refType yang dipakai baris kas. Selain ini (mis. hasil migrasi) diperlakukan seperti entri manual. */
 export const CASH_REF_TYPE_LABELS: Record<string, string> = {
   payment: "Pembayaran pelanggan",
+  payment_void: "Pembatalan pembayaran",
   commission_payout: "Pembayaran fee/cashback",
   staff_advance: "Kasbon",
   advance_repayment: "Pengembalian kasbon",
@@ -95,10 +96,11 @@ export const CASH_REF_TYPE_LABELS: Record<string, string> = {
 };
 
 /** Baris yang dikelola modul lain: tidak bisa diubah/dibalik dari buku kas. */
-export const MODULE_MANAGED_REF_TYPES = ["payment", "commission_payout", "staff_advance", "advance_repayment"] as const;
+export const MODULE_MANAGED_REF_TYPES = ["payment", "payment_void", "commission_payout", "staff_advance", "advance_repayment"] as const;
 
 const MODULE_CORRECTION_HINT: Record<(typeof MODULE_MANAGED_REF_TYPES)[number], string> = {
   payment: "Baris ini berasal dari pembayaran pelanggan. Koreksi lewat pembatalan pembayaran di menu Kasir.",
+  payment_void: "Baris ini pembatalan pembayaran pelanggan dari menu Kasir dan tidak bisa diubah.",
   commission_payout: "Baris ini berasal dari pembayaran fee/cashback. Koreksi lewat Batalkan pembayaran di tab Fee & Cashback.",
   staff_advance: "Baris ini berasal dari kasbon pegawai. Koreksi lewat Batalkan kasbon di tab Kasbon.",
   advance_repayment: "Baris ini berasal dari pengembalian kasbon. Koreksi lewat Batalkan pengembalian di tab Kasbon.",

@@ -1,4 +1,5 @@
-import { boolean, date, index, integer, pgTable, smallint, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, date, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_common";
 import { user } from "./auth";
 import { customers, subscriptions } from "./customers";
@@ -70,4 +71,32 @@ export const isolationEvents = pgTable(
     executedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.subscriptionId, t.executedAt)],
+);
+
+/**
+ * Riwayat job harian penagihan (apps/worker): isolir jatuh tempo, reminder H-n, batas masa isolir.
+ * Job terjadwal paling banyak satu baris per (name, businessDate): indeks unik parsial di bawah
+ * menjadi kunci dedupe, jadi worker yang restart atau worker kedua tidak pernah menjalankannya dua
+ * kali. Jalankan manual ("Jalankan sekarang") selalu menambah baris sendiri; job-nya idempoten.
+ */
+export const jobRuns = pgTable(
+  "job_runs",
+  {
+    id: id(),
+    name: text().$type<"isolation" | "reminders" | "deadline">().notNull(),
+    /** Tanggal bisnis (Asia/Jakarta) yang diproses. */
+    businessDate: date({ mode: "string" }).notNull(),
+    trigger: text().$type<"schedule" | "manual">().notNull().default("schedule"),
+    status: text().$type<"running" | "success" | "failed">().notNull().default("running"),
+    startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp({ withTimezone: true }),
+    /** Hitungan hasil (diisolir, dilewati, reminder dibuat, kandidat, ...). */
+    counts: jsonb().$type<Record<string, number>>().notNull().default({}),
+    error: text(),
+    requestedBy: text().references(() => user.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    uniqueIndex("job_runs_schedule_once").on(t.name, t.businessDate).where(sql`${t.trigger} = 'schedule'`),
+    index().on(t.startedAt),
+  ],
 );

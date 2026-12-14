@@ -1,9 +1,10 @@
-import { leadScopeForRoles } from "@omvi/core";
+import { canUseWorkOrders, leadScopeForRoles, woPermissions } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Banknote,
   Boxes,
+  ClipboardCheck,
   ClipboardList,
   Handshake,
   LayoutDashboard,
@@ -42,7 +43,7 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu aktif: Dashboard, Pelanggan, Lead, Topologi, Peta, Pesan WhatsApp, Template Pesan, Pegawai, Pengaturan.
+// Urutan menu aktif: Dashboard, Pelanggan, Lead, Work Order, Tugas Saya, Topologi, Peta, Pesan WhatsApp, Template Pesan, Pegawai, Pengaturan.
 const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Utama",
@@ -53,7 +54,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/customers", label: "Pelanggan", icon: Users, visible: anyOf("admin", "kasir", "noc", "teknisi") },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
-      { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
+      { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
+      { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
       { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },
     ],

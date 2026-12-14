@@ -2,7 +2,7 @@
  * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
  * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
  */
-import { DEFAULT_COVERAGE_SETTINGS } from "@omvi/core";
+import { DEFAULT_COVERAGE_SETTINGS, DEFAULT_WORK_ORDER_SETTINGS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 import { useState } from "react";
@@ -94,6 +94,16 @@ const SECTIONS: Section[] = [
     fields: [
       { name: "maxDistanceM", label: "Radius maksimum ke ODP (meter)", type: "number", hint: "10–5000 m. Bawaan 250 m." },
       { name: "maxResults", label: "Jumlah ODP kandidat yang ditampilkan", type: "number", hint: "1–20. Bawaan 5." },
+    ],
+  },
+  {
+    key: "work_orders",
+    title: "Work order",
+    description: "Pesan WO yang ditugaskan dikirim ke grup WhatsApp teknisi (kirim manual/otomatis mengikuti template).",
+    defaults: { ...DEFAULT_WORK_ORDER_SETTINGS },
+    fields: [
+      { name: "technicianGroupKey", label: "Kunci grup teknisi", type: "text", hint: "Sama dengan kunci di Pesan WhatsApp › Grup tujuan, mis. technician_group" },
+      { name: "dispatchOnAssign", label: "Kirim otomatis ke grup saat WO ditugaskan", type: "checkbox" },
     ],
   },
   {

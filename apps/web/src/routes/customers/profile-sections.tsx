@@ -393,7 +393,9 @@ function WorkOrderList({ rows }: { rows: WorkOrderRow[] }) {
     <ul className="divide-y divide-slate-100">
       {rows.map((w) => (
         <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-          <span className="font-mono text-xs font-semibold">{w.code}</span>
+          <Link to="/work-orders/$woId" params={{ woId: w.id }} className="font-mono text-xs font-semibold text-brand-700 hover:underline">
+            {w.code}
+          </Link>
           <Badge tone="blue">{WO_TYPE_LABELS[w.type] ?? w.type}</Badge>
           <span className="min-w-0 flex-1 text-slate-800">{w.title}</span>
           <Badge tone={w.status === "closed" || w.status === "validated" ? "green" : w.status === "cancelled" ? "slate" : "amber"}>

@@ -1,0 +1,88 @@
+/**
+ * Webhook publik (tanpa sesi login). Setiap webhook WAJIB memverifikasi rahasia.
+ *
+ * WAHA: POST /api/webhooks/waha. WAHA menandatangani badan mentah dengan HMAC SHA-512
+ * (env WHATSAPP_HOOK_HMAC_KEY di container WAHA = WAHA_WEBHOOK_HMAC_KEY di API). Permintaan tanpa
+ * tanda tangan, dengan tanda tangan salah, atau saat kunci belum diatur di server, ditolak.
+ * Event yang dipakai: message.ack -> status baca/terima pesan di log (dicocokkan lewat
+ * providerMessageId). Event lain diterima (200) lalu diabaikan supaya WAHA tidak mengulang kirim.
+ */
+import { nextAck } from "@omvi/core";
+import { and, eq } from "@omvi/db";
+import { auditLogs, messageOutbox } from "@omvi/db/schema";
+import { parseWahaAck, parseWahaWebhook, verifyWahaWebhook, WAHA_ACK, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { db } from "../db";
+import { clientIp } from "../lib/audit";
+import { webhookHmacKey } from "../lib/whatsapp";
+import type { AppEnv } from "../types";
+
+/** Event WAHA yang dipakai kecil (ack, status sesi); batasi supaya tidak bisa dibanjiri badan besar. */
+export const WAHA_WEBHOOK_MAX_BYTES = 256 * 1024;
+export const ACK_ERROR_MESSAGE = "WhatsApp melaporkan pesan gagal terkirim (ack ERROR)";
+
+export const webhookRoutes = new Hono<AppEnv>().post(
+  "/waha",
+  bodyLimit({ maxSize: WAHA_WEBHOOK_MAX_BYTES, onError: (c) => c.json({ error: "Badan permintaan terlalu besar" }, 413) }),
+  async (c) => {
+    const key = webhookHmacKey();
+    if (!key) return c.json({ error: "Webhook WAHA belum dikonfigurasi (WAHA_WEBHOOK_HMAC_KEY)" }, 503);
+
+    const raw = new Uint8Array(await c.req.arrayBuffer());
+    if (!verifyWahaWebhook(raw, c.req.header(WAHA_HMAC_HEADER), key, c.req.header(WAHA_HMAC_ALGORITHM_HEADER))) {
+      return c.json({ error: "Tanda tangan webhook tidak valid" }, 401);
+    }
+
+    let data: unknown;
+    try {
+      data = JSON.parse(new TextDecoder().decode(raw));
+    } catch {
+      return c.json({ error: "JSON tidak valid" }, 400);
+    }
+    const event = parseWahaWebhook(data);
+    if (!event) return c.json({ error: "Format event WAHA tidak dikenal" }, 400);
+
+    const session = process.env.WAHA_SESSION?.trim() || "default";
+    if (event.session && event.session !== session) return c.json({ ok: true, ignored: "session" });
+    if (event.event !== "message.ack") return c.json({ ok: true, ignored: event.event });
+
+    const ack = parseWahaAck(event.payload);
+    if (!ack) return c.json({ error: "Payload message.ack tidak valid" }, 400);
+
+    const updated = await db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(messageOutbox)
+        .where(and(eq(messageOutbox.channel, "waha"), eq(messageOutbox.providerMessageId, ack.messageKey)))
+        .for("update");
+      let n = 0;
+      for (const row of rows) {
+        const value = nextAck(row.ack, ack.ack);
+        if (value === row.ack) continue;
+        const failedNow = value === WAHA_ACK.ERROR && row.status === "sent";
+        await tx
+          .update(messageOutbox)
+          .set({ ack: value, ackAt: new Date(), ...(failedNow ? { status: "failed" as const, lastError: ACK_ERROR_MESSAGE } : {}) })
+          .where(eq(messageOutbox.id, row.id));
+        n += 1;
+        // Perubahan status karena laporan WhatsApp dicatat di audit (ack biasa tidak, supaya log tidak banjir).
+        if (failedNow) {
+          await tx.insert(auditLogs).values({
+            actorUserId: null,
+            actorLabel: "WAHA (webhook)",
+            action: "message.ack_failed",
+            entityType: "message",
+            entityId: row.id,
+            before: { status: row.status, ack: row.ack },
+            after: { status: "failed", ack: value },
+            ip: clientIp(c),
+            userAgent: c.req.header("user-agent") ?? null,
+          });
+        }
+      }
+      return n;
+    });
+    return c.json({ ok: true, matched: updated });
+  },
+);

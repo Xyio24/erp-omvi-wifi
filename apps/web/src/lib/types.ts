@@ -493,3 +493,111 @@ export interface FeatureCollection {
   type: "FeatureCollection";
   features: GeoFeature[];
 }
+
+// ---------------------------------------------------------------------------
+// Pesan WhatsApp
+// ---------------------------------------------------------------------------
+export type OutboxStatus = "queued" | "held" | "sending" | "sent" | "failed" | "manual_pending" | "manual_done" | "cancelled";
+export type OutboxChannel = "waha" | "manual";
+
+export interface OutboxMessage {
+  id: string;
+  templateKey: string | null;
+  channel: OutboxChannel;
+  toChatId: string;
+  toLabel: string | null;
+  body: string;
+  status: OutboxStatus;
+  holdReason: string | null;
+  attempts: number;
+  lastError: string | null;
+  providerMessageId: string | null;
+  ack: number | null;
+  ackAt: string | null;
+  refType: string | null;
+  refId: string | null;
+  scheduledAt: string;
+  attemptedAt: string | null;
+  sentAt: string | null;
+  createdAt: string;
+  createdByName?: string | null;
+  /** Link wa.me untuk chat pribadi; null untuk grup. */
+  waMeLink: string | null;
+}
+
+export interface MessageList {
+  items: OutboxMessage[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<OutboxStatus, number>;
+}
+
+export interface MessageFilters {
+  status?: OutboxStatus;
+  templateKey?: string;
+  target?: string;
+  q?: string;
+  page: number;
+  pageSize: number;
+}
+
+export type MessageRecipient =
+  | { type: "customer"; customerId: string }
+  | { type: "phone"; phone: string; name?: string | null }
+  | { type: "group"; targetKey: string };
+
+export interface MessagePreview {
+  text: string;
+  missing: string[];
+  waMeLink: string | null;
+  recipient: { chatId: string; label: string; msisdn: string | null };
+  template: { key: string; name: string; sendMode: TemplateSendMode; audience: TemplateAudience };
+}
+
+export interface EnqueueResult {
+  message: OutboxMessage;
+  created: boolean;
+  text: string;
+  waMeLink: string | null;
+}
+
+export interface RecipientCustomer {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  hasValidPhone: boolean;
+}
+
+export interface WaTarget {
+  id: string;
+  key: string;
+  name: string;
+  chatId: string | null;
+  active: boolean;
+  isBuiltIn: boolean;
+}
+
+export interface WahaGroup {
+  id: string;
+  name: string;
+}
+
+export interface WhatsappStatus {
+  configured: boolean;
+  problem: string | null;
+  session: { name: string; status: string; me: { id: string | null; pushName: string | null } | null; engine: string | null } | null;
+  sessionError: string | null;
+  ready: boolean;
+  autoEnabled: boolean;
+  dailyLimit: number;
+  minDelaySec: number;
+  maxDelaySec: number;
+  sentToday: number;
+  remainingToday: number;
+  counts: { queued: number; held: number; sending: number; failed: number; manual_pending: number };
+  webhookConfigured: boolean;
+  checkedAt: string;
+}

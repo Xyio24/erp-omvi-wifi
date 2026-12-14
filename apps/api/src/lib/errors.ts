@@ -43,6 +43,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   pon_ports_oltId_shelf_slot_port_unique: "PON port ini sudah terdaftar",
   packages_name_unique: "Nama paket sudah dipakai",
   message_templates_key_unique: "Kunci template sudah dipakai",
+  wa_targets_key_unique: "Kunci grup tujuan sudah dipakai",
   onu_devices_gponSn_unique: "SN ONT sudah terdaftar",
   onu_devices_assetCode_unique: "Kode aset ONT sudah dipakai",
   user_email_unique: "Email sudah dipakai akun lain",

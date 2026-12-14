@@ -12,6 +12,11 @@ export default defineConfig({
       // Upload tes ke folder temp (bukan storage/ asli) dengan batas kecil supaya tes ukuran cepat
       STORAGE_DIR: testStorageDir(testDatabaseUrl()),
       MAX_UPLOAD_MB: "1",
+      // Tes tidak pernah memakai WAHA dari .env; tes WhatsApp mengarahkannya ke WAHA palsu lokal.
+      WAHA_URL: "",
+      WAHA_API_KEY: "",
+      WAHA_SESSION: "default",
+      WAHA_WEBHOOK_HMAC_KEY: "",
     },
     fileParallelism: false,
     testTimeout: 20_000,

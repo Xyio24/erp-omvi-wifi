@@ -10,6 +10,7 @@ import {
   LogOut,
   Map as MapIcon,
   Menu,
+  MessageCircle,
   MessageSquareText,
   Network,
   RadioTower,
@@ -58,6 +59,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Sistem",
     items: [
+      { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
       { to: "/settings", label: "Pengaturan", icon: Settings },

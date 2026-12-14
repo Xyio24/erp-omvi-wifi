@@ -15,6 +15,8 @@ import type {
   LeadSource,
   LeadStatus,
   Me,
+  MessageFilters,
+  MessageList,
   MessageTemplate,
   NearestOdp,
   Olt,
@@ -22,6 +24,8 @@ import type {
   Settings,
   StaffMember,
   TemplateVariable,
+  WaTarget,
+  WhatsappStatus,
 } from "./types";
 
 export const meQuery = queryOptions({
@@ -168,3 +172,27 @@ export function useApiMutation<TInput, TResult = unknown>(opts: {
     onError: (e) => toast.error(errorMessage(e)),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Pesan WhatsApp
+// ---------------------------------------------------------------------------
+export const messagesQuery = (f: MessageFilters) => {
+  const params = new URLSearchParams({ page: String(f.page), pageSize: String(f.pageSize) });
+  if (f.status) params.set("status", f.status);
+  if (f.templateKey) params.set("templateKey", f.templateKey);
+  if (f.target) params.set("target", f.target);
+  if (f.q) params.set("q", f.q);
+  return queryOptions({
+    queryKey: ["messages", "list", f],
+    queryFn: ({ signal }) => api<MessageList>(`/messages?${params.toString()}`, { signal }),
+    // Status antrean berubah di worker: segarkan berkala selama halaman terbuka
+    refetchInterval: 15_000,
+  });
+};
+export const waTargetsQuery = queryOptions({ queryKey: ["wa-targets"], queryFn: () => api<WaTarget[]>("/wa-targets") });
+export const whatsappStatusQuery = queryOptions({
+  queryKey: ["whatsapp", "status"],
+  queryFn: () => api<WhatsappStatus>("/whatsapp/status"),
+  refetchInterval: 30_000,
+  retry: false,
+});

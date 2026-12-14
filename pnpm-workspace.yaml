@@ -8,6 +8,8 @@ allowBuilds:
   # ssh2 tetap jalan penuh dengan crypto bawaan Node, tanpa compiler & tanpa skrip install.
   ssh2: false
   cpu-features: false
+  # Akselerator native opsional msgpackr (dipakai BullMQ); tanpa build, msgpackr memakai versi JS murni.
+  msgpackr-extract: false
 overrides:
   # drizzle-kit membawa esbuild 0.18 lewat @esbuild-kit (GHSA-67mh-4wv8-2f99, dev server).
   # Dipaksa ke 0.25+ yang sudah diperbaiki; dipakai drizzle-kit hanya untuk transform config.

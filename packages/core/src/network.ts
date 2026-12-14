@@ -20,8 +20,11 @@ export const NETWORK_ACTIONS_QUEUE = "network-actions";
 export const NETWORK_ACTION_KINDS = ["isolate", "restore", "sync_secret", "disable_secret"] as const;
 export type NetworkActionKind = (typeof NETWORK_ACTION_KINDS)[number];
 
-/** Semua jenis job di antrean, termasuk aksi internal "putus sesi" dari profil pelanggan. */
-export const NETWORK_JOB_ACTIONS = [...NETWORK_ACTION_KINDS, "kick_session"] as const;
+/**
+ * Semua jenis job di antrean, termasuk aksi internal dari profil pelanggan / rekonsiliasi:
+ * "putus sesi" dan "adopsi secret" (beri penanda omvi:<kode> pada secret lama; owner/super admin/NOC).
+ */
+export const NETWORK_JOB_ACTIONS = [...NETWORK_ACTION_KINDS, "kick_session", "adopt_secret"] as const;
 export type NetworkJobAction = (typeof NETWORK_JOB_ACTIONS)[number];
 
 export const NETWORK_ACTION_REASONS = ["overdue", "payment", "manual"] as const;
@@ -35,6 +38,11 @@ export interface NetworkJobData {
   actorUserId: string | null;
   /** ISO timestamp saat diminta. */
   requestedAt: string;
+  /**
+   * Hanya sync_secret: tulis password PPPoE ERP ke secret yang SUDAH ADA di router (ganti password
+   * PPPoE). Default false supaya ganti paket tidak menimpa password lama yang masih dipakai modem.
+   */
+  syncPassword?: boolean;
 }
 
 export const NETWORK_ACTION_LABELS: Record<NetworkJobAction, string> = {
@@ -43,6 +51,7 @@ export const NETWORK_ACTION_LABELS: Record<NetworkJobAction, string> = {
   sync_secret: "Sinkron secret",
   disable_secret: "Nonaktifkan secret",
   kick_session: "Putus sesi",
+  adopt_secret: "Adopsi secret",
 };
 
 /** Hasil eksekusi yang dicatat (sama dengan kolom isolation_events.result). */
@@ -60,6 +69,23 @@ export interface MikrotikSettings {
 }
 
 export const DEFAULT_MIKROTIK_SETTINGS: Readonly<MikrotikSettings> = { dryRun: true, defaultRouterId: null };
+
+export type NetworkMode = "dry_run" | "live";
+
+/**
+ * Mode eksekusi efektif: LIVE hanya bila pengaturan global mikrotik.dryRun dimatikan DAN router itu
+ * sendiri diaktifkan mode live-nya (kolom network_devices.live_mode, bawaan mati). Dry-run selalu
+ * menang: pengaturan global berfungsi sebagai kill switch.
+ */
+export function resolveNetworkMode(
+  settings: Pick<MikrotikSettings, "dryRun">,
+  router: { name: string; liveMode: boolean } | null,
+): { mode: NetworkMode; reason: string | null } {
+  if (settings.dryRun) return { mode: "dry_run", reason: "pengaturan MikroTik masih dry-run" };
+  if (!router) return { mode: "dry_run", reason: "router belum dipilih" };
+  if (!router.liveMode) return { mode: "dry_run", reason: `mode live belum diaktifkan untuk router '${router.name}'` };
+  return { mode: "live", reason: null };
+}
 
 /** Bawaan pengaturan isolation.isolateProfile. */
 export const DEFAULT_ISOLATE_PROFILE = "ISOLIR";
@@ -101,6 +127,7 @@ export function networkActionApplicability(action: NetworkJobAction, status: Sub
         ? { ok: true }
         : { ok: false, reason: `Nonaktifkan secret dilewati: ${now} (hanya untuk layanan ditangguhkan/berhenti)` };
     case "kick_session":
+    case "adopt_secret":
       return { ok: true };
   }
 }
@@ -208,6 +235,8 @@ export interface ReconcileSecret {
   disabled: boolean;
   service: string;
   comment: string | null;
+  /** Kode pelanggan pada penanda komentar "omvi:<kode>"; null = secret tidak dikelola ERP. */
+  managedCode: string | null;
 }
 
 export interface ReconcileSession {
@@ -233,6 +262,9 @@ export const RECONCILE_ISSUE_KINDS = [
   "profile_mismatch",
   "disabled_secret",
   "terminated_online",
+  "unmanaged_secret",
+  "duplicate_secret",
+  "tag_mismatch",
 ] as const;
 export type ReconcileIssueKind = (typeof RECONCILE_ISSUE_KINDS)[number];
 
@@ -242,6 +274,9 @@ export const RECONCILE_ISSUE_LABELS: Record<ReconcileIssueKind, string> = {
   profile_mismatch: "Profil tidak sesuai",
   disabled_secret: "Status secret tidak sesuai",
   terminated_online: "Pelanggan berhenti masih online",
+  unmanaged_secret: "Secret belum dikelola ERP",
+  duplicate_secret: "Nama secret ganda di router",
+  tag_mismatch: "Penanda secret milik pelanggan lain",
 };
 
 export interface ReconcileIssue {
@@ -255,7 +290,7 @@ export interface ReconcileIssue {
   expectedProfile: string | null;
   detail: string;
   /** Aksi perbaikan lewat antrean jaringan; null = perbaiki manual di router. */
-  fix: NetworkActionKind | null;
+  fix: NetworkActionKind | "adopt_secret" | null;
 }
 
 export interface ReconcileInput {
@@ -309,10 +344,33 @@ export function reconcilePppoe(input: ReconcileInput): ReconcileResult {
     reported.add(issue.username);
   };
 
+  const nameCount = new Map<string, number>();
+  for (const s of pppoeSecrets) nameCount.set(s.name, (nameCount.get(s.name) ?? 0) + 1);
+  const seenDuplicate = new Set<string>();
+
   for (const secret of pppoeSecrets) {
     const session = sessions.get(secret.name) ?? null;
-    const secretInfo = { profile: secret.profile, disabled: secret.disabled, comment: secret.comment };
+    const secretInfo = { profile: secret.profile, disabled: secret.disabled, comment: secret.comment, managedCode: secret.managedCode };
     const sub = live.get(secret.name);
+
+    // Nama ganda di router: ERP tidak mengubah apa pun sampai dirapikan manual di router
+    const copies = nameCount.get(secret.name) ?? 1;
+    if (copies > 1) {
+      if (seenDuplicate.has(secret.name)) continue;
+      seenDuplicate.add(secret.name);
+      push({
+        kind: "duplicate_secret",
+        username: secret.name,
+        subscription: sub ?? terminated.get(secret.name) ?? null,
+        secret: secretInfo,
+        session,
+        expectedProfile: null,
+        detail: `Ada ${copies} secret bernama '${secret.name}' di router; ERP tidak mengubah satu pun sampai duplikatnya dirapikan manual`,
+        fix: null,
+      });
+      if (sub) matched++;
+      continue;
+    }
 
     if (!sub) {
       const old = terminated.get(secret.name) ?? null;
@@ -324,8 +382,8 @@ export function reconcilePppoe(input: ReconcileInput): ReconcileResult {
           secret: secretInfo,
           session,
           expectedProfile: null,
-          detail: `Layanan ${old.customerCode} sudah berhenti tetapi masih online${secret.disabled ? " (secret nonaktif, sesi lama belum diputus)" : ""}`,
-          fix: "disable_secret",
+          detail: `Layanan ${old.customerCode} sudah berhenti tetapi masih online${secret.disabled ? " (secret nonaktif, sesi lama belum diputus)" : ""}${secret.managedCode ? "" : "; secret belum dikelola ERP (adopsi dulu)"}`,
+          fix: secret.managedCode ? "disable_secret" : "adopt_secret",
         });
       } else if (old && secret.disabled) {
         // Secret sisa pelanggan berhenti yang sudah nonaktif & offline: keadaan bersih.
@@ -340,7 +398,7 @@ export function reconcilePppoe(input: ReconcileInput): ReconcileResult {
           detail: old
             ? `Secret masih aktif milik layanan yang sudah berhenti (${old.customerCode})`
             : `Tidak ada layanan ERP dengan username ini${secret.disabled ? " (secret nonaktif)" : ""}`,
-          fix: old ? "disable_secret" : null,
+          fix: old ? (secret.managedCode ? "disable_secret" : "adopt_secret") : null,
         });
       }
       continue;
@@ -352,6 +410,39 @@ export function reconcilePppoe(input: ReconcileInput): ReconcileResult {
     const packageProfile = sub.packageProfile ?? "";
     const desired = desiredSecretState(sub.status, packageProfile, isolateProfile);
     if (!desired) continue;
+
+    // ERP hanya mengubah secret bertanda omvi:<kode pelanggan ini>
+    if (secret.managedCode === null) {
+      const drift = secret.disabled !== desired.disabled || (desired.profile !== "" && secret.profile !== desired.profile);
+      push({
+        kind: "unmanaged_secret",
+        username: secret.name,
+        subscription: sub,
+        secret: secretInfo,
+        session,
+        expectedProfile: desired.profile || null,
+        detail:
+          "Secret di router belum bertanda ERP (komentar 'omvi:<ID pelanggan>'); ERP tidak mengubahnya sebelum diadopsi" +
+          (drift
+            ? `. Selain itu keadaannya belum sesuai ERP (router: profil '${secret.profile}'${secret.disabled ? ", nonaktif" : ""}; seharusnya profil '${desired.profile}'${desired.disabled ? ", nonaktif" : ""})`
+            : ""),
+        fix: "adopt_secret",
+      });
+      continue;
+    }
+    if (secret.managedCode !== sub.customerCode) {
+      push({
+        kind: "tag_mismatch",
+        username: secret.name,
+        subscription: sub,
+        secret: secretInfo,
+        session,
+        expectedProfile: desired.profile || null,
+        detail: `Secret bertanda milik pelanggan '${secret.managedCode}', padahal username ini dipakai layanan ${sub.customerCode}; ERP tidak mengubahnya, periksa manual`,
+        fix: null,
+      });
+      continue;
+    }
 
     if (desired.disabled !== secret.disabled) {
       push({

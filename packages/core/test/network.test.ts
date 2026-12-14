@@ -6,6 +6,7 @@ import {
   NETWORK_JOB_ACTIONS,
   networkActionApplicability,
   pickPppoeRouter,
+  resolveNetworkMode,
   planManualNetworkAction,
   reconcilePppoe,
   SUBSCRIPTION_STATUSES,
@@ -20,9 +21,17 @@ describe("pengaturan & daftar aksi", () => {
     expect(DEFAULT_MIKROTIK_SETTINGS).toEqual({ dryRun: true, defaultRouterId: null });
   });
 
-  it("aksi publik = isolate/restore/sync_secret/disable_secret; job juga mengenal kick_session", () => {
+  it("aksi publik = isolate/restore/sync_secret/disable_secret; job juga mengenal kick_session & adopt_secret", () => {
     expect([...NETWORK_ACTION_KINDS]).toEqual(["isolate", "restore", "sync_secret", "disable_secret"]);
-    expect([...NETWORK_JOB_ACTIONS]).toEqual([...NETWORK_ACTION_KINDS, "kick_session"]);
+    expect([...NETWORK_JOB_ACTIONS]).toEqual([...NETWORK_ACTION_KINDS, "kick_session", "adopt_secret"]);
+  });
+
+  it("mode efektif: live hanya bila dry-run global mati DAN router diaktifkan live (dry-run menang)", () => {
+    const router = (liveMode: boolean) => ({ name: "RB-UJI", liveMode });
+    expect(resolveNetworkMode({ dryRun: true }, router(true))).toEqual({ mode: "dry_run", reason: "pengaturan MikroTik masih dry-run" });
+    expect(resolveNetworkMode({ dryRun: false }, router(false))).toEqual({ mode: "dry_run", reason: "mode live belum diaktifkan untuk router 'RB-UJI'" });
+    expect(resolveNetworkMode({ dryRun: false }, null).mode).toBe("dry_run");
+    expect(resolveNetworkMode({ dryRun: false }, router(true))).toEqual({ mode: "live", reason: null });
   });
 });
 
@@ -111,7 +120,7 @@ describe("reconcilePppoe", () => {
   const sub = (username: string, status: SubscriptionStatus, packageProfile = "10 Mbps"): ReconcileSubscription => ({
     id: `sub-${++n}`,
     customerId: `cust-${n}`,
-    customerCode: `PLG${n}`,
+    customerCode: `PLG-${username}`,
     customerName: "Pelanggan Contoh",
     status,
     pppoeUsername: username,
@@ -122,7 +131,8 @@ describe("reconcilePppoe", () => {
     profile,
     disabled: false,
     service: "pppoe",
-    comment: null,
+    comment: `omvi:PLG-${name}`,
+    managedCode: `PLG-${name}`,
     ...extra,
   });
 
@@ -211,5 +221,49 @@ describe("reconcilePppoe", () => {
       isolateProfile: "ISOLIR",
     });
     expect(result.issues.map((i) => i.kind)).toEqual(["secret_without_customer", "customer_without_secret"]);
+  });
+
+  it("secret tanpa penanda omvi: -> unmanaged_secret, perbaikan = adopsi (juga untuk layanan berhenti)", () => {
+    const result = reconcilePppoe({
+      secrets: [
+        secret("D1", "10 Mbps", { comment: "Pelanggan Contoh", managedCode: null }),
+        secret("D2", "10 Mbps", { managedCode: null }), // isolir di ERP + profil salah + tanpa penanda
+        secret("D3", "10 Mbps", { managedCode: null }), // layanan berhenti, secret aktif tanpa penanda
+      ],
+      sessions: [],
+      subscriptions: [sub("D1", "active"), sub("D2", "isolated"), sub("D3", "terminated")],
+      isolateProfile: "ISOLIR",
+    });
+    expect(result.issues.map((i) => [i.kind, i.username, i.fix])).toEqual([
+      ["secret_without_customer", "D3", "adopt_secret"],
+      ["unmanaged_secret", "D1", "adopt_secret"],
+      ["unmanaged_secret", "D2", "adopt_secret"],
+    ]);
+    expect(result.issues.find((i) => i.username === "D1")?.detail).not.toContain("belum sesuai ERP");
+    expect(result.issues.find((i) => i.username === "D2")?.detail).toContain("profil '10 Mbps'; seharusnya profil 'ISOLIR'");
+    expect(result.summary.byKind.unmanaged_secret).toBe(2);
+  });
+
+  it("penanda milik pelanggan lain -> tag_mismatch tanpa aksi otomatis", () => {
+    const result = reconcilePppoe({
+      secrets: [secret("E1", "10 Mbps", { managedCode: "PLG-LAIN" })],
+      sessions: [],
+      subscriptions: [sub("E1", "active")],
+      isolateProfile: "ISOLIR",
+    });
+    expect(result.issues).toMatchObject([{ kind: "tag_mismatch", username: "E1", fix: null }]);
+  });
+
+  it("nama secret ganda -> satu temuan duplicate_secret tanpa aksi otomatis, pemeriksaan lain dilewati", () => {
+    const result = reconcilePppoe({
+      secrets: [secret("F1", "10 Mbps"), secret("F1", "ISOLIR")],
+      sessions: [],
+      subscriptions: [sub("F1", "active")],
+      isolateProfile: "ISOLIR",
+    });
+    expect(result.issues).toHaveLength(1);
+    expect(result.issues[0]).toMatchObject({ kind: "duplicate_secret", username: "F1", fix: null });
+    expect(result.issues[0]!.detail).toContain("Ada 2 secret bernama 'F1'");
+    expect(result.summary.matched).toBe(1);
   });
 });

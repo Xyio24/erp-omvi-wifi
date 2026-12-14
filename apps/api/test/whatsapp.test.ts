@@ -5,7 +5,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { and, eq, inArray } from "@omvi/db";
+import { and, asc, eq, inArray } from "@omvi/db";
 import { auditLogs, customers, messageOutbox, staff, staffRoles } from "@omvi/db/schema";
 import { signWahaWebhook, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
 import { startFakeWaha, type FakeWaha } from "@omvi/waha/testing";
@@ -570,6 +570,31 @@ describe("webhook WAHA", () => {
     expect(row!.lastError).toContain("ack ERROR");
     const logs = await db.select().from(auditLogs).where(eq(auditLogs.entityId, m.id));
     expect(logs).toEqual([expect.objectContaining({ action: "message.ack_failed", actorUserId: null, actorLabel: "WAHA (webhook)" })]);
+  });
+
+  it("ack diterima setelah ack ERROR: pesan kembali terkirim (tidak tampil gagal & tidak dikirim ulang)", async () => {
+    process.env.WAHA_WEBHOOK_HMAC_KEY = HMAC_KEY;
+    const m = await sentMessage("3EB0CCC0000000000003");
+    const failed = ackEvent("true_6281200000001@c.us_3EB0CCC0000000000003", -1);
+    expect((await post(failed, signed(failed))).status).toBe(200);
+    // Ack SERVER (1) belum membuktikan pesan sampai: tetap gagal
+    const server = ackEvent("true_6281200000001@c.us_3EB0CCC0000000000003", 1);
+    expect(await j(post(server, signed(server)))).toEqual({ ok: true, matched: 0 });
+
+    const delivered = ackEvent("true_6281200000001@c.us_3EB0CCC0000000000003", 2);
+    expect(await j(post(delivered, signed(delivered)))).toEqual({ ok: true, matched: 1 });
+    const [row] = await db.select().from(messageOutbox).where(eq(messageOutbox.id, m.id));
+    expect(row).toMatchObject({ status: "sent", ack: 2, lastError: null });
+    const logs = await db.select().from(auditLogs).where(eq(auditLogs.entityId, m.id)).orderBy(asc(auditLogs.id));
+    expect(logs.map((l) => l.action)).toEqual(["message.ack_failed", "message.ack_recovered"]);
+
+    // Pesan gagal karena sebab lain (bukan ack ERROR) tidak diubah statusnya oleh ack
+    const other = await sentMessage("3EB0DDD0000000000004");
+    await db.update(messageOutbox).set({ status: "failed", lastError: "Gagal permanen: HTTP 400", ack: -1 }).where(eq(messageOutbox.id, other.id));
+    const ack2 = ackEvent("true_6281200000001@c.us_3EB0DDD0000000000004", 2);
+    expect((await post(ack2, signed(ack2))).status).toBe(200);
+    const [otherRow] = await db.select().from(messageOutbox).where(eq(messageOutbox.id, other.id));
+    expect(otherRow).toMatchObject({ status: "failed", ack: 2 });
   });
 
   it("event lain / sesi lain diabaikan; JSON rusak & badan terlalu besar ditolak", async () => {

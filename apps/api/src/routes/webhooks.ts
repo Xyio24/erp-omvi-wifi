@@ -5,7 +5,8 @@
  * (env WHATSAPP_HOOK_HMAC_KEY di container WAHA = WAHA_WEBHOOK_HMAC_KEY di API). Permintaan tanpa
  * tanda tangan, dengan tanda tangan salah, atau saat kunci belum diatur di server, ditolak.
  * Event yang dipakai: message.ack -> status baca/terima pesan di log (dicocokkan lewat
- * providerMessageId). Event lain diterima (200) lalu diabaikan supaya WAHA tidak mengulang kirim.
+ * providerMessageId). Ack ERROR menandai pesan terkirim sebagai gagal; ack diterima/dibaca yang
+ * datang sesudahnya mengembalikannya ke "terkirim". Event lain diterima (200) lalu diabaikan supaya WAHA tidak mengulang kirim.
  */
 import { nextAck } from "@omvi/core";
 import { and, eq } from "@omvi/db";
@@ -61,21 +62,29 @@ export const webhookRoutes = new Hono<AppEnv>().post(
         const value = nextAck(row.ack, ack.ack);
         if (value === row.ack) continue;
         const failedNow = value === WAHA_ACK.ERROR && row.status === "sent";
+        // Ack ERROR lalu ack diterima/dibaca (event tidak berurutan / WhatsApp mengirim ulang sendiri):
+        // pesan ternyata sampai, jadi status "gagal" karena ack dicabut supaya tidak dikirim ulang (dobel).
+        const recoveredNow = value >= WAHA_ACK.DEVICE && row.status === "failed" && row.lastError === ACK_ERROR_MESSAGE;
+        const statusChange = failedNow
+          ? { status: "failed" as const, lastError: ACK_ERROR_MESSAGE }
+          : recoveredNow
+            ? { status: "sent" as const, lastError: null }
+            : {};
         await tx
           .update(messageOutbox)
-          .set({ ack: value, ackAt: new Date(), ...(failedNow ? { status: "failed" as const, lastError: ACK_ERROR_MESSAGE } : {}) })
+          .set({ ack: value, ackAt: new Date(), ...statusChange })
           .where(eq(messageOutbox.id, row.id));
         n += 1;
         // Perubahan status karena laporan WhatsApp dicatat di audit (ack biasa tidak, supaya log tidak banjir).
-        if (failedNow) {
+        if (failedNow || recoveredNow) {
           await tx.insert(auditLogs).values({
             actorUserId: null,
             actorLabel: "WAHA (webhook)",
-            action: "message.ack_failed",
+            action: failedNow ? "message.ack_failed" : "message.ack_recovered",
             entityType: "message",
             entityId: row.id,
             before: { status: row.status, ack: row.ack },
-            after: { status: "failed", ack: value },
+            after: { status: failedNow ? "failed" : "sent", ack: value },
             ip: clientIp(c),
             userAgent: c.req.header("user-agent") ?? null,
           });

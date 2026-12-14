@@ -495,6 +495,55 @@ export interface FeatureCollection {
 }
 
 // ---------------------------------------------------------------------------
+// Jalur kabel (GET /api/cables)
+// ---------------------------------------------------------------------------
+export type CableNodeType = "olt" | "rk" | "odp";
+
+export interface CableProperties {
+  kind: "cable";
+  id: string;
+  name: string | null;
+  cableType: string | null;
+  coreCount: number | null;
+  /** Panjang tercatat (manual dari lapangan, atau otomatis = panjang jalur). */
+  lengthM: number | null;
+  /** Panjang jalur di peta (PostGIS, meter). */
+  pathLengthM: number;
+  lengthAuto: boolean;
+  fromType: CableNodeType | null;
+  fromId: string | null;
+  fromLabel: string | null;
+  toType: CableNodeType | null;
+  toId: string | null;
+  toLabel: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CableFeature {
+  type: "Feature";
+  geometry: { type: "LineString"; coordinates: [number, number][] };
+  properties: CableProperties;
+}
+
+export interface CableCollection {
+  type: "FeatureCollection";
+  features: CableFeature[];
+}
+
+export interface CableTotal {
+  count: number;
+  totalM: number;
+}
+
+export interface CableSummary {
+  areas: (CableTotal & { areaId: string })[];
+  rks: (CableTotal & { rkId: string })[];
+  unassigned: CableTotal;
+}
+
+// ---------------------------------------------------------------------------
 // Pesan WhatsApp
 // ---------------------------------------------------------------------------
 export type OutboxStatus = "queued" | "held" | "sending" | "sent" | "failed" | "manual_pending" | "manual_done" | "cancelled";

@@ -23,6 +23,7 @@ import {
   staff,
   staffRoles,
   subscriptions,
+  workOrderAssignees,
   workOrders,
 } from "@omvi/db";
 import { randomUUID } from "node:crypto";
@@ -329,6 +330,10 @@ describe("lampiran: upload", () => {
     expect(pdf.status).toBe(201);
     expect(await j(pdf)).toMatchObject({ mimeType: "application/pdf", isImage: false });
     expect((await teknisi.upload({ ownerType: "customer", ownerId: ids.customer, kind: "house", file })).status).toBe(201);
+    // Teknisi hanya boleh mengunggah ke WO yang ditugaskan kepadanya (WO lain = 404)
+    expect((await teknisi.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "after", file })).status).toBe(404);
+    const [tekStaff] = await db.select({ id: staff.id }).from(staff).where(eq(staff.name, "Uji Lampiran teknisi"));
+    await db.insert(workOrderAssignees).values({ workOrderId: ids.workOrder, staffId: tekStaff!.id, isLead: true });
     expect((await teknisi.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "after", file })).status).toBe(201);
     const webp = await sales.upload({ ownerType: "lead", ownerId: ids.lead, kind: "ktp", file: { data: WEBP, name: "ktp.webp", type: "image/webp" } });
     expect(webp.status).toBe(201);

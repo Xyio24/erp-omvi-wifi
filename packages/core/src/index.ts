@@ -20,3 +20,4 @@ export * from "./leads";
 export * from "./whatsapp-outbox";
 export * from "./finance";
 export * from "./network";
+export * from "./work-orders";

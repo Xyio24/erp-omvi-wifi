@@ -7,6 +7,7 @@ import {
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
   DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_WORK_ORDER_SETTINGS,
   SYSTEM_CASH_CATEGORIES,
 } from "@omvi/core";
 import type { Db } from "./index";
@@ -96,6 +97,8 @@ const SETTINGS: Record<string, unknown> = {
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
   /** Fee PSB/AE & cashback: 0 sampai owner mengisinya (fee 0 tidak dicatat). */
   commissions: { ...DEFAULT_COMMISSION_SETTINGS },
+  /** Work order: grup WA teknisi tujuan dispatch & kirim otomatis saat WO ditugaskan. */
+  work_orders: { ...DEFAULT_WORK_ORDER_SETTINGS },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

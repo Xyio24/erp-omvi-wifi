@@ -24,6 +24,7 @@ import {
   safeExternalUrl,
   UPLOAD_FILE_TYPES,
   uploadTypesLabel,
+  woPermissions,
   type AttachmentOwnerType,
 } from "@omvi/core";
 import {
@@ -40,6 +41,7 @@ import {
   rks,
   subscriptions,
   user as userTable,
+  workOrderAssignees,
   workOrders,
   type DbOrTx,
 } from "@omvi/db";
@@ -127,6 +129,7 @@ function canViewContent(user: CurrentUser, ownerType: string, kind: string): boo
  * Lead). Lead orang lain dijawab 404 supaya keberadaannya tidak bocor.
  */
 async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId: string): Promise<void> {
+  if (ownerType === "work_order") return assertWorkOrderInScope(user, ownerId);
   if (ownerType !== "lead") return;
   const scope = leadScopeForRoles(user.roles);
   if (scope !== "own") return;
@@ -138,6 +141,19 @@ async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId:
   if (!lead || !leadAccess(scope, user.staffId, lead).view) {
     throw new HTTPException(404, { message: "Lead tidak ditemukan" });
   }
+}
+
+/** Teknisi hanya boleh melihat/menambah lampiran WO yang ditugaskan kepadanya (sama dengan menu Work Order). */
+async function assertWorkOrderInScope(user: CurrentUser, workOrderId: string): Promise<void> {
+  if (woPermissions(user.roles).viewAll) return;
+  const rows = user.staffId
+    ? await db
+        .select({ staffId: workOrderAssignees.staffId })
+        .from(workOrderAssignees)
+        .where(and(eq(workOrderAssignees.workOrderId, workOrderId), eq(workOrderAssignees.staffId, user.staffId)))
+        .limit(1)
+    : [];
+  if (!rows.length) throw new HTTPException(404, { message: "Work order tidak ditemukan" });
 }
 
 /**

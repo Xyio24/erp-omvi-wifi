@@ -1,6 +1,6 @@
 /**
  * Detail lead: ubah data, cek coverage, ubah status (jadwalkan/tolak/batalkan), riwayat.
- * Konversi lead -> WO PSB dibangun di modul Work Order (gelombang 2); tombolnya sementara nonaktif.
+ * Konversi lead -> pelanggan + WO PSB lewat dialog (admin); WO terhubung tampil di kartu samping.
  */
 import { LEAD_STATUS_LABELS, type LeadScope, type LeadStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
@@ -26,7 +26,9 @@ import {
 } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { leadHistoryQuery, leadQuery, useApiMutation } from "../../lib/queries";
-import type { Lead, LeadHistoryEntry, LeadSaved } from "../../lib/types";
+import type { Lead, LeadDetail, LeadHistoryEntry, LeadSaved } from "../../lib/types";
+import { ConvertLeadDialog } from "../work-orders/convert-dialog";
+import { WoStatusBadge } from "../work-orders/shared";
 import { CoveragePanel } from "./coverage-panel";
 import { canSubmitLead, LeadContactFields, LeadDetailFields, leadFormFrom, leadPayload } from "./lead-fields";
 import { closingLabel, formatDateTime, LeadSourceBadge, LeadStatusBadge, useLeadScope } from "./shared";
@@ -179,10 +181,11 @@ function LeadHistory({ leadId }: { leadId: string }) {
   );
 }
 
-function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
+function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope }) {
   const [form, setForm] = useState(() => leadFormFrom(lead));
   const [statusTo, setStatusTo] = useState<LeadStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [converting, setConverting] = useState(false);
   const { access } = lead;
   const payload = leadPayload(form, scope, lead);
   const dirty = JSON.stringify(payload) !== JSON.stringify(leadPayload(leadFormFrom(lead), scope, lead));
@@ -219,12 +222,10 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
               </Button>
             );
           })}
-          {scope === "all" && !final && (
-            <span title="Menyusul di modul Work Order (gelombang 2)">
-              <Button variant="outline" disabled>
-                <ClipboardPlus className="size-4" /> Buat WO PSB
-              </Button>
-            </span>
+          {lead.canConvert && (
+            <Button onClick={() => setConverting(true)}>
+              <ClipboardPlus className="size-4" /> Konversi ke WO PSB
+            </Button>
           )}
           {access.delete && (
             <Button variant="ghost" onClick={() => setDeleting(true)} title="Hapus lead" aria-label="Hapus lead">
@@ -234,12 +235,6 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
         </div>
       </div>
 
-      {scope === "all" && !final && (
-        <p className="-mt-3 mb-5 text-xs text-slate-500">
-          Tombol <span className="font-medium">Buat WO PSB</span> aktif setelah modul Work Order selesai (gelombang 2); lead jadi pelanggan otomatis saat WO PSB
-          divalidasi.
-        </p>
-      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
@@ -307,7 +302,7 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
                 <span className="text-slate-500">Diubah</span>
                 <span className="text-right text-slate-700">{formatDateTime(lead.updatedAt)}</span>
               </div>
-              {lead.convertedCustomerId && (
+              {lead.convertedCustomerId && lead.status === "converted" && (
                 <div className="flex justify-between gap-4">
                   <span className="text-slate-500">Pelanggan</span>
                   <Badge tone="green">Sudah jadi pelanggan</Badge>
@@ -315,6 +310,27 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
               )}
             </CardContent>
           </Card>
+
+          {lead.workOrders.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>Work order</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                {lead.workOrders.map((w) => (
+                  <Link key={w.id} to="/work-orders/$woId" params={{ woId: w.id }} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm hover:border-brand-300">
+                    <span className="font-mono text-xs font-semibold">{w.code}</span>
+                    <WoStatusBadge status={w.status} />
+                  </Link>
+                ))}
+                {lead.convertedCustomerId && (
+                  <Link to="/customers/$customerId" params={{ customerId: lead.convertedCustomerId }} className="block text-sm text-brand-700 hover:underline">
+                    Buka profil pelanggan
+                  </Link>
+                )}
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader>
@@ -331,6 +347,7 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
 
       {statusTo && <StatusDialog lead={lead} to={statusTo} onClose={() => setStatusTo(null)} />}
       {deleting && <DeleteDialog lead={lead} onClose={() => setDeleting(false)} />}
+      {converting && <ConvertLeadDialog lead={lead} onClose={() => setConverting(false)} />}
     </Page>
   );
 }
@@ -367,5 +384,5 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
     );
   }
   // key: form diisi ulang dari data terbaru setelah disimpan / status berubah
-  return <LeadDetail key={lead.data.updatedAt} lead={lead.data} scope={scope} />;
+  return <LeadDetailView key={lead.data.updatedAt} lead={lead.data} scope={scope} />;
 }

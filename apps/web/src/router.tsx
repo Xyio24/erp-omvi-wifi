@@ -21,6 +21,11 @@ import { RoutersPage } from "./routes/network/routers";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
 import { SystemPage } from "./routes/system";
+import { WorkOrderDetailPage } from "./routes/work-orders/detail";
+import { WorkOrdersPage } from "./routes/work-orders/index";
+import { MyTasksPage } from "./routes/work-orders/my-tasks";
+import { NewWorkOrderPage } from "./routes/work-orders/new";
+import { parseNewWoSearch, parseWoSearch } from "./routes/work-orders/shared";
 import { TemplatesPage } from "./routes/templates";
 import { AreaPage } from "./routes/topology/area";
 import { TopologyPage } from "./routes/topology/index";
@@ -135,6 +140,31 @@ const leadDetailRoute = createRoute({
     return <LeadDetailPage leadId={leadId} />;
   },
 });
+const workOrdersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/work-orders",
+  validateSearch: parseWoSearch,
+  component: function WorkOrdersRoute() {
+    return <WorkOrdersPage search={workOrdersRoute.useSearch()} />;
+  },
+});
+const newWorkOrderRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/work-orders/new",
+  validateSearch: parseNewWoSearch,
+  component: function NewWorkOrderRoute() {
+    return <NewWorkOrderPage initialType={newWorkOrderRoute.useSearch().type} />;
+  },
+});
+const workOrderRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/work-orders/$woId",
+  component: function WorkOrderRoute() {
+    const { woId } = workOrderRoute.useParams();
+    return <WorkOrderDetailPage woId={woId} />;
+  },
+});
+const myTasksRoute = createRoute({ getParentRoute: () => appRoute, path: "/my-tasks", component: MyTasksPage });
 // Pesan WhatsApp dimuat terpisah saat dibuka
 const messagesRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -203,6 +233,10 @@ const routeTree = rootRoute.addChildren([
     leadQuickRoute,
     leadDetailRoute,
     financeRoute,
+    workOrdersRoute,
+    newWorkOrderRoute,
+    workOrderRoute,
+    myTasksRoute,
     messagesRoute,
     inventoryRoute,
     cashierRoute,

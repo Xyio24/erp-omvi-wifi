@@ -1,5 +1,5 @@
 /** Bentuk respons API (dicerminkan dari apps/api). */
-import type { LeadAccess, LeadSource, LeadStatus } from "@omvi/core";
+import type { LeadAccess, LeadSource, LeadStatus, WoAvailableActions, WoChecklistItem, WoPriority, WoStatus, WoType } from "@omvi/core";
 
 export type { LeadAccess, LeadSource, LeadStatus };
 
@@ -175,6 +175,12 @@ export interface Lead {
   updatedAt: string;
   /** Hak akses pengguna saat ini terhadap lead ini (dihitung API). */
   access: LeadAccess;
+}
+
+/** Detail lead: ditambah WO yang terhubung & apakah boleh dikonversi (hanya admin). */
+export interface LeadDetail extends Lead {
+  workOrders: { id: string; code: string; type: WoType; status: WoStatus; scheduledDate: string | null; createdAt: string }[];
+  canConvert: boolean;
 }
 
 export interface LeadList {
@@ -990,4 +996,119 @@ export interface PaymentRecap {
     byAccount: { cashAccountId: string | null; cashAccountName: string | null; count: number; amount: number }[];
   };
   voided: { count: number; amount: number };
+}
+
+// ---------------------------------------------------------------------------
+// Work order
+// ---------------------------------------------------------------------------
+
+export interface WoAssignee {
+  staffId: string;
+  name: string;
+  isLead: boolean;
+}
+
+export interface WoListItem {
+  id: string;
+  code: string;
+  type: WoType;
+  status: WoStatus;
+  priority: WoPriority;
+  title: string;
+  scheduledDate: string | null;
+  submittedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  leadId: string | null;
+  customerId: string | null;
+  customerCode: string | null;
+  customerName: string | null;
+  areaId: string | null;
+  areaName: string | null;
+  assignees: WoAssignee[];
+}
+
+export interface WoList {
+  items: WoListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<WoStatus, number>;
+}
+
+export interface WoBoard {
+  limit: number;
+  columns: { status: WoStatus; total: number; items: WoListItem[] }[];
+}
+
+export interface WoEvent {
+  id: number;
+  fromStatus: WoStatus | null;
+  toStatus: WoStatus;
+  note: string | null;
+  actorName: string | null;
+  at: string;
+}
+
+export interface WoDispatch {
+  ok: boolean;
+  skipped?: boolean;
+  error?: string;
+  message?: OutboxMessage;
+  text?: string;
+}
+
+export interface WoDetail {
+  id: string;
+  code: string;
+  type: WoType;
+  status: WoStatus;
+  priority: WoPriority;
+  title: string;
+  areaId: string | null;
+  rkId: string | null;
+  odpId: string | null;
+  customerId: string | null;
+  subscriptionId: string | null;
+  leadId: string | null;
+  scheduledDate: string | null;
+  payload: Record<string, unknown>;
+  submission: Record<string, unknown> | null;
+  notes: string | null;
+  submittedAt: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string | null;
+  assignees: WoAssignee[];
+  events: WoEvent[];
+  customer: { id: string; code: string; name: string; phone: string | null; address: string | null; location: LatLng | null } | null;
+  subscription: { id: string; status: SubscriptionStatus; pppoeUsername: string; packageName: string | null; odpCode: string | null; portNo: number | null } | null;
+  lead: { id: string; name: string; status: LeadStatus; closingByName: string | null } | null;
+  topology: { areaId: string | null; areaName: string | null; areaShortCode: string | null; rkId: string | null; rkCode: string | null; odpId: string | null; odpCode: string | null };
+  messages: OutboxMessage[];
+  checklist: WoChecklistItem[];
+  missing: string[];
+  actions: WoAvailableActions;
+  isAssignee: boolean;
+  canViewAttachments: boolean;
+  /** Hanya pada respons mutasi. */
+  dispatch?: WoDispatch | null;
+  effects?: string[];
+}
+
+export interface WoOptions {
+  technicians: { id: string; name: string }[];
+  ontModels: { id: string; name: string }[];
+  cashAccounts: { id: string; name: string; type: string }[];
+  items: { id: string; name: string; unit: string; sku: string | null }[];
+}
+
+export interface ConvertLeadResult {
+  lead: Lead;
+  customer: { id: string; code: string; name: string };
+  subscription: { id: string; status: SubscriptionStatus; pppoeUsername: string };
+  workOrder: { id: string; code: string; status: WoStatus };
+  dispatch: WoDispatch | null;
+  warnings: string[];
 }

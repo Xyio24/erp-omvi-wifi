@@ -5,7 +5,9 @@
  *  - admin (owner & super admin selalu lolos): semua lead
  *  - sales: hanya lead miliknya (closingByStaffId = data pegawai dirinya); boleh mengubah &
  *    membatalkan selama status masih "Baru"
- * Status "converted" hanya diset modul work order PSB (gelombang 2), tidak lewat endpoint ini.
+ * Status "converted" hanya diset lewat POST /:id/convert (admin): pelanggan + layanan "Menunggu
+ * pasang" + WO PSB dibuat dalam satu transaksi. Bila WO PSB itu dibatalkan, lead kembali
+ * "Dijadwalkan" dan bisa dikonversi ulang (memakai data pelanggan yang sama).
  */
 import {
   assertLeadTransition,
@@ -38,6 +40,7 @@ import { audit } from "../lib/audit";
 import { findNearestOdps } from "../lib/odp-queries";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
+import { convertLeadToPsb, ConvertLeadInput } from "../services/lead-conversion";
 import type { AuthedEnv } from "../types";
 import { getSettingOrDefault } from "./settings";
 
@@ -386,7 +389,13 @@ export const leadRoutes = new Hono<AuthedEnv>()
   .post("/coverage", v("json", latLngSchema), async (c) => c.json(await checkCoverage(c.req.valid("json"))))
   .get("/:id", v("param", uuidParam), async (c) => {
     const actor = actorOf(c);
-    return c.json(toDto(await loadVisibleLead(db, c.req.valid("param").id, actor), actor));
+    const row = await loadVisibleLead(db, c.req.valid("param").id, actor);
+    const linked = await db
+      .select({ id: workOrders.id, code: workOrders.code, type: workOrders.type, status: workOrders.status, scheduledDate: workOrders.scheduledDate, createdAt: workOrders.createdAt })
+      .from(workOrders)
+      .where(eq(workOrders.leadId, row.id))
+      .orderBy(desc(workOrders.createdAt));
+    return c.json({ ...toDto(row, actor), workOrders: linked, canConvert: actor.scope === "all" && (row.status === "new" || row.status === "scheduled") });
   })
   .get("/:id/history", v("param", uuidParam), async (c) => {
     const actor = actorOf(c);
@@ -487,6 +496,31 @@ export const leadRoutes = new Hono<AuthedEnv>()
       return getLeadRow(tx, id);
     });
     return c.json(toDto(row, actor));
+  })
+  /**
+   * Konversi lead -> pelanggan + layanan "Menunggu pasang" + WO PSB (ditugaskan & dikirim ke grup
+   * teknisi). Satu transaksi: port sudah terpakai, paket nonaktif, atau teknisi tidak valid = batal semua.
+   */
+  .post("/:id/convert", requireRole("admin"), v("param", uuidParam), v("json", ConvertLeadInput), async (c) => {
+    const actor = actorOf(c);
+    const { id } = c.req.valid("param");
+    const input = c.req.valid("json");
+    const result = await db.transaction(async (tx) => {
+      await loadVisibleLead(tx, id, actor);
+      return convertLeadToPsb(c, tx, id, input);
+    });
+    const row = await getLeadRow(db, id);
+    return c.json(
+      {
+        lead: toDto(row, actor),
+        customer: { id: result.customer.id, code: result.customer.code, name: result.customer.name },
+        subscription: { id: result.subscription.id, status: result.subscription.status, pppoeUsername: result.subscription.pppoeUsername },
+        workOrder: { id: result.workOrder.id, code: result.workOrder.code, status: result.workOrder.status },
+        dispatch: result.dispatch,
+        warnings: result.warnings,
+      },
+      201,
+    );
   })
   .delete("/:id", requireRole("admin"), v("param", uuidParam), async (c) => {
     const actor = actorOf(c);

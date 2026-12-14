@@ -1,0 +1,507 @@
+/**
+ * Form hasil kerja teknisi per jenis WO (komponen mandiri supaya bisa dipakai ulang di PWA teknisi).
+ * Isian dideklarasikan per jenis (`SPECS`), disimpan sebagai teks di `draft`, lalu `toSubmission`
+ * menyusun objek bertingkat sesuai skema API (WO_SUBMISSION_SCHEMAS). Simpan sementara boleh
+ * sebagian; "Kirim hasil" mensyaratkan semua isian wajib lengkap (dicek API & checklist).
+ */
+import {
+  GANGGUAN_CAUSE_LABELS,
+  GANGGUAN_CAUSES,
+  OLD_DEVICE_CONDITION_LABELS,
+  OLD_DEVICE_CONDITIONS,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHODS,
+  RK_PORT_COUNT,
+  WO_MAX_MATERIAL_LINES,
+  type AttachmentKind,
+  type WoType,
+} from "@omvi/core";
+import { useQuery } from "@tanstack/react-query";
+import { Plus, Save, Send, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { PhotoUpload } from "../../components/attachments/photo-upload";
+import { Button, Checkbox, Field, Input, Select, Textarea } from "../../components/ui";
+import { api } from "../../lib/api";
+import { attachmentsQuery } from "../../lib/attachments";
+import { WO_KEYS, woOptionsQuery, useApiMutation } from "../../lib/queries";
+import type { LatLng, WoDetail, WoOptions } from "../../lib/types";
+import { LocationInput, locationFrom, type LocationValue } from "../topology/location-input";
+
+type Kind = "text" | "textarea" | "number" | "int" | "dbm" | "sn" | "ponCode" | "select" | "photos" | "location" | "bool" | "powerArray" | "materials";
+
+interface Spec {
+  path: string;
+  label: string;
+  kind: Kind;
+  section?: string;
+  /** Sumber pilihan untuk kind "select". */
+  options?: "staff" | "ontModel" | "cashAccount" | "cause" | "oldCondition" | "payMethod";
+  photoKind?: AttachmentKind;
+  hint?: string;
+}
+
+const S1 = "Tahap 1 · Registrasi ONT";
+const S2 = "Tahap 2 · Redaman ONU";
+const SF = "Final · Instalasi";
+const SM = "Material terpakai";
+
+const MATERIALS: Spec = { path: "materials", label: "Material yang dipakai", kind: "materials", section: SM };
+
+const NODE: Spec[] = [
+  { path: "installLocation", label: "Titik lokasi terpasang", kind: "location" },
+  { path: "cableType", label: "Tipe kabel", kind: "text" },
+  { path: "cableLengthM", label: "Panjang kabel (m)", kind: "number" },
+  { path: "photoInsideIds", label: "Foto tampak dalam", kind: "photos", photoKind: "install_inside" },
+  { path: "photoFarIds", label: "Foto tampak jauh", kind: "photos", photoKind: "install_far" },
+  { path: "inputPowerDbm", label: "Redaman input (dBm)", kind: "dbm" },
+  { path: "outputPowerDbm", label: `Redaman output port 1–${RK_PORT_COUNT} (dBm)`, kind: "powerArray" },
+  { path: "personInChargeStaffId", label: "Penanggung jawab", kind: "select", options: "staff" },
+  { path: "notes", label: "Catatan", kind: "textarea" },
+  MATERIALS,
+];
+
+const INSTALL: Spec[] = [
+  { path: "stage1.oltPonCode", label: "Kode PON OLT", kind: "ponCode", section: S1, hint: "Contoh 1.1.1" },
+  { path: "stage1.ontSn", label: "SN ONT", kind: "sn", section: S1 },
+  { path: "stage1.ontModelId", label: "Model ONT", kind: "select", options: "ontModel", section: S1 },
+  { path: "stage1.onuIndex", label: "Nomor ONU", kind: "int", section: S1 },
+  { path: "stage2.onuTxDbm", label: "Redaman TX ONU (dBm)", kind: "dbm", section: S2 },
+  { path: "stage2.onuRxDbm", label: "Redaman RX ONU (dBm)", kind: "dbm", section: S2 },
+  { path: "final.photoHouseIds", label: "Foto rumah", kind: "photos", photoKind: "house", section: SF },
+  { path: "final.photoModemIds", label: "Foto modem / ONT", kind: "photos", photoKind: "ont", section: SF },
+  { path: "final.photoSpeedtestIds", label: "Foto speedtest", kind: "photos", photoKind: "other", section: SF },
+  { path: "final.odpPortPowerDbm", label: "Redaman port ODP (dBm)", kind: "dbm", section: SF },
+  { path: "final.dropCableLengthM", label: "Panjang kabel drop (m)", kind: "number", section: SF },
+];
+
+const PAYMENT: Spec[] = [
+  { path: "final.firstPayment.amount", label: "Nominal pembayaran pertama (Rp)", kind: "int", section: SF, hint: "Isi 0 bila belum membayar" },
+  { path: "final.firstPayment.method", label: "Metode pembayaran", kind: "select", options: "payMethod", section: SF },
+  { path: "final.firstPayment.cashAccountId", label: "Akun kas penerima", kind: "select", options: "cashAccount", section: SF },
+];
+
+const SPECS: Record<WoType, Spec[]> = {
+  open_area: [
+    { path: "summary", label: "Ringkasan survei", kind: "textarea" },
+    { path: "photoIds", label: "Foto survei", kind: "photos", photoKind: "wo_location" },
+    { path: "notes", label: "Catatan", kind: "textarea" },
+    MATERIALS,
+  ],
+  build_rk: NODE,
+  build_odp: [{ path: "parentOdpPortNo", label: "Port ODP induk yang dipakai (ODP terusan)", kind: "int" }, ...NODE],
+  psb: [...INSTALL, ...PAYMENT, { path: "final.notes", label: "Catatan", kind: "textarea", section: SF }, MATERIALS],
+  relocate: [...INSTALL, { path: "final.notes", label: "Catatan", kind: "textarea", section: SF }, MATERIALS],
+  gangguan: [
+    { path: "causeCategory", label: "Penyebab gangguan", kind: "select", options: "cause" },
+    { path: "actionTaken", label: "Tindakan perbaikan", kind: "textarea" },
+    { path: "photoIds", label: "Foto perbaikan", kind: "photos", photoKind: "after" },
+    { path: "powerAfterDbm", label: "Redaman setelah perbaikan (dBm)", kind: "dbm" },
+    { path: "notes", label: "Catatan", kind: "textarea" },
+    MATERIALS,
+  ],
+  dismantle: [
+    { path: "ontReturned", label: "ONT dikembalikan", kind: "bool" },
+    { path: "ontSn", label: "SN ONT yang dikembalikan", kind: "sn" },
+    { path: "photoIds", label: "Foto pencabutan", kind: "photos", photoKind: "after" },
+    { path: "notes", label: "Catatan", kind: "textarea" },
+    MATERIALS,
+  ],
+  device_swap: [
+    { path: "newOntSn", label: "SN ONT baru", kind: "sn" },
+    { path: "newOntModelId", label: "Model ONT baru", kind: "select", options: "ontModel" },
+    { path: "oldDeviceCondition", label: "Kondisi perangkat lama", kind: "select", options: "oldCondition" },
+    { path: "onuRxDbm", label: "Redaman RX ONU (dBm)", kind: "dbm" },
+    { path: "photoIds", label: "Foto penggantian", kind: "photos", photoKind: "ont" },
+    { path: "notes", label: "Catatan", kind: "textarea" },
+    MATERIALS,
+  ],
+};
+
+// ---------------------------------------------------------------------------
+// Draft <-> submission
+// ---------------------------------------------------------------------------
+
+interface MaterialDraft {
+  itemId: string;
+  qty: string;
+}
+type DraftValue = string | string[] | LocationValue | MaterialDraft[];
+type Draft = Record<string, DraftValue>;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function getPath(obj: unknown, path: string): unknown {
+  let cur = obj;
+  for (const k of path.split(".")) {
+    if (!isRecord(cur)) return undefined;
+    cur = cur[k];
+  }
+  return cur;
+}
+
+function setPath(obj: Record<string, unknown>, path: string, value: unknown) {
+  const keys = path.split(".");
+  let cur = obj;
+  for (const k of keys.slice(0, -1)) {
+    if (!isRecord(cur[k])) cur[k] = {};
+    cur = cur[k] as Record<string, unknown>;
+  }
+  cur[keys.at(-1)!] = value;
+}
+
+const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+
+function initialDraft(type: WoType, submission: unknown): Draft {
+  const d: Draft = {};
+  for (const s of SPECS[type]) {
+    const v = getPath(submission, s.path);
+    switch (s.kind) {
+      case "photos":
+        d[s.path] = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+        break;
+      case "location":
+        d[s.path] = locationFrom(isRecord(v) && typeof v.lat === "number" && typeof v.lng === "number" ? (v as unknown as LatLng) : null);
+        break;
+      case "powerArray":
+        d[s.path] = Array.from({ length: RK_PORT_COUNT }, (_, i) => str(Array.isArray(v) ? v[i] : ""));
+        break;
+      case "materials":
+        d[s.path] = Array.isArray(v) ? v.map((m) => ({ itemId: str(getPath(m, "itemId")), qty: str(getPath(m, "qty")) })) : [];
+        break;
+      case "bool":
+        d[s.path] = v === true ? "true" : v === false ? "false" : "";
+        break;
+      default:
+        d[s.path] = str(v);
+    }
+  }
+  return d;
+}
+
+/** Objek submission dari draft; isian kosong dilewati (simpan sementara boleh sebagian). */
+function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const s of SPECS[type]) {
+    const v = draft[s.path];
+    switch (s.kind) {
+      case "photos":
+        if ((v as string[]).length) setPath(out, s.path, v);
+        break;
+      case "location": {
+        const p = (v as LocationValue).point;
+        if (p) setPath(out, s.path, p);
+        break;
+      }
+      case "powerArray": {
+        const arr = (v as string[]).map((x) => (x.trim() === "" ? null : Number(x.replace(",", "."))));
+        if (arr.some((x) => x !== null)) setPath(out, s.path, arr);
+        break;
+      }
+      case "materials": {
+        const lines = (v as MaterialDraft[]).filter((m) => m.itemId && m.qty.trim() !== "").map((m) => ({ itemId: m.itemId, qty: Number(m.qty.replace(",", ".")) }));
+        if (lines.length) setPath(out, s.path, lines);
+        break;
+      }
+      case "bool":
+        if (v === "true" || v === "false") setPath(out, s.path, v === "true");
+        break;
+      case "number":
+      case "int":
+      case "dbm":
+        if ((v as string).trim() !== "") setPath(out, s.path, Number((v as string).replace(",", ".")));
+        break;
+      case "sn":
+        if ((v as string).trim() !== "") setPath(out, s.path, (v as string).trim().toUpperCase());
+        break;
+      default:
+        if ((v as string).trim() !== "") setPath(out, s.path, (v as string).trim());
+    }
+  }
+  // ODP terusan: ODP induk diambil dari data awal WO
+  if (type === "build_odp" && typeof wo.payload.parentOdpId === "string" && getPath(out, "parentOdpPortNo") !== undefined) {
+    out.parentOdpId = wo.payload.parentOdpId;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Isian
+// ---------------------------------------------------------------------------
+
+function PhotoField({ woId, kind, value, onAdd, onRemove }: { woId: string; kind: AttachmentKind; value: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void }) {
+  const list = useQuery(attachmentsQuery("work_order", woId));
+  const byId = new Map((list.data ?? []).map((a) => [a.id, a]));
+  const available = (list.data ?? []).filter((a) => a.isImage && !value.includes(a.id));
+  return (
+    <div className="space-y-2">
+      {value.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {value.map((id) => {
+            const a = byId.get(id);
+            return (
+              <li key={id} className="relative size-16 overflow-hidden rounded-md border border-slate-200 bg-slate-50">
+                {a?.fileUrl ? <img src={a.fileUrl} alt="Foto terpilih" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-[10px] text-slate-400">foto</span>}
+                <button type="button" onClick={() => onRemove(id)} className="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5 text-slate-700 shadow" aria-label="Lepas foto dari isian ini">
+                  <X className="size-3" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {available.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+          Foto lain di WO ini:
+          {available.slice(0, 8).map((a) => (
+            <button key={a.id} type="button" onClick={() => onAdd(a.id)} className="size-9 overflow-hidden rounded border border-slate-200 hover:border-brand-500" title="Pakai foto ini" aria-label="Pakai foto ini">
+              {a.fileUrl && <img src={a.fileUrl} alt="" className="size-full object-cover" />}
+            </button>
+          ))}
+        </div>
+      )}
+      <PhotoUpload ownerType="work_order" ownerId={woId} kinds={[kind]} defaultKind={kind} onUploaded={(a) => onAdd(a.id)} />
+    </div>
+  );
+}
+
+function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; onChange: (v: MaterialDraft[]) => void; options: WoOptions | undefined }) {
+  const items = options?.items ?? [];
+  return (
+    <div className="space-y-2">
+      {value.map((m, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <Select aria-label="Barang" value={m.itemId} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
+            <option value="">— pilih barang —</option>
+            {items.map((it) => (
+              <option key={it.id} value={it.id}>
+                {it.name} ({it.unit})
+              </option>
+            ))}
+          </Select>
+          <Input aria-label="Jumlah" inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} placeholder="Jumlah" />
+          <Button variant="ghost" size="icon" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Hapus baris">
+            <Trash2 className="size-4 text-red-600" />
+          </Button>
+        </div>
+      ))}
+      {value.length < WO_MAX_MATERIAL_LINES && (
+        <Button variant="outline" size="sm" onClick={() => onChange([...value, { itemId: "", qty: "" }])}>
+          <Plus className="size-4" /> Tambah material
+        </Button>
+      )}
+      {items.length === 0 && <p className="text-xs text-slate-500">Belum ada barang di inventaris.</p>}
+    </div>
+  );
+}
+
+function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOptions | undefined): { value: string; label: string }[] {
+  switch (kind) {
+    case "staff":
+      return (options?.technicians ?? []).map((t) => ({ value: t.id, label: t.name }));
+    case "ontModel":
+      return (options?.ontModels ?? []).map((m) => ({ value: m.id, label: m.name }));
+    case "cashAccount":
+      return (options?.cashAccounts ?? []).map((a) => ({ value: a.id, label: a.name }));
+    case "cause":
+      return GANGGUAN_CAUSES.map((c) => ({ value: c, label: GANGGUAN_CAUSE_LABELS[c] }));
+    case "oldCondition":
+      return OLD_DEVICE_CONDITIONS.map((c) => ({ value: c, label: OLD_DEVICE_CONDITION_LABELS[c] }));
+    case "payMethod":
+      return PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Form
+// ---------------------------------------------------------------------------
+
+export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => void }) {
+  const options = useQuery(woOptionsQuery);
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(wo.type, wo.submission));
+  const specs = SPECS[wo.type];
+  const set = (path: string, v: DraftValue) => setDraft((d) => ({ ...d, [path]: v }));
+  const addPhoto = (path: string, id: string) =>
+    setDraft((d) => {
+      const cur = d[path] as string[];
+      return cur.includes(id) ? d : { ...d, [path]: [...cur, id] };
+    });
+
+  const save = useApiMutation({
+    fn: () => api<WoDetail>(`/work-orders/${wo.id}/submission`, { method: "PATCH", body: { submission: toSubmission(wo.type, draft, wo) } }),
+    invalidate: WO_KEYS,
+    success: "Hasil kerja disimpan sementara",
+  });
+  const submit = useApiMutation({
+    fn: () => api<WoDetail>(`/work-orders/${wo.id}/submit`, { method: "POST", body: { submission: toSubmission(wo.type, draft, wo) } }),
+    invalidate: WO_KEYS,
+    success: "Hasil kerja dikirim untuk validasi",
+    onSuccess: () => onDone?.(),
+  });
+  const busy = save.isPending || submit.isPending;
+
+  // Kelompokkan per bagian, urutan kemunculan dipertahankan
+  const sections: { title: string | null; specs: Spec[] }[] = [];
+  for (const s of specs) {
+    const title = s.section ?? null;
+    const last = sections.at(-1);
+    if (last && last.title === title) last.specs.push(s);
+    else sections.push({ title, specs: [s] });
+  }
+
+  return (
+    <div className="space-y-6">
+      {sections.map((sec, i) => (
+        <div key={i} className="space-y-4">
+          {sec.title && <h4 className="border-b border-slate-100 pb-1 text-sm font-semibold text-slate-800">{sec.title}</h4>}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {sec.specs.map((s) => {
+              const v = draft[s.path]!;
+              const wide = ["textarea", "photos", "location", "powerArray", "materials"].includes(s.kind);
+              if (s.kind === "bool") {
+                return (
+                  <div key={s.path} className="sm:col-span-2">
+                    <Checkbox label={s.label} checked={v === "true"} onChange={(e) => set(s.path, e.target.checked ? "true" : "false")} />
+                  </div>
+                );
+              }
+              if (s.kind === "location") {
+                return <LocationInput key={s.path} label={s.label} value={v as LocationValue} onChange={(loc) => set(s.path, loc)} className="sm:col-span-2" bigGpsButton />;
+              }
+              return (
+                <Field key={s.path} label={s.label} hint={s.hint} className={wide ? "sm:col-span-2" : undefined}>
+                  {(id) => {
+                    switch (s.kind) {
+                      case "textarea":
+                        return <Textarea id={id} rows={3} maxLength={2000} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                      case "select":
+                        return (
+                          <Select id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
+                            <option value="">— pilih —</option>
+                            {selectOptions(s.options!, options.data).map((o) => (
+                              <option key={o.value} value={o.value}>
+                                {o.label}
+                              </option>
+                            ))}
+                          </Select>
+                        );
+                      case "photos":
+                        return (
+                          <PhotoField
+                            woId={wo.id}
+                            kind={s.photoKind!}
+                            value={v as string[]}
+                            onAdd={(pid) => addPhoto(s.path, pid)}
+                            onRemove={(pid) => set(s.path, (v as string[]).filter((x) => x !== pid))}
+                          />
+                        );
+                      case "powerArray":
+                        return (
+                          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                            {(v as string[]).map((x, idx) => (
+                              <label key={idx} className="text-center text-[11px] text-slate-500">
+                                Port {idx + 1}
+                                <Input
+                                  inputMode="decimal"
+                                  value={x}
+                                  onChange={(e) => set(s.path, (v as string[]).map((y, j) => (j === idx ? e.target.value : y)))}
+                                  className="mt-0.5 px-1.5 text-center"
+                                  aria-label={`Redaman output port ${idx + 1}`}
+                                />
+                              </label>
+                            ))}
+                          </div>
+                        );
+                      case "materials":
+                        return <MaterialsField value={v as MaterialDraft[]} onChange={(m) => set(s.path, m)} options={options.data} />;
+                      case "sn":
+                        return <Input id={id} value={v as string} maxLength={12} onChange={(e) => set(s.path, e.target.value)} placeholder="ZTEG00000001" className="font-mono uppercase" />;
+                      case "dbm":
+                        return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} placeholder="-20.5" />;
+                      case "number":
+                      case "int":
+                        return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                      default:
+                        return <Input id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                    }
+                  }}
+                </Field>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+        <Button variant="outline" disabled={busy} loading={save.isPending} onClick={() => save.mutate(undefined)}>
+          <Save className="size-4" /> Simpan sementara
+        </Button>
+        <Button disabled={busy} loading={submit.isPending} onClick={() => submit.mutate(undefined)}>
+          <Send className="size-4" /> Kirim hasil
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tampilan baca-saja hasil kerja
+// ---------------------------------------------------------------------------
+
+/** Hasil kerja tersimpan dalam bentuk "label: nilai", dikelompokkan per bagian. */
+export function SubmissionView({ wo }: { wo: WoDetail }) {
+  const options = useQuery({ ...woOptionsQuery, retry: false });
+  const sections: { title: string | null; rows: { label: string; value: string }[] }[] = [];
+  for (const s of SPECS[wo.type]) {
+    const v = getPath(wo.submission, s.path);
+    if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
+    let value: string;
+    switch (s.kind) {
+      case "photos":
+        value = `${(v as unknown[]).length} foto (lihat galeri di bawah)`;
+        break;
+      case "location":
+        value = isRecord(v) ? `${Number(v.lat).toFixed(6)}, ${Number(v.lng).toFixed(6)}` : "–";
+        break;
+      case "powerArray":
+        value = (v as unknown[]).map((x, i) => `P${i + 1}: ${x ?? "–"}`).join(" · ");
+        break;
+      case "materials":
+        value = (v as { itemId: string; qty: number }[])
+          .map((m) => `${options.data?.items.find((it) => it.id === m.itemId)?.name ?? "Barang"} × ${m.qty}`)
+          .join(", ");
+        break;
+      case "bool":
+        value = v ? "Ya" : "Tidak";
+        break;
+      case "select": {
+        const label = selectOptions(s.options!, options.data).find((o) => o.value === v)?.label;
+        value = label ?? String(v);
+        break;
+      }
+      default:
+        value = String(v);
+    }
+    const title = s.section ?? null;
+    let sec = sections.find((x) => x.title === title);
+    if (!sec) sections.push((sec = { title, rows: [] }));
+    sec.rows.push({ label: s.label, value });
+  }
+  if (sections.length === 0) return <p className="text-sm text-slate-500">Belum ada hasil kerja yang diisi.</p>;
+  return (
+    <div className="space-y-4">
+      {sections.map((sec, i) => (
+        <div key={i}>
+          {sec.title && <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{sec.title}</h4>}
+          <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
+            {sec.rows.map((r) => (
+              <div key={r.label} className="flex justify-between gap-3 border-b border-slate-50 py-1">
+                <dt className="text-slate-500">{r.label}</dt>
+                <dd className="text-right font-medium text-slate-800">{r.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  );
+}

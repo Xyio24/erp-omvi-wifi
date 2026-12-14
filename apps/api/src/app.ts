@@ -29,6 +29,7 @@ import { topologyRoutes } from "./routes/topology";
 import { waTargetRoutes } from "./routes/wa-targets";
 import { webhookRoutes } from "./routes/webhooks";
 import { whatsappRoutes } from "./routes/whatsapp";
+import { workOrderRoutes } from "./routes/work-orders";
 import type { AppEnv, AuthedEnv } from "./types";
 
 const base = new Hono<AppEnv>();
@@ -69,6 +70,7 @@ const api = new Hono<AuthedEnv>()
   .route("/message-templates", messageTemplateRoutes)
   .route("/attachments", attachmentRoutes)
   .route("/leads", leadRoutes)
+  .route("/work-orders", workOrderRoutes)
   .route("/messages", messageRoutes)
   .route("/wa-targets", waTargetRoutes)
   .route("/whatsapp", whatsappRoutes)

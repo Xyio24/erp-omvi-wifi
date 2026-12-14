@@ -29,21 +29,30 @@ describe("transisi status lead", () => {
     expect(canTransitionLead("scheduled", "new")).toBe(false);
   });
 
-  it("converted hanya lewat work order, dan hanya dari scheduled", () => {
+  it("converted hanya lewat konversi ke WO PSB (dari Baru atau Dijadwalkan)", () => {
     expect(canTransitionLead("scheduled", "converted")).toBe(false);
     expect(canTransitionLead("scheduled", "converted", "work_order")).toBe(true);
-    expect(canTransitionLead("new", "converted", "work_order")).toBe(false);
+    expect(canTransitionLead("new", "converted", "work_order")).toBe(true);
+    expect(leadTransitions("new", "work_order")).toEqual(["converted"]);
+    expect(canTransitionLead("rejected", "converted", "work_order")).toBe(false);
     expect(() => assertLeadTransition("scheduled", "converted")).toThrow(/work order PSB/);
     expect(() => assertLeadTransition("new", "converted")).toThrow(/work order PSB/);
   });
 
-  it("status final tidak bisa diubah lagi lewat jalur apa pun", () => {
+  it("WO PSB dibatalkan: lead converted kembali Dijadwalkan (hanya lewat modul work order)", () => {
+    expect(leadTransitions("converted", "work_order")).toEqual(["scheduled"]);
+    expect(canTransitionLead("converted", "scheduled")).toBe(false);
+    expect(() => assertLeadTransition("converted", "scheduled")).toThrow(/sudah final/);
+    expect(() => assertLeadTransition("converted", "scheduled", "work_order")).not.toThrow();
+  });
+
+  it("status final tidak bisa diubah lagi secara manual; rejected/cancelled juga tidak lewat work order", () => {
     const finals: LeadStatus[] = ["converted", "rejected", "cancelled"];
     for (const from of finals) {
       expect(isFinalLeadStatus(from)).toBe(true);
       for (const to of LEAD_STATUSES) {
         expect(canTransitionLead(from, to)).toBe(false);
-        expect(canTransitionLead(from, to, "work_order")).toBe(false);
+        expect(canTransitionLead(from, to, "work_order")).toBe(from === "converted" && to === "scheduled");
       }
     }
     expect(() => assertLeadTransition("rejected", "new")).toThrow(/sudah final/);

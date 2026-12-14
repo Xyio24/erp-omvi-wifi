@@ -261,6 +261,7 @@ describe("SSE traffic live", () => {
     const res = await noc(url(id));
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
+    expect(res.headers.get("x-accel-buffering")).toBe("no");
     const events = await readSse(res);
     expect(events[0]).toMatchObject({ event: "ready", data: { mode: "stored", intervalMs: 50, maxDurationMs: 250, subscriptionId: id } });
     expect(events.filter((e) => e.event === "sample")).toHaveLength(3);

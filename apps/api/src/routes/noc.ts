@@ -375,6 +375,8 @@ export const nocRoutes = new Hono<AuthedEnv>()
       throw error;
     }
 
+    // Nginx (Nginx Proxy Manager) jangan menahan aliran dalam buffer
+    c.header("X-Accel-Buffering", "no");
     return streamSSE(c, async (stream) => {
       let stop: () => void = () => {};
       let finish: (reason: string) => void = () => {};

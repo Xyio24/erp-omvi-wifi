@@ -51,4 +51,4 @@ API tidak pernah menghubungi perangkat.
   poller menggabungkan permintaan beruntun (minimal 1,5 detik per layanan), maksimal 2 pembacaan router bersamaan,
   dan router yang gagal dikenai backoff.
 - Reverse proxy harus meneruskan SSE tanpa buffering (header `X-Accel-Buffering: no` sudah dikirim; di Nginx Proxy Manager
-  matikan "Cache Assets"/buffering untuk path `/api/`).
+  bila perlu matikan proxy buffering untuk path `/api/`).

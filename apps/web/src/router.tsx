@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/layout/app-shell";
 import { isUnauthorized } from "./lib/api";
+import { parseMapSearch } from "./lib/map-search";
 import { meQuery } from "./lib/queries";
 import { DashboardPage } from "./routes/dashboard";
 import { LoginPage } from "./routes/login";
@@ -61,6 +62,8 @@ const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", 
 const mapRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/map",
+  // ?lat=&lng=&radius=&odp= : fokus ke titik + radius coverage (tautan dari menu Lead)
+  validateSearch: parseMapSearch,
   component: lazyRouteComponent(() => import("./routes/map"), "MapPage"),
 });
 const topologyRoute = createRoute({ getParentRoute: () => appRoute, path: "/topology", component: TopologyPage });

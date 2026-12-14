@@ -136,17 +136,19 @@ describe("aturan lampiran", () => {
     expect(canDeleteAttachments(["teknisi", "noc"])).toBe(false);
   });
 
-  it("isi foto KTP hanya untuk admin, walau role lain boleh mengunggah", () => {
+  it("isi foto KTP hanya untuk admin & kasir, walau role lain boleh mengunggah", () => {
     expect(canAccessAttachments(["teknisi"], "customer")).toBe(true);
     expect(canViewAttachmentContent(["teknisi"], "customer", "ktp")).toBe(false);
-    expect(canViewAttachmentContent(["kasir", "noc"], "customer", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["noc"], "customer", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["sales"], "customer", "ktp")).toBe(false);
+    expect(canViewAttachmentContent(["kasir"], "customer", "ktp")).toBe(true);
     expect(canViewAttachmentContent(["sales"], "lead", "ktp")).toBe(false);
     expect(canViewAttachmentContent(["admin"], "customer", "ktp")).toBe(true);
     expect(canViewAttachmentContent(["super_admin"], "lead", "ktp")).toBe(true);
     // jenis lain cukup akses ke pemiliknya
     expect(canViewAttachmentContent(["teknisi"], "customer", "house")).toBe(true);
     expect(canViewAttachmentContent(["sales"], "rk", "install_inside")).toBe(false);
-    expect(restrictedKindRoles("ktp")).toEqual(["admin"]);
+    expect(restrictedKindRoles("ktp")).toEqual(["admin", "kasir"]);
     expect(restrictedKindRoles("house")).toBeUndefined();
   });
 

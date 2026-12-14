@@ -77,7 +77,8 @@ export const ATTACHMENT_DELETE_ROLES: readonly AttachmentRole[] = ["admin"];
  * mengunggah dan melihat bahwa lampiran itu ada, tetapi tidak bisa membuka file-nya.
  */
 export const RESTRICTED_ATTACHMENT_KINDS: Partial<Record<AttachmentKind, readonly AttachmentRole[]>> = {
-  ktp: ["admin"],
+  // Sama dengan NIK_VIEW_ROLES (customer-access.ts): keputusan owner 14 Des 2026, admin & kasir.
+  ktp: ["admin", "kasir"],
 };
 
 const ALWAYS_ALLOWED: readonly string[] = ["owner", "super_admin"];

@@ -10,6 +10,7 @@
  * - Password PPPoE disamarkan di `preview`; `commands` berisi nilai asli dan hanya boleh
  *   dikirim ke OLT, tidak boleh di-log atau dikirim ke browser.
  */
+import { buildHotspotSsid } from "@omvi/core";
 import { ZteValidationError, type ParamIssue } from "./errors";
 import { MASK } from "./redact";
 import {
@@ -44,6 +45,8 @@ export const DEFAULT_PROVISIONING_TEMPLATE = [
   "ssid ctrl wifi_0/4 name {{hotspot_ssid}}",
   "security-mgmt 1 state enable mode forward protocol web",
   "end",
+  // Simpan konfigurasi ke flash OLT otomatis setelah provisioning (keputusan owner 14 Des 2026).
+  "write",
 ].join("\n");
 
 /** Default lama: tipe ONU "ALL" (profil ONU generik di OLT). */
@@ -329,13 +332,16 @@ export function toOnuName(text: string, fallback = ""): string {
   return cleaned || fallback.trim();
 }
 
-/** Isi setting "provisioning" (lihat SETTING_SCHEMAS di API). */
+/** Isi setting "provisioning" (lihat SETTING_SCHEMAS di API) + nomor admin dari setting "company". */
 export interface ProvisioningSettings {
   tcontProfile: string;
   pppoeVlan: number;
   hotspotVlan: number;
   vlanProfile: string;
-  ssidPrefix: string;
+  /** Template SSID hotspot, mis. "OMVI-{{nomor_admin}}" (lihat buildHotspotSsid di @omvi/core). */
+  ssidTemplate: string;
+  /** Nomor WhatsApp admin (company.adminWhatsapp). Kosong -> SSID "OMVI" + peringatan. */
+  adminNumber?: string | null;
 }
 
 export interface CustomerProvisioningData {
@@ -349,8 +355,16 @@ export interface CustomerProvisioningData {
   pppoePassword: string;
   /** Default DEFAULT_ONU_TYPE. */
   onuType?: string;
-  /** Default: ssidPrefix + ID pelanggan (PERLU KONFIRMASI pemilik: format SSID hotspot). */
+  /** Default: dari settings.ssidTemplate + settings.adminNumber. */
   hotspotSsid?: string;
+}
+
+/** SSID hotspot dari pengaturan (template + nomor admin) beserta peringatannya, untuk pratinjau & log. */
+export function resolveHotspotSsid(
+  settings: Pick<ProvisioningSettings, "ssidTemplate" | "adminNumber">,
+  customerId: string,
+): { ssid: string; warnings: string[] } {
+  return buildHotspotSsid(settings.ssidTemplate, { adminNumber: settings.adminNumber, customerId });
 }
 
 /**
@@ -372,6 +386,6 @@ export function buildProvisioningInput(data: CustomerProvisioningData, settings:
     pppoeUsername: data.pppoeUsername,
     pppoePassword: data.pppoePassword,
     vlanProfile: settings.vlanProfile,
-    hotspotSsid: data.hotspotSsid ?? `${settings.ssidPrefix}${data.customerId}`,
+    hotspotSsid: data.hotspotSsid ?? resolveHotspotSsid(settings, data.customerId).ssid,
   };
 }

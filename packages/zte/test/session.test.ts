@@ -329,7 +329,7 @@ describe("provisioning ONU", () => {
     expect(result.dryRun).toBe(false);
     expect(result.failed).toBeNull();
     expect(result.ok).toBe(true);
-    expect(result.steps).toHaveLength(21);
+    expect(result.steps).toHaveLength(22);
     expect(result.steps.every((s) => s.ok)).toBe(true);
 
     const onu = sim.getOnu("1/1/1", 3);
@@ -400,7 +400,7 @@ describe("provisioning ONU", () => {
     const rendered = renderProvisioningTemplate(provisioningInput());
     const result = await provisionOnu(connOf(sim, { commandTimeoutMs: 1000 }), rendered, { dryRun: false });
     expect(result.failed).toBeNull();
-    expect(result.steps).toHaveLength(21);
+    expect(result.steps).toHaveLength(22);
     expect(sim.getOnu("1/1/1", 3)!.config).toContain("ssid ctrl wifi_0/4 name OMVI-TSTM-0003");
   });
 

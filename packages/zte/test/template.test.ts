@@ -8,6 +8,7 @@ import {
   isValidGponSn,
   redactSecrets,
   renderProvisioningTemplate,
+  resolveHotspotSsid,
   resolveProvisioningTemplate,
   toOnuName,
   validateParam,
@@ -45,7 +46,7 @@ function issuesOf(fn: () => unknown) {
 }
 
 describe("renderProvisioningTemplate (template default dari sheet lama)", () => {
-  it("menghasilkan 21 perintah sesuai template lama, PON 1.1.1 -> 1/1/1, tipe default ALL", () => {
+  it("menghasilkan 22 perintah (template lama + simpan konfigurasi dengan write), PON 1.1.1 -> 1/1/1, tipe default ALL", () => {
     const r = renderProvisioningTemplate(input());
     expect(r.source).toBe("default");
     expect(r.commands).toEqual([
@@ -70,7 +71,17 @@ describe("renderProvisioningTemplate (template default dari sheet lama)", () => 
       "ssid ctrl wifi_0/4 name OMVI-TSTM-0001",
       "security-mgmt 1 state enable mode forward protocol web",
       "end",
+      "write",
     ]);
+  });
+
+  it("template default menyimpan konfigurasi: \"write\" setelah \"end\" dan lolos daftar putih", () => {
+    const lines = validateProvisioningTemplate(DEFAULT_PROVISIONING_TEMPLATE).lines;
+    expect(lines.slice(-2)).toEqual(["end", "write"]);
+    // write hanya boleh berdiri sendiri (tanpa argumen seperti "write erase")
+    expect(validateProvisioningTemplate("conf t\nend\nwrite").ok).toBe(true);
+    expect(validateProvisioningTemplate("conf t\nend\nwrite erase").ok).toBe(false);
+    expect(validateProvisioningTemplate("conf t\nend\nwrite memory").ok).toBe(false);
   });
 
   it("password PPPoE disamarkan di preview & values, tetap asli di commands", () => {
@@ -186,7 +197,7 @@ describe("template override per model ONT", () => {
   it("validateProvisioningTemplate melaporkan variabel & error per baris", () => {
     const ok = validateProvisioningTemplate(DEFAULT_PROVISIONING_TEMPLATE);
     expect(ok.ok).toBe(true);
-    expect(ok.lines).toHaveLength(21);
+    expect(ok.lines).toHaveLength(22);
     expect(ok.variables).toEqual([
       "pon",
       "onu_index",
@@ -304,9 +315,16 @@ describe("template override per model ONT", () => {
 });
 
 describe("buildProvisioningInput & toOnuName", () => {
-  const settings = { tcontProfile: "100M", pppoeVlan: 666, hotspotVlan: 999, vlanProfile: "omvinet666", ssidPrefix: "OMVI-" };
+  const settings = {
+    tcontProfile: "100M",
+    pppoeVlan: 666,
+    hotspotVlan: 999,
+    vlanProfile: "omvinet666",
+    ssidTemplate: "OMVI-{{nomor_admin}}",
+    adminNumber: "6281200000001",
+  };
 
-  it("memakai default lama: tipe ALL, deskripsi = ID pelanggan, SSID = prefix + ID", () => {
+  it("memakai default lama: tipe ALL, deskripsi = ID pelanggan, SSID dari template + nomor admin", () => {
     const i = buildProvisioningInput(
       {
         pon: "1.1.1",
@@ -323,11 +341,35 @@ describe("buildProvisioningInput & toOnuName", () => {
       onuType: "ALL",
       name: "Pelanggan_Contoh",
       description: "TSTM-0003",
-      hotspotSsid: "OMVI-TSTM-0003",
+      hotspotSsid: "OMVI-6281200000001",
       pppoeVlan: 666,
       hotspotVlan: 999,
     });
-    expect(renderProvisioningTemplate(i).commands).toHaveLength(21);
+    expect(renderProvisioningTemplate(i).commands).toHaveLength(22);
+  });
+
+  it("nomor admin kosong: SSID \"OMVI\" dengan peringatan, dan tetap lolos render", () => {
+    const data = {
+      pon: "1.1.1",
+      onuIndex: 3,
+      sn: "ZTEG00000003",
+      customerId: "TSTM-0003",
+      customerName: "Pelanggan Contoh",
+      pppoeUsername: "tstm0003",
+      pppoePassword: PASSWORD,
+    };
+    const empty = { ...settings, adminNumber: "" };
+    expect(resolveHotspotSsid(empty, "TSTM-0003")).toEqual({
+      ssid: "OMVI",
+      warnings: [expect.stringContaining("Nomor WhatsApp admin belum diisi")],
+    });
+    const i = buildProvisioningInput(data, empty);
+    expect(i.hotspotSsid).toBe("OMVI");
+    expect(renderProvisioningTemplate(i).commands).toContain("ssid ctrl wifi_0/4 name OMVI");
+    // SSID eksplisit per pelanggan tetap menang; nomor yang tidak diisi tidak mengubahnya
+    expect(buildProvisioningInput({ ...data, hotspotSsid: "OMVI-TSTM-0003" }, empty).hotspotSsid).toBe("OMVI-TSTM-0003");
+    // nomor diformat bebas dinormalisasi
+    expect(buildProvisioningInput(data, { ...settings, adminNumber: "0812-0000-0001" }).hotspotSsid).toBe("OMVI-6281200000001");
   });
 
   it("toOnuName membersihkan nama pelanggan", () => {

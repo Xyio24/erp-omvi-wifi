@@ -16,3 +16,6 @@ export * from "./file-type";
 export * from "./attachments";
 export * from "./leads";
 export * from "./whatsapp-outbox";
+export * from "./customer-access";
+export * from "./pppoe-password";
+export * from "./hotspot-ssid";

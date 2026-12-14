@@ -48,6 +48,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   onu_devices_assetCode_unique: "Kode aset ONT sudah dipakai",
   user_email_unique: "Email sudah dipakai akun lain",
   staff_userId_unique: "Akun login ini sudah terhubung ke pegawai lain",
+  payments_code_unique: "Nomor kuitansi bentrok, coba simpan lagi",
+  payments_idempotencyKey_unique: "Pembayaran ini sudah tercatat (Idempotency-Key sama)",
+  payments_subscription_id_subscriptions_id_fk: "Layanan masih punya riwayat pembayaran atau tidak ditemukan",
+  payments_customer_id_customers_id_fk: "Pelanggan masih punya riwayat pembayaran atau tidak ditemukan",
 };
 
 export function errorHandler(err: Error, c: Context) {

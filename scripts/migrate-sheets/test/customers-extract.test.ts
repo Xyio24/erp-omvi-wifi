@@ -42,6 +42,7 @@ describe("ekstraksi pelanggan dari export sheet", () => {
       sheetPrice: 150000,
       odpCode: ODP1,
       odpPort: 1,
+      areaShortCode: "TSTM",
       ponCode: "1.2.3",
       onuIndex: 1,
       txDbm: 2.1,

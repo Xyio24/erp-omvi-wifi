@@ -145,6 +145,8 @@ export interface PlannedCustomer {
   lastPaidOn: LocalDate | null;
   odpCode: string;
   odpPort: number;
+  /** Singkatan area dari kode ODP ("TSTM"); PON port layanan diambil dari area ini. */
+  areaShortCode: string;
   /** Singkatan area + kode PON dari kode ODP, untuk cek nomor ONU ganda per PON. */
   ponKey: string;
   ponCode: string;
@@ -583,6 +585,7 @@ function readCustomer(row: Row, r: number, layout: Layout, ctx: Context): Planne
     lastPaidOn,
     odpCode,
     odpPort: port,
+    areaShortCode: parsed.areaShort,
     ponKey: `${parsed.areaShort} ${parsed.ponCode}`,
     ponCode: parsed.ponCode,
     onuIndex,

@@ -1,0 +1,334 @@
+/**
+ * Uji integrasi penulisan pelanggan ke PostgreSQL asli. Semua berjalan di transaksi yang
+ * di-rollback, jadi database tidak berubah. Dilewati bila database tidak bisa dihubungi.
+ */
+import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { and, count, createDb, createSecretBox, eq, inArray, type DbOrTx } from "@omvi/db";
+import {
+  areas,
+  attachments,
+  auditLogs,
+  customers,
+  odpPorts,
+  odps,
+  onuDevices,
+  ontModels,
+  packages,
+  ponPorts,
+  powerReadings,
+  subscriptions,
+} from "@omvi/db/schema";
+import { afterAll, describe, expect, it } from "vitest";
+import { applyCustomers, applyCustomersTx } from "../src/customers/apply";
+import { extractCustomers } from "../src/customers/extract";
+import { MIGRATION_ACTOR } from "../src/db-helpers";
+import { Issues } from "../src/issues";
+import { applyTopologyTx } from "../src/topology/apply";
+import { extractTopology } from "../src/topology/extract";
+import { customerWorkbooks, ODP1, ODP3, TODAY, type CustomerFixtureOptions } from "./customer-fixtures";
+import { TEST_REFERENCE } from "./fixtures";
+
+const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+
+const conn = process.env.DATABASE_URL ? createDb({ max: 2, applicationName: "omvi-migrate-test" }) : null;
+const reachable = conn
+  ? await conn.pool.query("select 1").then(
+      () => true,
+      () => false,
+    )
+  : false;
+afterAll(() => conn?.pool.end());
+
+class Rollback extends Error {}
+
+async function inRollback(fn: (tx: DbOrTx) => Promise<void>) {
+  await expect(
+    conn!.db.transaction(async (tx) => {
+      await fn(tx);
+      throw new Rollback();
+    }),
+  ).rejects.toBeInstanceOf(Rollback);
+}
+
+const OLT = "OLT Uji Migrasi Pelanggan";
+const CODES = ["123111", "123112", "123121", "123131", "123132"];
+/** Kunci uji acak; password uji fiktif. */
+const box = createSecretBox(randomBytes(32).toString("base64"));
+const PASSWORD = "pppoe-uji-fiktif";
+
+function plans(opts?: CustomerFixtureOptions) {
+  const fx = customerWorkbooks(opts);
+  const topoIssues = new Issues();
+  const topology = extractTopology(fx.das, fx.dbAll, topoIssues, { reference: TEST_REFERENCE });
+  expect(topoIssues.hasErrors).toBe(false);
+  const issues = new Issues();
+  const plan = extractCustomers(fx, issues, { today: TODAY, reference: TEST_REFERENCE });
+  expect(issues.list.filter((i) => i.severity === "error")).toEqual([]);
+  return { topology, plan, issues };
+}
+
+async function withTopology(tx: DbOrTx, topology: ReturnType<typeof plans>["topology"]) {
+  await applyTopologyTx(tx, topology, { oltName: OLT, dryRun: false });
+}
+
+async function subscriptionOf(tx: DbOrTx, code: string) {
+  const [row] = await tx
+    .select({ sub: subscriptions, customer: customers, packageName: packages.name })
+    .from(subscriptions)
+    .innerJoin(customers, eq(customers.id, subscriptions.customerId))
+    .innerJoin(packages, eq(packages.id, subscriptions.packageId))
+    .where(eq(customers.code, code));
+  return row!;
+}
+
+async function odpPortId(tx: DbOrTx, odpCode: string, portNo: number) {
+  const [row] = await tx
+    .select({ id: odpPorts.id })
+    .from(odpPorts)
+    .innerJoin(odps, eq(odps.id, odpPorts.odpId))
+    .where(and(eq(odps.code, odpCode), eq(odpPorts.portNo, portNo)));
+  return row!.id;
+}
+
+/** Pelanggan lain yang sudah ada di database (dibuat langsung, di luar sheet). */
+async function insertOtherCustomer(tx: DbOrTx, code: string, sub: Partial<typeof subscriptions.$inferInsert>) {
+  const [pkg] = await tx.select({ id: packages.id }).from(packages).limit(1);
+  const [c] = await tx.insert(customers).values({ code, name: `Pelanggan Contoh ${code}` }).returning({ id: customers.id });
+  await tx.insert(subscriptions).values({ customerId: c!.id, packageId: pkg!.id, status: "active", pppoeUsername: code, ...sub });
+}
+
+describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
+  it("tanpa topologi di database: error per pelanggan, tidak ada yang disimpan walau --apply", async () => {
+    const { plan, issues } = plans();
+    const result = await applyCustomers(conn!.db, plan, issues, { dryRun: false });
+    expect(result.blocked).toBe(true);
+    expect(result.dryRun).toBe(false);
+    expect(issues.list).toContainEqual(
+      expect.objectContaining({ severity: "error", at: "DB Pelanggan Active!I8", message: expect.stringMatching(/belum ada di database/) }),
+    );
+    const [left] = await conn!.db.select({ n: count() }).from(customers).where(inArray(customers.code, CODES));
+    expect(left!.n).toBe(0);
+  });
+
+  it("dry-run menjalankan semuanya lalu rollback", async () => {
+    await inRollback(async (tx) => {
+      const { topology, plan, issues } = plans();
+      await withTopology(tx, topology);
+      const result = await applyCustomers(tx, plan, issues, { dryRun: true });
+      expect(result).toMatchObject({ dryRun: true, blocked: false });
+      expect(result.customers.created).toEqual(CODES);
+      const [left] = await tx.select({ n: count() }).from(customers).where(inArray(customers.code, CODES));
+      expect(left!.n).toBe(0);
+    });
+  });
+
+  it("membuat pelanggan, layanan, ONU, foto & redaman; lalu idempoten dan bisa --update", async () => {
+    await inRollback(async (tx) => {
+      const { topology, plan, issues } = plans();
+      await withTopology(tx, topology);
+      const first = await applyCustomersTx(tx, plan, issues, { dryRun: false, encryptPppoePassword: () => box.encrypt(PASSWORD) });
+      expect(first.blocked).toBe(false);
+      expect(first.customers.created).toEqual(CODES);
+      expect(first.subscriptions.created).toEqual(CODES);
+      expect(first.onus.created).toEqual(["ZTEG00000001", "ZTEG00000002", "ZTEG00000003"]);
+      expect(first.temporaryAssetCodes).toBe(2);
+      expect(first.statuses).toEqual({ active: 1, isolated: 1, fasum: 2, pending_install: 1 });
+      expect(first.pppoePasswords).toBe(5);
+      expect(first.photos).toBe(5 * 5); // 1 foto rumah + 4 foto layanan per pelanggan
+      expect(first.powerReadings).toBe(5 * 2); // TX & RX per layanan
+      // Model modem WO tidak dikenal -> ONU tidak dibuat, dilaporkan
+      expect(issues.list).toContainEqual(expect.objectContaining({ severity: "warning", at: "WO.Pasng Baru!R8", ref: "123132" }));
+      expect(issues.list).toContainEqual(expect.objectContaining({ severity: "info", at: "Bank Name!C6" }));
+
+      // Aktif: jatuh tempo = Expired, port ODP & PON dari topologi, ONU dengan kode aset MASTER
+      const a = await subscriptionOf(tx, "123111");
+      expect(a.customer).toMatchObject({ idStrategy: "legacy-odp-port", name: "Pelanggan Contoh 1", phone: "6281200000001", closingByLabel: "Sales" });
+      expect(a.customer.location).toEqual({ lat: -6.1751, lng: 106.8271 });
+      expect(a.packageName).toBe("30 Mbps");
+      expect(a.sub).toMatchObject({
+        status: "active",
+        isFasum: false,
+        pppoeUsername: "123111",
+        onuIndex: 1,
+        psbDate: "2026-01-15",
+        nextDueDate: "2026-07-10",
+        isolatedSince: null,
+      });
+      expect(a.sub.activatedAt?.toISOString()).toBe("2026-01-14T17:00:00.000Z");
+      expect(a.sub.odpPortId).toBe(await odpPortId(tx, ODP1, 1));
+      const [area] = await tx.select({ ponPortId: areas.ponPortId }).from(areas).where(eq(areas.shortCode, "TSTM"));
+      expect(a.sub.ponPortId).toBe(area!.ponPortId);
+      // Password PPPoE hanya tersimpan terenkripsi
+      expect(a.sub.pppoePasswordEnc).not.toContain(PASSWORD);
+      expect(box.decrypt(a.sub.pppoePasswordEnc!)).toBe(PASSWORD);
+
+      const [onu] = await tx
+        .select({ device: onuDevices, model: ontModels.name, lastNumber: ontModels.lastNumber })
+        .from(onuDevices)
+        .innerJoin(ontModels, eq(ontModels.id, onuDevices.modelId))
+        .where(eq(onuDevices.id, a.sub.onuDeviceId!));
+      expect(onu).toMatchObject({ model: "ZTE F670L - 5G", device: { assetCode: "F670L-001", gponSn: "ZTEG00000001", status: "installed", issuedAt: "2026-01-15" } });
+      expect(onu!.lastNumber).toBeGreaterThanOrEqual(1);
+      expect(onu!.device.superadminUserEnc).toBeNull();
+
+      const readings = await tx
+        .select({ kind: powerReadings.kind, value: powerReadings.valueDbm, source: powerReadings.source, portNo: powerReadings.portNo })
+        .from(powerReadings)
+        .where(and(eq(powerReadings.nodeType, "subscription"), eq(powerReadings.nodeId, a.sub.id)))
+        .orderBy(powerReadings.kind);
+      expect(readings).toEqual([
+        { kind: "onu_rx", value: expect.closeTo(-19.5, 5), source: "install", portNo: null },
+        { kind: "onu_tx", value: expect.closeTo(2.1, 5), source: "install", portNo: null },
+      ]);
+      const photoKinds = async (ownerType: string, ownerId: string) =>
+        (await tx.select({ kind: attachments.kind }).from(attachments).where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId))))
+          .map((r) => r.kind)
+          .sort();
+      expect(await photoKinds("customer", a.customer.id)).toEqual(["house"]);
+      expect(await photoKinds("subscription", a.sub.id)).toEqual(["cable_route", "modem", "odp_power", "speedtest"]);
+
+      // Isolir, FASUM, menunggu pemasangan
+      const iso = await subscriptionOf(tx, "123112");
+      expect(iso.packageName).toBe("100 Mbps");
+      expect(iso.sub).toMatchObject({ status: "isolated", nextDueDate: "2026-06-15", isolatedSince: "2026-06-15" });
+      expect(iso.customer.cashbackProgram).toBe("Cashback 3 bulan");
+      const [tmp] = await tx.select({ assetCode: onuDevices.assetCode }).from(onuDevices).where(eq(onuDevices.id, iso.sub.onuDeviceId!));
+      expect(tmp!.assetCode).toBe("MIG-ZTEG00000002");
+      const fasum = await subscriptionOf(tx, "123121");
+      expect(fasum.sub).toMatchObject({ status: "active", isFasum: true, nextDueDate: null, isolatedSince: null });
+      const blank = await subscriptionOf(tx, "123131");
+      expect(blank.sub).toMatchObject({ status: "active", isFasum: true, onuDeviceId: null });
+      const wo = await subscriptionOf(tx, "123132");
+      expect(wo.sub).toMatchObject({ status: "pending_install", isFasum: false, nextDueDate: null, activatedAt: null, psbDate: "2026-06-20", onuDeviceId: null });
+      expect(wo.sub.odpPortId).toBe(await odpPortId(tx, ODP3, 2));
+
+      // Audit: setiap perubahan tercatat atas nama migrasi, tanpa password
+      const logs = await tx
+        .select({ action: auditLogs.action, after: auditLogs.after })
+        .from(auditLogs)
+        .where(and(eq(auditLogs.actorLabel, MIGRATION_ACTOR), inArray(auditLogs.entityId, [a.customer.id, a.sub.id, a.sub.onuDeviceId!])));
+      expect(logs.map((l) => l.action).sort()).toEqual(["customer.create", "onu.create", "subscription.create"]);
+      expect(JSON.stringify(logs)).not.toContain(PASSWORD);
+      expect(JSON.stringify(logs)).not.toContain(a.sub.pppoePasswordEnc!);
+      expect(logs.find((l) => l.action === "subscription.create")!.after).toMatchObject({ hasPppoePassword: true });
+
+      // Diulang tanpa --update: semua dilewati, tidak ada duplikat
+      const again = plans();
+      const second = await applyCustomersTx(tx, again.plan, again.issues, { dryRun: false });
+      expect(second.customers.skipped).toEqual(CODES);
+      expect(second.customers.created).toEqual([]);
+      expect(second.subscriptions.created).toEqual([]);
+      expect(second.photos + second.powerReadings).toBe(0);
+
+      // Dengan --update: nilai sheet menimpa; password lama tetap bila tidak diberikan; foto & redaman tidak dobel
+      const upd = plans({ active: { "123111": { F: "50 Mbps", B: "Pelanggan Contoh Satu", N: 2.3 } } });
+      const third = await applyCustomersTx(tx, upd.plan, upd.issues, { dryRun: false, update: true });
+      expect(third.blocked).toBe(false);
+      expect(third.customers.updated).toEqual(CODES);
+      expect(third.subscriptions.updated).toEqual(CODES);
+      expect(third.onus.skipped).toEqual(["ZTEG00000001", "ZTEG00000002", "ZTEG00000003"]);
+      expect(third.photos).toBe(0);
+      const after = await subscriptionOf(tx, "123111");
+      expect(after.packageName).toBe("50 Mbps");
+      expect(after.customer.name).toBe("Pelanggan Contoh Satu");
+      expect(after.sub.id).toBe(a.sub.id);
+      expect(box.decrypt(after.sub.pppoePasswordEnc!)).toBe(PASSWORD);
+      const tx2 = await tx
+        .select({ kind: powerReadings.kind, value: powerReadings.valueDbm })
+        .from(powerReadings)
+        .where(and(eq(powerReadings.nodeType, "subscription"), eq(powerReadings.nodeId, a.sub.id), eq(powerReadings.kind, "onu_tx")));
+      expect(tx2).toEqual([{ kind: "onu_tx", value: expect.closeTo(2.3, 5) }]);
+      const [subs] = await tx
+        .select({ n: count() })
+        .from(subscriptions)
+        .innerJoin(customers, eq(customers.id, subscriptions.customerId))
+        .where(inArray(customers.code, CODES));
+      expect(subs!.n).toBe(5);
+    });
+  });
+
+  describe("bentrok dengan isi database", () => {
+    it("paket tidak ada di tabel paket -> error", async () => {
+      await inRollback(async (tx) => {
+        const { topology, plan, issues } = plans({ active: { "123111": { F: "200 Mbps" } } });
+        await withTopology(tx, topology);
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(true);
+        expect(issues.list).toContainEqual(expect.objectContaining({ severity: "error", at: "DB Pelanggan Active!F8", ref: "123111" }));
+        expect(result.customers.created).not.toContain("123111");
+      });
+    });
+
+    it("port ODP, slot ONU & SN sudah dipakai pelanggan lain -> error", async () => {
+      await inRollback(async (tx) => {
+        const { topology, plan, issues } = plans();
+        await withTopology(tx, topology);
+        const [area] = await tx.select({ ponPortId: areas.ponPortId }).from(areas).where(eq(areas.shortCode, "TSTM"));
+        const [model] = await tx.select({ id: ontModels.id }).from(ontModels).limit(1);
+        const [device] = await tx
+          .insert(onuDevices)
+          .values({ assetCode: "UJI-001", modelId: model!.id, gponSn: "ZTEG00000003", status: "installed" })
+          .returning({ id: onuDevices.id });
+        await insertOtherCustomer(tx, "999001", { odpPortId: await odpPortId(tx, ODP1, 1) });
+        await insertOtherCustomer(tx, "999002", { ponPortId: area!.ponPortId, onuIndex: 2, onuDeviceId: device!.id });
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(true);
+        const errors = issues.list.filter((i) => i.severity === "error");
+        expect(errors).toEqual([
+          expect.objectContaining({ at: "DB Pelanggan Active!J8", message: expect.stringMatching(/pelanggan 999001/) }),
+          expect.objectContaining({ at: "DB Pelanggan Active!M9", message: expect.stringMatching(/pelanggan 999002/) }),
+          expect.objectContaining({ at: "DB Pelanggan Active!L10", message: expect.stringMatching(/pelanggan 999002/) }),
+        ]);
+      });
+    });
+
+    it("kode ODP menunjuk PON berbeda dengan PON area di database -> error", async () => {
+      await inRollback(async (tx) => {
+        const { topology, plan, issues } = plans();
+        await withTopology(tx, topology);
+        const [area] = await tx.select({ id: areas.id, ponPortId: areas.ponPortId }).from(areas).where(eq(areas.shortCode, "TSTM"));
+        const [pon] = await tx.select({ oltId: ponPorts.oltId }).from(ponPorts).where(eq(ponPorts.id, area!.ponPortId!));
+        const [other] = await tx.insert(ponPorts).values({ oltId: pon!.oltId, shelf: 1, slot: 2, port: 4, code: "1.2.4" }).returning({ id: ponPorts.id });
+        await tx.update(areas).set({ ponPortId: other!.id }).where(eq(areas.id, area!.id));
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(true);
+        expect(issues.list).toContainEqual(
+          expect.objectContaining({ severity: "error", at: "DB Pelanggan Active!I8", message: expect.stringMatching(/memakai PON 1\.2\.4/) }),
+        );
+      });
+    });
+
+    it("ODP ada tetapi port-nya tidak ada di database -> error", async () => {
+      await inRollback(async (tx) => {
+        const { topology, plan, issues } = plans();
+        await withTopology(tx, topology);
+        await tx.delete(odpPorts).where(eq(odpPorts.id, await odpPortId(tx, ODP3, 2)));
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(true);
+        expect(issues.list.filter((i) => i.severity === "error")).toEqual([expect.objectContaining({ at: "WO.Pasng Baru!O8", ref: "123132" })]);
+      });
+    });
+
+    it("ONU stok dipasangkan; kode aset yang sudah dipakai diganti kode sementara", async () => {
+      await inRollback(async (tx) => {
+        const { topology, plan, issues } = plans();
+        await withTopology(tx, topology);
+        const [model] = await tx.select({ id: ontModels.id }).from(ontModels).where(eq(ontModels.prefix, "F609V3"));
+        await tx.insert(onuDevices).values({ assetCode: "UJI-STOK-1", modelId: model!.id, gponSn: "ZTEG00000002", status: "stock" });
+        await tx.insert(onuDevices).values({ assetCode: "F670L-001", modelId: model!.id, gponSn: "ZTEG0000000F", status: "stock" });
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(false);
+        expect(result.onus.updated).toEqual(["ZTEG00000002"]);
+        expect(result.onus.created).toEqual(["ZTEG00000001", "ZTEG00000003"]);
+        const [reused] = await tx.select().from(onuDevices).where(eq(onuDevices.gponSn, "ZTEG00000002"));
+        expect(reused).toMatchObject({ assetCode: "UJI-STOK-1", status: "installed", issuedAt: "2026-01-15" });
+        const [renamed] = await tx.select({ assetCode: onuDevices.assetCode }).from(onuDevices).where(eq(onuDevices.gponSn, "ZTEG00000001"));
+        expect(renamed!.assetCode).toBe("MIG-ZTEG00000001");
+        expect(issues.list).toContainEqual(expect.objectContaining({ severity: "warning", at: "DB Pelanggan Active!L8", message: expect.stringMatching(/F670L-001 sudah dipakai/) }));
+      });
+    });
+  });
+});

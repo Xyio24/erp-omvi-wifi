@@ -29,7 +29,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { authClient } from "../../lib/auth";
+import { toast } from "sonner";
+import { logoutWarning, performLogout } from "../../pwa/logout";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
 import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
@@ -175,7 +176,15 @@ export function AppShell() {
   const navigate = useNavigate();
 
   async function logout() {
-    await authClient.signOut();
+    // Draf & antrean PWA teknisi di perangkat ini ikut terhapus saat keluar: minta konfirmasi bila ada
+    const warning = await logoutWarning();
+    if (warning && !window.confirm(`${warning}\n\nLanjut keluar?`)) return;
+    try {
+      await performLogout();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Gagal keluar");
+      return;
+    }
     qc.clear();
     await navigate({ to: "/login" });
   }

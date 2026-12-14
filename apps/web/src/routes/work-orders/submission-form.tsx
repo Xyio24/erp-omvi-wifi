@@ -27,9 +27,9 @@ import { WO_KEYS, woOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { LatLng, WoDetail, WoOptions } from "../../lib/types";
 import { LocationInput, locationFrom, type LocationValue } from "../topology/location-input";
 
-type Kind = "text" | "textarea" | "number" | "int" | "dbm" | "sn" | "ponCode" | "select" | "photos" | "location" | "bool" | "powerArray" | "materials";
+export type Kind = "text" | "textarea" | "number" | "int" | "dbm" | "sn" | "ponCode" | "select" | "photos" | "location" | "bool" | "powerArray" | "materials";
 
-interface Spec {
+export interface Spec {
   path: string;
   label: string;
   kind: Kind;
@@ -80,7 +80,7 @@ const PAYMENT: Spec[] = [
   { path: "final.firstPayment.cashAccountId", label: "Akun kas penerima", kind: "select", options: "cashAccount", section: SF },
 ];
 
-const SPECS: Record<WoType, Spec[]> = {
+export const SPECS: Record<WoType, Spec[]> = {
   open_area: [
     { path: "summary", label: "Ringkasan survei", kind: "textarea" },
     { path: "photoIds", label: "Foto survei", kind: "photos", photoKind: "wo_location" },
@@ -121,16 +121,16 @@ const SPECS: Record<WoType, Spec[]> = {
 // Draft <-> submission
 // ---------------------------------------------------------------------------
 
-interface MaterialDraft {
+export interface MaterialDraft {
   itemId: string;
   qty: string;
 }
-type DraftValue = string | string[] | LocationValue | MaterialDraft[];
-type Draft = Record<string, DraftValue>;
+export type DraftValue = string | string[] | LocationValue | MaterialDraft[];
+export type Draft = Record<string, DraftValue>;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function getPath(obj: unknown, path: string): unknown {
+export function getPath(obj: unknown, path: string): unknown {
   let cur = obj;
   for (const k of path.split(".")) {
     if (!isRecord(cur)) return undefined;
@@ -151,7 +151,7 @@ function setPath(obj: Record<string, unknown>, path: string, value: unknown) {
 
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
-function initialDraft(type: WoType, submission: unknown): Draft {
+export function initialDraft(type: WoType, submission: unknown): Draft {
   const d: Draft = {};
   for (const s of SPECS[type]) {
     const v = getPath(submission, s.path);
@@ -179,7 +179,7 @@ function initialDraft(type: WoType, submission: unknown): Draft {
 }
 
 /** Objek submission dari draft; isian kosong dilewati (simpan sementara boleh sebagian). */
-function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<string, unknown> {
+export function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const s of SPECS[type]) {
     const v = draft[s.path];
@@ -294,7 +294,7 @@ function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; 
   );
 }
 
-function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOptions | undefined): { value: string; label: string }[] {
+export function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOptions | undefined): { value: string; label: string }[] {
   switch (kind) {
     case "staff":
       return (options?.technicians ?? []).map((t) => ({ value: t.id, label: t.name }));

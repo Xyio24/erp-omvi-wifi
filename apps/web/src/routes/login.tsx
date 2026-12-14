@@ -3,6 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input } from "../components/ui";
 import { authClient } from "../lib/auth";
+import { meQuery } from "../lib/queries";
+import { landingPath } from "../pwa/landing";
 
 export function LoginPage({ redirectTo }: { redirectTo?: string }) {
   const navigate = useNavigate();
@@ -23,9 +25,10 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
       return;
     }
     await qc.invalidateQueries({ queryKey: ["me"] });
-    // Hanya izinkan redirect internal
-    const target = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//") ? redirectTo : "/";
-    await navigate({ to: target });
+    // Tujuan: ?redirect= (hanya internal), teknisi di HP langsung ke PWA /teknisi, selain itu dashboard
+    const me = await qc.fetchQuery(meQuery).catch(() => null);
+    const isPhone = window.matchMedia("(max-width: 767px)").matches || window.matchMedia("(pointer: coarse)").matches;
+    await navigate({ to: landingPath({ roles: me?.roles ?? [], isPhone, redirectTo }) });
   }
 
   return (

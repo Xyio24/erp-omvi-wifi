@@ -1106,6 +1106,9 @@ export interface WoListItem {
   customerName: string | null;
   areaId: string | null;
   areaName: string | null;
+  customerPhone: string | null;
+  /** Titik tujuan lapangan (rumah pelanggan / lokasi rencana); null bila belum ada. */
+  targetLocation: LatLng | null;
   assignees: WoAssignee[];
 }
 

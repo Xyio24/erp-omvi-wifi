@@ -10,7 +10,7 @@ work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik
 Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
 ketika pelanggan bertambah.
 
-> Status: **dalam pengembangan aktif** (Fase 1). Lihat [Roadmap](#roadmap).
+> Status: **dalam pengembangan aktif** (Fase 2, gelombang 2). Lihat [Roadmap](#roadmap).
 
 ## Fitur
 
@@ -23,13 +23,30 @@ ketika pelanggan bertambah.
   Plus Code Google Maps, atau GPS dari HP.
 - **ID pelanggan pluggable**: skema lama (angka kode ODP + port) tetap dipakai, dengan deteksi bentrok.
   Format baru bisa ditambah tanpa mengubah ID lama.
+- **Pelanggan & profil 360°**: daftar dengan filter, tambah pelanggan dengan memilih port ODP (ID
+  diterbitkan otomatis), profil berisi layanan & paket, tagihan, perangkat, riwayat status/isolir,
+  dan lokasi di peta. Password PPPoE disimpan terenkripsi.
+- **Lead & Sales**: papan kanban & tabel per status, form cepat sales di HP dengan GPS, dan
+  **cek coverage otomatis** (ODP aktif berport kosong dalam radius yang diatur di Pengaturan).
+  Sales hanya melihat lead miliknya.
+- **Foto & lampiran**: unggah foto dari HP (diperkecil otomatis), galeri di profil pelanggan, lead,
+  RK & ODP. File disimpan di disk server dengan akses per peran (foto KTP hanya untuk admin).
+- **Pesan WhatsApp**: log semua pesan, tulis dari template lalu Salin / Buka WhatsApp (wa.me) atau
+  antrekan ke WAHA, grup tujuan (teknisi, NOC). Kirim otomatis lewat worker dengan batas harian &
+  jeda acak, **mati secara bawaan**.
 - **Template Pesan WhatsApp** di menu tersendiri: variabel `{{nama}}`, `{{jatuh_tempo}}`, dsb.,
   pratinjau, mode manual (salin / wa.me) atau otomatis (WAHA).
 - **Pegawai & hak akses (RBAC)**: owner, super admin, admin/CS, kasir, NOC, teknisi, sales.
-- **Pengaturan bisnis** dari UI: siklus tagihan, isolir, reminder, ambang redaman, VLAN.
+  Menu yang tidak boleh diakses disembunyikan.
+- **Pengaturan bisnis** dari UI: siklus tagihan, isolir, reminder, ambang redaman, VLAN, cek coverage, WhatsApp.
 - **Audit log** untuk setiap perubahan data penting.
+- **Migrasi dari spreadsheet**: topologi, pelanggan, layanan & ONU, dengan dry-run dan laporan per sel.
+- **Driver perangkat (belum terhubung ke menu)**: MikroTik RouterOS API (PPPoE, isolir, traffic) dan
+  OLT ZTE C320/C300 (provisioning ONU, parser CLI, peta OID SNMP). Default dry-run, dites ke simulator.
+- **Siap deploy**: image Docker, compose produksi, Caddy, Cloudflare Tunnel, hardening server,
+  backup restic harian + uji restore ([panduan](docs/deploy.md)).
 
-**Direncanakan**: lead & PSB, work order + PWA teknisi, kasir & kuitansi, isolir otomatis via MikroTik,
+**Direncanakan**: work order + PWA teknisi, kasir & kuitansi, isolir otomatis via MikroTik,
 buku kas & fee, stok & aset ONT, monitoring redaman PON & status ONU (SNMP ZTE C320/C300),
 traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON), provisioning ONU.
 
@@ -110,6 +127,7 @@ corepack pnpm migrate:sheets customers --apply   # simpan pelanggan, layanan, ON
 
 Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
 ditulis ke `data/reports/`. Migrasi aman diulang: data yang sudah ada dilewati, kecuali dengan `--update`.
+Opsi lain: `--dir <folder>` (lokasi export, default `data/sheets`), `--olt "<nama>"` (khusus topology).
 
 Migrasi pelanggan memakai ID pelanggan lama apa adanya (juga sebagai username PPPoE) dan menghitung
 ulang status dengan rumus sheet lama per hari ini (WIB): Expired `-`/kosong = FASUM, Expired sudah
@@ -125,7 +143,12 @@ diisi di `.env`.
 | `corepack pnpm typecheck` | Pemeriksaan tipe seluruh workspace |
 | `corepack pnpm db:generate` | Buat migrasi dari perubahan skema di `packages/db/src/schema` |
 | `corepack pnpm db:studio` | Drizzle Studio (lihat isi database) |
+| `corepack pnpm --filter @omvi/worker dev` | Jalankan worker saja (antrean WhatsApp); `corepack pnpm dev` sudah termasuk worker |
+| `corepack pnpm infra:up:wa` | PostgreSQL + Valkey + WAHA (hanya bila WhatsApp otomatis mau dicoba) |
+| `corepack pnpm --filter @omvi/api rotate-encryption-key` | Enkripsi ulang semua kredensial dengan kunci baru (`OMVI_ENCRYPTION_KEY_NEW`); tanpa `--apply` hanya simulasi. Langkah lengkap di [docs/deploy.md](docs/deploy.md) |
 | `corepack pnpm infra:down` | Matikan container |
+
+Produksi (server Ubuntu) memakai `infra/prod.sh` sebagai pembungkus `docker compose`; lihat [docs/deploy.md](docs/deploy.md).
 
 ## Konfigurasi
 
@@ -136,6 +159,11 @@ Semua konfigurasi lewat `.env` (lihat [`.env.example`](.env.example)). Yang pent
 | `DATABASE_URL` | Koneksi PostgreSQL. Wajib, tidak ada nilai bawaan di kode |
 | `BETTER_AUTH_SECRET` | Secret sesi login (`openssl rand -base64 32`) |
 | `OMVI_ENCRYPTION_KEY` | Kunci AES-256-GCM untuk kredensial perangkat. **Cadangkan**: tanpa kunci ini data terenkripsi tidak bisa dibaca |
+| `REDIS_URL` | Koneksi Valkey untuk antrean worker |
+| `STORAGE_DIR` | Folder file upload (foto, KTP, bukti transfer). Kosong = `<repo>/storage`; di produksi arahkan ke folder yang ikut di-backup |
+| `MAX_UPLOAD_MB` | Batas ukuran satu file upload (default 10 MB) |
+| `WAHA_API_KEY`, `WAHA_WEBHOOK_HMAC_KEY` | Kunci API & HMAC webhook WAHA (lihat bagian WhatsApp) |
+| `LEGACY_PPPOE_PASSWORD` | Opsional, password PPPoE lama untuk migrasi pelanggan (disimpan terenkripsi). Jangan di-commit |
 | `COMPANY_BANK_INFO` | Isi `{{info_rekening}}` di template pesan |
 | `VITE_MAP_CENTER` | Pusat peta & referensi Plus Code pendek, format `lat,lng` |
 | `VITE_MAP_STYLE_URL` | Opsional, style basemap MapLibre (default OpenStreetMap) |
@@ -166,11 +194,12 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 |---|---|---|
 | 0 | Fondasi | ✅ selesai |
 | 1 | Topologi & peta | 🔄 75% |
-| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 dimulai |
-| 3 | Billing & isolir MikroTik | ⬜ |
+| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 60% |
+| 3 | Billing & isolir MikroTik | 🔄 22% (driver MikroTik siap) |
 | 4 | Inventaris & aset ONT | ⬜ |
-| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | ⬜ |
+| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 14% (driver OLT ZTE siap) |
 | 6 | Helpdesk, portal pelanggan, payment gateway | ⬜ |
+| – | Deploy & operasional | 🔄 16% (artefak siap, belum di server) |
 
 ## Lisensi
 

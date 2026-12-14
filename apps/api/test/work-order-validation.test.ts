@@ -33,6 +33,8 @@ import {
   staffRoles,
   stockMovements,
   subscriptions,
+  ticketEvents,
+  tickets,
   workOrderAssignees,
   workOrderEvents,
   workOrders,
@@ -45,6 +47,7 @@ import { createLoginAccount } from "../src/lib/accounts";
 import { storage } from "../src/lib/attachments";
 import { createMemoryNetworkTransport, setNetworkJobTransport, type MemoryNetworkTransport } from "../src/services/network-actions";
 import { stockBalances } from "../src/services/inventory";
+import { registerWorkOrderValidationHooks } from "../src/services/validation-hooks";
 import { clearValidatedHooks, registerValidatedHook } from "../src/services/work-order-validation";
 import type { StaffRole } from "../src/types";
 
@@ -1150,5 +1153,89 @@ describe("titik perluasan & antrean validasi", () => {
     expect(res.status, await res.clone().text()).toBe(200);
     expect((await woRow(id)).status).toBe("in_progress");
     expect((await validate(superAdmin, id)).status).toBe(409);
+  });
+});
+
+describe("sambungan helpdesk: WO gangguan tervalidasi menyelesaikan tiketnya", () => {
+  const madeTickets: string[] = [];
+  let ticketSeq = 0;
+
+  async function makeTicket(o: { customerId: string; subscriptionId: string; workOrderId: string; status?: "open" | "in_progress" | "waiting_customer" | "cancelled" }) {
+    const [t] = await db
+      .insert(tickets)
+      .values({
+        code: `TKT-UJIVL-${String(++ticketSeq).padStart(4, "0")}`,
+        customerId: o.customerId,
+        subscriptionId: o.subscriptionId,
+        workOrderId: o.workOrderId,
+        category: "internet_mati",
+        status: o.status ?? "in_progress",
+        subject: "Internet putus (uji)",
+        slaDueAt: new Date(Date.now() + 24 * 3_600_000),
+      })
+      .returning();
+    madeTickets.push(t!.id);
+    return t!.id;
+  }
+
+  async function gangguanWo() {
+    const c = await makeCustomer({ status: "active", port: null });
+    const id = await makeWo({
+      type: "gangguan",
+      payload: { subscriptionId: c.subscriptionId, complaint: "Internet putus" },
+      subscriptionId: c.subscriptionId,
+      customerId: c.customerId,
+      submission: { causeCategory: "drop_cable", actionTaken: "Ganti kabel drop", photoIds: [], powerAfterDbm: -19.5, materials: [] },
+    });
+    await db.update(workOrders).set({ submission: { causeCategory: "drop_cable", actionTaken: "Ganti kabel drop", photoIds: [await addPhoto(id, "after")], powerAfterDbm: -19.5, materials: [] } }).where(eq(workOrders.id, id));
+    return { ...c, woId: id };
+  }
+
+  afterAll(async () => {
+    if (!madeTickets.length) return;
+    await db.delete(messageOutbox).where(and(eq(messageOutbox.refType, "ticket"), inArray(messageOutbox.refId, madeTickets)));
+    await db.delete(tickets).where(inArray(tickets.id, madeTickets));
+  });
+
+  it("tiket berjalan menjadi Selesai di transaksi validasi dan pesan TIKET_SELESAI diantrekan setelah commit", async () => {
+    registerWorkOrderValidationHooks();
+    const w = await gangguanWo();
+    const open = await makeTicket({ customerId: w.customerId, subscriptionId: w.subscriptionId, workOrderId: w.woId });
+    const cancelled = await makeTicket({ customerId: w.customerId, subscriptionId: w.subscriptionId, workOrderId: w.woId, status: "cancelled" });
+
+    // Pratinjau tidak menyentuh tiket
+    expect((await post(superAdmin, `/api/work-orders/${w.woId}/validation/preview`, {})).status).toBe(200);
+    expect((await db.select().from(tickets).where(eq(tickets.id, open)))[0]!.status).toBe("in_progress");
+
+    const res = await validate(superAdmin, w.woId);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const body = await j(res);
+    expect(body.validation.afterCommit.hooks.every((h: { ok: boolean }) => h.ok)).toBe(true);
+
+    const [t] = await db.select().from(tickets).where(eq(tickets.id, open));
+    expect(t!.status).toBe("resolved");
+    expect(t!.resolvedAt).not.toBeNull();
+    expect((await db.select().from(tickets).where(eq(tickets.id, cancelled)))[0]!.status).toBe("cancelled");
+    const events = await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, open));
+    expect(events.some((e) => e.kind === "work_order" && e.workOrderId === w.woId)).toBe(true);
+    const msgs = await db.select().from(messageOutbox).where(and(eq(messageOutbox.refType, "ticket"), eq(messageOutbox.refId, open)));
+    expect(msgs.map((m) => m.templateKey)).toEqual(["TIKET_SELESAI"]);
+  });
+
+  it("validasi yang gagal membatalkan penyelesaian tiket", async () => {
+    registerWorkOrderValidationHooks();
+    registerValidatedHook("gangguan", {
+      inTransaction: async () => {
+        throw new Error("hook uji gagal");
+      },
+    });
+    const w = await gangguanWo();
+    const open = await makeTicket({ customerId: w.customerId, subscriptionId: w.subscriptionId, workOrderId: w.woId, status: "open" });
+    const res = await validate(superAdmin, w.woId);
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect((await woRow(w.woId)).status).toBe("submitted");
+    expect((await db.select().from(tickets).where(eq(tickets.id, open)))[0]!.status).toBe("open");
+    const msgs = await db.select().from(messageOutbox).where(and(eq(messageOutbox.refType, "ticket"), eq(messageOutbox.refId, open)));
+    expect(msgs).toHaveLength(0);
   });
 });

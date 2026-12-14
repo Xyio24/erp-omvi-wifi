@@ -37,7 +37,11 @@ import { waTargetRoutes } from "./routes/wa-targets";
 import { webhookRoutes } from "./routes/webhooks";
 import { whatsappRoutes } from "./routes/whatsapp";
 import { workOrderRoutes } from "./routes/work-orders";
+import { registerWorkOrderValidationHooks } from "./services/validation-hooks";
 import type { AppEnv, AuthedEnv } from "./types";
+
+// Sambungan antarmodul pada validasi WO (mis. WO gangguan tervalidasi menyelesaikan tiket tertautnya)
+registerWorkOrderValidationHooks();
 
 const base = new Hono<AppEnv>();
 if (env.NODE_ENV === "development") base.use("*", logger());

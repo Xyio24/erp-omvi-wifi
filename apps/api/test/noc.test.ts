@@ -343,8 +343,11 @@ describe("NOC: riwayat redaman per layanan", () => {
   });
 
   it("from/to eksplisit memfilter rentang", async () => {
-    const from = ago(11 * DAY).toISOString();
-    const to = ago(9 * DAY).toISOString();
+    // Satu titik acuan waktu: dua panggilan ago() terpisah bisa berselisih 1 ms
+    // sehingga rentang melewati batas 2 hari dan resolusi berubah menjadi "1h".
+    const now = Date.now();
+    const from = new Date(now - 11 * DAY).toISOString();
+    const to = new Date(now - 9 * DAY).toISOString();
     const data = await j(noc(`/api/noc/subscriptions/${subA}/optical?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`));
     expect(data.resolution).toBe("raw");
     expect(data.points).toHaveLength(2);

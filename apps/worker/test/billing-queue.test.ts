@@ -6,11 +6,11 @@
  */
 import { randomUUID } from "node:crypto";
 import { BILLING_JOBS_QUEUE, BUSINESS_TIMEZONE, type BillingJobData } from "@omvi/core";
-import { createDb } from "@omvi/db";
-import { settings } from "@omvi/db/schema";
+import { and, createDb, eq } from "@omvi/db";
+import { jobRuns, settings } from "@omvi/db/schema";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BILLING_SCHEDULER_IDS, startBillingJobsRunner } from "../src/billing-queue";
+import { BILLING_SCHEDULER_IDS, findMissedScheduledJobs, startBillingJobsRunner } from "../src/billing-queue";
 import { redisConnection } from "../src/redis";
 
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
@@ -86,6 +86,7 @@ describe.skipIf(!reachable)("penjadwal job harian di Valkey", () => {
       queueName,
       db,
       syncMs: 60_000,
+      catchUp: false,
       process: async (data) => {
         processed.push(data as BillingJobData);
       },
@@ -123,5 +124,72 @@ describe.skipIf(!reachable)("penjadwal job harian di Valkey", () => {
       await deleteKeys(`${prefix}:${queueName}:*`);
     }
     expect(await deleteKeys(`${prefix}:${queueName}:*`)).toEqual([]);
+  });
+
+  it("mengejar job terjadwal yang terlewat (worker mati saat jam jadwal), sekali per job dan tidak untuk yang sudah selesai", async () => {
+    await setSchedule(true, "00:10", "09:00");
+    // 4 Mar 2031 10:00 WIB: jam isolir (00:10) dan reminder (09:00) sudah lewat
+    const NOW = new Date("2031-03-04T03:00:00Z");
+    const DAY = "2031-03-04";
+    await db.delete(jobRuns).where(eq(jobRuns.businessDate, DAY));
+    // reminders sudah selesai hari itu; isolation gagal baru saja (belum waktunya dicoba lagi)
+    await db.insert(jobRuns).values([
+      { name: "reminders", businessDate: DAY, trigger: "schedule", status: "success", startedAt: NOW, finishedAt: NOW },
+      { name: "isolation", businessDate: DAY, trigger: "schedule", status: "failed", startedAt: NOW, finishedAt: new Date(NOW.getTime() - 60_000) },
+    ]);
+    const prefix = "omvi-uji";
+    const queueName = `${BILLING_JOBS_QUEUE}-uji-${randomUUID()}`;
+    const processed: BillingJobData[] = [];
+    const runner = await startBillingJobsRunner({
+      connection: redisConnection(REDIS_URL),
+      prefix,
+      queueName,
+      db,
+      syncMs: 60_000,
+      now: () => NOW,
+      process: async (data) => {
+        processed.push(data as BillingJobData);
+      },
+    });
+    try {
+      // Gagal hanya 1 menit lalu (< jeda 10 menit): tidak dicoba; deadline belum punya run: dikejar
+      await waitFor(() => processed.length === 1, 15_000);
+      expect(processed[0]).toMatchObject({ job: "deadline", trigger: "schedule" });
+      // Sinkron berikutnya tidak menumpuk job yang sama
+      await runner.syncSchedulers();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(processed).toHaveLength(1);
+    } finally {
+      await runner.close();
+      for (const id of Object.values(BILLING_SCHEDULER_IDS)) await runner.queue.removeJobScheduler(id).catch(() => {});
+      await deleteKeys(`${prefix}:${queueName}:*`);
+      await db.delete(jobRuns).where(eq(jobRuns.businessDate, DAY));
+    }
+  });
+});
+
+describe("findMissedScheduledJobs", () => {
+  const times = { isolation: "00:10", deadline: "00:10", reminders: "09:00" };
+  const DAY = "2031-03-05";
+  afterAll(() => db.delete(jobRuns).where(eq(jobRuns.businessDate, DAY)));
+
+  it("sebelum jam jadwal tidak ada yang terlewat; sesudahnya semua tanpa run; run gagal lama dan run berjalan basi ikut", async () => {
+    await db.delete(jobRuns).where(eq(jobRuns.businessDate, DAY));
+    const at = (hhmm: string) => new Date(`${DAY}T${hhmm}:00+07:00`);
+    expect(await findMissedScheduledJobs(db, times, at("00:05"))).toEqual([]);
+    expect(await findMissedScheduledJobs(db, times, at("08:59"))).toEqual(["isolation", "deadline"]);
+    expect((await findMissedScheduledJobs(db, times, at("09:00"))).sort()).toEqual(["deadline", "isolation", "reminders"]);
+
+    const t = at("09:30");
+    await db.insert(jobRuns).values([
+      { name: "isolation", businessDate: DAY, trigger: "schedule", status: "failed", startedAt: at("09:00"), finishedAt: at("09:01") },
+      { name: "deadline", businessDate: DAY, trigger: "schedule", status: "running", startedAt: at("08:00") },
+      { name: "reminders", businessDate: DAY, trigger: "schedule", status: "running", startedAt: at("09:25") },
+    ]);
+    expect((await findMissedScheduledJobs(db, times, t)).sort()).toEqual(["deadline", "isolation"]);
+    // run manual tidak dihitung sebagai run terjadwal
+    await db.delete(jobRuns).where(and(eq(jobRuns.businessDate, DAY), eq(jobRuns.name, "reminders")));
+    await db.insert(jobRuns).values({ name: "reminders", businessDate: DAY, trigger: "manual", status: "success", startedAt: at("09:10"), finishedAt: at("09:11") });
+    expect((await findMissedScheduledJobs(db, times, t)).sort()).toEqual(["deadline", "isolation", "reminders"]);
   });
 });

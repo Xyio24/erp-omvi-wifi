@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseDatabaseUrl } from "./test-db";
 
 const apiDir = fileURLToPath(new URL("..", import.meta.url));
-const ENTRIES = ["index.mjs", "migrate.mjs", "seed.mjs", "create-admin.mjs", "healthcheck.mjs"];
+const ENTRIES = ["index.mjs", "migrate.mjs", "seed.mjs", "create-admin.mjs", "healthcheck.mjs", "rotate-encryption-key.mjs"];
 /** Modul opsional yang sengaja tidak dibundel (tidak dipasang, dimuat dalam try/catch / secara malas). */
 const OPTIONAL_EXTERNALS = new Set(["pg-native", "@opentelemetry/api"]);
 
@@ -109,6 +109,12 @@ describe("bundle produksi API", () => {
     const r = runBundle("create-admin.mjs");
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("Pemakaian: create-admin");
+  });
+
+  it("rotate-encryption-key dari bundle menolak jalan tanpa kunci baru", () => {
+    const r = runBundle("rotate-encryption-key.mjs", { OMVI_ENCRYPTION_KEY_NEW: "" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("OMVI_ENCRYPTION_KEY_NEW wajib diisi");
   });
 
   it("server dari bundle melayani API, lolos health check, dan berhenti rapi saat SIGTERM", async () => {

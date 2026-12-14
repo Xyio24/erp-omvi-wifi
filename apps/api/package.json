@@ -9,9 +9,10 @@
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
+    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts src/scripts/rotate-encryption-key.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
     "start": "node --enable-source-maps dist/index.mjs",
     "create-admin": "tsx src/scripts/create-admin.ts",
+    "rotate-encryption-key": "tsx src/scripts/rotate-encryption-key.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

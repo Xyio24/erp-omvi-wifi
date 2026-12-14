@@ -1,7 +1,9 @@
 /**
  * Peta jaringan: area, OLT, RK, ODP (warna = sisa port), rumah pelanggan (warna = status),
  * garis RK→ODP→rumah, jalur kabel, dan pencarian ODP terdekat dengan port kosong.
+ * Bisa dibuka terfokus ke sebuah titik + radius coverage (?lat=&lng=&radius=&odp=, dari menu Lead).
  */
+import { circlePolygon, type LatLng } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
@@ -24,6 +26,7 @@ import { toast } from "sonner";
 import { Button, Card, Checkbox, Spinner } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
+import type { MapSearch } from "../lib/map-search";
 import { mapFeaturesQuery } from "../lib/queries";
 import type { FeatureCollection, NearestOdp } from "../lib/types";
 import { cn, formatDate, STATUS_META } from "../lib/utils";
@@ -179,6 +182,37 @@ function focusCustomer(map: MapLibreMap, data: FeatureCollection, customerId: st
   return new Popup({ maxWidth: "280px" }).setLngLat(center).setHTML(`<div class="space-y-0.5 text-xs">${popupHtml(f.properties)}</div>`).addTo(map);
 }
 
+const FOCUS_COLOR = "#2563eb";
+
+/** Titik fokus dari URL: marker, lingkaran radius coverage, lalu bingkai titik (+ ODP yang dipilih). */
+function applyFocus(map: MapLibreMap, data: FeatureCollection, focus: Required<Pick<MapSearch, "lat" | "lng">> & MapSearch, marker: Marker) {
+  const point: LatLng = { lat: focus.lat, lng: focus.lng };
+  marker.setLngLat([point.lng, point.lat]).addTo(map);
+
+  const circle = focus.radius
+    ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: circlePolygon(point, focus.radius), properties: {} }] }
+    : { type: "FeatureCollection", features: [] };
+  const src = map.getSource("focus");
+  if (src instanceof GeoJSONSource) {
+    void src.setData(circle as unknown as GeoJSONData);
+  } else {
+    map.addSource("focus", { type: "geojson", data: circle as unknown as GeoJSONData });
+    const before = map.getLayer("customers") ? "customers" : undefined;
+    map.addLayer({ id: "focus-fill", type: "fill", source: "focus", paint: { "fill-color": FOCUS_COLOR, "fill-opacity": 0.08 } }, before);
+    map.addLayer({ id: "focus-line", type: "line", source: "focus", paint: { "line-color": FOCUS_COLOR, "line-width": 2, "line-dasharray": [2, 2] } }, before);
+  }
+
+  const odp = focus.odp
+    ? data.features.find((f) => f.properties.kind === "odp" && f.properties.id === focus.odp && f.geometry.type === "Point")
+    : undefined;
+  if (odp) {
+    const bounds = new LngLatBounds().extend([point.lng, point.lat]).extend(odp.geometry.coordinates as [number, number]);
+    map.fitBounds(bounds, { padding: 100, maxZoom: 18, duration: 0 });
+  } else {
+    map.jumpTo({ center: [point.lng, point.lat], zoom: 17 });
+  }
+}
+
 function fitToData(map: MapLibreMap, data: FeatureCollection) {
   const bounds = new LngLatBounds();
   let n = 0;
@@ -192,12 +226,19 @@ function fitToData(map: MapLibreMap, data: FeatureCollection) {
 }
 
 export function MapPage() {
+  // ?customer= (dari profil pelanggan) atau ?lat=&lng=&radius=&odp= (dari menu Lead)
+  const search = useSearch({ from: "/app/map" });
+  const focusId = search.customer;
+  const focus = search.lat !== undefined && search.lng !== undefined ? { lat: search.lat, lng: search.lng, radius: search.radius, odp: search.odp } : null;
+  const focusKey = focus ? JSON.stringify(focus) : "";
+  const focusRef = useRef(focus);
+  focusRef.current = focus;
+  const focusMarkerRef = useRef<Marker | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
   const pickModeRef = useRef(false);
   const features = useQuery(mapFeaturesQuery);
-  const { customer: focusId } = useSearch({ from: "/app/map" });
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
   const focusPopupRef = useRef<Popup | null>(null);
@@ -255,17 +296,11 @@ export function MapPage() {
       map.on("mouseleave", id, () => (map.getCanvas().style.cursor = pickModeRef.current ? "crosshair" : ""));
     }
 
-    map.on("click", async (e) => {
+    map.on("click", (e) => {
       if (!pickModeRef.current) return;
       markerRef.current?.remove();
-      markerRef.current = new Marker({ color: "#2563eb" }).setLngLat(e.lngLat).addTo(map);
-      setNearest({ loading: true, items: [] });
-      try {
-        const items = await api<NearestOdp[]>(`/topology/odps/nearest?lat=${e.lngLat.lat}&lng=${e.lngLat.lng}&limit=5`);
-        setNearest({ loading: false, items });
-      } catch (err) {
-        setNearest({ loading: false, items: [], error: errorMessage(err) });
-      }
+      markerRef.current = new Marker({ color: FOCUS_COLOR }).setLngLat(e.lngLat).addTo(map);
+      void lookupNearest({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     });
 
     return () => {
@@ -292,12 +327,15 @@ export function MapPage() {
       } else {
         addNetworkLayers(map, data);
         if (!pendingFocusRef.current) fitToData(map, data);
+        // Fokus titik dari URL (menu Lead) diterapkan setelah layer jaringan ada (lingkaran di bawah titik pelanggan)
+        const f = focusRef.current;
+        if (f) showFocus(map, data, f);
       }
-      const focus = pendingFocusRef.current;
-      if (focus) {
+      const customerFocus = pendingFocusRef.current;
+      if (customerFocus) {
         pendingFocusRef.current = undefined;
         focusPopupRef.current?.remove();
-        focusPopupRef.current = focusCustomer(map, data, focus);
+        focusPopupRef.current = focusCustomer(map, data, customerFocus);
         if (!focusPopupRef.current) {
           fitToData(map, data);
           toast.info("Pelanggan ini belum punya titik lokasi di peta");
@@ -307,6 +345,37 @@ export function MapPage() {
     if (map.isStyleLoaded()) apply();
     else map.once("load", apply);
   }, [features.data, focusId]);
+
+  // Fokus berubah saat peta sudah tampil (mis. kembali lalu membuka tautan lain)
+  useEffect(() => {
+    const map = mapRef.current;
+    const data = features.data;
+    if (!map || !data || !map.getSource("net")) return;
+    if (!focus) {
+      focusMarkerRef.current?.remove();
+      const src = map.getSource("focus");
+      if (src instanceof GeoJSONSource) void src.setData({ type: "FeatureCollection", features: [] } as unknown as GeoJSONData);
+      return;
+    }
+    showFocus(map, data, focus);
+    // focusKey mewakili isi `focus` (objek baru tiap render)
+  }, [focusKey]);
+
+  function showFocus(map: MapLibreMap, data: FeatureCollection, f: NonNullable<typeof focus>) {
+    focusMarkerRef.current ??= new Marker({ color: FOCUS_COLOR });
+    applyFocus(map, data, f, focusMarkerRef.current);
+    void lookupNearest({ lat: f.lat, lng: f.lng });
+  }
+
+  async function lookupNearest(p: LatLng) {
+    setNearest({ loading: true, items: [] });
+    try {
+      const items = await api<NearestOdp[]>(`/topology/odps/nearest?lat=${p.lat}&lng=${p.lng}&limit=5`);
+      setNearest({ loading: false, items });
+    } catch (err) {
+      setNearest({ loading: false, items: [], error: errorMessage(err) });
+    }
+  }
 
   // Tampil/sembunyikan layer
   useEffect(() => {
@@ -421,13 +490,16 @@ export function MapPage() {
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs">
                         <LocateFixed className="size-3 text-slate-400" /> {o.code}
                       </span>
-                      <span className={cn("text-xs tabular-nums", o.distanceM > 250 ? "text-amber-700" : "text-slate-600")}>
+                      <span className={cn("text-xs tabular-nums", o.distanceM > (focus?.radius ?? 250) ? "text-amber-700" : "text-slate-600")}>
                         {o.distanceM} m · {o.freeCount} kosong
                       </span>
                     </button>
                   </li>
                 ))}
               </ul>
+            )}
+            {focus?.radius && !pickMode && (
+              <p className="mt-2 text-[11px] text-slate-500">Lingkaran biru = radius coverage {focus.radius} m dari titik rumah.</p>
             )}
             <p className="mt-2 text-[11px] text-slate-400">Jarak garis lurus; panjang kabel aktual biasanya lebih jauh.</p>
           </Card>

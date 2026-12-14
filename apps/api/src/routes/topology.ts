@@ -20,6 +20,8 @@ import { db } from "../db";
 import { env } from "../env";
 import { deleteStoredFiles, removeOwnerAttachments } from "../lib/attachments";
 import { audit } from "../lib/audit";
+import { LATLNG } from "../lib/geo-sql";
+import { findNearestOdps, listAvailableOdps } from "../lib/odp-queries";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, optionalText, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
@@ -117,9 +119,6 @@ function rule<T>(fn: () => T): T {
     throw new HTTPException(400, { message: (e as Error).message });
   }
 }
-
-const LATLNG = (col: string) =>
-  sql.raw(`case when ${col} is null then null else json_build_object('lat', ST_Y(${col}), 'lng', ST_X(${col})) end`);
 
 // ---------------------------------------------------------------------------
 // Routes
@@ -367,20 +366,7 @@ export const topologyRoutes = new Hono<AuthedEnv>()
   /** ODP yang masih punya port kosong (untuk form PSB). */
   .get("/odps/available", v("query", z.object({ areaId: z.uuid().optional() })), async (c) => {
     const { areaId } = c.req.valid("query");
-    const { rows } = await db.execute(sql`
-      select d.id, d.code, r.id as "rkId", r.code as "rkCode", r.area_id as "areaId",
-             count(s.id)::int as "usedCount",
-             coalesce(json_agg(op.port_no order by op.port_no) filter (where s.id is null), '[]'::json) as "freePorts"
-      from odps d
-      join rk_ports rp on rp.id = d.rk_port_id
-      join rks r on r.id = rp.rk_id
-      join odp_ports op on op.odp_id = d.id
-      left join subscriptions s on s.odp_port_id = op.id and s.status <> 'terminated'
-      where d.status = 'active' ${areaId ? sql`and r.area_id = ${areaId}` : sql``}
-      group by d.id, r.id
-      having count(s.id) < count(op.id)
-      order by d.code`);
-    return c.json(rows);
+    return c.json(await listAvailableOdps(db, { areaId }));
   })
   /** ODP terdekat dari sebuah titik (mis. rumah calon pelanggan), urut jarak. */
   .get(
@@ -396,23 +382,7 @@ export const topologyRoutes = new Hono<AuthedEnv>()
     ),
     async (c) => {
       const { lat, lng, limit, onlyFree } = c.req.valid("query");
-      const point = sql`ST_SetSRID(ST_MakePoint(${lng}::float8, ${lat}::float8), 4326)`;
-      const { rows } = await db.execute(sql`
-        select * from (
-          select d.id, d.code, ${LATLNG("d.location")} as location,
-                 round(ST_Distance(d.location::geography, ${point}::geography))::int as "distanceM",
-                 (select count(*)::int from odp_ports op
-                   where op.odp_id = d.id and not exists (
-                     select 1 from subscriptions s where s.odp_port_id = op.id and s.status <> 'terminated')) as "freeCount"
-          from odps d
-          where d.location is not null and d.status = 'active'
-          order by d.location <-> ${point}
-          limit 50
-        ) x
-        ${onlyFree === "1" ? sql`where x."freeCount" > 0` : sql``}
-        order by x."distanceM"
-        limit ${limit}`);
-      return c.json(rows);
+      return c.json(await findNearestOdps(db, { point: { lat, lng }, limit, onlyFree: onlyFree === "1" }));
     },
   )
 

@@ -2,11 +2,16 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/layout/app-shell";
 import { isUnauthorized } from "./lib/api";
+import { parseMapSearch } from "./lib/map-search";
 import { meQuery } from "./lib/queries";
 import { CustomersPage, parseCustomerListSearch } from "./routes/customers/index";
 import { NewCustomerPage } from "./routes/customers/new";
 import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/profile";
 import { DashboardPage } from "./routes/dashboard";
+import { LeadDetailPage } from "./routes/leads/detail";
+import { LeadsPage } from "./routes/leads/index";
+import { LeadQuickPage } from "./routes/leads/quick";
+import { parseLeadSearch } from "./routes/leads/shared";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
@@ -60,13 +65,12 @@ const appRoute = createRoute({
 });
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
-// Peta (MapLibre ~1 MB) dimuat terpisah hanya saat dibuka. ?customer=<id> = fokus ke rumah pelanggan.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Peta (MapLibre ~1 MB) dimuat terpisah hanya saat dibuka.
 const mapRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/map",
-  validateSearch: (s: Record<string, unknown>): { customer?: string } =>
-    typeof s.customer === "string" && UUID_RE.test(s.customer) ? { customer: s.customer } : {},
+  // ?customer=<uuid> (profil pelanggan) atau ?lat=&lng=&radius=&odp= (fokus titik + radius coverage dari menu Lead)
+  validateSearch: parseMapSearch,
   component: lazyRouteComponent(() => import("./routes/map"), "MapPage"),
 });
 const customersRoute = createRoute({
@@ -97,6 +101,23 @@ const areaRoute = createRoute({
     return <AreaPage areaId={areaId} />;
   },
 });
+const leadsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/leads",
+  validateSearch: parseLeadSearch,
+  component: function LeadsRoute() {
+    return <LeadsPage search={leadsRoute.useSearch()} />;
+  },
+});
+const leadQuickRoute = createRoute({ getParentRoute: () => appRoute, path: "/leads/new", component: LeadQuickPage });
+const leadDetailRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/leads/$leadId",
+  component: function LeadDetailRoute() {
+    const { leadId } = leadDetailRoute.useParams();
+    return <LeadDetailPage leadId={leadId} />;
+  },
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
@@ -111,6 +132,9 @@ const routeTree = rootRoute.addChildren([
     customersRoute,
     newCustomerRoute,
     customerRoute,
+    leadsRoute,
+    leadQuickRoute,
+    leadDetailRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,

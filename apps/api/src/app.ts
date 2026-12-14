@@ -10,6 +10,7 @@ import { errorHandler } from "./lib/errors";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
+import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { packageRoutes } from "./routes/packages";
@@ -52,7 +53,8 @@ const api = new Hono<AuthedEnv>()
   .route("/subscriptions", subscriptionRoutes)
   .route("/map", mapRoutes)
   .route("/message-templates", messageTemplateRoutes)
-  .route("/attachments", attachmentRoutes);
+  .route("/attachments", attachmentRoutes)
+  .route("/leads", leadRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

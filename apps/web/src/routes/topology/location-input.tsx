@@ -21,11 +21,14 @@ export function LocationInput({
   value,
   onChange,
   className,
+  bigGpsButton = false,
 }: {
   label?: string;
   value: LocationValue;
   onChange: (v: LocationValue) => void;
   className?: string;
+  /** Tombol GPS lebar di bawah input (form HP di lapangan). */
+  bigGpsButton?: boolean;
 }) {
   const [locating, setLocating] = useState(false);
   const parsed = value.raw ? parseCoordinate(value.raw, MAP_CENTER) : null;
@@ -76,20 +79,33 @@ export function LocationInput({
         )
       }
     >
-      {(id) => (
-        <div className="flex gap-2">
-          <Input
-            id={id}
-            value={value.raw}
-            onChange={(e) => update(e.target.value)}
-            placeholder="-6.175392, 106.827153"
-            aria-invalid={invalid || Boolean(outside)}
-          />
-          <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini">
-            {!locating && <Crosshair className="size-4" />}
-          </Button>
-        </div>
-      )}
+      {(id) => {
+        const row = (
+          <div className="flex gap-2">
+            <Input
+              id={id}
+              value={value.raw}
+              onChange={(e) => update(e.target.value)}
+              placeholder="-6.175392, 106.827153"
+              aria-invalid={invalid || Boolean(outside)}
+            />
+            {!bigGpsButton && (
+              <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini">
+                {!locating && <Crosshair className="size-4" />}
+              </Button>
+            )}
+          </div>
+        );
+        if (!bigGpsButton) return row;
+        return (
+          <div className="space-y-2">
+            {row}
+            <Button variant="outline" className="h-11 w-full justify-center" onClick={useGps} loading={locating}>
+              {!locating && <Crosshair className="size-4" />} Ambil lokasi saya (GPS)
+            </Button>
+          </div>
+        );
+      }}
     </Field>
   );
 }

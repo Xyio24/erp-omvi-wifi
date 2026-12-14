@@ -1,9 +1,11 @@
+import { leadScopeForRoles } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Banknote,
   Boxes,
   ClipboardList,
+  Handshake,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
@@ -20,7 +22,7 @@ import {
 import { useState } from "react";
 import { authClient } from "../../lib/auth";
 import { meQuery } from "../../lib/queries";
-import { ROLE_LABELS } from "../../lib/types";
+import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { Button } from "../ui";
 
@@ -29,6 +31,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   soon?: string;
+  /** Tampilkan hanya bila role pengguna memenuhi syarat (bawaan: semua). */
+  visible?: (roles: readonly StaffRole[]) => boolean;
 }
 
 const NAV: { section: string; items: NavItem[] }[] = [
@@ -44,6 +48,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: "Operasional",
     items: [
       { to: "/customers", label: "Pelanggan", icon: Users },
+      { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
       { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },
@@ -61,13 +66,15 @@ const NAV: { section: string; items: NavItem[] }[] = [
 ];
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: me } = useQuery(meQuery);
+  const roles = me?.roles ?? [];
   return (
     <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
       {NAV.map((group) => (
         <div key={group.section}>
           <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand-200/70">{group.section}</p>
           <ul className="space-y-0.5">
-            {group.items.map((item) => (
+            {group.items.filter((item) => !item.visible || item.visible(roles)).map((item) => (
               <li key={item.to}>
                 {item.soon ? (
                   <span

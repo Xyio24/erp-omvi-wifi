@@ -1,0 +1,11 @@
+[Unit]
+Description=Jadwal uji restore mingguan OMVI ERP
+
+[Timer]
+# Tiap Minggu 04:00 WIB (setelah backup harian selesai)
+OnCalendar=Sun *-*-* 04:00:00 Asia/Jakarta
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

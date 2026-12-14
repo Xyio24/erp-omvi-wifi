@@ -35,9 +35,20 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 30
+      valkey:
+        # Antrean BullMQ untuk tes worker (image sama dengan infra/docker-compose.yml)
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
 
     env:
       DATABASE_URL: postgres://postgres@localhost:5432/omvi
+      REDIS_URL: redis://localhost:6379
       BETTER_AUTH_URL: http://localhost:3100
       WEB_ORIGIN: http://localhost:5173
 

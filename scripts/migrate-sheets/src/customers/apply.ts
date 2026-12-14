@@ -211,13 +211,16 @@ export async function applyCustomersTx(
         })
         .returning({ id: onuDevices.id });
       onuDeviceId = created!.id;
-      // Counter kode aset per model tidak boleh tertinggal dari kode aset yang sudah terpakai
+      // Counter kode aset per model tidak boleh tertinggal dari kode aset yang sudah terpakai. Yang
+      // dinaikkan counter model pemilik PREFIX kode aset (dari MASTER DB ONT), yang bisa berbeda
+      // dengan model ONU dari Versi Modem.
       const parsed = temporary ? null : parseAssetCode(assetCode);
-      if (parsed && parsed.prefix === model.prefix.toUpperCase()) {
+      const counterModel = parsed ? models.find((m) => m.prefix.toUpperCase() === parsed.prefix) : undefined;
+      if (parsed && counterModel) {
         await tx
           .update(ontModels)
           .set({ lastNumber: sql`greatest(${ontModels.lastNumber}, ${parsed.sequence})` })
-          .where(eq(ontModels.id, model.id));
+          .where(eq(ontModels.id, counterModel.id));
       }
       await audit("onu.create", "onu_device", onuDeviceId, { assetCode, gponSn: c.onu!.sn, model: model.name, status: "installed", customer: c.code });
       result.onus.created.push(c.onu!.sn);

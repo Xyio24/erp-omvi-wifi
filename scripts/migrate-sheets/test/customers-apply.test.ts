@@ -315,6 +315,32 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
       });
     });
 
+    it("counter kode aset dinaikkan pada model sesuai prefix kode aset, walau Versi Modem berbeda", async () => {
+      await inRollback(async (tx) => {
+        // Versi Modem F609 V3, sedangkan MASTER DB ONT mencatat SN ini dengan kode aset F670L-001
+        const { topology, plan, issues } = plans({ active: { "123111": { K: "ZTE F609 - V3" } } });
+        await withTopology(tx, topology);
+        await tx.update(ontModels).set({ lastNumber: 0 }).where(inArray(ontModels.prefix, ["F609V3", "F670L"]));
+        const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+        expect(result.blocked).toBe(false);
+        const [onu] = await tx
+          .select({ assetCode: onuDevices.assetCode, prefix: ontModels.prefix })
+          .from(onuDevices)
+          .innerJoin(ontModels, eq(ontModels.id, onuDevices.modelId))
+          .where(eq(onuDevices.gponSn, "ZTEG00000001"));
+        expect(onu).toEqual({ assetCode: "F670L-001", prefix: "F609V3" });
+        const counters = await tx
+          .select({ prefix: ontModels.prefix, lastNumber: ontModels.lastNumber })
+          .from(ontModels)
+          .where(inArray(ontModels.prefix, ["F609V3", "F670L"]))
+          .orderBy(ontModels.prefix);
+        expect(counters).toEqual([
+          { prefix: "F609V3", lastNumber: 0 },
+          { prefix: "F670L", lastNumber: 1 },
+        ]);
+      });
+    });
+
     it("ONU stok dipasangkan; kode aset yang sudah dipakai diganti kode sementara", async () => {
       await inRollback(async (tx) => {
         const { topology, plan, issues } = plans();

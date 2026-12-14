@@ -22,6 +22,9 @@ const KIND_TONES: Record<ReconcileIssueKind, "amber" | "red" | "blue" | "purple"
   profile_mismatch: "blue",
   disabled_secret: "purple",
   terminated_online: "red",
+  unmanaged_secret: "purple",
+  duplicate_secret: "red",
+  tag_mismatch: "amber",
 };
 
 function IssueRow({ issue, onFix }: { issue: ReconcileIssue; onFix: (action: NetworkJobAction, issue: ReconcileIssue) => void }) {
@@ -50,6 +53,7 @@ function IssueRow({ issue, onFix }: { issue: ReconcileIssue; onFix: (action: Net
           <span className="block">
             Profil <span className="font-mono">{issue.secret.profile}</span>
             {issue.secret.disabled && <Badge className="ml-1">disabled</Badge>}
+            <Badge className="ml-1">{issue.secret.managedCode ? "dikelola ERP" : "belum dikelola"}</Badge>
           </span>
         )}
         {issue.expectedProfile && issue.expectedProfile !== issue.secret?.profile && (
@@ -152,7 +156,7 @@ export function ReconciliationPage() {
             <p className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
               <span className="font-medium text-slate-800">{data!.router.name}</span>
               <span className="font-mono text-xs">({data!.router.host})</span>· dibaca {formatDateTime(data!.fetchedAt)} ·
-              {data!.dryRun ? <Badge tone="amber">Dry-run: perbaikan hanya dicatat</Badge> : <Badge tone="red">Live: perbaikan mengubah router</Badge>}
+              {data!.mode === "dry_run" ? <Badge tone="amber">Dry-run: perbaikan hanya dicatat</Badge> : <Badge tone="red">Live: perbaikan mengubah router</Badge>}
             </p>
             {data!.multipleRouters && (
               <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">

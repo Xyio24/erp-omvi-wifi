@@ -212,11 +212,13 @@ export const networkStatusQuery = queryOptions({
   queryFn: () => api<NetworkStatus>("/network/status"),
   staleTime: 30_000,
 });
-export const networkPreviewQuery = (subscriptionId: string, action: NetworkJobAction) =>
+/** fromRouter: membaca router terdaftar (hanya perintah baca) supaya selisih sesuai keadaan sebenarnya. */
+export const networkPreviewQuery = (subscriptionId: string, action: NetworkJobAction, fromRouter = true) =>
   queryOptions({
-    queryKey: ["network", "preview", subscriptionId, action],
-    queryFn: () => api<NetworkPreview>(`/network/subscriptions/${subscriptionId}/preview?action=${action}`),
+    queryKey: ["network", "preview", subscriptionId, action, fromRouter],
+    queryFn: () => api<NetworkPreview>(`/network/subscriptions/${subscriptionId}/preview?action=${action}${fromRouter ? "&fromRouter=true" : ""}`),
     staleTime: 0,
+    retry: false,
   });
 /** Rekonsiliasi membaca router langsung: hanya dijalankan saat diminta (tombol), tanpa retry otomatis. */
 export const reconciliationQuery = (routerId: string | undefined) =>

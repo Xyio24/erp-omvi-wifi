@@ -2,7 +2,7 @@
 import { formatCoordinate, formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, Info, KeyRound, Package as PackageIcon, Plus, Power, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, Info, KeyRound, Package as PackageIcon, Plus, Power, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
 import { packagesQuery, staffQuery } from "../../lib/queries";
@@ -16,12 +16,13 @@ export type SubscriptionAction = "package" | "status" | "move" | "pppoe";
  * Tombol aksi jaringan (MikroTik) per status layanan. Server memeriksa ulang aturannya
  * (planManualNetworkAction) dan worker memeriksa lagi saat job dijalankan.
  */
-const NETWORK_BUTTONS: { action: NetworkJobAction; label: string; icon: typeof Power; when: readonly SubscriptionStatus[] }[] = [
+const NETWORK_BUTTONS: { action: NetworkJobAction; label: string; icon: typeof Power; when: readonly SubscriptionStatus[]; adopt?: boolean }[] = [
   { action: "isolate", label: "Isolir sekarang", icon: ShieldBan, when: ["active"] },
   { action: "restore", label: "Buka isolir", icon: ShieldCheck, when: ["isolated"] },
   { action: "kick_session", label: "Putus sesi", icon: Unplug, when: ["active", "isolated", "suspended", "terminated"] },
   { action: "sync_secret", label: "Sinkron secret", icon: RefreshCw, when: ["active", "isolated", "suspended"] },
   { action: "disable_secret", label: "Nonaktifkan secret", icon: Power, when: ["suspended", "terminated"] },
+  { action: "adopt_secret", label: "Adopsi secret", icon: BadgeCheck, when: ["active", "isolated", "suspended", "terminated"], adopt: true },
 ];
 
 /** "Zona A › RK TSTM 1.3.7.1 › ODP TSTM 1.3.7.1.3 · port 5" */
@@ -43,12 +44,15 @@ export function ServicesTab({
   data,
   canWrite,
   canNetwork,
+  canAdopt,
   onAction,
   onNetworkAction,
   onAdd,
 }: {
   data: CustomerProfile;
   canWrite: boolean;
+  /** NOC/owner/super admin: adopsi secret lama. */
+  canAdopt: boolean;
   /** Admin/NOC: isolir, buka isolir, putus sesi, sinkron secret. */
   canNetwork: boolean;
   onAction: (kind: SubscriptionAction, sub: SubscriptionDetail) => void;
@@ -147,7 +151,7 @@ export function ServicesTab({
                 </InfoRow>
               </dl>
             </CardContent>
-            <NetworkSection sub={s} data={data} canNetwork={canNetwork} onNetworkAction={onNetworkAction} />
+            <NetworkSection sub={s} data={data} canNetwork={canNetwork} canAdopt={canAdopt} onNetworkAction={onNetworkAction} />
           </Card>
         );
       })}
@@ -165,15 +169,17 @@ function NetworkSection({
   sub,
   data,
   canNetwork,
+  canAdopt,
   onNetworkAction,
 }: {
   sub: SubscriptionDetail;
   data: CustomerProfile;
   canNetwork: boolean;
+  canAdopt: boolean;
   onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
 }) {
   const events = data.isolationEvents.filter((e) => e.subscriptionId === sub.id);
-  const buttons = canNetwork ? NETWORK_BUTTONS.filter((b) => b.when.includes(sub.status)) : [];
+  const buttons = canNetwork ? NETWORK_BUTTONS.filter((b) => b.when.includes(sub.status) && (!b.adopt || canAdopt)) : [];
   if (buttons.length === 0 && events.length === 0) return null;
   return (
     <div className="space-y-3 border-t border-slate-100 px-5 py-4">
@@ -483,6 +489,7 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "network.sync_secret": "Sinkron secret PPPoE",
   "network.disable_secret": "Nonaktifkan secret PPPoE",
   "network.kick_session": "Putus sesi PPPoE",
+  "network.adopt_secret": "Adopsi secret PPPoE",
 };
 
 const NETWORK_RESULT: Record<string, { label: string; tone: "green" | "red" | "slate" | "amber" }> = ISOLATION_RESULT;

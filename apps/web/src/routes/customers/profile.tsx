@@ -133,6 +133,7 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
           data={data}
           canWrite={perms.canWrite}
           canNetwork={perms.canNetwork}
+          canAdopt={perms.canAdopt}
           onAction={(kind, sub) => setDialog({ kind, sub })}
           onNetworkAction={(action, sub) => setDialog({ kind: "network", action, sub })}
           onAdd={() => setDialog({ kind: "add-sub" })}

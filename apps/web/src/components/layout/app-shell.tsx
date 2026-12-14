@@ -14,6 +14,8 @@ import {
   MessageSquareText,
   Network,
   RadioTower,
+  Router as RouterIcon,
+  Scale,
   Settings,
   UserCog,
   Users,
@@ -63,6 +65,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/topology", label: "Topologi FTTH", icon: Network },
       { to: "/map", label: "Peta Jaringan", icon: MapIcon },
+      { to: "/network/routers", label: "Router MikroTik", icon: RouterIcon, visible: anyOf("admin", "noc") },
+      { to: "/network/reconciliation", label: "Rekonsiliasi MikroTik", icon: Scale, visible: anyOf("admin", "noc") },
       { to: "/noc", label: "NOC", icon: RadioTower, soon: "Fase 5" },
     ],
   },

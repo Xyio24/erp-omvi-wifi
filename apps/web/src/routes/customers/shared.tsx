@@ -18,6 +18,8 @@ export function useCustomerPermissions() {
     canWrite: has("admin"),
     /** Aksi MikroTik (isolir, buka isolir, putus sesi, sinkron secret). Sama dengan apps/api/src/routes/network.ts. */
     canNetwork: has("admin", "noc"),
+    /** Adopsi secret lama (menambah penanda omvi: di router): NOC, owner, super admin. */
+    canAdopt: has("noc"),
     canSeeNik: has("admin"),
     canManualCode: roles.some((x) => x === "owner" || x === "super_admin"),
   };

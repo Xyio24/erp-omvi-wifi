@@ -59,10 +59,11 @@ interface RouterForm {
   clearPassword: boolean;
   role: RouterRole;
   active: boolean;
+  liveMode: boolean;
   notes: string;
 }
 
-function RouterDialog({ router, onClose }: { router: RouterDevice | null; onClose: () => void }) {
+function RouterDialog({ router, isSuper, onClose }: { router: RouterDevice | null; isSuper: boolean; onClose: () => void }) {
   const editing = Boolean(router);
   const [form, setForm] = useState<RouterForm>({
     name: router?.name ?? "",
@@ -75,6 +76,7 @@ function RouterDialog({ router, onClose }: { router: RouterDevice | null; onClos
     clearPassword: false,
     role: router?.role ?? "pppoe_server",
     active: router?.active ?? true,
+    liveMode: router?.liveMode ?? false,
     notes: router?.notes ?? "",
   });
   const set = <K extends keyof RouterForm>(k: K, v: RouterForm[K]) => setForm((f) => ({ ...f, [k]: v }));
@@ -90,6 +92,8 @@ function RouterDialog({ router, onClose }: { router: RouterDevice | null; onClos
         username: form.username,
         role: form.role,
         active: form.active,
+        // Menyalakan live hanya owner/super admin (server memeriksa ulang); admin/NOC hanya bisa mematikan
+        ...(isSuper || !form.liveMode ? { liveMode: form.liveMode } : {}),
         notes: form.notes,
         // Kosong saat ubah = password lama tetap dipakai
         ...(form.clearPassword ? { password: null } : form.password ? { password: form.password } : {}),
@@ -192,6 +196,18 @@ function RouterDialog({ router, onClose }: { router: RouterDevice | null; onClos
           {(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => set("notes", e.target.value)} />}
         </Field>
         <Checkbox label="Aktif" checked={form.active} onChange={(e) => set("active", e.target.checked)} />
+        <div className="sm:col-span-2">
+          <Checkbox
+            label="Izinkan mode live (perintah tulis benar-benar dikirim ke router ini)"
+            checked={form.liveMode}
+            disabled={!form.apiTls || (!isSuper && !router?.liveMode)}
+            onChange={(e) => set("liveMode", e.target.checked)}
+          />
+          <p className="ml-6 mt-0.5 text-xs text-slate-500">
+            Bawaan mati. Router baru diubah bila dry-run global di Pengaturan juga dimatikan. Wajib TLS. Hanya owner/super admin yang bisa menyalakan; baca
+            prasyarat di docs/mikrotik.md dulu.
+          </p>
+        </div>
       </div>
     </Dialog>
   );
@@ -247,6 +263,7 @@ function RouterRow({ router, isDefault, canManage, onEdit }: { router: RouterDev
             <Badge tone="blue">{ROUTER_ROLE_LABELS[router.role]}</Badge>
             {isDefault && <Badge tone="brand">Router bawaan</Badge>}
             {!router.active && <Badge tone="red">nonaktif</Badge>}
+            {router.liveMode ? <Badge tone="red">live diizinkan</Badge> : <Badge tone="amber">dry-run</Badge>}
           </p>
           <p className="mt-0.5 font-mono text-xs text-slate-600">
             {router.host}:{router.apiPort} · {router.apiTls ? (router.tlsFingerprint ? "TLS + pin sidik jari" : "TLS (verifikasi CA)") : "tanpa TLS"}
@@ -320,7 +337,8 @@ export function RoutersPage() {
         <Card className="mb-4 px-5 py-3 text-sm">
           <p className="flex flex-wrap items-center gap-2">
             <span className="text-slate-500">Mode aksi:</span>
-            {status.data.dryRun ? <Badge tone="amber">Dry-run (router tidak diubah)</Badge> : <Badge tone="red">Live (mengubah router)</Badge>}
+            {status.data.mode === "dry_run" ? <Badge tone="amber">Dry-run (router tidak diubah)</Badge> : <Badge tone="red">Live (mengubah router)</Badge>}
+            {status.data.mode === "dry_run" && status.data.modeReason && <span className="text-xs text-slate-500">({status.data.modeReason})</span>}
             <span className="text-slate-500">· Router aksi:</span>
             {status.data.router ? <span className="font-medium">{status.data.router.name}</span> : <span className="text-amber-700">{status.data.routerProblem}</span>}
             <span className="text-slate-500">· Profil isolir:</span>
@@ -361,7 +379,7 @@ export function RoutersPage() {
           </ul>
         </Card>
       )}
-      {dialog && <RouterDialog router={dialog.router} onClose={() => setDialog(null)} />}
+      {dialog && <RouterDialog router={dialog.router} isSuper={perms.isSuper} onClose={() => setDialog(null)} />}
     </Page>
   );
 }

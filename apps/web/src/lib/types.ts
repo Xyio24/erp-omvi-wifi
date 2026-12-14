@@ -619,6 +619,8 @@ export interface RouterDevice {
   tlsFingerprint: string | null;
   username: string | null;
   active: boolean;
+  /** Izin mode live router ini (dry-run global tetap menang). Hanya owner/super admin yang menyalakan. */
+  liveMode: boolean;
   notes: string | null;
   hasPassword: boolean;
   hasSnmpCommunity: boolean;
@@ -646,21 +648,37 @@ export interface MikrotikSettings {
   defaultRouterId: string | null;
 }
 
+export type NetworkMode = "dry_run" | "live";
+
 export interface NetworkStatus {
   dryRun: boolean;
+  /** Mode efektif: live hanya bila dry-run global mati DAN router diizinkan live. */
+  mode: NetworkMode;
+  modeReason: string | null;
   defaultRouterId: string | null;
   isolateProfile: string;
-  router: { id: string; name: string; host: string } | null;
+  router: { id: string; name: string; host: string; liveMode: boolean } | null;
   routerProblem: string | null;
 }
 
-export type NetworkJobAction = "isolate" | "restore" | "sync_secret" | "disable_secret" | "kick_session";
+export type NetworkJobAction = "isolate" | "restore" | "sync_secret" | "disable_secret" | "kick_session" | "adopt_secret";
+
+export interface SecretFieldChange {
+  field: "profile" | "disabled" | "comment" | "password";
+  before: string | null;
+  after: string | null;
+}
 
 export interface NetworkPreview {
   action: NetworkJobAction;
   dryRun: boolean;
-  router: { id: string; name: string; host: string } | null;
+  mode: NetworkMode;
+  modeReason: string | null;
+  router: { id: string; name: string; host: string; liveMode: boolean } | null;
   routerProblem: string | null;
+  /** true = selisih dibaca dari router (hanya baca); false = data sintetis. */
+  fromRouter: boolean;
+  readError: string | null;
   allowed: boolean;
   blockedReason: string | null;
   status: SubscriptionStatus;
@@ -669,6 +687,8 @@ export interface NetworkPreview {
   profile: string | null;
   hasPassword: boolean;
   commands: string[];
+  changes: SecretFieldChange[];
+  outcome: { status: "ok" | "not_found" | "failed"; errorCode: string | null };
   detail: string;
 }
 
@@ -685,7 +705,10 @@ export type ReconcileIssueKind =
   | "customer_without_secret"
   | "profile_mismatch"
   | "disabled_secret"
-  | "terminated_online";
+  | "terminated_online"
+  | "unmanaged_secret"
+  | "duplicate_secret"
+  | "tag_mismatch";
 
 export interface ReconcileIssue {
   kind: ReconcileIssueKind;
@@ -699,17 +722,18 @@ export interface ReconcileIssue {
     pppoeUsername: string;
     packageProfile: string | null;
   } | null;
-  secret: { profile: string; disabled: boolean; comment: string | null } | null;
+  secret: { profile: string; disabled: boolean; comment: string | null; managedCode: string | null } | null;
   session: { name: string; address: string | null; uptime: string | null } | null;
   expectedProfile: string | null;
   detail: string;
-  fix: "isolate" | "restore" | "sync_secret" | "disable_secret" | null;
+  fix: "isolate" | "restore" | "sync_secret" | "disable_secret" | "adopt_secret" | null;
 }
 
 export interface ReconciliationResult {
   router: RouterDevice;
   fetchedAt: string;
   dryRun: boolean;
+  mode: NetworkMode;
   isolateProfile: string;
   multipleRouters: boolean;
   issues: ReconcileIssue[];

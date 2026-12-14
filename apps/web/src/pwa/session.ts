@@ -4,20 +4,23 @@ import { redirect } from "@tanstack/react-router";
 import { isUnauthorized } from "../lib/api";
 import { meQuery } from "../lib/queries";
 import type { Me } from "../lib/types";
-import { cachedMe } from "./local-store";
+import { cachedMe, wipeLocalData } from "./local-store";
+import { bindLocalDataToUser, isMe } from "./owner";
+import { clearApiCache } from "./register";
 
 /** Kegagalan jaringan (bukan jawaban server): fetch melempar TypeError. */
 export const isNetworkFailure = (e: unknown) => e instanceof TypeError || (typeof navigator !== "undefined" && !navigator.onLine);
 
-const isMe = (v: unknown): v is Me => typeof v === "object" && v !== null && typeof (v as Me).id === "string" && Array.isArray((v as Me).roles);
-
 export async function requireTechnicianSession({ context, location }: { context: { queryClient: QueryClient }; location: { href: string } }) {
+  let me: Me;
   try {
-    const me = await context.queryClient.ensureQueryData(meQuery);
-    // Hanya identitas (nama, peran), bukan token sesi; dibuang saat keluar akun
-    void cachedMe.put(me).catch(() => undefined);
+    me = await context.queryClient.ensureQueryData(meQuery);
   } catch (e) {
-    if (isUnauthorized(e)) throw redirect({ to: "/login", search: { redirect: location.href } });
+    if (isUnauthorized(e)) {
+      // Sesi habis: cache API (data pelanggan WO) tidak boleh tersisa untuk pemakai berikutnya
+      await clearApiCache();
+      throw redirect({ to: "/login", search: { redirect: location.href } });
+    }
     if (isNetworkFailure(e)) {
       const cached = await cachedMe.get().catch(() => undefined);
       if (isMe(cached)) {
@@ -27,4 +30,13 @@ export async function requireTechnicianSession({ context, location }: { context:
     }
     throw e;
   }
+  // Hanya identitas (nama, peran), bukan token sesi. Bila pemiliknya berbeda dari data lokal yang ada
+  // (sesi habis lalu akun lain masuk tanpa Keluar), data lokal akun sebelumnya dibersihkan dulu.
+  // Gagal membersihkan = berhenti (jangan tampilkan data milik orang lain); gagal menyimpan identitas diabaikan.
+  await bindLocalDataToUser(me, {
+    getStored: () => cachedMe.get(),
+    putStored: (m) => cachedMe.put(m).catch(() => undefined),
+    wipeLocal: wipeLocalData,
+    clearApi: clearApiCache,
+  });
 }

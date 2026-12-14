@@ -5,6 +5,23 @@ import { Button, Field, Input } from "../components/ui";
 import { authClient } from "../lib/auth";
 import { meQuery } from "../lib/queries";
 import { landingPath } from "../pwa/landing";
+import { localDataSentence } from "../pwa/drafts";
+import { cachedMe, hasLocalData, wipeLocalData } from "../pwa/local-store";
+import { bindLocalDataToUser, isMe } from "../pwa/owner";
+import { clearApiCache } from "../pwa/register";
+
+/** Masih ada draf/antrean milik akun lain di perangkat ini? Mengembalikan kalimatnya untuk konfirmasi. */
+async function otherAccountData(email: string): Promise<string | null> {
+  try {
+    const stored = await cachedMe.get();
+    if (!isMe(stored) || stored.email.trim().toLowerCase() === email.trim().toLowerCase()) return null;
+    const { drafts, outbox } = await hasLocalData();
+    const s = localDataSentence(drafts, outbox);
+    return s ? `Perangkat ini masih menyimpan ${s} milik ${stored.name}. Masuk dengan akun lain akan MENGHAPUS semuanya. Lanjutkan?` : null;
+  } catch {
+    return null;
+  }
+}
 
 export function LoginPage({ redirectTo }: { redirectTo?: string }) {
   const navigate = useNavigate();
@@ -17,6 +34,8 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const warning = await otherAccountData(email);
+    if (warning && !window.confirm(warning)) return;
     setLoading(true);
     const { error: err } = await authClient.signIn.email({ email, password });
     setLoading(false);
@@ -27,6 +46,15 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
     await qc.invalidateQueries({ queryKey: ["me"] });
     // Tujuan: ?redirect= (hanya internal), teknisi di HP langsung ke PWA /teknisi, selain itu dashboard
     const me = await qc.fetchQuery(meQuery).catch(() => null);
+    // Data lokal akun sebelumnya (draf, antrean, cache) dibersihkan sebelum dipakai akun baru
+    if (me) {
+      await bindLocalDataToUser(me, {
+        getStored: () => cachedMe.get(),
+        putStored: (m) => cachedMe.put(m).catch(() => undefined),
+        wipeLocal: wipeLocalData,
+        clearApi: clearApiCache,
+      }).catch(() => undefined);
+    }
     const isPhone = window.matchMedia("(max-width: 767px)").matches || window.matchMedia("(pointer: coarse)").matches;
     await navigate({ to: landingPath({ roles: me?.roles ?? [], isPhone, redirectTo }) });
   }

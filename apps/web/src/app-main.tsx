@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
 import { isUnauthorized } from "./lib/api";
+import { clearApiCache } from "./pwa/register";
 import { createAppRouter } from "./router";
 import "./styles.css";
 
@@ -11,6 +12,7 @@ import "./styles.css";
 function onAuthError(e: unknown) {
   if (isUnauthorized(e) && !window.location.pathname.startsWith("/login")) {
     queryClient.clear();
+    void clearApiCache();
     void router.navigate({ to: "/login", search: { redirect: window.location.pathname + window.location.search } });
   }
 }

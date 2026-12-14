@@ -10,10 +10,14 @@ import { errorHandler } from "./lib/errors";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
+import { messageRoutes } from "./routes/messages";
 import { packageRoutes } from "./routes/packages";
 import { settingsRoutes } from "./routes/settings";
 import { meRoutes, staffRoutes } from "./routes/staff";
 import { topologyRoutes } from "./routes/topology";
+import { waTargetRoutes } from "./routes/wa-targets";
+import { webhookRoutes } from "./routes/webhooks";
+import { whatsappRoutes } from "./routes/whatsapp";
 import type { AppEnv, AuthedEnv } from "./types";
 
 const base = new Hono<AppEnv>();
@@ -37,6 +41,8 @@ base
     await db.execute(sql`select 1`);
     return c.json({ ok: true, time: new Date().toISOString() });
   })
+  // Webhook dari layanan luar (WAHA): tanpa sesi, diverifikasi dengan HMAC di route-nya
+  .route("/api/webhooks", webhookRoutes)
   // Semua route di bawah ini wajib login
   .use("/api/*", sessionMiddleware, requireAuth);
 
@@ -47,7 +53,10 @@ const api = new Hono<AuthedEnv>()
   .route("/packages", packageRoutes)
   .route("/topology", topologyRoutes)
   .route("/map", mapRoutes)
-  .route("/message-templates", messageTemplateRoutes);
+  .route("/message-templates", messageTemplateRoutes)
+  .route("/messages", messageRoutes)
+  .route("/wa-targets", waTargetRoutes)
+  .route("/whatsapp", whatsappRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

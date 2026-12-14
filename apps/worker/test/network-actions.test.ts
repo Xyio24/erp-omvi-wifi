@@ -212,6 +212,33 @@ describe("sinkron secret (live)", () => {
     expect(sim.sessions()).toHaveLength(1); // ganti password saja tidak memutus sesi
   });
 
+  it("membersihkan pppoeSyncPending hanya setelah password ERP benar-benar tertulis di router", async () => {
+    await addRouter();
+    const pending = async (id: string) => (await db.select({ p: subscriptions.pppoeSyncPending }).from(subscriptions).where(eq(subscriptions.id, id)))[0]!.p;
+    const { sub, customer } = await addSub({ status: "active", password: "sandi-erp-baru" });
+    await db.update(subscriptions).set({ pppoeSyncPending: true }).where(eq(subscriptions.id, sub.id));
+    sim.addSecret({ name: sub.pppoeUsername, password: "sandi-lama", profile: "PAKET-10M", comment: `omvi:${customer.code}` });
+
+    // Sinkron tanpa password pada secret yang sudah ada tidak menulis password: flag tetap
+    expect(await processor().process(job(sub.id, "sync_secret"))).toMatchObject({ result: "ok" });
+    expect(await pending(sub.id)).toBe(true);
+    // Dry-run tidak menulis apa pun: flag tetap
+    await setMikrotik({ dryRun: true });
+    expect(await processor().process(job(sub.id, "sync_secret", { syncPassword: true }))).toMatchObject({ result: "dry_run" });
+    expect(await pending(sub.id)).toBe(true);
+    await setMikrotik({ dryRun: false });
+    // Ganti password live berhasil: flag dibersihkan
+    expect(await processor().process(job(sub.id, "sync_secret", { syncPassword: true }))).toMatchObject({ result: "ok" });
+    expect(sim.secret(sub.pppoeUsername)?.password).toBe("sandi-erp-baru");
+    expect(await pending(sub.id)).toBe(false);
+
+    // Secret baru dibuat (belum ada di router): flag dibersihkan
+    const other = await addSub({ status: "active", password: "sandi-lain-lagi" });
+    await db.update(subscriptions).set({ pppoeSyncPending: true }).where(eq(subscriptions.id, other.sub.id));
+    expect(await processor().process(job(other.sub.id, "sync_secret"))).toMatchObject({ result: "ok" });
+    expect(await pending(other.sub.id)).toBe(false);
+  });
+
   it("layanan isolir memakai profil isolir, ditangguhkan dinonaktifkan", async () => {
     await addRouter();
     const a = await addSub({ status: "isolated" });

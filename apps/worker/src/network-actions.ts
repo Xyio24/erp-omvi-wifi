@@ -45,7 +45,7 @@ import {
   type NetworkJobData,
   type SubscriptionStatus,
 } from "@omvi/core";
-import { asc, createSecretBox, eq, inArray, type Db } from "@omvi/db";
+import { and, asc, createSecretBox, eq, inArray, type Db } from "@omvi/db";
 import {
   auditLogs,
   customers,
@@ -371,6 +371,14 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
       let status: NetworkActionResult = result.status === "ok" ? "ok" : "failed";
       // Secret tidak ada = pelanggan memang tidak bisa tersambung: tujuan nonaktifkan sudah tercapai
       if (result.status === "not_found" && data.action === "disable_secret") status = "skipped";
+      // Password ERP sudah tertulis di router (secret baru dibuat, atau password diganti dan terverifikasi):
+      // bersihkan flag. Hanya bila password belum berubah sejak job dibaca (ciphertext sama).
+      if (status === "ok" && data.action === "sync_secret" && sub.pppoePasswordEnc && (result.created || data.syncPassword)) {
+        await db
+          .update(subscriptions)
+          .set({ pppoeSyncPending: false })
+          .where(and(eq(subscriptions.id, sub.id), eq(subscriptions.pppoePasswordEnc, sub.pppoePasswordEnc)));
+      }
       return finish({ result: status, detail, commands: writes, changes: result.changes, verified: result.verified, routerName: router.name, retry: false });
     } catch (e) {
       // Gagal membuka koneksi / login (perintah belum ada yang terkirim)

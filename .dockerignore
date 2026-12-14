@@ -1,0 +1,54 @@
+# Konteks build Docker (infra/docker/Dockerfile): hanya kode sumber yang dibutuhkan build.
+# Rahasia, data pelanggan & hasil build lokal TIDAK BOLEH ikut masuk image.
+# Catatan: jangan abaikan *.sql, migrasi di packages/db/migrations dibutuhkan image api.
+
+# --- Dependensi & hasil build lokal (dibuat ulang di dalam image) ---
+**/node_modules
+**/dist
+**/.vite
+**/coverage
+**/*.tsbuildinfo
+**/*.log
+
+# --- Rahasia & konfigurasi lokal ---
+**/.env
+**/.env.*
+**/*.env
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/*.pfx
+**/*.jks
+**/*.kdbx
+**/id_rsa*
+**/id_ed25519*
+**/secrets
+**/credentials*.json
+**/service-account*.json
+**/.npmrc
+**/cloudflared/*.json
+
+# --- Data pelanggan, upload, backup & sesi WhatsApp ---
+data
+storage
+backups
+**/.sessions
+**/*.xlsx
+**/*.xls
+**/*.csv
+**/*.ods
+**/*.sql.gz
+**/*.dump
+
+# --- Tidak dibutuhkan untuk build image ---
+.git
+.github
+.claude
+.vscode
+.idea
+docs
+**/*.md
+**/test
+infra
+!infra/caddy

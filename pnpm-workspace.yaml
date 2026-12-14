@@ -4,6 +4,10 @@ packages:
   - "scripts/*"
 allowBuilds:
   esbuild: true
+  # Addon native opsional ssh2 (binding crypto & deteksi fitur CPU) sengaja TIDAK di-build:
+  # ssh2 tetap jalan penuh dengan crypto bawaan Node, tanpa compiler & tanpa skrip install.
+  ssh2: false
+  cpu-features: false
 overrides:
   # drizzle-kit membawa esbuild 0.18 lewat @esbuild-kit (GHSA-67mh-4wv8-2f99, dev server).
   # Dipaksa ke 0.25+ yang sudah diperbaiki; dipakai drizzle-kit hanya untuk transform config.

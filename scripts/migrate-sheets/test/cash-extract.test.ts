@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import { totalsByAccount, extractCash, type PlannedCashRow } from "../src/cash/extract";
+import { Issues } from "../src/issues";
+import { cashWorkbook, FINANCE_TODAY, type CashFixtureOptions } from "./finance-fixtures";
+
+function extract(opts?: CashFixtureOptions) {
+  const issues = new Issues();
+  const plan = extractCash(cashWorkbook(opts), issues, { today: FINANCE_TODAY });
+  const at = (cellAddr: string) => plan.rows.find((r) => r.at === cellAddr) as PlannedCashRow;
+  const issueAt = (a: string) => issues.list.filter((i) => i.at === a);
+  return { plan, issues, at, issueAt };
+}
+
+describe("ekstraksi buku kas (CASH & TRANSFER)", () => {
+  it("semua baris terbaca dengan akun, arah, tanggal & nominal", () => {
+    const { plan, issues, at } = extract();
+    expect(issues.hasErrors).toBe(false);
+    expect(plan.rows).toHaveLength(11);
+    expect(at("CASH!B6")).toMatchObject({
+      tab: "CASH",
+      row: 6,
+      direction: "in",
+      account: { name: "Kas Tunai", type: "cash" },
+      amount: 150000,
+      txDate: "2026-06-10",
+      description: "Payment 123111",
+      category: { key: "payment", matched: true },
+      person: { name: null, codes: ["123111"] },
+    });
+    expect(at("CASH!G6")).toMatchObject({ direction: "out", amount: 30000, txDate: "2026-06-11", category: { key: "psb_fee" } });
+    expect(at("CASH!G7").category.key).toBe("purchase");
+    expect(at("TRANSFER!B6")).toMatchObject({ direction: "in", account: { name: "Rekening BRI", type: "bank" }, counterparty: "Pelanggan", txDate: "2026-05-15" });
+    expect(at("TRANSFER!I6")).toMatchObject({ direction: "out", account: { name: "Rekening BRI" }, counterparty: "Sales Contoh", category: { key: "ae_fee" } });
+  });
+
+  it("total sheet vs total baris per tab dan per akun cocok persis", () => {
+    const { plan } = extract();
+    const cash = plan.tabs.find((t) => t.tab === "CASH")!;
+    expect(cash).toMatchObject({ totalCell: "CASH!C2", sheetTotal: 420000 - 150000, sumIn: 420000, sumOut: 150000 });
+    const transfer = plan.tabs.find((t) => t.tab === "TRANSFER")!;
+    expect(transfer).toMatchObject({ totalCell: "TRANSFER!C2", sheetTotal: 325000, sumIn: 350000, sumOut: 25000 });
+    expect(plan.grand).toEqual({ net: 595000, totalIn: 770000, totalOut: 175000 });
+    // nominal teks diimpor tetapi tidak ikut dijumlah sheet
+    expect(cash.textIn).toBe(75000);
+    expect(totalsByAccount(plan.rows)).toEqual([
+      { account: { name: "Kas Tunai", type: "cash" }, rows: 8, totalIn: 495000, totalOut: 150000 },
+      { account: { name: "Rekening BRI", type: "bank" }, rows: 3, totalIn: 350000, totalOut: 25000 },
+    ]);
+  });
+
+  it("tanggal masa depan (2028) ditandai perlu ditinjau; baris sesudahnya tidak ikut ditandai", () => {
+    const { at, issueAt } = extract();
+    expect(at("CASH!B9").reviewReasons.join(";")).toMatch(/masa depan/);
+    expect(issueAt("CASH!C9")[0]).toMatchObject({ severity: "warning", message: expect.stringMatching(/mencurigakan/) });
+    expect(at("CASH!B10").reviewReasons).toEqual(["nominal berupa teks di sheet"]);
+    expect(at("CASH!B6").reviewReasons).toEqual([]);
+  });
+
+  it("nominal teks diimpor dengan peringatan; keterangan tak dikenali -> kategori Lainnya + tinjau", () => {
+    const { at, issueAt } = extract();
+    expect(at("CASH!B10")).toMatchObject({ amount: 75000, amountFromText: true });
+    expect(issueAt("CASH!B10")[0]?.severity).toBe("warning");
+    expect(at("CASH!B8").reviewReasons).toEqual([]); // "Payment tanpa nama jelas" tetap kategori payment
+    const unknown = extract({ cashIn: [[1000, "1/Juni/2026", "zzz"]], cashOut: [], transferIn: [], transferOut: [] });
+    expect(unknown.at("CASH!B6")).toMatchObject({ category: { key: "other", matched: false } });
+    expect(unknown.at("CASH!B6").reviewReasons).toContain("kategori tidak dikenali");
+  });
+
+  it("transfer antar akun dipasangkan (tanggal + nominal sama, akun berbeda)", () => {
+    const { at } = extract();
+    expect(at("CASH!G8")).toMatchObject({ category: { key: "transfer" }, transferPair: "TRANSFER!B7" });
+    expect(at("TRANSFER!B7")).toMatchObject({ category: { key: "transfer" }, transferPair: "CASH!G8" });
+    const lonely = extract({ cashIn: [], cashOut: [[100000, "12/Juni/2026", "Setor ke bank"]], transferIn: [], transferOut: [] });
+    expect(lonely.at("CASH!G6").reviewReasons.join(";")).toMatch(/tanpa pasangan/);
+  });
+
+  it("tanggal berbagai format: serial, Date, singkatan bulan", () => {
+    const { plan } = extract({
+      cashIn: [[1000, 46262, "Payment a"], [2000, new Date("2026-08-29T10:00:00Z"), "Payment b"], [3000, "30 Agt 2026", "Payment c"]],
+      cashOut: [],
+      transferIn: [],
+      transferOut: [],
+    });
+    // semua setelah hari ini (2026-06-15) -> ditandai, tetapi tanggalnya terbaca benar
+    expect(plan.rows.map((r) => r.txDate)).toEqual(["2026-08-28", "2026-08-29", "2026-08-30"]);
+  });
+
+  it("tanggal tidak terbaca memakai tanggal baris terdekat + tinjau; tanpa tanggal sama sekali = error", () => {
+    const { at, issueAt, issues } = extract({
+      cashIn: [[1000, "1/Juni/2026", "Payment a"], [2000, "besok", "Payment b"]],
+      cashOut: [],
+      transferIn: [],
+      transferOut: [],
+    });
+    expect(at("CASH!B7")).toMatchObject({ txDate: "2026-06-01" });
+    expect(at("CASH!B7").reviewReasons.join(";")).toMatch(/tanggal tidak terbaca/);
+    expect(issueAt("CASH!C7")[0]?.severity).toBe("warning");
+    expect(issues.hasErrors).toBe(false);
+    const none = extract({ cashIn: [[1000, null, "Payment a"]], cashOut: [], transferIn: [], transferOut: [] });
+    expect(none.issues.list).toContainEqual(expect.objectContaining({ severity: "error", at: "CASH!C6" }));
+  });
+
+  it("nominal kosong, 0 & negatif", () => {
+    const { plan, at, issueAt } = extract({
+      cashIn: [[null, "1/Juni/2026", "Payment kosong"], [0, "1/Juni/2026", "Payment nol"], [-5000, "2/Juni/2026", "Koreksi"], ["abc", "2/Juni/2026", "Payment rusak"]],
+      cashOut: [],
+      transferIn: [],
+      transferOut: [],
+      totals: { CASH: -5000, GRAND_NET: -5000, GRAND_IN: -5000, GRAND_OUT: 0 },
+    });
+    expect(plan.rows).toHaveLength(1);
+    expect(at("CASH!B8")).toMatchObject({ direction: "out", amount: 5000 }); // negatif di kolom masuk -> keluar
+    expect(at("CASH!B8").reviewReasons).toContain("nominal negatif");
+    expect(issueAt("CASH!B6")[0]?.severity).toBe("warning");
+    expect(issueAt("CASH!B7")[0]?.severity).toBe("info");
+    expect(issueAt("CASH!B9")[0]?.message).toMatch(/tidak terbaca/);
+  });
+
+  describe("total sheet harus sama persis", () => {
+    it("selisih total tab CASH = error", () => {
+      const { issues } = extract({ totals: { CASH: 1 } });
+      expect(issues.list).toContainEqual(expect.objectContaining({ severity: "error", at: "CASH!C2", message: expect.stringMatching(/Total tab CASH di sheet 1, hasil penjumlahan baris 270000/) }));
+    });
+    it("selisih total TRANSFER dan TOTAL UANG = error", () => {
+      const { issues } = extract({ totals: { TRANSFER: 5, GRAND_NET: 1, GRAND_IN: 2, GRAND_OUT: 3 } });
+      const errors = issues.list.filter((i) => i.severity === "error").map((i) => i.at);
+      expect(errors).toEqual(["TRANSFER!C2", "TOTAL UANG!A2", "TOTAL UANG!C2", "TOTAL UANG!E2"]);
+    });
+    it("tab hilang = error; struktur kolom berubah = berhenti", () => {
+      const book = cashWorkbook();
+      book.sheets.delete("TRANSFER");
+      const issues = new Issues();
+      extractCash(book, issues, { today: FINANCE_TODAY });
+      expect(issues.list).toContainEqual(expect.objectContaining({ severity: "error", message: expect.stringMatching(/Tab "TRANSFER" tidak ada/) }));
+      const broken = cashWorkbook();
+      broken.sheets.get("CASH")![4]![1] = "Kolom Baru";
+      expect(() => extractCash(broken, new Issues(), { today: FINANCE_TODAY })).toThrow(/Struktur CASH berubah/);
+    });
+  });
+});

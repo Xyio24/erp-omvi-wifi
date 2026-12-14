@@ -45,13 +45,11 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
 import { env, webOrigins } from "../env";
+import { deleteStoredFiles, storage } from "../lib/attachments";
 import { audit } from "../lib/audit";
-import { createLocalStorage } from "../lib/storage";
 import { uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import type { AuthedEnv, CurrentUser } from "../types";
-
-const storage = createLocalStorage(env.STORAGE_DIR);
 
 const MAX_BYTES = Math.floor(env.MAX_UPLOAD_MB * 1024 * 1024);
 /** Ruang untuk header multipart & field teks di luar isi file. */
@@ -253,8 +251,6 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       return row;
     });
     // File dihapus setelah commit: bila gagal, yang tersisa hanya file yatim (bukan baris tanpa file)
-    if (before.storageKey) {
-      await storage.delete(before.storageKey).catch((e: unknown) => console.error("Gagal menghapus file lampiran", before.id, e));
-    }
+    if (before.storageKey) await deleteStoredFiles([before.storageKey]);
     return c.body(null, 204);
   });

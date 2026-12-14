@@ -11,6 +11,7 @@ import {
   auditLogs,
   customers,
   eq,
+  inArray,
   leads,
   odps,
   olts,
@@ -465,5 +466,42 @@ describe("lampiran: hapus", () => {
       .values({ ownerType: "odp", ownerId: ids.odp, kind: "wo_location", externalUrl: "https://drive.google.com/open?id=CONTOH-456" })
       .returning();
     expect((await admin.del(`/api/attachments/${ext!.id}`)).status).toBe(204);
+  });
+});
+
+describe("lampiran: pemilik dihapus", () => {
+  it("menghapus RK/ODP ikut menghapus lampiran, file, dan mencatatnya di audit log", async () => {
+    const [rk1] = await db.select().from(rks).where(eq(rks.id, ids.rk));
+    const [rk] = await db.insert(rks).values({ areaId: rk1!.areaId, rkNo: 2, code: "ABC 1.1.1.2" }).returning();
+    const [odp] = await db.insert(odps).values({ code: "ABC 1.1.1.2.1" }).returning();
+    const owners = [rk!.id, odp!.id];
+
+    const attachmentIds: string[] = [];
+    const keys: string[] = [];
+    for (const [ownerType, ownerId] of [["rk", rk!.id], ["odp", odp!.id]] as const) {
+      const up = await j(teknisi.upload({ ownerType, ownerId, kind: "install_far", file: { data: JPEG, name: "a.jpg", type: "image/jpeg" } }));
+      const [row] = await db.select().from(attachments).where(eq(attachments.id, up.id));
+      keys.push(row!.storageKey!);
+      const [ext] = await db
+        .insert(attachments)
+        .values({ ownerType, ownerId, kind: "wo_location", externalUrl: "https://drive.google.com/open?id=CONTOH-789" })
+        .returning();
+      attachmentIds.push(up.id, ext!.id);
+    }
+    const otherBefore = await j(teknisi.get(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`));
+
+    expect((await admin.del(`/api/topology/odps/${odp!.id}`)).status).toBe(204);
+    expect((await admin.del(`/api/topology/rks/${rk!.id}`)).status).toBe(204);
+
+    expect(await db.select().from(attachments).where(inArray(attachments.ownerId, owners))).toEqual([]);
+    for (const key of keys) await expect(readFile(diskPath(key))).rejects.toMatchObject({ code: "ENOENT" });
+    const logs = await db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, "attachment.delete"), inArray(auditLogs.entityId, attachmentIds)));
+    expect(logs).toHaveLength(attachmentIds.length);
+
+    // lampiran pemilik lain tidak tersentuh
+    expect(await j(teknisi.get(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`))).toEqual(otherBefore);
   });
 });

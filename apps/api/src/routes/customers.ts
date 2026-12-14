@@ -15,6 +15,7 @@
 import {
   allowedStatusTransitions,
   BILLED_STATUSES,
+  canViewAttachmentContent,
   dueSoonUntil,
   escapeLikePattern,
   firstDueDate,
@@ -30,6 +31,7 @@ import {
   phoneSearchDigits,
   planActivation,
   planStatusChange,
+  safeExternalUrl,
   SUBSCRIPTION_STATUSES,
   subscriptionDueState,
   todayLocal,
@@ -762,7 +764,12 @@ export const customerRoutes = new Hono<AuthedEnv>()
       paymentSummary: paymentSummary ?? { count: 0, totalAmount: 0, lastPaidAt: null },
       isolationEvents: isolationRows,
       workOrders: woRows,
-      attachments: attachmentRows,
+      // Link isi lampiran sensitif (mis. KTP) hanya untuk role yang boleh membukanya (aturan @omvi/core);
+      // lampiran layanan mengikuti aturan lampiran pelanggan.
+      attachments: attachmentRows.map((a) => ({
+        ...a,
+        externalUrl: canViewAttachmentContent(c.get("user").roles, "customer", a.kind) ? safeExternalUrl(a.externalUrl) : null,
+      })),
       audit: auditRows.map((r) => ({
         ...r,
         before: sanitizeAuditValue(r.before, showNik),

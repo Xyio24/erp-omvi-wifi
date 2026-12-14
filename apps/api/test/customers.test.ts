@@ -526,6 +526,31 @@ describe("pelanggan: profil 360°", () => {
     expect((await sales(`/api/customers/${ids.c1!.customerId}`)).status).toBe(403);
   });
 
+  it("link lampiran KTP hanya untuk admin; link non-http dibuang", async () => {
+    const KTP_URL = "https://example.com/ktp-uji.jpg";
+    const rows = await db
+      .insert(attachments)
+      .values([
+        { ownerType: "customer", ownerId: ids.c1!.customerId, kind: "ktp", externalUrl: KTP_URL },
+        { ownerType: "customer", ownerId: ids.c1!.customerId, kind: "house", externalUrl: "javascript:alert(1)" },
+      ])
+      .returning();
+    try {
+      const find = (p: { attachments: { id: string; externalUrl: string | null }[] }, id: string) => p.attachments.find((a) => a.id === id);
+      const asAdmin = await j(admin(`/api/customers/${ids.c1!.customerId}`));
+      expect(find(asAdmin, rows[0]!.id)?.externalUrl).toBe(KTP_URL);
+      expect(find(asAdmin, rows[1]!.id)?.externalUrl).toBeNull();
+      for (const client of [teknisi, kasir, noc]) {
+        const res = await client(`/api/customers/${ids.c1!.customerId}`);
+        const text = await res.text();
+        expect(text).not.toContain(KTP_URL);
+        expect(find(JSON.parse(text), rows[0]!.id)).toMatchObject({ kind: "ktp", externalUrl: null });
+      }
+    } finally {
+      await db.delete(attachments).where(inArray(attachments.id, rows.map((r) => r.id)));
+    }
+  });
+
   it("404 / 400 untuk ID yang tidak ada atau tidak valid", async () => {
     expect((await admin("/api/customers/00000000-0000-4000-8000-000000000000")).status).toBe(404);
     expect((await admin("/api/customers/bukan-uuid")).status).toBe(400);

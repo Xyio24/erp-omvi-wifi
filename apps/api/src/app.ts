@@ -12,6 +12,7 @@ import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { cableRoutes } from "./routes/cables";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
+import { dashboardRoutes } from "./routes/dashboard";
 import { inventoryRoutes } from "./routes/inventory";
 import { financeRoutes } from "./routes/finance";
 import { leadRoutes } from "./routes/leads";
@@ -85,7 +86,8 @@ const api = new Hono<AuthedEnv>()
   .route("/network", networkRoutes)
   .route("/cashier", cashierRoutes)
   .route("/payments", paymentRoutes)
-  .route("/noc", nocRoutes);
+  .route("/noc", nocRoutes)
+  .route("/dashboard", dashboardRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

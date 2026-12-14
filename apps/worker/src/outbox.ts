@@ -8,8 +8,9 @@
  *   dipanggil, jadi worker lain / tick lain tidak bisa mengambil pesan yang sama;
  * - pesan yang tertinggal di "sending" (worker mati di tengah kirim) TIDAK dikirim ulang otomatis,
  *   melainkan ditandai gagal "status tidak pasti" supaya diperiksa manusia;
- * - timeout / koneksi putus saat kirim juga dianggap tidak pasti dan tidak dicoba ulang otomatis.
- * Error yang pasti belum terkirim (WAHA mati, HTTP 5xx/429) dicoba ulang dengan backoff, maks 5 kali.
+ * - timeout / koneksi putus / HTTP 5xx selain 503 saat kirim juga dianggap tidak pasti dan tidak
+ *   dicoba ulang otomatis (engine WAHA bisa error setelah pesan diserahkan ke WhatsApp).
+ * Error yang pasti belum terkirim (WAHA mati, HTTP 503/429) dicoba ulang dengan backoff, maks 5 kali.
  */
 import {
   decideAfterFailure,

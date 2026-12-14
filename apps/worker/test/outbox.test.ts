@@ -142,8 +142,8 @@ describe("kirim via WAHA", () => {
 });
 
 describe("percobaan ulang & gagal", () => {
-  it("HTTP 500 dicoba ulang dengan backoff eksponensial, lalu gagal setelah 5 percobaan", async () => {
-    waha.failSends(500, 500, 500, 500, 500);
+  it("HTTP 503 dicoba ulang dengan backoff eksponensial, lalu gagal setelah 5 percobaan", async () => {
+    waha.failSends(503, 503, 503, 503, 503);
     const clock = new Clock();
     const p = processor(clock);
     const m = await enqueue(clock);
@@ -153,7 +153,7 @@ describe("percobaan ulang & gagal", () => {
       const row = await get(m.id);
       expect(row).toMatchObject({ status: "queued", attempts: attempt });
       expect(row.lastError).toContain(`Percobaan ${attempt}/5 gagal`);
-      expect(row.lastError).toContain("HTTP 500");
+      expect(row.lastError).toContain("HTTP 503");
       expect(row.scheduledAt.getTime()).toBe(clock.t + retryBackoffMs(attempt));
       // Belum waktunya: tidak dicoba lagi
       clock.advance(retryBackoffMs(attempt) - 1);
@@ -169,6 +169,21 @@ describe("percobaan ulang & gagal", () => {
     clock.advance(24 * 3600_000);
     expect((await p.tick()).action).toBe("idle");
     expect(sendRequests()).toHaveLength(5);
+  });
+
+  it.each([500, 502, 504])("HTTP %i = status tidak pasti: tidak dikirim ulang otomatis", async (status) => {
+    waha.failSends(status);
+    const clock = new Clock();
+    const p = processor(clock);
+    const m = await enqueue(clock);
+    expect((await p.tick()).action).toBe("failed");
+    const row = await get(m.id);
+    expect(row).toMatchObject({ status: "failed", attempts: 1 });
+    expect(row.lastError).toContain("Status tidak pasti");
+    expect(row.lastError).toContain("periksa WhatsApp sebelum kirim ulang");
+    clock.advance(3600_000);
+    expect((await p.tick()).action).toBe("idle");
+    expect(sendRequests()).toHaveLength(1);
   });
 
   it("HTTP 4xx (mis. nomor tidak valid) langsung gagal tanpa dicoba ulang", async () => {

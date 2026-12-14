@@ -44,12 +44,19 @@ describe("kirim teks", () => {
     expect(wahaMessageKey(res.id!)).toBe(waha.sent[0]!.key);
   });
 
-  it("HTTP 5xx bisa dicoba lagi; 4xx permanen", async () => {
-    waha.failSends(500, 400);
-    const e500 = await rejection(client.sendText("6281200000001@c.us", "x"));
-    expect(e500).toMatchObject({ kind: "http", status: 500, retryable: true, uncertain: false });
-    expect(e500.message).toContain("HTTP 500");
-    expect(e500.message).toContain("Gagal uji");
+  it("HTTP 503/429 bisa dicoba lagi; 500/502/504 tidak pasti; 4xx lain permanen", async () => {
+    waha.failSends(503, 429, 500, 502, 504, 400);
+    const e503 = await rejection(client.sendText("6281200000001@c.us", "x"));
+    expect(e503).toMatchObject({ kind: "http", status: 503, retryable: true, uncertain: false });
+    const e429 = await rejection(client.sendText("6281200000001@c.us", "x"));
+    expect(e429).toMatchObject({ kind: "http", status: 429, retryable: true, uncertain: false });
+    // Engine WAHA bisa error setelah pesan diserahkan ke WhatsApp: jangan dikirim ulang otomatis
+    for (const status of [500, 502, 504]) {
+      const e = await rejection(client.sendText("6281200000001@c.us", "x"));
+      expect(e).toMatchObject({ kind: "http", status, retryable: false, uncertain: true });
+      expect(e.message).toContain(`HTTP ${status}`);
+      expect(e.message).toContain("Gagal uji");
+    }
     const e400 = await rejection(client.sendText("6281200000001@c.us", "x"));
     expect(e400).toMatchObject({ kind: "http", status: 400, retryable: false, uncertain: false });
     expect(waha.sent).toHaveLength(0);

@@ -21,8 +21,9 @@ import {
   Textarea,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { areasQuery, oltsQuery, useApiMutation } from "../../lib/queries";
+import { areasQuery, cableSummaryQuery, oltsQuery, useApiMutation } from "../../lib/queries";
 import type { Olt } from "../../lib/types";
+import { formatMeters } from "../../lib/utils";
 import { LocationInput, type LocationValue } from "./location-input";
 
 const TOPOLOGY_KEYS = [["topology"]];
@@ -242,6 +243,7 @@ function AreaDialog({ open, onClose, olts }: { open: boolean; onClose: () => voi
 export function TopologyPage() {
   const olts = useQuery(oltsQuery);
   const areas = useQuery(areasQuery);
+  const cables = useQuery(cableSummaryQuery);
   const [dialog, setDialog] = useState<"olt" | "area" | null>(null);
   const [ponFor, setPonFor] = useState<Olt | null>(null);
 
@@ -289,6 +291,9 @@ export function TopologyPage() {
                       <th className="px-5 py-2.5 text-right">RK</th>
                       <th className="px-5 py-2.5 text-right">ODP</th>
                       <th className="px-5 py-2.5 text-right">Pelanggan</th>
+                      <th className="px-5 py-2.5 text-right" title="Total panjang jalur kabel yang tergambar di peta">
+                        Kabel
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -306,6 +311,9 @@ export function TopologyPage() {
                         <td className="px-5 py-3 text-right tabular-nums">{a.odpCount}</td>
                         <td className="px-5 py-3 text-right tabular-nums">
                           {a.customerCount}/{a.capacity}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-3 text-right tabular-nums text-slate-600">
+                          {formatMeters(cables.data?.areas.find((x) => x.areaId === a.id)?.totalM)}
                         </td>
                       </tr>
                     ))}

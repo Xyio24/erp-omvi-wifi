@@ -31,6 +31,19 @@ export const EnvSchema = z.object({
     .transform((dir) => resolve(repoRoot, dir ?? "storage")),
   /** Batas ukuran satu file upload (MB). */
   MAX_UPLOAD_MB: z.preprocess(blankToUndefined, z.coerce.number().positive().max(50, "maksimal 50 MB").default(10)),
+  /** Valkey: status perangkat NOC yang ditulis poller (dibaca halaman NOC). */
+  REDIS_URL: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .regex(/^rediss?:\/\//, "harus diawali redis:// atau rediss://")
+      .default("redis://localhost:6379"),
+  ),
+  /** Prefix kunci status NOC di Valkey (harus sama dengan poller). */
+  NOC_KEY_PREFIX: z.preprocess(
+    blankToUndefined,
+    z.string().trim().regex(/^[a-zA-Z0-9_-]{1,40}$/, "huruf, angka, _ atau -").default("noc"),
+  ),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

@@ -1,5 +1,6 @@
 import { listCustomerIdStrategies, NOC_SETTING_LIMITS } from "@omvi/core";
 import { eq, settings } from "@omvi/db";
+import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -66,6 +67,18 @@ export const SETTING_SCHEMAS = {
     trafficIntervalSec: nocInt("trafficIntervalSec"),
     snmpTimeoutMs: nocInt("snmpTimeoutMs"),
     maxConcurrentDevices: nocInt("maxConcurrentDevices"),
+  }),
+  /**
+   * Koreksi profil OID SNMP ZTE hasil verifikasi NOC (docs/noc-verifikasi-snmp.md), per model OLT:
+   * { "C320": { "onuRxPower": { "scale": 0.002 }, "verified": true } }. Kosong = profil bawaan.
+   */
+  noc_snmp_profile: z.record(z.string(), z.unknown()).transform((value, ctx) => {
+    try {
+      return parseSnmpProfileOverrides(value);
+    } catch (error) {
+      ctx.addIssue({ code: "custom", message: error instanceof Error ? error.message : "profil SNMP tidak valid" });
+      return z.NEVER;
+    }
   }),
 } as const;
 

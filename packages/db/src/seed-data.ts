@@ -80,6 +80,8 @@ const SETTINGS: Record<string, unknown> = {
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
   /** Poller NOC: mati sampai OID SNMP ZTE diverifikasi & perangkat siap dipantau. */
   noc: { ...DEFAULT_NOC_SETTINGS },
+  /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */
+  noc_snmp_profile: {},
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

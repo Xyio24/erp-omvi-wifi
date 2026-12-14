@@ -72,13 +72,19 @@ const areaRoute = createRoute({
     return <AreaPage areaId={areaId} />;
   },
 });
+// Pesan WhatsApp dimuat terpisah saat dibuka
+const messagesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/messages",
+  component: lazyRouteComponent(() => import("./routes/messages"), "MessagesPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([dashboardRoute, mapRoute, topologyRoute, areaRoute, templatesRoute, staffRoute, settingsRoute]),
+  appRoute.addChildren([dashboardRoute, mapRoute, topologyRoute, areaRoute, messagesRoute, templatesRoute, staffRoute, settingsRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

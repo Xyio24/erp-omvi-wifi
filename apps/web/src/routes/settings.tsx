@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 import { useState } from "react";
 import { Page } from "../components/layout/app-shell";
+import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { meQuery, settingsQuery, useApiMutation } from "../lib/queries";
@@ -99,7 +100,7 @@ function SectionCard({ section, value, canEdit }: { section: Section; value: Rec
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   const save = useApiMutation({
     fn: () => api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } }),
-    invalidate: [["settings"]],
+    invalidate: [["settings"], ["whatsapp"]],
     success: `${section.title} disimpan`,
   });
 
@@ -225,6 +226,8 @@ export function SettingsPage() {
             const value = settings.data[s.key];
             return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} /> : null;
           })}
+          {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
+          <WhatsappStatusCard />
         </div>
       )}
     </Page>

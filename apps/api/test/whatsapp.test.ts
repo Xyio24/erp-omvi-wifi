@@ -5,7 +5,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { and, eq } from "@omvi/db";
+import { and, eq, inArray } from "@omvi/db";
 import { auditLogs, customers, messageOutbox, staff, staffRoles } from "@omvi/db/schema";
 import { signWahaWebhook, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
 import { startFakeWaha, type FakeWaha } from "@omvi/waha/testing";
@@ -120,6 +120,8 @@ afterAll(async () => {
   for (const key of ["company", "whatsapp"]) {
     if (originalSettings?.[key]) await owner(`/api/settings/${key}`, { method: "PUT", body: originalSettings[key] });
   }
+  // Pelanggan uji dihapus supaya tidak ikut muncul di pencarian file tes lain (mis. customers.test.ts)
+  await db.delete(customers).where(inArray(customers.id, [customerId, noPhoneCustomerId]));
   await waha.close();
   await pool.end();
 });
@@ -399,8 +401,11 @@ describe("log & aksi pesan", () => {
   it("cari pelanggan tujuan berdasarkan nama atau nomor", async () => {
     const byName = await j(kasir("/api/messages/recipients?q=pelanggan%20contoh"));
     expect(byName.map((c: { code: string }) => c.code)).toContain("WA0001");
-    const byPhone = await j(kasir("/api/messages/recipients?q=0812-0000-0001"));
-    expect(byPhone).toEqual([expect.objectContaining({ code: "WA0001", hasValidPhone: true })]);
+    // File tes lain bisa meninggalkan pelanggan fiktif bernomor mirip: cukup pastikan WA0001 ada
+    // dan setiap hasil memang cocok dengan angka nomor yang dicari.
+    const byPhone: { code: string; phone: string | null; hasValidPhone: boolean }[] = await j(kasir("/api/messages/recipients?q=0812-0000-0001"));
+    expect(byPhone).toContainEqual(expect.objectContaining({ code: "WA0001", hasValidPhone: true }));
+    for (const r of byPhone) expect((r.phone ?? "").replace(/\D/g, "")).toContain("81200000001");
     const noPhone = await j(kasir("/api/messages/recipients?q=tanpa%20nomor"));
     expect(noPhone[0].hasValidPhone).toBe(false);
     expect((await kasir("/api/messages/recipients?q=")).status).toBe(400);

@@ -141,6 +141,8 @@ let noc: Session;
 let sales: Session;
 let noRole: Session;
 const ids = { rk: "", odp: "", customer: "", payment: "", workOrder: "", lead: "" };
+/** Lead tambahan yang dibuat di dalam tes (ikut dibersihkan di afterAll). */
+const extraLeadIds: string[] = [];
 
 beforeAll(async () => {
   // Pengaman: tes hanya boleh menulis ke folder temp, tidak pernah ke storage/ asli
@@ -175,6 +177,14 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Pelanggan, pembayaran, WO & lead uji dihapus lagi supaya tidak mengganggu file tes lain yang
+  // memakai database yang sama (mis. jumlah lead di leads.test.ts, pencarian nomor di whatsapp.test.ts).
+  const leadIds = [ids.lead, ...extraLeadIds];
+  await db.delete(attachments).where(inArray(attachments.ownerId, [ids.customer, ids.payment, ids.workOrder, ...leadIds]));
+  await db.delete(payments).where(eq(payments.id, ids.payment));
+  await db.delete(workOrders).where(eq(workOrders.id, ids.workOrder));
+  await db.delete(leads).where(inArray(leads.id, leadIds));
+  await db.delete(customers).where(eq(customers.id, ids.customer));
   await rm(STORAGE_DIR, { recursive: true, force: true });
   await pool.end();
 });
@@ -319,6 +329,7 @@ describe("lampiran: upload", () => {
 
   it("sales hanya bisa mengakses lampiran lead miliknya (lead orang lain -> 404)", async () => {
     const [other] = await db.insert(leads).values({ source: "admin", name: "Calon Pelanggan Lain", phone: "081200000003" }).returning();
+    extraLeadIds.push(other!.id);
     const file = { data: JPEG, name: "rumah.jpg", type: "image/jpeg" };
     const up = await admin.upload({ ownerType: "lead", ownerId: other!.id, kind: "house", file });
     expect(up.status).toBe(201);

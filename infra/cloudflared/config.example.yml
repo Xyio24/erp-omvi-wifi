@@ -1,0 +1,37 @@
+# Contoh konfigurasi Cloudflare Tunnel (cloudflared) untuk OMVI ERP.
+#
+# Folder ini di-mount read-only ke container cloudflared sebagai /etc/cloudflared
+# (infra/docker-compose.prod.yml, profile "tunnel"). Token tunnel TIDAK disimpan di sini, tapi di
+# .env.production (CLOUDFLARE_TUNNEL_TOKEN). Jangan pernah commit token / file kredensial *.json.
+#
+# Ada dua cara mengatur rute hostname -> layanan (pilih salah satu):
+#
+# A. Dikelola dari dashboard (paling mudah, disarankan)
+#    1. Cloudflare Zero Trust -> Networks -> Tunnels -> Create a tunnel -> Cloudflared.
+#    2. Salin token dari perintah instalasi yang ditampilkan (bagian setelah "--token"), isi ke
+#       CLOUDFLARE_TUNNEL_TOKEN di .env.production. Abaikan perintah instalasinya.
+#    3. Tab "Public Hostname": hostname erp.example.com -> Service HTTP, URL caddy:80
+#    4. File ini TIDAK perlu disalin (aturan dari dashboard yang dipakai).
+#
+# B. Dikelola dari file ini (locally-managed)
+#    1. Di laptop/admin: cloudflared tunnel login; cloudflared tunnel create omvi-erp
+#       cloudflared tunnel route dns omvi-erp erp.example.com
+#       cloudflared tunnel token omvi-erp   -> isi ke CLOUDFLARE_TUNNEL_TOKEN
+#    2. Di server: cp infra/cloudflared/config.example.yml infra/cloudflared/config.yml
+#       lalu ganti hostname di bawah. config.yml di-gitignore.
+#
+# Setelah itu: COMPOSE_PROFILES=tunnel di .env.production, lalu ./infra/prod.sh up -d
+# Pastikan SITE_ADDRESS=:80 (Caddy HTTP polos; HTTPS diurus Cloudflare) dan
+# BETTER_AUTH_URL / WEB_ORIGIN = https://erp.example.com
+
+# Tidak perlu `tunnel:` / `credentials-file:` karena cloudflared berjalan dengan token.
+ingress:
+  - hostname: erp.example.com
+    # Nama service docker compose; lalu lintas tetap di jaringan internal Docker
+    service: http://caddy:80
+    originRequest:
+      connectTimeout: 10s
+      # Upload foto dari lapangan bisa lambat
+      keepAliveTimeout: 90s
+  # Wajib ada aturan terakhir tanpa hostname
+  - service: http_status:404

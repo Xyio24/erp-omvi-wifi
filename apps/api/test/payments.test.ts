@@ -22,6 +22,7 @@ import {
 } from "@omvi/db/schema";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
+import { recordPayment } from "../src/services/payments";
 import { db, pool } from "../src/db";
 import { webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
@@ -484,6 +485,28 @@ describe("kasir: idempoten & bersamaan", () => {
     const other = await makeSubscription({});
     expect((await pay(kasir, { subscriptionId: other.subscriptionId, method: "cash" }, key)).status).toBe(409);
     expect((await loadSub(other.subscriptionId)).nextDueDate).toBe(addDays(today, 5));
+  });
+
+  it("pembayaran terakhir mengikuti urutan pencatatan, bukan awal transaksi atau tanggal bayar", async () => {
+    const s = await makeSubscription({ nextDueDate: addDays(today, 5) });
+    const actor: Parameters<typeof recordPayment>[1]["actor"] = { userId: null, label: "Uji", staffId: null };
+    // Dua pembayaran di satu transaksi (createdAt = now() akan sama); yang kedua diberi tanggal bayar lebih awal
+    const ids = await db.transaction(async (tx) => {
+      const a = await recordPayment(tx, { subscriptionId: s.subscriptionId, method: "cash", source: "cashier", actor, paidAt: new Date() });
+      const b = await recordPayment(tx, {
+        subscriptionId: s.subscriptionId,
+        method: "cash",
+        source: "cashier",
+        actor,
+        paidAt: new Date(Date.now() - 3_600_000),
+      });
+      return [a.payment.id, b.payment.id] as const;
+    });
+    const [first, second] = ids;
+    const blocked = await admin(`/api/payments/${first}/void`, { method: "POST", body: { reason: "Uji urutan" } });
+    expect(blocked.status).toBe(409);
+    const ok = await admin(`/api/payments/${second}/void`, { method: "POST", body: { reason: "Uji urutan" } });
+    expect(ok.status).toBe(200);
   });
 
   it("klik ganda bersamaan dengan kunci sama: hanya satu pembayaran", async () => {

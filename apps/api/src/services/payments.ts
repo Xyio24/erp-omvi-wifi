@@ -33,7 +33,7 @@ import {
   type PaymentMethod,
   type PaymentPlan,
 } from "@omvi/core";
-import { and, asc, desc, eq, isNull, type DbOrTx } from "@omvi/db";
+import { and, asc, desc, eq, isNull, sql, type DbOrTx } from "@omvi/db";
 import {
   cashAccounts,
   cashTransactions,
@@ -227,6 +227,9 @@ export async function recordPayment(tx: DbOrTx, input: RecordPaymentInput): Prom
       method: input.method,
       cashAccountId: account.id,
       paidAt,
+      // clock_timestamp() (bukan defaultNow = awal transaksi): urutan "pembayaran terakhir" mengikuti
+      // urutan penguncian layanan, jadi pembayaran bersamaan tetap bisa dibatalkan dari yang terakhir.
+      createdAt: sql`clock_timestamp()`,
       proofDate: input.proofDate ?? null,
       periodStart: plan.periodStart,
       periodEnd: plan.periodEnd,

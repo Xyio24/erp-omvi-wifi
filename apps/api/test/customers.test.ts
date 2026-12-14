@@ -754,6 +754,22 @@ describe("layanan: pindah port & ID tidak pernah dipakai ulang", () => {
   });
 });
 
+describe("layanan: pemesanan port bersamaan", () => {
+  it("dua permintaan serentak untuk port yang sama: satu berhasil, satu ditolak dengan pesan ramah", async () => {
+    const names = ["Pelanggan Contoh Serentak A", "Pelanggan Contoh Serentak B"];
+    const results = await Promise.all(names.map((n) => create(admin, newCustomer(n, odp4.port(7)))));
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const rejected = results.find((r) => r.status === 409)!;
+    // Bergantung urutan: ditolak oleh pengecekan port, pratinjau ID, unique index port
+    // (subscriptions_odp_port_live) atau unique ID (customers_code_unique); semuanya pesan ramah
+    expect(rejected.data.error).toMatch(/sudah (pernah )?dipakai/);
+    const rows = await db.select({ id: customers.id }).from(customers).where(inArray(customers.name, names));
+    expect(rows).toHaveLength(1);
+    const live = await db.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.odpPortId, odp4.port(7)));
+    expect(live).toHaveLength(1);
+  });
+});
+
 describe("peta: layer pelanggan", () => {
   it("warna status, ODP & port, garis ODP -> rumah hanya bila keduanya punya titik", async () => {
     const fc = await j(admin("/api/map/features?layers=customers,links"));

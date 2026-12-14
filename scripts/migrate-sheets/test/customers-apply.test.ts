@@ -5,7 +5,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { and, count, createDb, createSecretBox, eq, inArray, type DbOrTx } from "@omvi/db";
+import { and, count, createDb, createSecretBox, eq, inArray, seedDatabase, type Db, type DbOrTx } from "@omvi/db";
 import {
   areas,
   attachments,
@@ -47,6 +47,9 @@ class Rollback extends Error {}
 async function inRollback(fn: (tx: DbOrTx) => Promise<void>) {
   await expect(
     conn!.db.transaction(async (tx) => {
+      // Data referensi (paket, model ONT) diisi di transaksi yang sama: database CI hanya dimigrasi,
+      // tidak di-seed. Idempoten, dan ikut di-rollback bersama data uji.
+      await seedDatabase(tx as unknown as Db);
       await fn(tx);
       throw new Rollback();
     }),

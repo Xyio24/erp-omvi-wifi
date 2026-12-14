@@ -29,6 +29,13 @@
       "when": 1797199738826,
       "tag": "0003_whatsapp_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797232285027,
+      "tag": "0004_payments_cashier",
+      "breakpoints": true
     }
   ]
 }

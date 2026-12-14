@@ -115,9 +115,8 @@ export class RouterOsClient implements RouterOsExecutor {
   readonly #connectTimeoutMs: number;
   readonly #commandTimeoutMs: number;
   readonly #decoder: SentenceDecoder;
+  /** Perintah yang menunggu balasan, per .tag. Balasan untuk tag lain (timeout, /cancel) dibuang. */
   readonly #pending = new Map<string, Pending>();
-  /** Tag perintah yang sudah ditinggalkan (timeout/cancel): balasan susulannya dibuang. */
-  readonly #abandoned = new Set<string>();
   #socket: Socket | undefined;
   #state: State = "connecting";
   #closeError: RouterOsError | undefined;
@@ -382,7 +381,6 @@ export class RouterOsClient implements RouterOsExecutor {
     const pending = this.#pending.get(tag);
     if (!pending) return;
     this.#pending.delete(tag);
-    this.#abandoned.add(tag);
     pending.reject(
       new RouterOsTimeoutError(
         "command",
@@ -393,9 +391,7 @@ export class RouterOsClient implements RouterOsExecutor {
     // Minta router menghentikan perintah itu. Balasan perintah lama & /cancel dibuang.
     const socket = this.#socket;
     if (this.#state === "open" && socket) {
-      const cancelTag = this.#allocateTag();
-      this.#abandoned.add(cancelTag);
-      socket.write(encodeSentence(["/cancel", `=tag=${tag}`, `.tag=${cancelTag}`], this.#encoding));
+      socket.write(encodeSentence(["/cancel", `=tag=${tag}`, `.tag=${this.#allocateTag()}`], this.#encoding));
     }
   }
 
@@ -428,10 +424,8 @@ export class RouterOsClient implements RouterOsExecutor {
     // Semua perintah kita ber-tag; balasan tanpa tag tidak punya pemilik.
     if (tag === undefined) return;
     const pending = this.#pending.get(tag);
-    if (!pending) {
-      if (reply.type === "!done") this.#abandoned.delete(tag);
-      return;
-    }
+    // Tag tidak dikenal: balasan susulan perintah yang sudah timeout, atau balasan /cancel.
+    if (!pending) return;
     switch (reply.type) {
       case "!re":
         pending.records.push(reply.attributes);
@@ -487,7 +481,6 @@ export class RouterOsClient implements RouterOsExecutor {
     this.#closeError = error ?? new RouterOsDisconnectedError("Koneksi ke router sudah ditutup");
     const pending = [...this.#pending.values()];
     this.#pending.clear();
-    this.#abandoned.clear();
     for (const p of pending) {
       clearTimeout(p.timer);
       p.reject(this.#closeError);

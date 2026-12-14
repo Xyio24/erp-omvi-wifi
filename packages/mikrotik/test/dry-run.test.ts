@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { DRY_RUN_ID_PREFIX, DryRunExecutor, MikrotikApi, RouterOsArgumentError, type RouterOsExecutor } from "../src";
-import { connectTo, settle, startSimulator } from "./helpers";
+import {
+  DRY_RUN_ID_PREFIX,
+  DryRunExecutor,
+  MikrotikApi,
+  RouterOsArgumentError,
+  runMikrotik,
+  WriteRecorder,
+  type MikrotikMode,
+  type RouterOsExecutor,
+} from "../src";
+import { connectTo, settle, startSimulator, unusedPort } from "./helpers";
 
 describe("DryRunExecutor (data sintetis)", () => {
   it("isolir dry-run: alur lengkap tercatat, hasil ditandai dry-run", async () => {
@@ -151,5 +160,76 @@ describe("DryRunExecutor dengan baca dari router (pratinjau akurat)", () => {
     await dry.execute({ command: "/interface/monitor-traffic", attrs: { interface: "ether1" } });
     expect(calls).toEqual([]);
     expect(dry.recorded.map((c) => c.kind)).toEqual(["write", "write", "write", "write"]);
+  });
+});
+
+describe("runMikrotik: dry-run adalah bawaan", () => {
+  async function setup() {
+    const sim = await startSimulator();
+    sim.addProfile({ name: "PAKET-10M" });
+    sim.addProfile({ name: "ISOLIR" });
+    const secretId = sim.addSecret({ name: "PLG-001", password: "sandi-uji", profile: "PAKET-10M" });
+    sim.connectSession("PLG-001");
+    return { sim, secretId };
+  }
+
+  it("tanpa mode: dry-run tanpa koneksi sama sekali", async () => {
+    // Port tertutup: bila ada upaya koneksi, pemanggilan ini akan gagal.
+    const connection = { host: "127.0.0.1", port: await unusedPort(), tls: false, username: "api-uji", password: "x" };
+    const run = await runMikrotik(connection, {}, (api) => api.isolate("PLG-001", "ISOLIR"));
+    expect(run.mode).toBe("dry_run");
+    expect(run.result).toMatchObject({ status: "ok", dryRun: true });
+    expect(run.writes).toEqual([`/ppp/secret/set =.id=${DRY_RUN_ID_PREFIX}1 =profile=ISOLIR`, `/ppp/active/remove =.id=${DRY_RUN_ID_PREFIX}2`]);
+  });
+
+  it("dry-run + readFromRouter: pratinjau dengan .id asli, router tidak berubah, koneksi ditutup", async () => {
+    const { sim, secretId } = await setup();
+    const run = await runMikrotik(sim.clientOptions(), { readFromRouter: true }, (api) => api.isolate("PLG-001", "ISOLIR"));
+    expect(run.mode).toBe("dry_run");
+    expect(run.result).toMatchObject({ status: "ok", dryRun: true, previousProfile: "PAKET-10M" });
+    expect(run.writes[0]).toBe(`/ppp/secret/set =.id=${secretId} =profile=ISOLIR`);
+    expect(sim.secret("PLG-001")?.profile).toBe("PAKET-10M");
+    expect(sim.sessions()).toHaveLength(1);
+    expect(sim.commands("/quit")).toHaveLength(1);
+  });
+
+  it("live: perintah dikirim & dicatat (password disamarkan)", async () => {
+    const { sim, secretId } = await setup();
+    const run = await runMikrotik(sim.clientOptions(), { mode: "live" }, async (api) => {
+      await api.pppSecret.set("PLG-001", { password: "sandi-baru-uji" });
+      return api.isolate("PLG-001", "ISOLIR");
+    });
+    expect(run.mode).toBe("live");
+    expect(run.result).toMatchObject({ status: "ok", dryRun: false, sessionsRemoved: 1 });
+    expect(sim.secret("PLG-001")).toMatchObject({ profile: "ISOLIR", password: "sandi-baru-uji" });
+    expect(run.writes).toEqual([
+      `/ppp/secret/set =.id=${secretId} =password=***`,
+      `/ppp/secret/set =.id=${secretId} =profile=ISOLIR`,
+      expect.stringMatching(/^\/ppp\/active\/remove =\.id=\*[0-9A-F]+$/),
+    ]);
+    expect(run.writes.join("\n")).not.toContain("sandi-baru-uji");
+  });
+
+  it("mode tidak dikenal ditolak", async () => {
+    const connection = { host: "127.0.0.1", tls: false, username: "api-uji", password: "x" };
+    const error = await settle(runMikrotik(connection, { mode: "langsung" as MikrotikMode }, async () => 1));
+    expect(error).toBeInstanceOf(RouterOsArgumentError);
+  });
+
+  it("WriteRecorder meneruskan semua perintah, hanya mencatat yang tulis", async () => {
+    const calls: string[] = [];
+    const inner: RouterOsExecutor = {
+      mode: "live",
+      async execute(command) {
+        calls.push(command.command);
+        return { records: [], done: {} };
+      },
+    };
+    const recorder = new WriteRecorder(inner);
+    expect(recorder.mode).toBe("live");
+    await recorder.execute({ command: "/ppp/secret/print" });
+    await recorder.execute({ command: "/ppp/secret/add", attrs: { name: "PLG-009", password: "rahasia" } });
+    expect(calls).toEqual(["/ppp/secret/print", "/ppp/secret/add"]);
+    expect(recorder.writes).toEqual(["/ppp/secret/add =name=PLG-009 =password=***"]);
   });
 });

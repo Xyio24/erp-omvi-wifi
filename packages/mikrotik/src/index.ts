@@ -4,15 +4,14 @@
  * Pemakaian:
  *
  *   // Bawaan untuk aksi perangkat: dry-run (hanya mencatat perintah, tidak menyentuh router).
- *   const dry = new DryRunExecutor();
- *   const result = await new MikrotikApi(dry).isolate("PLG001", "ISOLIR");
- *   dry.preview(); // ["/ppp/secret/set =.id=*DRY1 =profile=ISOLIR", "/ppp/active/remove =.id=*DRY2"]
+ *   const { result, writes } = await runMikrotik(conn, {}, (api) => api.isolate("PLG001", "ISOLIR"));
+ *   writes; // ["/ppp/secret/set =.id=*DRY1 =profile=ISOLIR", "/ppp/active/remove =.id=*DRY2"]
  *
  *   // Live (hanya bila mode live sudah diaktifkan pemilik): TLS + pin sidik jari sertifikat router.
- *   await withRouterOs(
- *     { host, username, password, tls: { fingerprint256 } },
- *     (api) => api.restore("PLG001", "PAKET-10M"),
- *   );
+ *   const conn = { host, username, password, tls: { fingerprint256 } };
+ *   await runMikrotik(conn, { mode: "live" }, (api) => api.restore("PLG001", "PAKET-10M"));
+ *
+ *   // Tingkat rendah: new MikrotikApi(new DryRunExecutor()) atau withRouterOs(conn, fn).
  *
  * Simulator RouterOS untuk tes ada di "@omvi/mikrotik/testing".
  */
@@ -59,5 +58,13 @@ export * from "./interfaces";
 export * from "./system";
 export * from "./hotspot";
 export * from "./isolation";
-export { MikrotikApi, withRouterOs } from "./api";
+export {
+  MikrotikApi,
+  runMikrotik,
+  withRouterOs,
+  WriteRecorder,
+  type MikrotikMode,
+  type MikrotikRunOptions,
+  type MikrotikRunResult,
+} from "./api";
 export { parseBool, parseDuration, parseNumber } from "./values";

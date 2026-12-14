@@ -458,6 +458,20 @@ Worker yang sama juga menjalankan antrean `network-actions` (isolir, buka isolir
 PPPoE di MikroTik). Bawaannya dry-run: perintah tulis hanya dicatat sampai owner mematikan dry-run
 dan mengaktifkan mode live per router (lihat `docs/mikrotik.md`).
 
+Sejak gelombang 3 worker yang sama (tanpa service baru) juga menjalankan:
+
+- antrean `billing-jobs`: job harian penagihan zona Asia/Jakarta (isolir jatuh tempo hanya bila
+  **Pengaturan → Isolir** bermode otomatis, reminder H-n, kandidat cabut). Jadwalnya dibaca dari
+  pengaturan `billing_jobs` dan `reminders` tiap 60 detik tanpa restart; riwayat di tabel `job_runs`
+  dan menu **Penagihan → Riwayat job**. Isolir otomatis tetap lewat antrean `network-actions`.
+- antrean `olt-actions`: provisioning ONU, reboot/WiFi/hapus ONU, dan rotasi password PPPoE lewat
+  telnet/SSH ke OLT ZTE di LAN (jaringan `edge`). Bawaannya dry-run: perintah hanya dicatat sampai
+  owner mematikan `zte.dryRun` di Pengaturan **dan** menyalakan mode live per OLT. Worker butuh
+  `OMVI_ENCRYPTION_KEY` yang sama dengan API (kredensial OLT & password PPPoE baru terenkripsi).
+  Langkah router pada rotasi tetap lewat `network-actions` (`sync_secret`), setelah ONU terverifikasi.
+
+Semua antrean berbagi heartbeat dan berhenti rapi saat container dihentikan (`stop_grace_period` 30 dtk).
+
 ### Poller NOC
 
 Service `poller` (apps/poller, image yang sama dengan api, command

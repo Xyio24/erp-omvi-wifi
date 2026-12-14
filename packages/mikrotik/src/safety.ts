@@ -3,7 +3,7 @@
  * ada jalur lain di MikrotikApi.
  *
  * 1. Daftar putih tulis (kode, bukan konvensi): hanya /ppp/secret (add, set, enable, disable),
- *    /ppp/active (remove), dan /ip/hotspot/user. Path lain (/ip/address, /ip/route, /ip/firewall,
+ *    /ppp/active (remove), dan /ip/hotspot/user (hanya add dan disable). Path lain (/ip/address, /ip/route, /ip/firewall,
  *    /interface, /ip/pool, /system, skrip, scheduler, ...) hanya boleh dibaca. /ppp/secret/remove
  *    TIDAK ada: secret tidak pernah dihapus (berhenti = nonaktifkan + putus sesi).
  * 2. Atribut juga dibatasi per perintah: secret tidak boleh diganti namanya dan local-address /
@@ -36,11 +36,10 @@ const WRITE_RULES: Readonly<Record<string, WriteRule>> = {
   "/ppp/secret/enable": ID_ONLY,
   "/ppp/secret/disable": ID_ONLY,
   "/ppp/active/remove": ID_ONLY,
+  // Hotspot: hanya tambah user baru dan nonaktifkan. TIDAK ada remove/set/enable sampai modul hotspot
+  // punya penanda kepemilikan (seperti omvi:<kode> pada secret PPP); menghapus user = nonaktifkan saja.
   "/ip/hotspot/user/add": { attrs: HOTSPOT_ATTRS, required: ["name"] },
-  "/ip/hotspot/user/set": { attrs: [".id", ...HOTSPOT_ATTRS.filter((a) => a !== "name")], required: [".id"] },
-  "/ip/hotspot/user/enable": ID_ONLY,
   "/ip/hotspot/user/disable": ID_ONLY,
-  "/ip/hotspot/user/remove": ID_ONLY,
 };
 
 /** Path perintah tulis yang diizinkan (untuk dokumentasi & tes). */

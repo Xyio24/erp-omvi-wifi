@@ -113,12 +113,15 @@ export class HotspotUserApi {
     return done.ret ?? "";
   }
 
-  /** Hapus user. false bila tidak ditemukan. Nama ganda di beberapa server tanpa `server` -> error. */
-  async remove(name: string, server?: string): Promise<boolean> {
+  /**
+   * Nonaktifkan user (ERP tidak pernah menghapus user hotspot: daftar izin tulis menolak remove).
+   * false bila tidak ditemukan. Nama ganda di beberapa server tanpa `server` -> error.
+   */
+  async disable(name: string, server?: string): Promise<boolean> {
     const user = await this.get(name, server);
     if (!user) return false;
     const id = requireItemId(user.id, ".id user hotspot");
-    await this.executor.execute({ command: "/ip/hotspot/user/remove", attrs: { ".id": id } });
+    await this.executor.execute({ command: "/ip/hotspot/user/disable", attrs: { ".id": id } });
     return true;
   }
 }

@@ -285,7 +285,7 @@ describe("interface & system (NOC)", () => {
 });
 
 describe("hotspotUser", () => {
-  it("add / list / get / remove", async () => {
+  it("add / list / get / disable", async () => {
     const { sim, api } = await setup();
     const id = await api.hotspotUser.add({
       name: "VCR-0001",
@@ -316,9 +316,12 @@ describe("hotspotUser", () => {
     expect(await settle(api.hotspotUser.add({ name: "VCR-0001" }))).toBeInstanceOf(RouterOsTrapError);
     expect(await settle(api.hotspotUser.add({ name: "VCR-0002", limitBytesTotal: -1 }))).toBeInstanceOf(RouterOsArgumentError);
 
-    expect(await api.hotspotUser.remove("VCR-0001")).toBe(true);
-    expect(await api.hotspotUser.remove("VCR-0001")).toBe(false);
-    expect(sim.items("/ip/hotspot/user")).toEqual([]);
+    // ERP tidak pernah menghapus user hotspot: hanya dinonaktifkan, user tetap ada di router
+    expect(await api.hotspotUser.disable("VCR-0001")).toBe(true);
+    expect(await api.hotspotUser.disable("TIDAK-ADA")).toBe(false);
+    expect(sim.items("/ip/hotspot/user")).toHaveLength(1);
+    expect((await api.hotspotUser.get("VCR-0001"))?.disabled).toBe(true);
+    expect(sim.commands().some((w) => w[0] === "/ip/hotspot/user/remove")).toBe(false);
   });
 
   it("nama unik per server: nama ganda tanpa server ditolak, dengan server tepat sasaran", async () => {
@@ -329,18 +332,19 @@ describe("hotspotUser", () => {
     expect(await settle(api.hotspotUser.add({ name: "VCR-0001", server: "hotspot1" }))).toBeInstanceOf(RouterOsTrapError);
 
     expect(await settle(api.hotspotUser.get("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
-    expect(await settle(api.hotspotUser.remove("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
+    expect(await settle(api.hotspotUser.disable("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
     expect(sim.items("/ip/hotspot/user")).toHaveLength(2);
 
     expect(await api.hotspotUser.get("VCR-0001", "hotspot2")).toMatchObject({ id: site2, server: "hotspot2" });
     expect(await api.hotspotUser.get("VCR-0001", "hotspot3")).toBeNull();
-    expect(await api.hotspotUser.remove("VCR-0001", "hotspot2")).toBe(true);
-    expect(sim.items("/ip/hotspot/user").map((u) => [u[".id"], u.server])).toEqual([[site1, "hotspot1"]]);
+    expect(await api.hotspotUser.disable("VCR-0001", "hotspot2")).toBe(true);
+    expect(sim.items("/ip/hotspot/user").map((u) => [u[".id"], u.server, u.disabled])).toEqual([
+      [site1, "hotspot1", "false"],
+      [site2, "hotspot2", "true"],
+    ]);
 
-    // Tinggal satu: tanpa server pun tidak ambigu.
-    expect((await api.hotspotUser.get("VCR-0001"))?.id).toBe(site1);
-    expect(await api.hotspotUser.remove("VCR-0001")).toBe(true);
-    expect(sim.items("/ip/hotspot/user")).toEqual([]);
+    // Server hotspot1 tidak tersentuh oleh aksi di hotspot2
+    expect((await api.hotspotUser.get("VCR-0001", "hotspot1"))?.disabled).toBe(false);
   });
 });
 

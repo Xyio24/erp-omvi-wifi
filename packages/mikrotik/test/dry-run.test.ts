@@ -84,19 +84,19 @@ describe("DryRunExecutor (data sintetis)", () => {
     expect(dry.recorded.every((c) => c.kind === "read")).toBe(true);
   });
 
-  it("hotspot & enable/disable/remove juga hanya dicatat", async () => {
+  it("hotspot & enable/disable juga hanya dicatat", async () => {
     const dry = new DryRunExecutor();
     const api = new MikrotikApi(dry);
     await api.hotspotUser.add({ name: "VCR-0001", password: "1234", limitUptime: "3h" });
-    await api.hotspotUser.remove("VCR-0001");
-    expect(await api.hotspotUser.remove("VCR-0002", "hotspot1")).toBe(true);
+    await api.hotspotUser.disable("VCR-0001");
+    expect(await api.hotspotUser.disable("VCR-0002", "hotspot1")).toBe(true);
     expect(dry.recorded.at(-2)?.command.where).toEqual({ name: "VCR-0002", server: "hotspot1" });
     await api.pppSecret.disable("PLG-004");
     await api.pppSecret.enable("PLG-004");
     expect(dry.preview().map((line) => line.split(" ")[0])).toEqual([
       "/ip/hotspot/user/add",
-      "/ip/hotspot/user/remove",
-      "/ip/hotspot/user/remove",
+      "/ip/hotspot/user/disable",
+      "/ip/hotspot/user/disable",
       "/ppp/secret/disable",
       "/ppp/secret/enable",
     ]);

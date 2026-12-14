@@ -38,7 +38,14 @@ describe("daftar putih tulis", () => {
     ok({ command: "/ppp/secret/disable", attrs: { ".id": "*1" } });
     ok({ command: "/ppp/active/remove", attrs: { ".id": "*F" } });
     ok({ command: "/ip/hotspot/user/add", attrs: { name: "tamu", password: "x", profile: "default" } });
-    ok({ command: "/ip/hotspot/user/set", attrs: { ".id": "*2", disabled: "yes" } });
+    ok({ command: "/ip/hotspot/user/disable", attrs: { ".id": "*2" } });
+  });
+
+  it("user hotspot tidak pernah boleh dihapus atau diubah lewat set/enable (belum ada penanda kepemilikan)", () => {
+    refused({ command: "/ip/hotspot/user/remove", attrs: { ".id": "*2" } });
+    refused({ command: "/ip/hotspot/user/set", attrs: { ".id": "*2", disabled: "yes" } });
+    refused({ command: "/ip/hotspot/user/enable", attrs: { ".id": "*2" } });
+    expect(ALLOWED_WRITE_PATHS).not.toContain("/ip/hotspot/user/remove");
   });
 
   it("path di luar daftar ditolak (jaringan, firewall, interface, sistem, skrip)", () => {

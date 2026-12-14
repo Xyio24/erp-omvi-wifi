@@ -30,3 +30,4 @@ export * from "./optical";
 export * from "./dashboard";
 export * from "./tickets";
 export * from "./billing-jobs";
+export * from "./public-billing";

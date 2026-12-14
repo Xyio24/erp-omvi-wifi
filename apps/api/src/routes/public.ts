@@ -1,0 +1,194 @@
+/**
+ * Endpoint PUBLIK tanpa login (/api/public/*): data minimal untuk halaman isolir & "Cek tagihan".
+ *
+ *  - GET  /isolir        pelanggan dikenali dari IP sesi PPPoE terbaru, HANYA bila alamat pemanggil
+ *                        ada di PUBLIC_ISOLIR_TRUSTED_NETS (lihat lib/isolir-peer.ts). Header X-Forwarded-For
+ *                        dan sejenisnya tidak pernah dipakai di sini.
+ *  - POST /cek-tagihan   { customerCode, phoneLast4 }: data yang sama bila keduanya cocok; satu pesan
+ *                        error generik untuk semua kegagalan.
+ *
+ * Respons tidak memuat UUID internal, alamat, NIK, atau nomor HP; nama selalu disamarkan. Semua
+ * permintaan dibatasi lajunya per IP klien. Kegagalan dicatat tanpa data pribadi (lib/public-log.ts).
+ */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import {
+  adminWhatsappLink,
+  DEFAULT_PAYMENT_INSTRUCTIONS,
+  ISOLIR_SESSION_MAX_AGE_MS,
+  maskCustomerName,
+  normalizeCustomerCode,
+  phoneLast4,
+  publicBill,
+  todayLocal,
+  type PublicBill,
+} from "@omvi/core";
+import { and, desc, eq, gte, ne, sql } from "@omvi/db";
+import { customers, packages, subscriptions, trafficSamples } from "@omvi/db/schema";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { z } from "zod";
+import { db } from "../db";
+import { env } from "../env";
+import { parseTrustedProxies } from "../lib/client-ip";
+import { ISOLIR_PEER_HEADER, parseIsolirNets, resolveIsolirCaller } from "../lib/isolir-peer";
+import { logPublicFailure } from "../lib/public-log";
+import { rateLimit, rateLimitStore } from "../lib/rate-limit";
+import { peerAddress } from "../lib/request-ip";
+import { v } from "../lib/validate";
+import type { AppEnv } from "../types";
+import { getSettingOrDefault } from "./settings";
+
+const isolirNets = parseIsolirNets(env.PUBLIC_ISOLIR_TRUSTED_NETS);
+const isolirProxies = parseTrustedProxies(env.PUBLIC_ISOLIR_PROXIES);
+
+export const CEK_TAGIHAN_ERROR = "Data tidak ditemukan. Periksa ID pelanggan dan 4 digit terakhir nomor HP Anda, atau hubungi admin.";
+/** Batas laju (per IP klien). Ketat: halaman ini bisa dipakai menebak 4 digit nomor HP. */
+export const PUBLIC_LIMITS = {
+  isolir: { limit: 60, windowSec: 60 },
+  cekTagihan: { limit: 10, windowSec: 300 },
+  /** Kegagalan per ID pelanggan (semua IP) supaya tebakan terdistribusi tetap tertahan. */
+  cekTagihanPerId: { limit: 10, windowSec: 3600 },
+} as const;
+
+const cekTagihanBody = z.object({
+  customerCode: z.string().trim().min(1, "ID pelanggan wajib diisi").max(40),
+  phoneLast4: z.string().trim().regex(/^\d{4}$/, "Isi 4 digit terakhir nomor HP"),
+});
+
+interface ServiceRow {
+  status: string;
+  isFasum: boolean;
+  nextDueDate: string | null;
+  packageName: string;
+  packagePrice: number;
+}
+
+const serviceColumns = {
+  status: subscriptions.status,
+  isFasum: subscriptions.isFasum,
+  nextDueDate: subscriptions.nextDueDate,
+  packageName: packages.name,
+  packagePrice: packages.price,
+};
+
+const toBill = (row: ServiceRow, today: string): PublicBill =>
+  publicBill({ ...row, today });
+
+async function publicContext(customerCode: string | null) {
+  const company = await getSettingOrDefault("company", { name: "OMVI NET", bankInfo: "", phone: "", adminWhatsapp: "" });
+  const payment = await getSettingOrDefault("payment_instructions", { ...DEFAULT_PAYMENT_INSTRUCTIONS });
+  return {
+    company: { name: company.name, phone: company.phone || null },
+    payment,
+    whatsappUrl: adminWhatsappLink(company.adminWhatsapp, customerCode, company.name),
+  };
+}
+
+/** Pelanggan dari sesi PPPoE terbaru dengan IP ini (sampel poller), atau null. */
+async function findByIsolirIp(ip: string) {
+  const since = new Date(Date.now() - ISOLIR_SESSION_MAX_AGE_MS);
+  const [hit] = await db
+    .select({ subscriptionId: trafficSamples.subscriptionId })
+    .from(trafficSamples)
+    .where(and(eq(trafficSamples.ipAddress, ip), eq(trafficSamples.online, true), gte(trafficSamples.time, since)))
+    .orderBy(desc(trafficSamples.time))
+    .limit(1);
+  if (!hit) return null;
+  // IP bisa berpindah ke pelanggan lain: sampel terbaru layanan itu harus masih online dengan IP yang sama
+  const [latest] = await db
+    .select({ ip: trafficSamples.ipAddress, online: trafficSamples.online })
+    .from(trafficSamples)
+    .where(eq(trafficSamples.subscriptionId, hit.subscriptionId))
+    .orderBy(desc(trafficSamples.time))
+    .limit(1);
+  if (!latest?.online || latest.ip !== ip) return null;
+  const [row] = await db
+    .select({ code: customers.code, name: customers.name, ...serviceColumns })
+    .from(subscriptions)
+    .innerJoin(customers, eq(customers.id, subscriptions.customerId))
+    .innerJoin(packages, eq(packages.id, subscriptions.packageId))
+    .where(and(eq(subscriptions.id, hit.subscriptionId), ne(subscriptions.status, "terminated")));
+  return row ?? null;
+}
+
+const sha256 = (s: string) => createHash("sha256").update(s).digest();
+const sameDigits = (a: string, b: string) => timingSafeEqual(sha256(a), sha256(b));
+
+export const publicRoutes = new Hono<AppEnv>()
+  .use("*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+  })
+
+  .get("/isolir", rateLimit({ name: "isolir", ...PUBLIC_LIMITS.isolir }), async (c) => {
+    const caller = resolveIsolirCaller({
+      peer: peerAddress(c),
+      peerHeader: c.req.header(ISOLIR_PEER_HEADER),
+      proxies: isolirProxies,
+      nets: isolirNets,
+    });
+    const found = caller ? await findByIsolirIp(caller) : null;
+    const ctx = await publicContext(found?.code ?? null);
+    const today = todayLocal();
+    return c.json({
+      ...ctx,
+      recognized: found !== null,
+      customer: found ? { name: maskCustomerName(found.name), code: found.code } : null,
+      services: found ? [toBill(found, today)] : [],
+      today,
+    });
+  })
+
+  .post(
+    "/cek-tagihan",
+    rateLimit({ name: "cek-tagihan", ...PUBLIC_LIMITS.cekTagihan }),
+    bodyLimit({ maxSize: 2048, onError: (c) => c.json({ error: "Badan permintaan terlalu besar" }, 413) }),
+    v("json", cekTagihanBody),
+    async (c) => {
+      const { customerCode, phoneLast4: given } = c.req.valid("json");
+      const code = normalizeCustomerCode(customerCode);
+      const idKey = `cek-tagihan-id:${sha256(code).toString("hex").slice(0, 32)}`;
+
+      // Terlalu banyak tebakan gagal untuk ID ini (dari IP mana pun): tahan, jawaban sama dengan gagal biasa
+      const failures = await rateLimitStore().peek(idKey);
+      if (failures.count >= PUBLIC_LIMITS.cekTagihanPerId.limit) {
+        logPublicFailure("cek_tagihan", "dibatasi_per_id");
+        return c.json({ error: CEK_TAGIHAN_ERROR }, 404);
+      }
+
+      const [customer] = await db
+        .select({ id: customers.id, code: customers.code, name: customers.name, phone: customers.phone })
+        .from(customers)
+        .where(sql`upper(${customers.code}) = ${code}`);
+      // Pembanding selalu dijalankan (pelanggan tidak ada = bandingkan dengan nilai acak) supaya waktu
+      // respons tidak membocorkan apakah ID pelanggan ada
+      const expected = (customer ? phoneLast4(customer.phone) : null) ?? randomBytes(4).toString("hex");
+      const digitsMatch = sameDigits(given, expected);
+
+      const services = customer && digitsMatch
+        ? await db
+            .select(serviceColumns)
+            .from(subscriptions)
+            .innerJoin(packages, eq(packages.id, subscriptions.packageId))
+            .where(and(eq(subscriptions.customerId, customer.id), ne(subscriptions.status, "terminated")))
+            .orderBy(subscriptions.createdAt)
+        : [];
+
+      if (!customer || !digitsMatch || !services.length) {
+        await rateLimitStore().hit(idKey, PUBLIC_LIMITS.cekTagihanPerId.windowSec);
+        logPublicFailure("cek_tagihan", "tidak_cocok");
+        return c.json({ error: CEK_TAGIHAN_ERROR }, 404);
+      }
+
+      const ctx = await publicContext(customer.code);
+      const today = todayLocal();
+      return c.json({
+        ...ctx,
+        customer: { name: maskCustomerName(customer.name), code: customer.code },
+        services: services.map((s) => toBill(s, today)),
+        today,
+      });
+    },
+  );
+

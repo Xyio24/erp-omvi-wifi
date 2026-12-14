@@ -1,10 +1,6 @@
 import { BUSINESS_TIMEZONE, formatDateId, isLocalDate } from "@omvi/core";
-import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
 
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+export { cn } from "./cn";
 
 /** Tanggal tanpa jam ("2026-12-07") -> "07 Des 2026". */
 export function formatDate(d: string | null | undefined): string {

@@ -1,4 +1,4 @@
-import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
+import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
 import { v } from "../lib/validate";
-import { requireRole } from "../middleware/auth";
+import { hasRole } from "../middleware/auth";
 import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
@@ -42,6 +42,21 @@ const ssidTemplate = z
     for (const message of ssidTemplateIssues(t)) ctx.addIssue({ code: "custom", message });
   });
 
+const accountText = (max: number) => z.string().trim().min(1, "Wajib diisi").max(max);
+/** Nomor rekening/e-wallet: angka (boleh spasi, titik, strip), tanpa huruf supaya tidak dipakai menyisipkan teks bebas. */
+const accountNumber = z.string().trim().regex(/^[0-9][0-9 .\-]{2,39}$/, "Nomor tidak valid (angka, spasi, titik, atau strip)");
+
+/** Cara pembayaran yang tampil di halaman publik (isolir & cek tagihan). */
+const paymentInstructions = z.object({
+  bankAccounts: z
+    .array(z.object({ bank: accountText(60), number: accountNumber, holder: accountText(80) }))
+    .max(PAYMENT_INSTRUCTIONS_LIMITS.maxAccounts),
+  ewallets: z
+    .array(z.object({ name: accountText(60), number: accountNumber, holder: accountText(80) }))
+    .max(PAYMENT_INSTRUCTIONS_LIMITS.maxAccounts),
+  note: z.string().trim().max(500).default(""),
+});
+
 /** Skema setiap kunci pengaturan. Kunci di luar daftar ini ditolak. */
 export const SETTING_SCHEMAS = {
   company: z.object({
@@ -51,6 +66,8 @@ export const SETTING_SCHEMAS = {
     /** Nomor WhatsApp admin untuk SSID hotspot "OMVI-{{nomor_admin}}" (tidak pernah di-hardcode). */
     adminWhatsapp,
   }),
+  /** Rekening & e-wallet pembayaran untuk halaman publik /isolir dan /cek-tagihan (kosong bawaan). */
+  payment_instructions: paymentInstructions,
   customer_id: z.object({
     strategy: z
       .string()
@@ -146,6 +163,9 @@ export const SETTING_SCHEMAS = {
   }),
 } as const;
 
+/** Kunci yang boleh diubah role selain owner/super admin (selebihnya khusus owner/super admin). */
+const ADMIN_WRITABLE_KEYS: readonly SettingKey[] = ["payment_instructions"];
+
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
 export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTING_SCHEMAS)[K]>;
 
@@ -171,10 +191,13 @@ export const settingsRoutes = new Hono<AuthedEnv>()
   .get("/customer-id-strategies", (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),
   )
-  .put("/:key", requireRole("owner", "super_admin"), v("param", keyParam), v("json", z.unknown()), async (c) => {
+  .put("/:key", v("param", keyParam), v("json", z.unknown()), async (c) => {
     const { key } = c.req.valid("param");
-    const value = SETTING_SCHEMAS[key].parse(c.req.valid("json"));
     const user = c.get("user");
+    if (!hasRole(user, ADMIN_WRITABLE_KEYS.includes(key) ? ["admin"] : [])) {
+      throw new HTTPException(403, { message: "Anda tidak punya akses untuk aksi ini" });
+    }
+    const value = SETTING_SCHEMAS[key].parse(c.req.valid("json"));
     const saved = await db.transaction(async (tx) => {
       const [before] = await tx.select().from(settings).where(eq(settings.key, key)).for("update");
       if (key === "mikrotik") await checkMikrotikSetting(tx, user, before?.value, value as SettingValue<"mikrotik">);

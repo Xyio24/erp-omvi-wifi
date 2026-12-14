@@ -5,7 +5,8 @@
   "description": "Aturan bisnis murni OMVI ERP (tanpa I/O): kode topologi, ID pelanggan, billing, isolir, template pesan, koordinat",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./public": "./src/public.ts"
   },
   "scripts": {
     "test": "vitest run",

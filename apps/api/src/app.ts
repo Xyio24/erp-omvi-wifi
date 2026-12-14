@@ -24,6 +24,7 @@ import { onuAssetRoutes } from "./routes/onu-assets";
 import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
 import { packageRoutes } from "./routes/packages";
+import { publicRoutes } from "./routes/public";
 import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
@@ -60,6 +61,8 @@ base
   })
   // Webhook dari layanan luar (WAHA): tanpa sesi, diverifikasi dengan HMAC di route-nya
   .route("/api/webhooks", webhookRoutes)
+  // Halaman publik (isolir & cek tagihan): tanpa sesi, data minimal, dibatasi laju (routes/public.ts)
+  .route("/api/public", publicRoutes)
   // Semua route di bawah ini wajib login
   .use("/api/*", sessionMiddleware, requireAuth);
 

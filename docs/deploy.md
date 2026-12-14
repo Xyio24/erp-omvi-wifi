@@ -61,7 +61,7 @@ Nginx Proxy Manager (NPM, di LAN) ── TLS berakhir di sini
 | `infra/docker-compose.prod.yml` | Definisi stack produksi |
 | `infra/prod.sh` | Pembungkus `docker compose` (selalu pakai ini) |
 | `infra/docker/Dockerfile` | Image `omvi/api` (API, migrasi, worker, poller) & `omvi/web` (Caddy + web) |
-| `infra/caddy/Caddyfile` | Web, reverse proxy `/api`, header keamanan, listener NPM & tunnel |
+| `infra/caddy/Caddyfile` | Web, reverse proxy `/api`, header keamanan, listener NPM, tunnel & halaman isolir (`:8082`) |
 | `.env.production.example` | Contoh konfigurasi; salinannya `.env.production` berisi rahasia |
 | `infra/cloudflared/config.example.yml` | Contoh aturan Cloudflare Tunnel (alternatif) |
 | `infra/server/setup.sh` | Persiapan server (firewall, Docker, folder, dll.) |
@@ -321,6 +321,46 @@ Cloudflare. Pilih salah satu per hostname (NPM **atau** tunnel), jangan keduanya
 Disarankan: Cloudflare SSL/TLS mode **Full**, **Always Use HTTPS**, dan Cloudflare Access.
 Alternatif tanpa dashboard (aturan di file, *locally-managed*): lihat
 `infra/cloudflared/config.example.yml`. Salinannya `infra/cloudflared/config.yml` di-gitignore.
+
+### 6.6 Halaman isolir & cek tagihan (publik, tanpa Cloudflare)
+
+Dua halaman dapat dibuka **tanpa login** (data minimal, nama disamarkan, dibatasi laju per IP):
+
+| Halaman | Path | Lewat mana |
+|---|---|---|
+| Cek tagihan (ID pelanggan + 4 digit HP) | `/cek-tagihan`, `POST /api/public/cek-tagihan` | Domain ERP biasa (NPM/Cloudflare) **atau** listener isolir |
+| Halaman isolir (pelanggan dikenali dari IP) | `/isolir`, `GET /api/public/isolir` | **Listener isolir Caddy `:8082`**, langsung dari LAN |
+
+Pelanggan yang diisolir tidak bisa memakai Cloudflare/NPM (internetnya dibatasi, DNS-nya bukan domain
+ERP), jadi MikroTik mengalihkan HTTP mereka ke listener Caddy **`:8082`** di server ERP. Listener ini:
+
+- dipublikasikan hanya ke IP LAN server (`ISOLIR_BIND`) dan **hanya melayani rentang PPPoE pelanggan**
+  (`ISOLIR_ALLOWED_NETS`); sumber lain dijawab `403` oleh Caddy sendiri (port Docker melewati ufw);
+- hanya meneruskan `/api/public/*` ke API (API lain tidak terjangkau dari sini), menyajikan halaman
+  `/isolir` dan `/cek-tagihan` beserta asetnya, dan mengalihkan path/host lain ke `/isolir`;
+- tidak pernah memercayai header IP klien: Caddy menulis **alamat TCP asli** ke header
+  `X-Omvi-Isolir-Peer` (selalu ditimpa di semua listener), dan API hanya membacanya dari peer Caddy
+  (`PUBLIC_ISOLIR_PROXIES=private`), lalu mencocokkannya dengan `PUBLIC_ISOLIR_TRUSTED_NETS`.
+  Alamat NPM, Docker, dan tunnel tidak pernah ada di daftar itu, sehingga lewat NPM/Cloudflare pemanggil
+  selalu dianggap tidak dikenal (halaman generik).
+
+Di `.env.production` (rentang contoh `192.0.2.0/24` = pool PPPoE pelanggan):
+
+```ini
+ISOLIR_BIND=192.0.2.10                  # IP LAN server ini (BUKAN 0.0.0.0)
+ISOLIR_PORT=8082
+ISOLIR_ALLOWED_NETS=192.0.2.0/24        # Caddy: dipisah spasi
+PUBLIC_ISOLIR_TRUSTED_NETS=192.0.2.0/24 # API: dipisah koma, harus rentang yang sama
+```
+
+Lalu `./infra/prod.sh up -d --wait`. Uji dari komputer dengan IP di rentang itu:
+`curl -i http://192.0.2.10:8082/isolir` harus `200`; dari IP lain `403`. Pada rute dari router ke
+server, **jangan** masquerade lalu lintas pelanggan menuju server ERP (IP sumber harus tetap IP
+pelanggan). Pengaturan MikroTik lengkap: [halaman-isolir.md](halaman-isolir.md).
+
+Rate limit memakai Valkey (kunci berprefix `WORKER_QUEUE_PREFIX`, kedaluwarsa otomatis): 60
+permintaan/menit untuk `/isolir`, 10 permintaan/5 menit per IP dan 10 tebakan salah/jam per ID
+pelanggan untuk `/cek-tagihan`. Bila Valkey mati, batas jatuh ke memori proses.
 
 ### Akses dari LAN kantor (tanpa internet)
 

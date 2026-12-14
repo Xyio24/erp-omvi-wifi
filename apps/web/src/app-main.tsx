@@ -1,0 +1,39 @@
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RouterProvider } from "@tanstack/react-router";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { Toaster } from "sonner";
+import { isUnauthorized } from "./lib/api";
+import { createAppRouter } from "./router";
+import "./styles.css";
+
+// Sesi habis di tengah jalan -> kembali ke login
+function onAuthError(e: unknown) {
+  if (isUnauthorized(e) && !window.location.pathname.startsWith("/login")) {
+    queryClient.clear();
+    void router.navigate({ to: "/login", search: { redirect: window.location.pathname + window.location.search } });
+  }
+}
+
+const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: onAuthError }),
+  mutationCache: new MutationCache({ onError: onAuthError }),
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+      retry: (count, e) => !isUnauthorized(e) && count < 2,
+    },
+  },
+});
+
+const router = createAppRouter(queryClient);
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+      <Toaster richColors position="top-right" closeButton />
+    </QueryClientProvider>
+  </StrictMode>,
+);

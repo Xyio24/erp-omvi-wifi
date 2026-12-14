@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { parseTrustedProxies } from "./lib/client-ip";
+import { parseIsolirNets } from "./lib/isolir-peer";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -35,6 +36,42 @@ export const EnvSchema = z.object({
    * "loopback" atau IP/CIDR dipisah koma. Kosong = header diabaikan (IP klien = alamat sambungan).
    */
   API_TRUSTED_PROXIES: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .refine((v) => {
+        try {
+          parseTrustedProxies(v);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "harus berisi kata kunci private/loopback atau IP/CIDR dipisah koma")
+      .optional(),
+  ),
+  /**
+   * Halaman isolir publik: rentang jaringan PPPoE pelanggan (IP/CIDR dipisah koma) yang dikenali lewat
+   * IP-nya. Kata kunci private/loopback ditolak. Kosong = halaman isolir selalu generik.
+   */
+  PUBLIC_ISOLIR_TRUSTED_NETS: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .refine((v) => {
+        try {
+          parseIsolirNets(v);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "harus berisi IP/CIDR rentang PPPoE pelanggan (bukan private/loopback dan tidak mencakup IP publik)")
+      .optional(),
+  ),
+  /**
+   * Peer yang boleh mengisi header X-Omvi-Isolir-Peer (Caddy di jaringan Docker): alamat TCP asli
+   * pelanggan isolir. Kosong = hanya alamat soket API yang dinilai. Sintaks seperti API_TRUSTED_PROXIES.
+   */
+  PUBLIC_ISOLIR_PROXIES: z.preprocess(
     blankToUndefined,
     z
       .string()

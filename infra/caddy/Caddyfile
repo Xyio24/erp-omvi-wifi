@@ -22,6 +22,11 @@
 #                         dipublikasikan ke host: hanya container di jaringan Docker yang menjangkaunya.
 #   SITE_ADDRESS          port 80/443 biasa (cek lokal, HTTPS langsung / LAN). Tanpa kepercayaan
 #                         pada header IP klien sama sekali.
+#   Isolir :8082          Halaman isolir pelanggan (MikroTik mengalihkan HTTP port 80 profil ISOLIR ke sini).
+#                         Dipublikasikan ke IP LAN server (ISOLIR_BIND/ISOLIR_PORT) dan HANYA melayani
+#                         ISOLIR_ALLOWED_NETS (rentang PPPoE pelanggan); sumber lain dijawab 403. Tidak
+#                         pernah lewat NPM/Cloudflare. Hanya halaman /isolir, /cek-tagihan, aset, dan
+#                         /api/public/* yang dilayani; path lain dialihkan ke /isolir.
 #   TRUSTED_PROXY    IP/CIDR NPM (beberapa dipisah spasi). Default 127.0.0.1 = tidak ada yang
 #                    dipercaya, sehingga listener NPM menolak semua koneksi sampai diisi.
 #   CLIENT_IP_HEADER header IP klien dari NPM (default X-Forwarded-For; boleh Cf-Connecting-Ip).
@@ -91,6 +96,9 @@ http://:2080 {
 			# langsung ke Caddy (tanpa Cloudflare) tidak ikut diteruskan.
 			header_up Cf-Connecting-Ip {client_ip}
 			header_up X-Forwarded-For {client_ip}
+			# Alamat TCP asli sambungan ini; selalu ditimpa (klien tidak bisa menyisipkannya). Hanya dibaca
+			# halaman isolir publik di API, dan hanya dari peer PUBLIC_ISOLIR_PROXIES (lib/isolir-peer.ts).
+			header_up X-Omvi-Isolir-Peer {remote_host}
 			# Saat API restart (deploy), tahan request sebentar daripada langsung 502
 			lb_try_duration 15s
 			lb_try_interval 500ms
@@ -131,4 +139,72 @@ http://:8081 {
 		respond "Forbidden" 403
 	}
 	import site_body
+}
+
+# Halaman isolir untuk pelanggan yang diisolir. MikroTik meneruskan HTTP port 80 mereka ke port ini
+# (dst-nat), jadi Host & path bisa apa saja: semua dialihkan (302, relatif) ke /isolir. Hanya
+# ISOLIR_ALLOWED_NETS (rentang PPPoE) yang dilayani; tidak ada header IP klien yang dipercaya.
+http://:8082 {
+	@bukan_pelanggan not remote_ip {$ISOLIR_ALLOWED_NETS:127.0.0.1}
+	handle @bukan_pelanggan {
+		respond "Forbidden" 403
+	}
+
+	encode zstd gzip
+	header {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+		defer
+	}
+
+	# Hanya endpoint publik; seluruh API lain tidak terjangkau dari listener ini
+	handle /api/public/* {
+		request_body {
+			max_size 4KB
+		}
+		reverse_proxy api:3100 {
+			header_up Cf-Connecting-Ip {client_ip}
+			header_up X-Forwarded-For {client_ip}
+			header_up X-Omvi-Isolir-Peer {remote_host}
+			lb_try_duration 5s
+			lb_try_interval 500ms
+		}
+	}
+
+	# Aset hasil build Vite (ber-hash) & ikon
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+	handle /favicon.svg {
+		root * /srv
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
+
+	# Halaman publik (SPA kecil): index.html yang sama, dipilih berdasarkan path di sisi browser
+	@halaman path /isolir /isolir/ /cek-tagihan /cek-tagihan/
+	handle @halaman {
+		root * /srv
+		header Cache-Control "no-store"
+		rewrite * /index.html
+		file_server
+	}
+
+	# Selain itu (situs apa pun yang dibuka pelanggan lewat HTTP): arahkan ke halaman isolir.
+	# Pengalihan relatif tetap lewat dst-nat yang sama, tanpa membuka alamat server di firewall.
+	handle {
+		header Cache-Control "no-store"
+		redir /isolir 302
+	}
+
+	log {
+		output stdout
+		format json
+	}
 }

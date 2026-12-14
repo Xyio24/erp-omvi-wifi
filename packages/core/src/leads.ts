@@ -3,12 +3,16 @@
  *
  * Alur status:
  *
- *   new ──> scheduled ──> converted   (converted HANYA lewat work order PSB)
- *    │          │
+ *   new ──> scheduled ──> converted   (converted HANYA lewat konversi lead -> WO PSB)
+ *    │  │       │  ▲          │
+ *    │  └───────┼──┼──────────┘ (konversi langsung dari "Baru")
+ *    │          │  └── WO PSB dibatalkan: kembali "Dijadwalkan" (hanya modul work order)
  *    ├──────────┴──> rejected
  *    └──────────┴──> cancelled
  *
- * Status final (converted, rejected, cancelled) tidak bisa diubah lagi.
+ * Status final (converted, rejected, cancelled) tidak bisa diubah lagi secara manual. Satu-satunya
+ * pengecualian: modul work order mengembalikan lead "converted" ke "scheduled" saat WO PSB-nya
+ * dibatalkan, supaya admin bisa menjadwalkan ulang (pelanggan & ID yang sudah terbit dipakai lagi).
  */
 
 export const LEAD_STATUSES = ["new", "scheduled", "converted", "rejected", "cancelled"] as const;
@@ -56,10 +60,14 @@ export function isFinalLeadStatus(status: LeadStatus): boolean {
 
 /** Status tujuan yang sah dari `from` lewat jalur tertentu. */
 export function leadTransitions(from: LeadStatus, via: LeadTransitionChannel = "manual"): LeadStatus[] {
-  const next = [...MANUAL_TRANSITIONS[from]];
-  // Lead jadi pelanggan hanya saat WO PSB selesai divalidasi.
-  if (via === "work_order" && from === "scheduled") next.push("converted");
-  return next;
+  if (via === "work_order") {
+    // Konversi lead -> WO PSB (pelanggan + layanan menunggu pasang dibuat saat itu juga),
+    // atau kembali dijadwalkan saat WO PSB dibatalkan.
+    if (from === "new" || from === "scheduled") return ["converted"];
+    if (from === "converted") return ["scheduled"];
+    return [];
+  }
+  return [...MANUAL_TRANSITIONS[from]];
 }
 
 export function canTransitionLead(from: LeadStatus, to: LeadStatus, via: LeadTransitionChannel = "manual"): boolean {

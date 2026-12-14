@@ -60,6 +60,9 @@ export interface NearestOdpOptions {
   maxDistanceM?: number;
 }
 
+/** Jumlah kandidat KNN (jarak derajat) yang diurutkan ulang dengan jarak meter. */
+const KNN_CANDIDATES = 50;
+
 /** ODP aktif berkoordinat terdekat dari sebuah titik (mis. rumah calon pelanggan), urut jarak. */
 export async function findNearestOdps(db: DbOrTx, opts: NearestOdpOptions): Promise<NearbyOdp[]> {
   const point = pointSql(opts.point);
@@ -67,7 +70,10 @@ export async function findNearestOdps(db: DbOrTx, opts: NearestOdpOptions): Prom
     opts.maxDistanceM === undefined
       ? sql``
       : sql`and ST_DWithin(d.location::geography, ${point}::geography, ${opts.maxDistanceM}::float8)`;
-  // Kandidat diambil lewat indeks GiST (KNN <->), baru disaring port kosong & diurutkan jarak meter.
+  // Port kosong disaring SEBELUM batas kandidat: bila disaring sesudahnya, kerumunan ODP penuh
+  // yang lebih dekat bisa menghabiskan jatah kandidat dan ODP berport kosong di belakangnya hilang.
+  const freeOnly = opts.onlyFree === false ? sql`` : sql`and u.used < u.total`;
+  // Kandidat diambil lewat indeks GiST (KNN <->), lalu diurutkan ulang dengan jarak meter.
   const { rows } = await db.execute<NearbyOdp>(sql`
     select * from (
       select d.id, d.code, ${LATLNG("d.location")} as location,
@@ -75,11 +81,10 @@ export async function findNearestOdps(db: DbOrTx, opts: NearestOdpOptions): Prom
              (u.total - u.used) as "freeCount", u.free_ports as "freePorts"
       from odps d
       ${PORT_USAGE}
-      where d.location is not null and d.status = 'active' ${withinRadius}
+      where d.location is not null and d.status = 'active' ${withinRadius} ${freeOnly}
       order by d.location <-> ${point}
-      limit 50
+      limit ${Math.max(KNN_CANDIDATES, opts.limit)}
     ) x
-    ${opts.onlyFree === false ? sql`` : sql`where x."freeCount" > 0`}
     order by x."distanceM", x.code
     limit ${opts.limit}`);
   return rows;

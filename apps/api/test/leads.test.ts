@@ -156,6 +156,7 @@ async function buildTopology() {
 async function cleanup() {
   await db.delete(leads).where(like(leads.name, "Calon Uji%"));
   await db.delete(subscriptions).where(like(subscriptions.pppoeUsername, "uji-lead-%"));
+  await db.delete(subscriptions).where(like(subscriptions.pppoeUsername, "uji-padat-%"));
   await db.delete(customers).where(like(customers.code, "TSTLD-%"));
   await db.delete(odps).where(like(odps.code, "TSTLD %"));
   await db.delete(rks).where(like(rks.code, "TSTLD %"));
@@ -572,5 +573,93 @@ describe("cek coverage", () => {
       .from(subscriptions)
       .where(and(like(subscriptions.pppoeUsername, "uji-lead-%"), inArray(subscriptions.status, ["active"])));
     expect(live).toHaveLength(10);
+  });
+});
+
+describe("cek coverage di kawasan padat", () => {
+  const coverage = (client: Client, point: unknown) => client("/api/leads/coverage", { method: "POST", body: point });
+  const put = (client: Client, value: unknown) => client("/api/settings/coverage", { method: "PUT", body: value });
+  /** Rumah fiktif di tengah kerumunan ODP penuh, jauh (>250 m) dari topologi uji lain. */
+  const Q: LatLng = { lat: -6.177, lng: 106.824 };
+  /** Satu-satunya ODP berport kosong di sekitar Q: ~144 m, masih dalam radius bawaan 250 m. */
+  const FREE_LOC: LatLng = { lat: -6.1783, lng: 106.824 };
+  /** Lebih dari batas kandidat KNN (50) ODP penuh, semuanya dalam ~25 m dari Q. */
+  const FULL_COUNT = 51;
+  const fullIds = new Set<string>();
+  let freeId = "";
+
+  beforeAll(async () => {
+    const full = await db
+      .insert(odps)
+      .values(
+        range(FULL_COUNT).map((n) => ({
+          code: `TSTLD PADAT ${n}`,
+          location: {
+            lat: Q.lat + (Math.floor((n - 1) / 8) - 3) * 0.00005,
+            lng: Q.lng + (((n - 1) % 8) - 3.5) * 0.00005,
+          },
+        })),
+      )
+      .returning({ id: odps.id });
+    for (const o of full) fullIds.add(o.id);
+    // ODP penuh: 1 port yang sedang dipakai pelanggan aktif
+    const ports = await db
+      .insert(odpPorts)
+      .values(full.map((o) => ({ odpId: o.id, portNo: 1 })))
+      .returning({ id: odpPorts.id });
+    const custs = await db
+      .insert(customers)
+      .values(range(FULL_COUNT).map((n) => ({ code: `TSTLD-P${String(n).padStart(2, "0")}`, name: `Pelanggan Contoh Padat ${n}` })))
+      .returning({ id: customers.id });
+    await db.insert(subscriptions).values(
+      ports.map((p, i) => ({
+        customerId: custs[i]!.id,
+        packageId: pkg15,
+        status: "active" as const,
+        odpPortId: p.id,
+        pppoeUsername: `uji-padat-${i + 1}`,
+      })),
+    );
+
+    const [free] = await db.insert(odps).values({ code: "TSTLD PADAT KOSONG", location: FREE_LOC }).returning({ id: odps.id });
+    freeId = free!.id;
+    await db.insert(odpPorts).values(range(8).map((portNo) => ({ odpId: freeId, portNo })));
+  });
+
+  afterAll(async () => {
+    await db.delete(subscriptions).where(like(subscriptions.pppoeUsername, "uji-padat-%"));
+    await db.delete(customers).where(like(customers.code, "TSTLD-P%"));
+    await db.delete(odps).where(like(odps.code, "TSTLD PADAT%"));
+  });
+
+  it("ODP berport kosong dalam radius tetap ditemukan walau >50 ODP penuh lebih dekat", async () => {
+    const body = await j(coverage(salesA, Q));
+    expect(body).toMatchObject({ covered: true, maxDistanceM: 250, nearestOutside: null });
+    const ids: string[] = body.candidates.map((c: { id: string }) => c.id);
+    expect(ids).toContain(freeId);
+    expect(ids.filter((id) => fullIds.has(id))).toEqual([]);
+    const free = body.candidates.find((c: { id: string }) => c.id === freeId);
+    expect(free).toMatchObject({ freeCount: 8, freePorts: range(8) });
+    expectDistance(free.distanceM, Q, FREE_LOC);
+  });
+
+  it("nearestOutside & ODP terdekat di menu topologi juga melewati ODP penuh", async () => {
+    try {
+      // Radius 10 m: hanya ODP penuh di dalamnya, jadi tidak ter-cover
+      expect((await put(owner, { maxDistanceM: 10, maxResults: 5 })).status).toBe(200);
+      const body = await j(coverage(salesA, Q));
+      expect(body.covered).toBe(false);
+      expect(body.candidates).toEqual([]);
+      expect(body.nearestOutside?.id).toBe(freeId);
+    } finally {
+      expect((await put(owner, DEFAULT_COVERAGE_SETTINGS)).status).toBe(200);
+    }
+
+    const nearest = await j(owner(`/api/topology/odps/nearest?lat=${Q.lat}&lng=${Q.lng}&limit=1`));
+    expect(nearest.map((o: { id: string }) => o.id)).toEqual([freeId]);
+    const withFull = await j(owner(`/api/topology/odps/nearest?lat=${Q.lat}&lng=${Q.lng}&limit=3&onlyFree=0`));
+    expect(withFull).toHaveLength(3);
+    for (const o of withFull) expect(o).toMatchObject({ freeCount: 0, freePorts: [] });
+    expect(withFull.every((o: { id: string }) => fullIds.has(o.id))).toBe(true);
   });
 });

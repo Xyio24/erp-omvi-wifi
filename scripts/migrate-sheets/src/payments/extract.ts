@@ -6,7 +6,7 @@
  *   F PIC kasir · G Tgl Bukti Transfer · H Nominal · I Type Customer ("kasir Pembayaran" / "WO PSB") · J Status
  *
  * Periode mengikuti rumus Kasir Pembayaran lama: dasar = Payment Before (kosong untuk PSB = tanggal bayar),
- * jatuh tempo baru = dasar + 30 hari.
+ * jatuh tempo baru = dasar + siklus tagihan (setting billing.cycleDays; default 30 hari).
  *
  * Kode kuitansi migrasi: MIG-<ID pelanggan>-<YYYYMMDD>[-n]. Deterministik (bukan counter KW), jadi
  * menjalankan ulang tidak membuat duplikat dan nomor KW untuk transaksi baru tidak terpakai.
@@ -57,7 +57,8 @@ export interface PaymentPlan {
   totals: { amount: number; cash: number; transfer: number };
 }
 
-export function extractPayments(dbAll: Workbook, issues: Issues, options: { today: LocalDate }): PaymentPlan {
+export function extractPayments(dbAll: Workbook, issues: Issues, options: { today: LocalDate; cycleDays?: number }): PaymentPlan {
+  const cycleDays = options.cycleDays ?? DEFAULT_CYCLE_DAYS;
   const rows = getSheet(dbAll, SHEET_PAYMENTS);
   assertHeaders(
     rows,
@@ -77,7 +78,7 @@ export function extractPayments(dbAll: Workbook, issues: Issues, options: { toda
     if (["B", "C", "H"].every((c) => isBlank(cell(row, c)) || text(cell(row, c)) === null)) continue;
     rowCount++;
     const r = i + 1;
-    const p = readPayment(row, r, issues, options.today);
+    const p = readPayment(row, r, issues, options.today, cycleDays);
     if (!p) {
       skipped++;
       continue;
@@ -109,7 +110,7 @@ export function extractPayments(dbAll: Workbook, issues: Issues, options: { toda
   };
 }
 
-function readPayment(row: Row, r: number, issues: Issues, today: LocalDate): PlannedPayment | null {
+function readPayment(row: Row, r: number, issues: Issues, today: LocalDate, cycleDays: number): PlannedPayment | null {
   const where = (col: string) => at(SHEET_PAYMENTS, col, r);
   const rawCode = cell(row, "B");
   const code = customerCode(rawCode);
@@ -141,7 +142,7 @@ function readPayment(row: Row, r: number, issues: Issues, today: LocalDate): Pla
     issues.warn(where("D"), `Payment Before ${periodStart} terlalu jauh dari tanggal bayar ${paidOn}; periksa tahunnya`, code);
   }
   periodStart ??= paidOn;
-  const periodEnd = addDays(periodStart, DEFAULT_CYCLE_DAYS);
+  const periodEnd = addDays(periodStart, cycleDays);
 
   // ----- Metode & akun -----
   const methodLabel = text(cell(row, "E"));

@@ -211,23 +211,30 @@ async function runCustomers(args: Args): Promise<number> {
 async function runPayments(args: Args): Promise<number> {
   const books = await loadWorkbooks(args.dir);
   const dbAll = findWorkbook(books, ["LOG Payment", "DB Pelanggan Active"], "DATABASE ALL");
+  const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+  // Siklus tagihan dari pengaturan di database, sama seperti perintah customers
+  let cycleDays: number | undefined;
+  try {
+    cycleDays = await readBillingCycleDays(db);
+  } catch {
+    cycleDays = undefined; // database belum bisa dibaca: pakai 30 hari; kegagalan sebenarnya dilaporkan saat menulis
+  }
   const issues = new Issues();
-  const plan = extractPayments(dbAll, issues, { today: todayLocal() });
+  const plan = extractPayments(dbAll, issues, { today: todayLocal(), ...(cycleDays ? { cycleDays } : {}) });
 
   let result: PaymentApplyResult | null = null;
   let failure: string | null = null;
-  if (issues.hasErrors) {
-    failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
-  } else {
-    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
-    try {
+  try {
+    if (issues.hasErrors) {
+      failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+    } else {
       result = await applyPayments(db, plan, issues, { dryRun: !args.apply, update: args.update });
       if (result.blocked) failure = "Ada error terhadap isi database (mis. pelanggan belum dimigrasi). Lihat laporan. Tidak ada yang disimpan.";
-    } catch (e) {
-      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
-    } finally {
-      await pool.end();
     }
+  } catch (e) {
+    failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+  } finally {
+    await pool.end();
   }
   const reportPath = await writeReport("migrasi-pembayaran", paymentReport.markdownReport(plan, issues, result, { generatedAt: new Date() }));
   console.log(paymentReport.consoleSummary(plan, issues, result));

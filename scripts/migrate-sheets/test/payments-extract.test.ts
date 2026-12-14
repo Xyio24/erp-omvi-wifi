@@ -49,6 +49,12 @@ describe("ekstraksi pembayaran (LOG Payment)", () => {
     });
   });
 
+  it("akhir periode mengikuti siklus tagihan dari pengaturan (cycleDays)", () => {
+    const issues = new Issues();
+    const plan = extractPayments(paymentWorkbook(), issues, { today: FINANCE_TODAY, cycleDays: 31 });
+    expect(plan.payments.find((p) => p.code === "MIG-123111-20260610")).toMatchObject({ periodStart: "2026-06-10", periodEnd: "2026-07-11" });
+  });
+
   it("pembayaran PSB tanpa Payment Before: periode dari tanggal bayar; nominal teks 'Rp' terbaca", () => {
     expect(extract().byCode("MIG-123131-20260601")).toMatchObject({
       amount: 120000,

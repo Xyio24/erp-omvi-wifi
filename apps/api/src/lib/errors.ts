@@ -78,6 +78,7 @@ export function errorHandler(err: Error, c: Context) {
     switch (pg.code) {
       case "23505":
         return c.json({ error: friendly ?? "Data sudah ada (duplikat)", constraint: pg.constraint }, 409);
+      case "23001": // ON DELETE RESTRICT (bukan NO ACTION) memakai kode restrict_violation
       case "23503":
         return c.json({ error: friendly ?? "Data masih dipakai atau referensi tidak ditemukan", constraint: pg.constraint }, 409);
       case "23514":

@@ -2,10 +2,11 @@
  * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
  * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
  */
-import { DEFAULT_COVERAGE_SETTINGS } from "@omvi/core";
+import { buildHotspotSsid, DEFAULT_COVERAGE_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODE_LABELS, ISOLATION_MODES, MAX_ISOLATION_DEFERRAL_DAYS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
@@ -24,6 +25,8 @@ interface Section {
   title: string;
   description?: string;
   fields: FieldDef[];
+  /** Penjelasan tambahan di bawah deskripsi; menerima isi isian (draft) dan semua pengaturan. */
+  help?: (draft: Record<string, unknown>, all: Record<string, Record<string, unknown>>) => ReactNode;
   /** Nilai bawaan bila kunci belum ada di database (pengaturan baru setelah update). */
   defaults?: Record<string, unknown>;
 }
@@ -36,6 +39,12 @@ const SECTIONS: Section[] = [
     fields: [
       { name: "name", label: "Nama perusahaan", type: "text" },
       { name: "phone", label: "No. WhatsApp CS", type: "text" },
+      {
+        name: "adminWhatsapp",
+        label: "No. WhatsApp admin (untuk SSID hotspot)",
+        type: "text",
+        hint: "Format bebas (0812…), disimpan sebagai 62812…. Kosong: SSID hotspot hanya \"OMVI\" dan muncul peringatan saat provisioning.",
+      },
       { name: "bankInfo", label: "Info rekening pembayaran", type: "textarea", hint: "Contoh: BRI 1234-5678-90 a.n. Nama Pemilik" },
     ],
   },
@@ -48,8 +57,31 @@ const SECTIONS: Section[] = [
   {
     key: "isolation",
     title: "Isolir",
+    description: "Pilih cara isolir dijalankan. Perubahan mode hanya oleh Owner / Super Admin dan tercatat di audit.",
+    help: (draft) => (
+      <ul className="mt-2 space-y-1 text-xs text-slate-600">
+        <li className={draft.mode === "manual" ? "font-medium text-slate-900" : undefined}>
+          <span className="font-semibold">Manual (bawaan):</span> sistem tidak pernah mengisolir sendiri. Admin mengisolir atau membuka isolir lewat tombol di profil pelanggan
+          (tercatat di riwayat isolir). Cocok bila ada pelanggan yang minta bayar telat.
+        </li>
+        <li className={draft.mode === "auto" ? "font-medium text-slate-900" : undefined}>
+          <span className="font-semibold">Otomatis:</span> proses harian mengisolir layanan aktif yang sudah lewat jatuh tempo (ditambah toleransi hari) dan
+          membuka isolir saat pembayaran. Layanan fasum dan layanan yang sedang &quot;tunda isolir&quot; dilewati.
+        </li>
+        <li>
+          <span className="font-semibold">Tunda isolir:</span> admin atau kasir dapat menunda isolir satu layanan sampai tanggal tertentu (maksimal {MAX_ISOLATION_DEFERRAL_DAYS} hari) dari
+          tab Layanan pada profil pelanggan; berlaku di kedua mode.
+        </li>
+      </ul>
+    ),
     fields: [
-      { name: "autoIsolate", label: "Isolir otomatis saat lewat jatuh tempo", type: "checkbox", hint: "Biarkan mati sampai integrasi MikroTik diuji (Fase 3)." },
+      {
+        name: "mode",
+        label: "Mode isolir",
+        type: "select",
+        options: ISOLATION_MODES.map((m) => ({ value: m, label: ISOLATION_MODE_LABELS[m] })),
+      },
+      { name: "graceDays", label: "Toleransi sebelum isolir otomatis (hari)", type: "number", hint: "0–30. Hanya berlaku di mode otomatis." },
       { name: "isolateProfile", label: "Nama PPP profile isolir di MikroTik", type: "text" },
       { name: "graceMonths", label: "Batas isolir sebelum dicabut (bulan)", type: "number" },
       { name: "runAt", label: "Jam proses harian", type: "time" },
@@ -77,19 +109,32 @@ const SECTIONS: Section[] = [
   {
     key: "provisioning",
     title: "Provisioning ONU (ZTE C320)",
+    description: "Setelah ONU dikonfigurasi, konfigurasi OLT disimpan otomatis dengan perintah write.",
+    help: (draft, all) => {
+      const template = String(draft.ssidTemplate ?? DEFAULT_SSID_TEMPLATE);
+      const preview = buildHotspotSsid(template, { adminNumber: String(all.company?.adminWhatsapp ?? ""), customerId: "ID-PELANGGAN" });
+      return (
+        <p className="mt-2 text-xs text-slate-600">
+          Variabel SSID: <code>{"{{nomor_admin}}"}</code> (No. WhatsApp admin di kartu Perusahaan) dan <code>{"{{id_pelanggan}}"}</code>. Contoh hasil:{" "}
+          <code className="font-semibold">{preview.ssid}</code>
+          {preview.warnings.length > 0 && <span className="mt-1 block text-amber-700">{preview.warnings[0]}</span>}
+        </p>
+      );
+    },
     fields: [
       { name: "dryRun", label: "Mode uji (dry-run): tampilkan perintah tanpa eksekusi", type: "checkbox" },
       { name: "pppoeVlan", label: "VLAN PPPoE", type: "number" },
       { name: "hotspotVlan", label: "VLAN hotspot", type: "number" },
       { name: "vlanProfile", label: "VLAN profile", type: "text" },
       { name: "tcontProfile", label: "T-CONT profile", type: "text" },
-      { name: "ssidPrefix", label: "Awalan SSID", type: "text" },
+      { name: "ssidTemplate", label: "Template SSID hotspot", type: "text", hint: "Tanpa spasi. Bawaan OMVI-{{nomor_admin}}." },
     ],
   },
   {
     key: "coverage",
     title: "Cek coverage lead",
     description: "Rumah calon pelanggan dianggap ter-cover bila ada ODP aktif berport kosong dalam radius ini (jarak garis lurus).",
+    help: () => <CoverageHelp className="mt-2" />,
     defaults: { ...DEFAULT_COVERAGE_SETTINGS },
     fields: [
       { name: "maxDistanceM", label: "Radius maksimum ke ODP (meter)", type: "number", hint: "10–5000 m. Bawaan 250 m." },
@@ -108,7 +153,17 @@ const SECTIONS: Section[] = [
   },
 ];
 
-function SectionCard({ section, value, canEdit }: { section: Section; value: Record<string, unknown>; canEdit: boolean }) {
+function SectionCard({
+  section,
+  value,
+  canEdit,
+  all,
+}: {
+  section: Section;
+  value: Record<string, unknown>;
+  canEdit: boolean;
+  all: Record<string, Record<string, unknown>>;
+}) {
   const [draft, setDraft] = useState<Record<string, unknown>>(value);
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   const save = useApiMutation({
@@ -125,6 +180,7 @@ function SectionCard({ section, value, canEdit }: { section: Section; value: Rec
         <div>
           <CardTitle>{section.title}</CardTitle>
           {section.description && <p className="mt-1 text-sm text-slate-500">{section.description}</p>}
+          {section.help?.(draft, all)}
         </div>
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -237,7 +293,7 @@ export function SettingsPage() {
         <div className="space-y-6">
           {sections.map((s) => {
             const value = settings.data[s.key] ?? s.defaults;
-            return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} /> : null;
+            return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null;
           })}
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />

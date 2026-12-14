@@ -265,7 +265,7 @@ describe("password PPPoE buatan sistem", () => {
     const oldPassword = box.decrypt(before.pppoePasswordEnc!);
     const res = await admin(url, { method: "POST" });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await j(res);
     expect(body).toMatchObject({ id: ids.a!.subscriptionId, pppoeUsername: "153131", hasPppoePassword: true, pppoeSyncPending: true });
     expect(Object.keys(body).sort()).toEqual(["hasPppoePassword", "id", "pppoePasswordRotatedAt", "pppoeSyncPending", "pppoeUsername"]);
 
@@ -298,7 +298,7 @@ describe("password PPPoE buatan sistem", () => {
     const res = await noc(url, { method: "POST" });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store, private");
-    expect(await res.json()).toEqual({ password: expected });
+    expect(await j(res)).toEqual({ password: expected });
     expect(await j(owner(url, { method: "POST" }))).toEqual({ password: expected });
     expect(await j(superAdmin(url, { method: "POST" }))).toEqual({ password: expected });
     // GET tidak tersedia (tidak bisa dibuka lewat link / prefetch)
@@ -324,7 +324,7 @@ describe("password PPPoE buatan sistem", () => {
     const url = `/api/subscriptions/${ids.b!.subscriptionId}/pppoe-password/reveal`;
     const res = await noc(url, { method: "POST" });
     expect(res.status).toBe(404);
-    expect((await res.json()).error).toContain("password lama belum dirotasi");
+    expect((await j(res)).error).toContain("password lama belum dirotasi");
     // tidak ada catatan audit untuk percobaan yang tidak menghasilkan password
     const reveals = (await db.select().from(auditLogs).where(eq(auditLogs.entityId, ids.b!.subscriptionId))).filter((x) => x.action === "reveal_pppoe_password");
     expect(reveals).toHaveLength(0);
@@ -345,7 +345,7 @@ describe("password PPPoE buatan sistem", () => {
     expect((await admin(url, { method: "PUT", body: { password: MANUAL_PASSWORD } })).status).toBe(403);
     const ok = await owner(url, { method: "PUT", body: { password: MANUAL_PASSWORD } });
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toMatchObject({ hasPppoePassword: true, pppoeSyncPending: true });
+    expect(await j(ok)).toMatchObject({ hasPppoePassword: true, pppoeSyncPending: true });
     expect(box.decrypt((await subRow("a")).pppoePasswordEnc!)).toBe(MANUAL_PASSWORD);
   });
 
@@ -383,10 +383,10 @@ describe("tunda isolir per layanan", () => {
     expect((await put({ until, reason: "  " })).status).toBe(400);
     const past = await put({ until: addDays(today, -1), reason: "Alasan uji" });
     expect(past.status).toBe(400);
-    expect((await past.json()).error).toContain("sebelum hari ini");
+    expect((await j(past)).error).toContain("sebelum hari ini");
     const far = await put({ until: addDays(today, 61), reason: "Alasan uji" });
     expect(far.status).toBe(400);
-    expect((await far.json()).error).toContain("maksimal 60 hari");
+    expect((await j(far)).error).toContain("maksimal 60 hari");
     expect((await put({ until: addDays(today, 60), reason: "Alasan uji" })).status).toBe(200);
     expect((await kasir(url(), { method: "DELETE" })).status).toBe(200);
   });
@@ -394,7 +394,7 @@ describe("tunda isolir per layanan", () => {
   it("kasir menunda: tersimpan dengan alasan & pelaku, tampil di profil dan daftar, tercatat di audit", async () => {
     const res = await kasir(url(), { method: "PUT", body: { until, reason: "Gajian tanggal tua" } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ isolationDeferredUntil: until, isolationDeferReason: "Gajian tanggal tua" });
+    expect(await j(res)).toMatchObject({ isolationDeferredUntil: until, isolationDeferReason: "Gajian tanggal tua" });
     const row = await subRow("a");
     expect(row.isolationDeferredBy).not.toBeNull();
     expect(row.isolationDeferredAt).not.toBeNull();
@@ -420,7 +420,7 @@ describe("tunda isolir per layanan", () => {
     expect(await j(admin(url(), { method: "PUT", body: { until: longer, reason: "Diperpanjang" } }))).toMatchObject({ isolationDeferredUntil: longer, isolationDeferReason: "Diperpanjang" });
     const del = await admin(url(), { method: "DELETE" });
     expect(del.status).toBe(200);
-    expect(await del.json()).toMatchObject({ isolationDeferredUntil: null, isolationDeferReason: null, isolationDeferredBy: null, isolationDeferredAt: null });
+    expect(await j(del)).toMatchObject({ isolationDeferredUntil: null, isolationDeferReason: null, isolationDeferredBy: null, isolationDeferredAt: null });
     const again = await admin(url(), { method: "DELETE" });
     expect(again.status).toBe(409);
     const p = await j(admin(`/api/customers/${ids.a!.customerId}`));
@@ -435,7 +435,7 @@ describe("tunda isolir per layanan", () => {
     // fasum (aktif)
     const fasum = await admin(`/api/subscriptions/${ids.d!.subscriptionId}/isolation-deferral`, { method: "PUT", body });
     expect(fasum.status).toBe(409);
-    expect((await fasum.json()).error).toContain("fasum");
+    expect((await j(fasum)).error).toContain("fasum");
     expect((await admin("/api/subscriptions/00000000-0000-4000-8000-000000000000/isolation-deferral", { method: "PUT", body })).status).toBe(404);
   });
 
@@ -476,10 +476,10 @@ describe("pengaturan: mode isolir, nomor admin, SSID hotspot", () => {
 
     const auto = await put(owner, "isolation", { ...base, mode: "auto", graceDays: 2 });
     expect(auto.status).toBe(200);
-    expect(await auto.json()).toMatchObject({ mode: "auto", graceDays: 2 });
+    expect(await j(auto)).toMatchObject({ mode: "auto", graceDays: 2 });
     expect((await current("isolation")).mode).toBe("auto");
     const back = await put(superAdmin, "isolation", { ...base, mode: "manual", graceDays: 0 });
-    expect(await back.json()).toMatchObject({ mode: "manual" });
+    expect(await j(back)).toMatchObject({ mode: "manual" });
   });
 
   it("flag lama autoIsolate dibuang; mode yang tidak dikirim jatuh ke manual", async () => {
@@ -487,7 +487,7 @@ describe("pengaturan: mode isolir, nomor admin, SSID hotspot", () => {
     delete base.mode;
     const res = await put(owner, "isolation", { ...base, autoIsolate: true });
     expect(res.status).toBe(200);
-    const saved = await res.json();
+    const saved = await j(res);
     expect(saved.mode).toBe("manual");
     expect(saved).not.toHaveProperty("autoIsolate");
   });
@@ -496,7 +496,7 @@ describe("pengaturan: mode isolir, nomor admin, SSID hotspot", () => {
     const base = { ...(await current("company")) };
     const ok = await put(owner, "company", { ...base, adminWhatsapp: "0812-0000-0001" });
     expect(ok.status).toBe(200);
-    expect((await ok.json()).adminWhatsapp).toBe("6281200000001");
+    expect((await j(ok)).adminWhatsapp).toBe("6281200000001");
     expect((await current("company")).adminWhatsapp).toBe("6281200000001");
     expect((await put(owner, "company", { ...base, adminWhatsapp: "abc" })).status).toBe(400);
     expect((await put(owner, "company", { ...base, adminWhatsapp: "+62 812-0000-0002" })).status).toBe(200);
@@ -511,7 +511,7 @@ describe("pengaturan: mode isolir, nomor admin, SSID hotspot", () => {
     const base = { ...(await current("provisioning")) };
     const ok = await put(owner, "provisioning", { ...base, ssidTemplate: "OMVI-{{id_pelanggan}}" });
     expect(ok.status).toBe(200);
-    expect((await ok.json()).ssidTemplate).toBe("OMVI-{{id_pelanggan}}");
+    expect((await j(ok)).ssidTemplate).toBe("OMVI-{{id_pelanggan}}");
     for (const bad of ["", "OMVI {{nomor_admin}}", "OMVI-{{rahasia}}", "OMVI;reload", "OMVI-{{nomor_admin", "x".repeat(65)]) {
       expect((await put(owner, "provisioning", { ...base, ssidTemplate: bad })).status, bad).toBe(400);
     }

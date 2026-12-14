@@ -1,5 +1,15 @@
 /** Komponen & helper bersama halaman pelanggan (daftar, profil, form). */
-import { diffDays, SUBSCRIPTION_STATUS_LABELS } from "@omvi/core";
+import {
+  canDeferIsolation,
+  canReadCustomers,
+  canRegeneratePppoePassword,
+  canRevealPppoePassword,
+  canViewCustomerFinance,
+  canViewNik,
+  canWriteCustomers,
+  diffDays,
+  SUBSCRIPTION_STATUS_LABELS,
+} from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Badge, Field, Input, Select, Textarea } from "../../components/ui";
@@ -8,16 +18,26 @@ import type { Customer, DueState, StaffRole, SubscriptionStatus } from "../../li
 import { cn, formatDate, formatPhone } from "../../lib/utils";
 import { LocationInput, locationFrom, type LocationValue } from "../topology/location-input";
 
-/** Hak akses di sisi UI (server tetap memeriksa ulang). Sama dengan apps/api/src/routes/customers.ts. */
+/**
+ * Hak akses di sisi UI (server tetap memeriksa ulang). Aturannya dari @omvi/core (customer-access.ts),
+ * sama dengan yang dipakai apps/api/src/routes/customers.ts.
+ */
 export function useCustomerPermissions() {
   const me = useQuery(meQuery);
   const roles: StaffRole[] = me.data?.roles ?? [];
-  const has = (...r: StaffRole[]) => roles.some((x) => x === "owner" || x === "super_admin" || r.includes(x));
+  const isSuper = roles.some((x) => x === "owner" || x === "super_admin");
   return {
-    canRead: has("admin", "kasir", "noc", "teknisi"),
-    canWrite: has("admin"),
-    canSeeNik: has("admin"),
-    canManualCode: roles.some((x) => x === "owner" || x === "super_admin"),
+    canRead: canReadCustomers(roles),
+    canWrite: canWriteCustomers(roles),
+    canSeeNik: canViewNik(roles),
+    /** Sales membaca profil tanpa tagihan, riwayat isolir, lampiran & audit. */
+    canSeeFinance: canViewCustomerFinance(roles),
+    canRevealPassword: canRevealPppoePassword(roles),
+    canRegeneratePassword: canRegeneratePppoePassword(roles),
+    canDeferIsolation: canDeferIsolation(roles),
+    /** Menimpa password PPPoE secara manual hanya untuk owner/super_admin. */
+    canSetPasswordManually: isSuper,
+    canManualCode: isSuper,
   };
 }
 
@@ -31,12 +51,22 @@ const STATUS_TONES: Record<SubscriptionStatus, "green" | "red" | "amber" | "purp
   terminated: "slate",
 };
 
-export function SubscriptionStatusBadge({ status, isFasum }: { status: SubscriptionStatus | null | undefined; isFasum?: boolean }) {
+export function SubscriptionStatusBadge({
+  status,
+  isFasum,
+  deferredUntil,
+}: {
+  status: SubscriptionStatus | null | undefined;
+  isFasum?: boolean;
+  /** Tanggal tunda isolir bila masih berlaku (badge "Ditunda s/d ..."). */
+  deferredUntil?: string | null;
+}) {
   if (!status) return <Badge tone="slate">Tanpa layanan</Badge>;
   return (
     <span className="inline-flex flex-wrap gap-1">
       <Badge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</Badge>
       {isFasum && status !== "terminated" && <Badge tone="blue">Fasum</Badge>}
+      {deferredUntil && status === "active" && <Badge tone="amber">Isolir ditunda s/d {formatDate(deferredUntil)}</Badge>}
     </span>
   );
 }
@@ -158,7 +188,7 @@ export function CustomerFields({
       </Field>
       <LocationInput label="Titik rumah" value={form.location} onChange={(location) => setForm({ ...form, location })} className="sm:col-span-2" />
       {showNik && (
-        <Field label="NIK (opsional)" error={nikInvalid ? "NIK harus 16 digit angka" : undefined} hint="Hanya terlihat oleh admin, super admin & owner">
+        <Field label="NIK (opsional)" error={nikInvalid ? "NIK harus 16 digit angka" : undefined} hint="Hanya terlihat oleh admin, kasir, super admin & owner">
           {(id) => <Input id={id} inputMode="numeric" value={form.nik} onChange={set("nik")} aria-invalid={nikInvalid} autoComplete="off" />}
         </Field>
       )}

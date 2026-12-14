@@ -89,7 +89,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
       <Page>
         <PageHeader title="Pelanggan" />
         <EmptyState icon={<Users className="size-8" />} title="Tidak punya akses">
-          Data pelanggan hanya untuk admin, kasir, NOC, teknisi, super admin & owner.
+          Data pelanggan hanya untuk admin, kasir, NOC, teknisi, sales, super admin & owner.
         </EmptyState>
       </Page>
     );
@@ -275,7 +275,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                     )}
                   </td>
                   <td className="px-4 py-3 align-top">
-                    <SubscriptionStatusBadge status={c.main?.status} isFasum={c.main?.isFasum} />
+                    <SubscriptionStatusBadge status={c.main?.status} isFasum={c.main?.isFasum} deferredUntil={c.main?.isolationDeferred ? c.main.isolationDeferredUntil : null} />
                     {c.liveSubscriptionCount > 1 && (
                       <span className="mt-0.5 block text-xs text-slate-500">{c.liveSubscriptionCount} layanan aktif</span>
                     )}

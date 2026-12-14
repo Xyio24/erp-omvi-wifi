@@ -290,6 +290,9 @@ export interface CustomerListItem {
     isFasum: boolean;
     nextDueDate: string | null;
     psbDate: string | null;
+    /** Tunda isolir sampai tanggal ini (bila masih berlaku, lihat isolationDeferred). */
+    isolationDeferredUntil: string | null;
+    isolationDeferred: boolean;
     pppoeUsername: string;
     packageId: string | null;
     packageName: string | null;
@@ -355,10 +358,20 @@ export interface SubscriptionDetail {
   isFasum: boolean;
   pppoeUsername: string;
   hasPppoePassword: boolean;
+  /** null = password lama (belum dirotasi lewat sistem). */
+  pppoePasswordRotatedAt: string | null;
+  /** Password baru sudah di ERP tetapi belum dipasang di router/ONU. */
+  pppoeSyncPending: boolean;
   psbDate: string | null;
   activatedAt: string | null;
   nextDueDate: string | null;
   isolatedSince: string | null;
+  isolationDeferredUntil: string | null;
+  isolationDeferReason: string | null;
+  isolationDeferredByName: string | null;
+  isolationDeferredAt: string | null;
+  /** Tunda isolir masih berlaku hari ini. */
+  isolationDeferred: boolean;
   terminatedAt: string | null;
   terminationReason: string | null;
   createdAt: string;
@@ -447,6 +460,8 @@ export interface AuditRow {
 export interface CustomerProfile {
   customer: Customer;
   subscriptions: SubscriptionDetail[];
+  /** true (sales): tagihan, riwayat isolir, lampiran & audit sengaja dikosongkan server. */
+  restricted: boolean;
   payments: PaymentRow[];
   paymentSummary: { count: number; totalAmount: number; lastPaidAt: string | null };
   isolationEvents: IsolationEventRow[];

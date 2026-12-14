@@ -5,6 +5,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, ExternalLink, MapPinned, TriangleAlert } from "lucide-react";
+import { CoverageHelp } from "../../components/coverage-help";
 import { Spinner } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import type { CoverageResult, LatLng, NearestOdp } from "../../lib/types";
@@ -91,6 +92,7 @@ export function CoverageView({ result, className }: { result: CoverageResult; cl
         </Link>
         <span className="text-[11px] text-slate-400">Jarak garis lurus; kabel aktual biasanya lebih jauh.</span>
       </div>
+      <CoverageHelp />
     </div>
   );
 }

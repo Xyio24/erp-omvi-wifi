@@ -174,7 +174,8 @@ export function holdReasonMessage(
       return `Batas harian ${limit}pesan tercapai; dilanjutkan ${resume}`;
     }
     case "waha_unreachable":
-      return `WAHA tidak bisa dihubungi${ctx.error ? `: ${ctx.error}` : ""}`;
+      // Pesan error dari klien WAHA sudah menjelaskan sebabnya (mati, API key ditolak, sesi tidak ada).
+      return ctx.error ? `WAHA belum bisa dipakai: ${ctx.error}` : "WAHA tidak bisa dihubungi";
     case "session_not_ready":
       return ctx.sessionStatus === "SCAN_QR_CODE"
         ? "Sesi WhatsApp belum login: scan QR di dashboard WAHA"

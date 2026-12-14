@@ -2,10 +2,11 @@
 Description=Jadwal backup harian OMVI ERP
 
 [Timer]
-# Tiap hari 02:30 WIB, jeda acak sampai 15 menit. Persistent: bila server mati saat jadwal,
-# backup dijalankan begitu server menyala lagi.
-OnCalendar=*-*-* 02:30:00 Asia/Jakarta
-RandomizedDelaySec=15m
+# Tiap malam 02:00 WIB (jam tidak produktif), jeda acak sampai 5 menit. Persistent: bila server mati
+# saat jadwal, backup dijalankan begitu server menyala lagi.
+# Jendela reboot setelah update kernel baru dibuka 02:30 dan menunggu backup selesai.
+OnCalendar=*-*-* 02:00:00 Asia/Jakarta
+RandomizedDelaySec=5m
 Persistent=true
 
 [Install]

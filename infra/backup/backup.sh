@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Backup OMVI ERP ke repo restic off-site (dijalankan harian oleh systemd timer, atau manual):
+# Backup OMVI ERP ke repo restic (dijalankan tiap malam 02:00 WIB oleh systemd timer, atau manual):
 #   sudo /opt/omvi/infra/backup/backup.sh
+#
+# Tujuan utama: NAS kantor (milik owner, mencerminkan semuanya): repo restic di folder NFS/SMB yang
+# di-mount (BACKUP_REQUIRE_MOUNT memastikan mount ada) atau lewat SFTP ke NAS. Bisa juga off-site
+# (rclone/S3). Panduan: docs/deploy.md bagian 9.
 #
 # Isi backup (satu snapshot restic, tag "omvi"):
 #   <BACKUP_STAGING_DIR>/db/omvi.dump        pg_dump format custom (tanpa kompresi, supaya
@@ -9,8 +13,11 @@
 #   <BACKUP_STAGING_DIR>/db/row-counts.tsv   jumlah baris tiap tabel, dari SNAPSHOT YANG SAMA
 #                                            dengan dump (dipakai restore-test.sh)
 #   <BACKUP_STAGING_DIR>/db/backup-info.txt  waktu, versi kode, ukuran, jumlah file storage
-#   <OMVI_STORAGE_DIR>                       file upload (foto, lampiran)
+#   <OMVI_STORAGE_DIR>                       file upload (foto, lampiran) di disk lokal server
+#   <OMVI_ENV_FILE>                          .env.production (berisi OMVI_ENCRYPTION_KEY: tanpanya
+#                                            password PPPoE/perangkat di dump tidak bisa dibaca)
 # Lalu snapshot lama dibersihkan: harian/mingguan/bulanan sesuai KEEP_* (default 7/4/12).
+# Hasilnya ditulis ke <HOST_STATUS_DIR>/backup-status.json (dibaca aplikasi, menu Status Server).
 #
 # Konfigurasi & rahasia (password restic, kredensial remote) dari BACKUP_ENV_FILE
 # (default /etc/omvi/backup.env, contoh: infra/backup/backup.env.example). Panduan: docs/deploy.md
@@ -26,6 +33,10 @@ load_config
 require_cmd docker restic flock
 acquire_lock omvi-backup
 
+STATUS_FILE=backup-status.json
+LAST_SUCCESS=$(status_value "$HOST_STATUS_DIR/$STATUS_FILE" last_success_at)
+STARTED_AT=$(date --iso-8601=seconds 2>/dev/null || date)
+
 KEEP_DAILY="${KEEP_DAILY:-7}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-4}"
 KEEP_MONTHLY="${KEEP_MONTHLY:-12}"
@@ -37,6 +48,8 @@ on_exit() {
   local status=$1
   if ((status != 0)); then
     log "Backup GAGAL (exit $status)" >&2
+    write_status_json "$STATUS_FILE" s:state=failed "s:started_at=$STARTED_AT" "s:last_success_at=$LAST_SUCCESS" \
+      "s:error=${OMVI_LAST_ERROR:-error tak terduga (exit $status), lihat journalctl -u omvi-backup}"
     ping_monitor "$PING_URL" /fail
   fi
 }
@@ -74,6 +87,9 @@ dump_database() {
 }
 
 ping_monitor "$PING_URL" /start
+write_status_json "$STATUS_FILE" s:state=running "s:started_at=$STARTED_AT" "s:last_success_at=$LAST_SUCCESS"
+# NAS harus ter-mount: kalau tidak, restic menulis ke folder kosong di disk lokal
+require_mount "$BACKUP_REQUIRE_MOUNT"
 check_restic_repo
 
 db_dir="$BACKUP_STAGING_DIR/db"
@@ -97,6 +113,15 @@ else
   warn "folder storage tidak ada ($OMVI_STORAGE_DIR), hanya database yang dibackup"
 fi
 
+# .env.production ikut dibackup (kunci enkripsi ada di sana); NAS dikelola owner & mencerminkan semuanya
+env_included=0
+if [[ -r $OMVI_ENV_FILE ]]; then
+  paths+=("$OMVI_ENV_FILE")
+  env_included=1
+else
+  warn "env produksi tidak bisa dibaca ($OMVI_ENV_FILE), TIDAK ikut dibackup"
+fi
+
 {
   printf 'created_at=%s\n' "$(date --iso-8601=seconds 2>/dev/null || date)"
   printf 'host=%s\n' "$BACKUP_HOST"
@@ -105,14 +130,23 @@ fi
   printf 'tables=%s\n' "$(wc -l <"$db_dir/row-counts.tsv" | tr -d ' ')"
   printf 'storage_dir=%s\n' "$OMVI_STORAGE_DIR"
   printf 'storage_files=%s\n' "$storage_files"
+  printf 'env_file=%s\n' "$([[ $env_included == 1 ]] && echo "$OMVI_ENV_FILE" || echo none)"
 } >"$db_dir/backup-info.txt"
 
 log "Upload ke restic (${#paths[@]} path, $storage_files file storage)..."
-restic backup --no-scan --tag "$BACKUP_TAG" --host "$BACKUP_HOST" "${paths[@]}"
+restic backup --no-scan --exclude-caches --tag "$BACKUP_TAG" --host "$BACKUP_HOST" "${paths[@]}"
+snapshot_id=$(restic snapshots --json --latest 1 --tag "$BACKUP_TAG" --host "$BACKUP_HOST" |
+  grep -o '"short_id":"[0-9a-f]*"' | head -n 1 | cut -d'"' -f4) || true
 
 log "Retensi: harian $KEEP_DAILY, mingguan $KEEP_WEEKLY, bulanan $KEEP_MONTHLY"
 restic forget --prune --tag "$BACKUP_TAG" --host "$BACKUP_HOST" \
   --keep-daily "$KEEP_DAILY" --keep-weekly "$KEEP_WEEKLY" --keep-monthly "$KEEP_MONTHLY"
 
-log "Backup selesai dalam $(($(date +%s) - started)) detik"
+duration=$(($(date +%s) - started))
+log "Backup selesai dalam $duration detik"
+write_status_json "$STATUS_FILE" s:state=ok "s:started_at=$STARTED_AT" "s:finished_at=$(date --iso-8601=seconds 2>/dev/null || date)" \
+  "s:last_success_at=$(date --iso-8601=seconds 2>/dev/null || date)" "s:snapshot_id=${snapshot_id:-}" \
+  "n:duration_sec=$duration" "n:dump_bytes=$(wc -c <"$db_dir/omvi.dump" | tr -d ' ')" "n:tables=$(wc -l <"$db_dir/row-counts.tsv" | tr -d ' ')" \
+  "n:storage_files=$storage_files" "n:env_included=$env_included" \
+  "s:keep=$KEEP_DAILY harian / $KEEP_WEEKLY mingguan / $KEEP_MONTHLY bulanan"
 ping_monitor "$PING_URL"

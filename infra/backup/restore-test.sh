@@ -11,6 +11,8 @@
 #   4. tabel wajib (RESTORE_TEST_REQUIRED_TABLES, default "user staff settings") tidak boleh kosong
 #   5. jumlah file storage di snapshot dicocokkan dengan catatan backup (beda = peringatan saja,
 #      karena upload bisa terjadi saat backup berjalan)
+#   6. .env.production ada di snapshot (tidak ada = peringatan saja: snapshot lama belum memuatnya)
+# Hasil ditulis ke <HOST_STATUS_DIR>/restore-test-status.json (dibaca aplikasi).
 # Exit 0 = backup bisa direstore & lengkap. Konfigurasi sama dengan backup.sh.
 set -Eeuo pipefail
 umask 077
@@ -23,6 +25,10 @@ OMVI_LOG_TAG=omvi-restore-test
 load_config
 require_cmd docker restic flock od
 acquire_lock omvi-restore-test
+
+STATUS_FILE=restore-test-status.json
+LAST_SUCCESS=$(status_value "$HOST_STATUS_DIR/$STATUS_FILE" last_success_at)
+STARTED_AT=$(date --iso-8601=seconds 2>/dev/null || date)
 
 PING_URL="${RESTORE_TEST_PING_URL:-}"
 REQUIRED_TABLES="${RESTORE_TEST_REQUIRED_TABLES:-user staff settings}"
@@ -43,6 +49,8 @@ on_exit() {
   rm -rf "$work_dir"
   if ((status != 0)); then
     log "Uji restore GAGAL (exit $status)" >&2
+    write_status_json "$STATUS_FILE" s:state=failed "s:started_at=$STARTED_AT" "s:last_success_at=$LAST_SUCCESS" \
+      "s:error=${OMVI_LAST_ERROR:-error tak terduga (exit $status), lihat journalctl -u omvi-restore-test}"
     ping_monitor "$PING_URL" /fail
   fi
 }
@@ -53,6 +61,8 @@ trap 'log "error di baris $LINENO" >&2' ERR
 pg() { docker exec -i "$container" psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$PG_USER" "$@"; }
 
 ping_monitor "$PING_URL" /start
+write_status_json "$STATUS_FILE" s:state=running "s:started_at=$STARTED_AT" "s:last_success_at=$LAST_SUCCESS"
+require_mount "$BACKUP_REQUIRE_MOUNT"
 check_restic_repo
 
 log "Cek struktur repo restic..."
@@ -141,6 +151,24 @@ if [[ -n $storage_dir && -n $expected_files && $expected_files -gt 0 ]]; then
   fi
 fi
 
+env_file=$(grep -E '^env_file=' "$work_dir/backup-info.txt" | cut -d= -f2-) || true
+env_ok=0
+if [[ -n $env_file && $env_file != none ]]; then
+  # Ditangkap dulu (bukan pipa ke grep -q): pipefail + SIGPIPE bisa membuat hasil salah
+  env_listing=$(restic ls "$snapshot" "$env_file" 2>/dev/null || true)
+  if [[ $env_listing == *"$env_file"* ]]; then
+    env_ok=1
+    log ".env.production ada di snapshot"
+  else
+    warn ".env.production tercatat dibackup tetapi tidak ada di snapshot"
+  fi
+else
+  warn "snapshot ini tidak memuat .env.production (dibuat sebelum fitur ini, atau env tidak terbaca saat backup)"
+fi
+
 ((failures == 0)) || die "$failures pemeriksaan gagal: backup TIDAK utuh"
 log "Uji restore BERHASIL: snapshot ${snapshot:0:8} bisa direstore & jumlah baris cocok"
+now=$(date --iso-8601=seconds 2>/dev/null || date)
+write_status_json "$STATUS_FILE" s:state=ok "s:started_at=$STARTED_AT" "s:finished_at=$now" "s:last_success_at=$now" \
+  "s:snapshot_id=${snapshot:0:8}" "n:tables=${#restored[@]}" "n:env_included=$env_ok"
 ping_monitor "$PING_URL"

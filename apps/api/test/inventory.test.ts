@@ -83,7 +83,7 @@ beforeAll(async () => {
   const k = await makeUser("inventaris-kasir@test.local", "Kasir Uji Inventaris", ["kasir"]);
   teknisiStaffId = t.staffId;
   qcStaffId = n.staffId;
-  [owner, admin, teknisi, noc, kasir] = await Promise.all([o, a, t, n, k].map((u) => login(u.email, u.password)));
+  [owner, admin, teknisi, noc, kasir] = (await Promise.all([o, a, t, n, k].map((u) => login(u.email, u.password)))) as [Client, Client, Client, Client, Client];
 
   const [pkg] = await db.select({ id: packages.id }).from(packages).limit(1);
   const [cust] = await db.insert(customers).values({ code: "INVUJI-001", name: "Pelanggan Contoh Inventaris" }).returning();
@@ -526,7 +526,7 @@ describe("aset ONT", () => {
       ),
     );
     expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201, 201]);
-    const codes = await Promise.all(results.map(async (r) => (await r.json()).assetCode as string));
+    const codes = await Promise.all(results.map(async (r) => ((await r.json()) as { assetCode: string }).assetCode));
     expect(new Set(codes).size).toBe(6);
     expect([...codes].sort()).toEqual(["UJIF609-003", "UJIF609-004", "UJIF609-005", "UJIF609-006", "UJIF609-007", "UJIF609-008"]);
 
@@ -540,7 +540,7 @@ describe("aset ONT", () => {
       ),
     );
     expect(bulk.map((r) => r.status)).toEqual([201, 201]);
-    const bulkCodes = (await Promise.all(bulk.map((r) => r.json()))).flatMap((b) => b.created.map((d: { assetCode: string }) => d.assetCode));
+    const bulkCodes = (await Promise.all(bulk.map(async (r) => (await r.json()) as { created: { assetCode: string }[] }))).flatMap((b) => b.created.map((d: { assetCode: string }) => d.assetCode));
     expect(new Set(bulkCodes).size).toBe(6);
     const [model] = await db.select().from(ontModels).where(eq(ontModels.id, modelId));
     expect(model!.lastNumber).toBe(14);

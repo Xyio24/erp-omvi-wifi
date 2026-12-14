@@ -15,8 +15,7 @@ import {
 } from "@omvi/core";
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from "@omvi/db";
 import { customers, messageOutbox, user as userTable, waTargets } from "@omvi/db/schema";
-import type { Context } from "hono";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";

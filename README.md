@@ -52,6 +52,8 @@ apps/web          Antarmuka web (React)              → src/routes/*
 packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
                   isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
 packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
+packages/zte      Driver OLT ZTE C320/C300: template provisioning ONU, sesi CLI telnet/SSH
+                  (default dry-run), parser output, peta OID SNMP, simulator OLT untuk tes
 infra/            docker-compose.yml (PostgreSQL, Valkey, WAHA)
 .github/          CI (typecheck, tes, build, gitleaks) & Dependabot
 ```

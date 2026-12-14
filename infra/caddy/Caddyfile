@@ -3,7 +3,7 @@
 # container (lihat infra/docker-compose.prod.yml dan .env.production.example):
 #
 #   SITE_ADDRESS     ":80" (default) = HTTP polos, dipakai di belakang Cloudflare Tunnel / di LAN.
-#                    Nama domain (mis. erp.contoh.id) = Caddy mengurus sertifikat HTTPS sendiri
+#                    Nama domain (mis. erp.example.com) = Caddy mengurus sertifikat HTTPS sendiri
 #                    (butuh port 80/443 bisa dijangkau dari internet).
 #   CADDY_MAX_BODY   batas ukuran body request ke /api, mis. upload foto (default 25MB).
 #                    Jaga tetap di atas MAX_UPLOAD_MB milik API.

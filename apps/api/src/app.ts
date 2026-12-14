@@ -21,6 +21,7 @@ import { onuAssetRoutes } from "./routes/onu-assets";
 import { networkRoutes } from "./routes/network";
 import { packageRoutes } from "./routes/packages";
 import { routerRoutes } from "./routes/routers";
+import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
 import { systemRoutes } from "./routes/system";
 import { meRoutes, staffRoutes } from "./routes/staff";
@@ -41,7 +42,7 @@ base
       origin: webOrigins,
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
       maxAge: 600,
     }),
   )
@@ -76,7 +77,9 @@ const api = new Hono<AuthedEnv>()
   .route("/inventory", onuAssetRoutes)
   .route("/finance", financeRoutes)
   .route("/network/routers", routerRoutes)
-  .route("/network", networkRoutes);
+  .route("/network", networkRoutes)
+  .route("/cashier", cashierRoutes)
+  .route("/payments", paymentRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

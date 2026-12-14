@@ -2,10 +2,10 @@
 import { formatCoordinate, formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, BadgeCheck, Info, KeyRound, Package as PackageIcon, Plus, Power, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, Banknote, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
-import { packagesQuery, staffQuery } from "../../lib/queries";
+import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
+import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
 import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge } from "./shared";
@@ -205,7 +205,7 @@ function NetworkSection({
 }
 
 // ---------------------------------------------------------------------------
-// Tagihan (baca saja; pencatatan pembayaran ada di modul Kasir)
+// Tagihan: riwayat pembayaran + pintasan "Bayar" ke modul Kasir (kasir/admin)
 // ---------------------------------------------------------------------------
 const METHOD_LABELS: Record<PaymentRow["method"], string> = { cash: "Tunai", transfer: "Transfer", gateway: "Payment gateway" };
 const SOURCE_LABELS: Record<PaymentRow["source"], string> = { psb: "PSB", cashier: "Kasir", gateway: "Gateway", migration: "Migrasi" };
@@ -214,6 +214,9 @@ export function BillingTab({ data }: { data: CustomerProfile }) {
   const usernames = new Map(data.subscriptions.map((s) => [s.id, s.pppoeUsername]));
   const multi = data.subscriptions.length > 1;
   const billed = data.subscriptions.filter((s) => s.status === "active" || s.status === "isolated");
+  const me = useQuery(meQuery);
+  // Sama dengan hak modul Kasir di API: kasir, admin, super admin & owner
+  const canPay = (me.data?.roles ?? []).some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "kasir");
 
   return (
     <div className="space-y-4">
@@ -231,15 +234,22 @@ export function BillingTab({ data }: { data: CustomerProfile }) {
                 <span className="text-slate-500">Jatuh tempo{multi ? <span className="font-mono"> {s.pppoeUsername}</span> : ""}:</span>
                 <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} />
                 {s.package && <span className="text-slate-500">· {formatRupiah(s.package.price)}/bulan</span>}
+                {canPay && !s.isFasum && (
+                  <Link to="/kasir" search={{ customer: data.customer.id, subscription: s.id }} className={buttonClass("primary", "sm")}>
+                    <Banknote className="size-3.5" /> Bayar
+                  </Link>
+                )}
               </div>
             ))}
           </CardContent>
         </Card>
       )}
 
-      <p className="flex gap-2 rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">
-        <Info className="size-4 shrink-0" /> Riwayat pembayaran hanya ditampilkan di sini. Pembayaran dicatat lewat modul Kasir.
-      </p>
+      {!canPay && (
+        <p className="flex gap-2 rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">
+          <Info className="size-4 shrink-0" /> Pembayaran dicatat oleh kasir atau admin lewat modul Kasir.
+        </p>
+      )}
 
       {data.payments.length === 0 ? (
         <EmptyState title="Belum ada pembayaran" />
@@ -254,6 +264,7 @@ export function BillingTab({ data }: { data: CustomerProfile }) {
                 <th className="px-4 py-2.5 text-right">Jumlah</th>
                 <th className="hidden px-4 py-2.5 sm:table-cell">Metode</th>
                 <th className="hidden px-4 py-2.5 lg:table-cell">Kasir</th>
+                {canPay && <th className="w-10 px-2 py-2.5" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -286,6 +297,20 @@ export function BillingTab({ data }: { data: CustomerProfile }) {
                     {p.cashierName ?? "–"}
                     {p.notes && <span className="block text-xs text-slate-500">{p.notes}</span>}
                   </td>
+                  {canPay && (
+                    <td className="px-2 py-2.5 align-top">
+                      <a
+                        href={`/kuitansi/${p.id}`}
+                        target="_blank"
+                        rel="noopener"
+                        className={buttonClass("ghost", "icon")}
+                        title="Kuitansi"
+                        aria-label={`Kuitansi ${p.code}`}
+                      >
+                        <Receipt className="size-4" />
+                      </a>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

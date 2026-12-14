@@ -10,6 +10,7 @@ import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/prof
 import { DashboardPage } from "./routes/dashboard";
 import { parseInventorySearch } from "./routes/inventory/search";
 import { parseFinanceSearch } from "./routes/finance/search";
+import { parseCashierSearch, parsePaymentHistorySearch, parseReceiptSearch, parseRecapSearch } from "./routes/kasir/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
 import { LeadQuickPage } from "./routes/leads/quick";
@@ -54,19 +55,30 @@ const loginRoute = createRoute({
   },
 });
 
+/** Wajib sesi aktif; tanpa sesi diarahkan ke halaman login. */
+async function requireSession({ context, location }: { context: RouterContext; location: { href: string } }) {
+  try {
+    await context.queryClient.ensureQueryData(meQuery);
+  } catch (e) {
+    if (isUnauthorized(e)) throw redirect({ to: "/login", search: { redirect: location.href } });
+    throw e;
+  }
+}
+
 /** Layout ber-login: semua halaman di bawahnya wajib sesi aktif. */
 const appRoute = createRoute({
   getParentRoute: () => rootRoute,
   id: "app",
   component: AppShell,
-  beforeLoad: async ({ context, location }) => {
-    try {
-      await context.queryClient.ensureQueryData(meQuery);
-    } catch (e) {
-      if (isUnauthorized(e)) throw redirect({ to: "/login", search: { redirect: location.href } });
-      throw e;
-    }
-  },
+  beforeLoad: requireSession,
+});
+
+/** Layout cetak (kuitansi): wajib login, tanpa menu & header aplikasi. */
+const printRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "print",
+  component: Outlet,
+  beforeLoad: requireSession,
 });
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
@@ -136,6 +148,31 @@ const inventoryRoute = createRoute({
   validateSearch: parseInventorySearch,
   component: lazyRouteComponent(() => import("./routes/inventory/index"), "InventoryPage"),
 });
+// Kasir & pembayaran dimuat terpisah saat dibuka
+const cashierRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/kasir",
+  validateSearch: parseCashierSearch,
+  component: lazyRouteComponent(() => import("./routes/kasir/index"), "CashierPage"),
+});
+const paymentHistoryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/kasir/riwayat",
+  validateSearch: parsePaymentHistorySearch,
+  component: lazyRouteComponent(() => import("./routes/kasir/history"), "PaymentHistoryPage"),
+});
+const paymentRecapRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/kasir/setoran",
+  validateSearch: parseRecapSearch,
+  component: lazyRouteComponent(() => import("./routes/kasir/recap"), "PaymentRecapPage"),
+});
+const receiptRoute = createRoute({
+  getParentRoute: () => printRoute,
+  path: "/kuitansi/$paymentId",
+  validateSearch: parseReceiptSearch,
+  component: lazyRouteComponent(() => import("./routes/kasir/receipt"), "ReceiptPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const financeRoute = createRoute({
@@ -168,11 +205,15 @@ const routeTree = rootRoute.addChildren([
     financeRoute,
     messagesRoute,
     inventoryRoute,
+    cashierRoute,
+    paymentHistoryRoute,
+    paymentRecapRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,
     systemRoute,
   ]),
+  printRoute.addChildren([receiptRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

@@ -75,6 +75,10 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   commissions_customer_id_customers_id_fk: "Pelanggan tidak ditemukan",
   commissions_work_order_id_work_orders_id_fk: "Work order tidak ditemukan",
   cash_transactions_amount_positive: "Nominal harus lebih dari 0",
+  payments_code_unique: "Nomor kuitansi bentrok, coba simpan lagi",
+  payments_idempotencyKey_unique: "Pembayaran ini sudah tercatat (Idempotency-Key sama)",
+  payments_subscription_id_subscriptions_id_fk: "Layanan masih punya riwayat pembayaran atau tidak ditemukan",
+  payments_customer_id_customers_id_fk: "Pelanggan masih punya riwayat pembayaran atau tidak ditemukan",
 };
 
 export function errorHandler(err: Error, c: Context) {

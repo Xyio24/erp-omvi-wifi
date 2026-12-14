@@ -14,7 +14,9 @@ import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
+import { networkRoutes } from "./routes/network";
 import { packageRoutes } from "./routes/packages";
+import { routerRoutes } from "./routes/routers";
 import { settingsRoutes } from "./routes/settings";
 import { meRoutes, staffRoutes } from "./routes/staff";
 import { topologyRoutes } from "./routes/topology";
@@ -63,7 +65,9 @@ const api = new Hono<AuthedEnv>()
   .route("/leads", leadRoutes)
   .route("/messages", messageRoutes)
   .route("/wa-targets", waTargetRoutes)
-  .route("/whatsapp", whatsappRoutes);
+  .route("/whatsapp", whatsappRoutes)
+  .route("/network/routers", routerRoutes)
+  .route("/network", networkRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

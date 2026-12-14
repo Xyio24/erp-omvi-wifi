@@ -39,6 +39,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   areas_shortCode_unique: "Singkatan area sudah dipakai",
   areas_ponPortId_unique: "PON port ini sudah dipakai area lain (1 PON = 1 area)",
   olts_name_unique: "Nama OLT sudah dipakai",
+  network_devices_name_unique: "Nama router sudah dipakai",
   pon_ports_oltId_code_unique: "PON port ini sudah terdaftar",
   pon_ports_oltId_shelf_slot_port_unique: "PON port ini sudah terdaftar",
   packages_name_unique: "Nama paket sudah dipakai",

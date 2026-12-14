@@ -69,6 +69,8 @@ interface MenuSpec {
   readonly required?: readonly string[];
   readonly defaults?: Readonly<SimulatorItem>;
   readonly unique?: string;
+  /** Kunci tambahan yang membatasi keunikan, mis. user hotspot unik per (name, server). */
+  readonly uniqueScope?: readonly string[];
   readonly duplicateMessage?: string;
 }
 
@@ -140,6 +142,8 @@ const MENUS = new Map<string, MenuSpec>([
       required: ["name"],
       defaults: { server: "all", profile: "default", disabled: "false", uptime: "0s", "bytes-in": "0", "bytes-out": "0" },
       unique: "name",
+      // Seperti RouterOS: nama yang sama boleh dipakai di server hotspot yang berbeda.
+      uniqueScope: ["server"],
       duplicateMessage: "failure: already have user with this name for this server",
     },
   ],
@@ -559,10 +563,18 @@ export class RouterOsSimulator {
     this.#identity = name;
   }
 
-  addHotspotUser(user: { name: string; password?: string; profile?: string; limitUptime?: string; comment?: string }): string {
+  addHotspotUser(user: {
+    name: string;
+    password?: string;
+    profile?: string;
+    /** Default "all". */
+    server?: string;
+    limitUptime?: string;
+    comment?: string;
+  }): string {
     return this.#insert("/ip/hotspot/user", {
       name: user.name,
-      server: "all",
+      server: user.server ?? "all",
       password: user.password ?? "",
       profile: user.profile ?? "default",
       ...(user.limitUptime !== undefined ? { "limit-uptime": user.limitUptime } : {}),
@@ -858,8 +870,11 @@ export class RouterOsSimulator {
 
   #validate(menuPath: string, spec: MenuSpec, items: readonly SimulatorItem[], item: SimulatorItem, existing: SimulatorItem | undefined): void {
     const unique = spec.unique;
-    if (unique !== undefined && items.some((other) => other !== existing && other[unique] === item[unique])) {
-      throw new SimTrap(spec.duplicateMessage ?? "failure: item with the same name already exists");
+    if (unique !== undefined) {
+      const scope = spec.uniqueScope ?? [];
+      const isDuplicate = (other: SimulatorItem) =>
+        other !== existing && other[unique] === item[unique] && scope.every((key) => other[key] === item[key]);
+      if (items.some(isDuplicate)) throw new SimTrap(spec.duplicateMessage ?? "failure: item with the same name already exists");
     }
     if (menuPath === "/ppp/secret") {
       if (item.profile !== undefined && !this.#items("/ppp/profile").some((p) => p.name === item.profile)) {

@@ -69,15 +69,29 @@ export class HotspotUserApi {
     return records.map(toHotspotUser);
   }
 
-  async get(name: string): Promise<HotspotUser | null> {
-    requireText(name, "Nama user hotspot");
+  /**
+   * User bernama persis `name`, atau null. Nama user hotspot unik PER SERVER, bukan per router:
+   * bila nama itu ada di beberapa server, `server` wajib disebut (tanpanya -> RouterOsArgumentError),
+   * agar tidak pernah bertindak atas user milik server lain.
+   */
+  async get(name: string, server?: string): Promise<HotspotUser | null> {
+    const where: Record<string, string> = { name: requireText(name, "Nama user hotspot") };
+    if (server !== undefined) where.server = requireText(server, "Server hotspot");
     const { records } = await this.executor.execute({
       command: "/ip/hotspot/user/print",
-      where: { name },
+      where,
       proplist: HOTSPOT_USER_PROPS,
     });
-    const match = records.find((r) => r.name === name);
-    return match ? toHotspotUser(match) : null;
+    // Dicek ulang di sisi klien: jangan pernah bertindak atas item dengan nama/server lain.
+    const matches = records.filter((r) => r.name === name && (server === undefined || r.server === server));
+    if (matches.length > 1) {
+      throw new RouterOsArgumentError(
+        server === undefined
+          ? `User hotspot '${name}' ada di beberapa server; sebutkan servernya`
+          : `Ada lebih dari satu user hotspot '${name}' di server '${server}'`,
+      );
+    }
+    return matches[0] ? toHotspotUser(matches[0]) : null;
   }
 
   /** Tambah user; mengembalikan .id. Nama yang sudah ada -> RouterOsTrapError. */
@@ -99,9 +113,9 @@ export class HotspotUserApi {
     return done.ret ?? "";
   }
 
-  /** Hapus user. false bila tidak ditemukan. */
-  async remove(name: string): Promise<boolean> {
-    const user = await this.get(name);
+  /** Hapus user. false bila tidak ditemukan. Nama ganda di beberapa server tanpa `server` -> error. */
+  async remove(name: string, server?: string): Promise<boolean> {
+    const user = await this.get(name, server);
     if (!user) return false;
     const id = requireItemId(user.id, ".id user hotspot");
     await this.executor.execute({ command: "/ip/hotspot/user/remove", attrs: { ".id": id } });

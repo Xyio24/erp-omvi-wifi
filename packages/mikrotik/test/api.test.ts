@@ -319,6 +319,28 @@ describe("hotspotUser", () => {
     expect(await api.hotspotUser.remove("VCR-0001")).toBe(false);
     expect(sim.items("/ip/hotspot/user")).toEqual([]);
   });
+
+  it("nama unik per server: nama ganda tanpa server ditolak, dengan server tepat sasaran", async () => {
+    const { sim, api } = await setup();
+    const site1 = sim.addHotspotUser({ name: "VCR-0001", server: "hotspot1" });
+    const site2 = sim.addHotspotUser({ name: "VCR-0001", server: "hotspot2" });
+    // Simulator mengikuti RouterOS: nama yang sama di server yang sama tetap ditolak.
+    expect(await settle(api.hotspotUser.add({ name: "VCR-0001", server: "hotspot1" }))).toBeInstanceOf(RouterOsTrapError);
+
+    expect(await settle(api.hotspotUser.get("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
+    expect(await settle(api.hotspotUser.remove("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
+    expect(sim.items("/ip/hotspot/user")).toHaveLength(2);
+
+    expect(await api.hotspotUser.get("VCR-0001", "hotspot2")).toMatchObject({ id: site2, server: "hotspot2" });
+    expect(await api.hotspotUser.get("VCR-0001", "hotspot3")).toBeNull();
+    expect(await api.hotspotUser.remove("VCR-0001", "hotspot2")).toBe(true);
+    expect(sim.items("/ip/hotspot/user").map((u) => [u[".id"], u.server])).toEqual([[site1, "hotspot1"]]);
+
+    // Tinggal satu: tanpa server pun tidak ambigu.
+    expect((await api.hotspotUser.get("VCR-0001"))?.id).toBe(site1);
+    expect(await api.hotspotUser.remove("VCR-0001")).toBe(true);
+    expect(sim.items("/ip/hotspot/user")).toEqual([]);
+  });
 });
 
 describe("withRouterOs", () => {

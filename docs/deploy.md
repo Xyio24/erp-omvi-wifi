@@ -359,8 +359,8 @@ server, **jangan** masquerade lalu lintas pelanggan menuju server ERP (IP sumber
 pelanggan). Pengaturan MikroTik lengkap: [halaman-isolir.md](halaman-isolir.md).
 
 Rate limit memakai Valkey (kunci berprefix `WORKER_QUEUE_PREFIX`, kedaluwarsa otomatis): 60
-permintaan/menit untuk `/isolir`, 10 permintaan/5 menit per IP dan 10 tebakan salah/jam per ID
-pelanggan untuk `/cek-tagihan`. Bila Valkey mati, batas jatuh ke memori proses.
+permintaan/menit untuk `/isolir`, 10 permintaan/5 menit per IP, 10 percobaan/jam per pasangan (ID pelanggan, IP) dan 30
+percobaan/jam per ID pelanggan dari semua IP (percobaan yang berhasil dikembalikan) untuk `/cek-tagihan`. Bila Valkey mati, batas jatuh ke memori proses.
 
 ### Akses dari LAN kantor (tanpa internet)
 

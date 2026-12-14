@@ -33,7 +33,7 @@ import { parseTrustedProxies } from "../lib/client-ip";
 import { ISOLIR_PEER_HEADER, parseIsolirNets, resolveIsolirCaller } from "../lib/isolir-peer";
 import { logPublicFailure } from "../lib/public-log";
 import { rateLimit, rateLimitStore } from "../lib/rate-limit";
-import { peerAddress } from "../lib/request-ip";
+import { clientIp, peerAddress } from "../lib/request-ip";
 import { v } from "../lib/validate";
 import type { AppEnv } from "../types";
 import { getSettingOrDefault } from "./settings";
@@ -46,8 +46,15 @@ export const CEK_TAGIHAN_ERROR = "Data tidak ditemukan. Periksa ID pelanggan dan
 export const PUBLIC_LIMITS = {
   isolir: { limit: 60, windowSec: 60 },
   cekTagihan: { limit: 10, windowSec: 300 },
-  /** Kegagalan per ID pelanggan (semua IP) supaya tebakan terdistribusi tetap tertahan. */
-  cekTagihanPerId: { limit: 10, windowSec: 3600 },
+  /** Percobaan per pasangan (ID pelanggan, IP): satu IP tidak bisa mengunci ID untuk orang lain. */
+  cekTagihanPerIdIp: { limit: 10, windowSec: 3600 },
+  /**
+   * Percobaan per ID pelanggan dari SEMUA IP, supaya tebakan terdistribusi tetap tertahan. Lebih longgar
+   * daripada per pasangan: mengunci ID bagi pelanggan sah butuh banyak IP berbeda (kompromi yang diterima:
+   * paling buruk halaman ini menolak sementara satu ID, tanpa kebocoran data; pelanggan bisa hubungi admin).
+   * Percobaan yang berhasil dikembalikan, jadi pelanggan sah tidak menghabiskan jatahnya sendiri.
+   */
+  cekTagihanPerId: { limit: 30, windowSec: 3600 },
 } as const;
 
 const cekTagihanBody = z.object({
@@ -148,11 +155,18 @@ export const publicRoutes = new Hono<AppEnv>()
     async (c) => {
       const { customerCode, phoneLast4: given } = c.req.valid("json");
       const code = normalizeCustomerCode(customerCode);
-      const idKey = `cek-tagihan-id:${sha256(code).toString("hex").slice(0, 32)}`;
+      const idHash = sha256(code).toString("hex").slice(0, 32);
+      const idKey = `cek-tagihan-id:${idHash}`;
+      const idIpKey = `cek-tagihan-id-ip:${idHash}:${clientIp(c) ?? "tak-dikenal"}`;
 
-      // Terlalu banyak tebakan gagal untuk ID ini (dari IP mana pun): tahan, jawaban sama dengan gagal biasa
-      const failures = await rateLimitStore().peek(idKey);
-      if (failures.count >= PUBLIC_LIMITS.cekTagihanPerId.limit) {
+      // Jatah dipesan lebih dulu dengan hit() (atomik): permintaan paralel tidak bisa lolos dari batas.
+      // Terlalu banyak percobaan untuk ID ini (per IP atau dari semua IP): tahan, jawaban sama dengan gagal biasa.
+      const store = rateLimitStore();
+      const [perIdIp, perId] = await Promise.all([
+        store.hit(idIpKey, PUBLIC_LIMITS.cekTagihanPerIdIp.windowSec),
+        store.hit(idKey, PUBLIC_LIMITS.cekTagihanPerId.windowSec),
+      ]);
+      if (perIdIp.count > PUBLIC_LIMITS.cekTagihanPerIdIp.limit || perId.count > PUBLIC_LIMITS.cekTagihanPerId.limit) {
         logPublicFailure("cek_tagihan", "dibatasi_per_id");
         return c.json({ error: CEK_TAGIHAN_ERROR }, 404);
       }
@@ -176,11 +190,12 @@ export const publicRoutes = new Hono<AppEnv>()
         : [];
 
       if (!customer || !digitsMatch || !services.length) {
-        await rateLimitStore().hit(idKey, PUBLIC_LIMITS.cekTagihanPerId.windowSec);
         logPublicFailure("cek_tagihan", "tidak_cocok");
         return c.json({ error: CEK_TAGIHAN_ERROR }, 404);
       }
 
+      // Berhasil: kembalikan jatah yang dipesan
+      await Promise.all([store.undo(idIpKey), store.undo(idKey)]);
       const ctx = await publicContext(customer.code);
       const today = todayLocal();
       return c.json({

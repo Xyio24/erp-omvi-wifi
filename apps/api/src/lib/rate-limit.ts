@@ -12,6 +12,8 @@ import { clientIp } from "./request-ip";
 export interface RateLimitStore {
   /** Tambah hitungan kunci (jendela dimulai pada hit pertama); mengembalikan hitungan & sisa detik jendela. */
   hit(key: string, windowSec: number): Promise<{ count: number; ttlSec: number }>;
+  /** Kurangi hitungan satu langkah (mengembalikan percobaan yang ternyata sah); tidak membuat kunci baru dan tidak di bawah 0. */
+  undo(key: string): Promise<void>;
   /** Hitungan saat ini tanpa menambah. */
   peek(key: string): Promise<{ count: number; ttlSec: number }>;
   close?(): void;
@@ -41,6 +43,11 @@ export class MemoryRateLimitStore implements RateLimitStore {
     e.count += 1;
     this.entries.set(key, e);
     return { count: e.count, ttlSec: Math.max(1, Math.ceil((e.resetAt - this.now()) / 1000)) };
+  }
+
+  async undo(key: string) {
+    const e = this.live(key);
+    if (e && e.count > 0) e.count -= 1;
   }
 
   async peek(key: string) {
@@ -89,6 +96,17 @@ export class ValkeyRateLimitStore implements RateLimitStore {
       return { count, ttlSec: ttlMs > 0 ? Math.ceil(ttlMs / 1000) : windowSec };
     } catch {
       return this.fallback.hit(key, windowSec);
+    }
+  }
+
+  async undo(key: string) {
+    const k = this.prefix + key;
+    try {
+      // hanya bila kunci masih ada & positif: DECR pada kunci kedaluwarsa akan membuat kunci negatif tanpa TTL
+      const raw = await withTimeout(this.client.get(k));
+      if (Number(raw ?? 0) > 0) await withTimeout(this.client.decr(k));
+    } catch {
+      await this.fallback.undo(key);
     }
   }
 

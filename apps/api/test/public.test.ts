@@ -3,6 +3,7 @@
  * Data fiktif; sampel traffic dimasukkan langsung ke tabel (poller tidak dijalankan).
  * Peer soket dipalsukan lewat bindings Node (helper `peer`); rentang pelanggan uji = 198.51.100.0/24.
  */
+import { createHash } from "node:crypto";
 import { and, eq, inArray, sql } from "@omvi/db";
 import { auditLogs, customers, packages, settings, subscriptions, trafficSamples } from "@omvi/db/schema";
 import { Redis } from "ioredis";
@@ -309,13 +310,30 @@ describe("POST /api/public/cek-tagihan", () => {
     // ID yang sama ditebak dari banyak IP: setelah batas, bahkan jawaban benar pun ditolak generik
     const perId = PUBLIC_LIMITS.cekTagihanPerId.limit;
     for (let i = 0; i < perId; i++) {
-      expect((await cek({ customerCode: "PUBUJI4", phoneLast4: "0000" }, `203.0.113.${100 + i}`)).status).toBe(404);
+      expect((await cek({ customerCode: "PUBUJI4", phoneLast4: "0000" }, `203.0.114.${i + 1}`)).status).toBe(404);
     }
     const locked = await cek({ customerCode: "PUBUJI4", phoneLast4: "4444" }, "203.0.113.180");
     expect(locked.status).toBe(404);
     expect(await locked.json()).toEqual({ error: CEK_TAGIHAN_ERROR });
     // ID lain tidak terpengaruh
     expect((await cek({ customerCode: "PUBUJI2", phoneLast4: "5678" }, "203.0.113.181")).status).toBe(200);
+  });
+
+  it("satu IP penebak tidak mengunci ID pelanggan bagi IP lain; percobaan sah tidak menghabiskan jatah", async () => {
+    const perIdIp = PUBLIC_LIMITS.cekTagihanPerIdIp.limit;
+    // IP penyerang menghabiskan jatah pasangan (ID, IP)-nya
+    for (let i = 0; i < perIdIp; i++) expect((await cek({ customerCode: "PUBUJI1", phoneLast4: "0000" }, "203.0.113.190")).status).toBe(404);
+    // IP penyerang kini ditolak walau jawabannya benar (404 generik, atau 429 dari batas per IP)
+    expect([404, 429]).toContain((await cek({ customerCode: "PUBUJI1", phoneLast4: "1234" }, "203.0.113.190")).status);
+    expect((await cek({ customerCode: "PUBUJI1", phoneLast4: "1234" }, "203.0.113.190")).status).not.toBe(200);
+    // pelanggan sah dari IP lain tetap bisa masuk
+    expect((await cek({ customerCode: "PUBUJI1", phoneLast4: "1234" }, "203.0.113.191")).status).toBe(200);
+
+    // percobaan berhasil dikembalikan: pelanggan sah bisa mengecek berkali-kali dari satu IP
+    const store = new MemoryRateLimitStore();
+    setRateLimitStore(store);
+    for (let i = 0; i < PUBLIC_LIMITS.cekTagihan.limit; i++) expect((await cek({ customerCode: "PUBUJI2", phoneLast4: "5678" }, "203.0.113.192")).status).toBe(200);
+    expect((await store.peek(`cek-tagihan-id:${createHash("sha256").update("PUBUJI2").digest().toString("hex").slice(0, 32)}`)).count).toBe(0);
   });
 
   it("kegagalan dicatat tanpa data pribadi (tanpa IP, ID pelanggan, nomor HP)", async () => {
@@ -407,6 +425,14 @@ describe("penyimpan batas laju", () => {
     expect((await store.hit("k", 10)).count).toBe(2);
     expect((await store.peek("k")).count).toBe(2);
     expect((await store.peek("lain")).count).toBe(0);
+    await store.undo("k");
+    expect((await store.peek("k")).count).toBe(1);
+    await store.undo("tak-ada");
+    expect((await store.peek("tak-ada")).count).toBe(0);
+    await store.undo("k");
+    await store.undo("k");
+    expect((await store.peek("k")).count).toBe(0);
+    expect((await store.hit("k", 10)).count).toBe(1);
     now += 10_001;
     expect((await store.peek("k")).count).toBe(0);
     expect((await store.hit("k", 10)).count).toBe(1);
@@ -424,6 +450,10 @@ describe("penyimpan batas laju", () => {
       expect(second.ttlSec).toBeGreaterThan(0);
       expect(second.ttlSec).toBeLessThanOrEqual(30);
       expect((await store.peek("uji")).count).toBe(2);
+      await store.undo("uji");
+      expect((await store.peek("uji")).count).toBe(1);
+      await store.undo("tak-ada");
+      expect(await probe.exists(`${prefix}tak-ada`)).toBe(0);
       const ttl = await probe.ttl(`${prefix}uji`);
       expect(ttl).toBeGreaterThan(0);
     } finally {
@@ -436,6 +466,8 @@ describe("penyimpan batas laju", () => {
       expect((await dead.hit("k", 10)).count).toBe(1);
       expect((await dead.hit("k", 10)).count).toBe(2);
       expect((await dead.peek("k")).count).toBe(2);
+      await dead.undo("k");
+      expect((await dead.peek("k")).count).toBe(1);
     } finally {
       dead.close();
     }

@@ -601,3 +601,124 @@ export interface WhatsappStatus {
   webhookConfigured: boolean;
   checkedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// MikroTik: router, aksi jaringan, rekonsiliasi
+// ---------------------------------------------------------------------------
+export type RouterRole = "pppoe_server" | "core" | "other";
+
+export interface RouterDevice {
+  id: string;
+  kind: "mikrotik";
+  role: RouterRole;
+  name: string;
+  host: string;
+  apiPort: number;
+  apiTls: boolean;
+  /** 64 digit hex (tanpa ":"), null = verifikasi CA biasa. */
+  tlsFingerprint: string | null;
+  username: string | null;
+  active: boolean;
+  notes: string | null;
+  hasPassword: boolean;
+  hasSnmpCommunity: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RouterTestResult =
+  | {
+      ok: true;
+      latencyMs: number;
+      identity: string;
+      version: string | null;
+      uptime: string | null;
+      uptimeSeconds: number | null;
+      cpuLoad: number | null;
+      boardName: string | null;
+      freeMemory: number | null;
+      totalMemory: number | null;
+    }
+  | { ok: false; latencyMs: number; code: string; error: string };
+
+export interface MikrotikSettings {
+  dryRun: boolean;
+  defaultRouterId: string | null;
+}
+
+export interface NetworkStatus {
+  dryRun: boolean;
+  defaultRouterId: string | null;
+  isolateProfile: string;
+  router: { id: string; name: string; host: string } | null;
+  routerProblem: string | null;
+}
+
+export type NetworkJobAction = "isolate" | "restore" | "sync_secret" | "disable_secret" | "kick_session";
+
+export interface NetworkPreview {
+  action: NetworkJobAction;
+  dryRun: boolean;
+  router: { id: string; name: string; host: string } | null;
+  routerProblem: string | null;
+  allowed: boolean;
+  blockedReason: string | null;
+  status: SubscriptionStatus;
+  statusChangeTo: "isolated" | "active" | null;
+  pppoeUsername: string;
+  profile: string | null;
+  hasPassword: boolean;
+  commands: string[];
+  detail: string;
+}
+
+export interface NetworkActionResponse {
+  queued: boolean;
+  dryRun: boolean;
+  action: NetworkJobAction;
+  status: SubscriptionStatus;
+  statusChanged: boolean;
+}
+
+export type ReconcileIssueKind =
+  | "secret_without_customer"
+  | "customer_without_secret"
+  | "profile_mismatch"
+  | "disabled_secret"
+  | "terminated_online";
+
+export interface ReconcileIssue {
+  kind: ReconcileIssueKind;
+  username: string;
+  subscription: {
+    id: string;
+    customerId: string;
+    customerCode: string;
+    customerName: string;
+    status: SubscriptionStatus;
+    pppoeUsername: string;
+    packageProfile: string | null;
+  } | null;
+  secret: { profile: string; disabled: boolean; comment: string | null } | null;
+  session: { name: string; address: string | null; uptime: string | null } | null;
+  expectedProfile: string | null;
+  detail: string;
+  fix: "isolate" | "restore" | "sync_secret" | "disable_secret" | null;
+}
+
+export interface ReconciliationResult {
+  router: RouterDevice;
+  fetchedAt: string;
+  dryRun: boolean;
+  isolateProfile: string;
+  multipleRouters: boolean;
+  issues: ReconcileIssue[];
+  summary: {
+    routerSecrets: number;
+    ignoredSecrets: number;
+    onlineSessions: number;
+    liveSubscriptions: number;
+    matched: number;
+    byKind: Record<ReconcileIssueKind, number>;
+  };
+}

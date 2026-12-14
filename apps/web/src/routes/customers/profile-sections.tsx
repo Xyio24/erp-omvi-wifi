@@ -2,15 +2,27 @@
 import { formatCoordinate, formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, Info, KeyRound, Package as PackageIcon, Plus, Power, Router } from "lucide-react";
+import { ArrowRightLeft, Info, KeyRound, Package as PackageIcon, Plus, Power, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
 import { packagesQuery, staffQuery } from "../../lib/queries";
-import type { AuditRow, CustomerProfile, IsolationEventRow, PaymentRow, SubscriptionDetail, WorkOrderRow } from "../../lib/types";
+import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
 import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge } from "./shared";
 
 export type SubscriptionAction = "package" | "status" | "move" | "pppoe";
+
+/**
+ * Tombol aksi jaringan (MikroTik) per status layanan. Server memeriksa ulang aturannya
+ * (planManualNetworkAction) dan worker memeriksa lagi saat job dijalankan.
+ */
+const NETWORK_BUTTONS: { action: NetworkJobAction; label: string; icon: typeof Power; when: readonly SubscriptionStatus[] }[] = [
+  { action: "isolate", label: "Isolir sekarang", icon: ShieldBan, when: ["active"] },
+  { action: "restore", label: "Buka isolir", icon: ShieldCheck, when: ["isolated"] },
+  { action: "kick_session", label: "Putus sesi", icon: Unplug, when: ["active", "isolated", "suspended", "terminated"] },
+  { action: "sync_secret", label: "Sinkron secret", icon: RefreshCw, when: ["active", "isolated", "suspended"] },
+  { action: "disable_secret", label: "Nonaktifkan secret", icon: Power, when: ["suspended", "terminated"] },
+];
 
 /** "Zona A › RK TSTM 1.3.7.1 › ODP TSTM 1.3.7.1.3 · port 5" */
 export function topologyPath(s: SubscriptionDetail): string {
@@ -30,12 +42,17 @@ function SectionEmpty({ children }: { children: ReactNode }) {
 export function ServicesTab({
   data,
   canWrite,
+  canNetwork,
   onAction,
+  onNetworkAction,
   onAdd,
 }: {
   data: CustomerProfile;
   canWrite: boolean;
+  /** Admin/NOC: isolir, buka isolir, putus sesi, sinkron secret. */
+  canNetwork: boolean;
   onAction: (kind: SubscriptionAction, sub: SubscriptionDetail) => void;
+  onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
   onAdd: () => void;
 }) {
   if (data.subscriptions.length === 0) {
@@ -130,6 +147,7 @@ export function ServicesTab({
                 </InfoRow>
               </dl>
             </CardContent>
+            <NetworkSection sub={s} data={data} canNetwork={canNetwork} onNetworkAction={onNetworkAction} />
           </Card>
         );
       })}
@@ -137,6 +155,44 @@ export function ServicesTab({
         <Button variant="outline" onClick={onAdd}>
           <Plus className="size-4" /> Tambah layanan
         </Button>
+      )}
+    </div>
+  );
+}
+
+/** Aksi MikroTik + riwayat isolir layanan ini (5 terakhir; selengkapnya di tab Riwayat). */
+function NetworkSection({
+  sub,
+  data,
+  canNetwork,
+  onNetworkAction,
+}: {
+  sub: SubscriptionDetail;
+  data: CustomerProfile;
+  canNetwork: boolean;
+  onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
+}) {
+  const events = data.isolationEvents.filter((e) => e.subscriptionId === sub.id);
+  const buttons = canNetwork ? NETWORK_BUTTONS.filter((b) => b.when.includes(sub.status)) : [];
+  if (buttons.length === 0 && events.length === 0) return null;
+  return (
+    <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-sm font-medium text-slate-700">Jaringan (MikroTik)</p>
+        {buttons.map((b) => (
+          <Button key={b.action} size="sm" variant="outline" onClick={() => onNetworkAction(b.action, sub)}>
+            <b.icon className="size-3.5" /> {b.label}
+          </Button>
+        ))}
+      </div>
+      {events.length > 0 ? (
+        <div>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Riwayat isolir layanan ini</p>
+          <IsolationEventList rows={events.slice(0, 5)} />
+          {events.length > 5 && <p className="mt-1 text-xs text-slate-500">{events.length - 5} catatan lain di tab Riwayat.</p>}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">Belum ada riwayat isolir. Hasil aksi muncul setelah worker selesai menjalankannya.</p>
       )}
     </div>
   );
@@ -331,6 +387,30 @@ const ISOLATION_RESULT: Record<IsolationEventRow["result"], { label: string; ton
   dry_run: { label: "Simulasi", tone: "amber" },
 };
 
+function IsolationEventList({ rows, usernames }: { rows: IsolationEventRow[]; usernames?: Map<string, string> }) {
+  return (
+    <ul className="divide-y divide-slate-100">
+      {rows.map((e) => (
+        <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-sm">
+          <Badge tone={e.action === "isolate" ? "red" : "green"}>{e.action === "isolate" ? "Isolir" : "Buka isolir"}</Badge>
+          <div className="min-w-0 flex-1">
+            <p className="text-slate-800">
+              {ISOLATION_REASON[e.reason] ?? e.reason}
+              {e.actorName && <span className="text-slate-500"> · oleh {e.actorName}</span>}
+              {usernames && <span className="font-mono text-xs text-slate-500"> · {usernames.get(e.subscriptionId)}</span>}
+            </p>
+            {e.detail && <p className="whitespace-pre-line break-words text-xs text-slate-500">{e.detail}</p>}
+          </div>
+          <div className="text-right">
+            <Badge tone={ISOLATION_RESULT[e.result]?.tone ?? "slate"}>{ISOLATION_RESULT[e.result]?.label ?? e.result}</Badge>
+            <p className="mt-0.5 text-xs text-slate-500">{formatDateTime(e.executedAt)}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function HistoryTab({ data }: { data: CustomerProfile }) {
   const usernames = new Map(data.subscriptions.map((s) => [s.id, s.pppoeUsername]));
   return (
@@ -352,25 +432,7 @@ export function HistoryTab({ data }: { data: CustomerProfile }) {
           {data.isolationEvents.length === 0 ? (
             <SectionEmpty>Belum pernah diisolir.</SectionEmpty>
           ) : (
-            <ul className="divide-y divide-slate-100">
-              {data.isolationEvents.map((e) => (
-                <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-sm">
-                  <Badge tone={e.action === "isolate" ? "red" : "green"}>{e.action === "isolate" ? "Isolir" : "Buka isolir"}</Badge>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-slate-800">
-                      {ISOLATION_REASON[e.reason] ?? e.reason}
-                      {e.actorName && <span className="text-slate-500"> · oleh {e.actorName}</span>}
-                      {data.subscriptions.length > 1 && <span className="font-mono text-xs text-slate-500"> · {usernames.get(e.subscriptionId)}</span>}
-                    </p>
-                    {e.detail && <p className="text-xs text-slate-500">{e.detail}</p>}
-                  </div>
-                  <div className="text-right">
-                    <Badge tone={ISOLATION_RESULT[e.result]?.tone ?? "slate"}>{ISOLATION_RESULT[e.result]?.label ?? e.result}</Badge>
-                    <p className="mt-0.5 text-xs text-slate-500">{formatDateTime(e.executedAt)}</p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <IsolationEventList rows={data.isolationEvents} usernames={data.subscriptions.length > 1 ? usernames : undefined} />
           )}
         </CardContent>
       </Card>
@@ -416,7 +478,14 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "subscription.status": "Status layanan diubah",
   "subscription.move_port": "Pindah port ODP",
   "subscription.pppoe_password": "Password PPPoE diubah",
+  "network.isolate": "Isolir di MikroTik",
+  "network.restore": "Buka isolir di MikroTik",
+  "network.sync_secret": "Sinkron secret PPPoE",
+  "network.disable_secret": "Nonaktifkan secret PPPoE",
+  "network.kick_session": "Putus sesi PPPoE",
 };
+
+const NETWORK_RESULT: Record<string, { label: string; tone: "green" | "red" | "slate" | "amber" }> = ISOLATION_RESULT;
 
 const FIELD_LABELS: Record<string, string> = {
   code: "ID",
@@ -496,7 +565,8 @@ function AuditList({ rows, usernames }: { rows: AuditRow[]; usernames: Map<strin
                 {r.actorLabel ? ` · ${r.actorLabel}` : ""}
               </span>
             </p>
-            {list.length > 0 && (
+            {r.action.startsWith("network.") && isRecord(r.after) && <NetworkAuditDetail after={r.after} />}
+            {!r.action.startsWith("network.") && list.length > 0 && (
               <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
                 {list.map((ch) => (
                   <li key={ch.key}>
@@ -515,5 +585,16 @@ function AuditList({ rows, usernames }: { rows: AuditRow[]; usernames: Map<strin
         );
       })}
     </ol>
+  );
+}
+
+/** Hasil aksi jaringan dari worker (after = { result, mode, detail, ... }). */
+function NetworkAuditDetail({ after }: { after: Record<string, unknown> }) {
+  const result = typeof after.result === "string" ? NETWORK_RESULT[after.result] : undefined;
+  return (
+    <div className="mt-1 space-y-0.5 text-xs text-slate-600">
+      {result && <Badge tone={result.tone}>{result.label}</Badge>}
+      {typeof after.detail === "string" && <p className="whitespace-pre-line break-words">{after.detail}</p>}
+    </div>
   );
 }

@@ -43,7 +43,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Operasional",
     items: [
-      { to: "/customers", label: "Pelanggan", icon: Users, soon: "Fase 2" },
+      { to: "/customers", label: "Pelanggan", icon: Users },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
       { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },

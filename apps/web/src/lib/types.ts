@@ -196,6 +196,222 @@ export interface StaffMember {
 
 export type Settings = Record<string, Record<string, unknown>>;
 
+// ---------------------------------------------------------------------------
+// Pelanggan & layanan
+// ---------------------------------------------------------------------------
+
+/** Status jatuh tempo (packages/core subscriptionDueState). */
+export type DueState = "none" | "fasum" | "overdue" | "soon" | "ok";
+
+export interface CustomerListItem {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  hasLocation: boolean;
+  createdAt: string;
+  liveSubscriptionCount: number;
+  main: {
+    id: string;
+    status: SubscriptionStatus;
+    isFasum: boolean;
+    nextDueDate: string | null;
+    psbDate: string | null;
+    pppoeUsername: string;
+    packageId: string | null;
+    packageName: string | null;
+    packagePrice: number | null;
+    odpId: string | null;
+    odpCode: string | null;
+    odpPortNo: number | null;
+    areaId: string | null;
+    areaName: string | null;
+    dueState: DueState;
+  } | null;
+}
+
+export interface CustomerListResponse {
+  items: CustomerListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  today: string;
+}
+
+export interface Customer {
+  id: string;
+  code: string;
+  idStrategy: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  location: LatLng | null;
+  locationRaw: string | null;
+  /** null bila role tidak berhak melihat NIK. */
+  nik: string | null;
+  closingByStaffId: string | null;
+  closingByStaffName?: string | null;
+  closingByLabel: string | null;
+  cashbackProgram: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubscriptionTopology {
+  areaId: string | null;
+  areaName: string | null;
+  areaShortCode: string | null;
+  rkId: string | null;
+  rkCode: string | null;
+  odpId: string | null;
+  odpCode: string | null;
+  odpLocation: LatLng | null;
+  odpPortId: string | null;
+  portNo: number | null;
+  ponPortId: string | null;
+  ponCode: string | null;
+  oltId: string | null;
+  oltName: string | null;
+  onuIndex: number | null;
+}
+
+export interface SubscriptionDetail {
+  id: string;
+  status: SubscriptionStatus;
+  isFasum: boolean;
+  pppoeUsername: string;
+  hasPppoePassword: boolean;
+  psbDate: string | null;
+  activatedAt: string | null;
+  nextDueDate: string | null;
+  isolatedSince: string | null;
+  terminatedAt: string | null;
+  terminationReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  package: { id: string; name: string; speedMbps: number; price: number; mikrotikProfile: string } | null;
+  topology: SubscriptionTopology;
+  onu: {
+    id: string;
+    assetCode: string;
+    gponSn: string;
+    status: string;
+    modelName: string | null;
+    hasSuperadminCredentials: boolean;
+  } | null;
+  isMain: boolean;
+  dueState: DueState;
+  allowedTransitions: SubscriptionStatus[];
+  onuInterface: string | null;
+}
+
+export interface PaymentRow {
+  id: string;
+  code: string;
+  subscriptionId: string | null;
+  amount: number;
+  method: "cash" | "transfer" | "gateway";
+  cashAccountName: string | null;
+  paidAt: string;
+  proofDate: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  periods: number;
+  source: "psb" | "cashier" | "gateway" | "migration";
+  cashierName: string | null;
+  notes: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+}
+
+export interface IsolationEventRow {
+  id: string;
+  subscriptionId: string;
+  action: "isolate" | "restore";
+  reason: "overdue" | "payment" | "manual";
+  result: "ok" | "failed" | "skipped" | "dry_run";
+  detail: string | null;
+  actorName: string | null;
+  executedAt: string;
+}
+
+export interface WorkOrderRow {
+  id: string;
+  code: string;
+  type: string;
+  status: string;
+  title: string;
+  subscriptionId: string | null;
+  scheduledDate: string | null;
+  createdAt: string;
+  closedAt: string | null;
+}
+
+export interface AttachmentRow {
+  id: string;
+  ownerType: string;
+  ownerId: string;
+  kind: string;
+  mimeType: string | null;
+  sizeBytes: number | null;
+  externalUrl: string | null;
+  hasFile: boolean;
+  createdAt: string;
+}
+
+export interface AuditRow {
+  id: number;
+  at: string;
+  actorLabel: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  before: unknown;
+  after: unknown;
+}
+
+export interface CustomerProfile {
+  customer: Customer;
+  subscriptions: SubscriptionDetail[];
+  payments: PaymentRow[];
+  paymentSummary: { count: number; totalAmount: number; lastPaidAt: string | null };
+  isolationEvents: IsolationEventRow[];
+  workOrders: WorkOrderRow[];
+  attachments: AttachmentRow[];
+  audit: AuditRow[];
+  today: string;
+}
+
+export interface CodePreview {
+  code: string;
+  strategy: string;
+  collision: boolean;
+  message: string | null;
+  warnings: string[];
+  odpCode: string;
+  portNo: number;
+  portFree: boolean;
+  odpActive: boolean;
+}
+
+/** Respons layanan setelah dibuat/diubah (tanpa rahasia). */
+export interface SubscriptionSaved {
+  id: string;
+  customerId: string;
+  status: SubscriptionStatus;
+  pppoeUsername: string;
+  hasPppoePassword: boolean;
+  warnings?: string[];
+}
+
+export interface CreateCustomerResult {
+  customer: Customer;
+  subscription: SubscriptionSaved;
+  warnings: string[];
+}
+
 export interface GeoFeature {
   type: "Feature";
   geometry: { type: string; coordinates: unknown };

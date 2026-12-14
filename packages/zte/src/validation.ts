@@ -107,7 +107,7 @@ export const PROVISIONING_PARAMS: Readonly<Record<ProvisioningParamKey, Provisio
   },
   description: {
     label: "Deskripsi ONU (ID pelanggan)",
-    example: "121131",
+    example: "111137",
     secret: false,
     rule: { kind: "token", allowed: NAME_CHARS, allowedHint: "huruf, angka, _ . - @ + : / , ( )", min: 1, max: 64 },
   },
@@ -121,7 +121,7 @@ export const PROVISIONING_PARAMS: Readonly<Record<ProvisioningParamKey, Provisio
   hotspot_vlan: { label: "VLAN hotspot", example: "999", secret: false, rule: { kind: "int", min: 1, max: 4094 } },
   pppoe_username: {
     label: "Username PPPoE",
-    example: "121131",
+    example: "111137",
     secret: false,
     rule: { kind: "token", allowed: USER_CHARS, allowedHint: "huruf, angka, _ . - @ +", min: 1, max: 64 },
   },
@@ -145,7 +145,7 @@ export const PROVISIONING_PARAMS: Readonly<Record<ProvisioningParamKey, Provisio
   },
   hotspot_ssid: {
     label: "SSID hotspot (tanpa spasi)",
-    example: "OMVI-121131",
+    example: "OMVI-111137",
     secret: false,
     rule: { kind: "token", allowed: USER_CHARS, allowedHint: "huruf, angka, _ . - @ +", min: 1, max: 32 },
   },

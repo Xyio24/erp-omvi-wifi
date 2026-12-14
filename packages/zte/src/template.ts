@@ -267,7 +267,7 @@ export interface CustomerProvisioningData {
   pppoePassword: string;
   /** Default DEFAULT_ONU_TYPE. */
   onuType?: string;
-  /** Default: ssidPrefix + ID pelanggan (PERLU KONFIRMASI pemilik, lihat ROADMAP). */
+  /** Default: ssidPrefix + ID pelanggan (PERLU KONFIRMASI pemilik: format SSID hotspot). */
   hotspotSsid?: string;
 }
 

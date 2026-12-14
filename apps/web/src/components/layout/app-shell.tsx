@@ -48,7 +48,9 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu: Dashboard, Pelanggan, Lead, Work Order, Kasir, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp, Template Pesan, Pegawai, Pengaturan.
+// Urutan menu: Dashboard, Pelanggan, Lead, Work Order, Kasir, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
+// Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Router/Rekonsiliasi MikroTik, Status Server)
+// diletakkan di dekat menu induknya.
 const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Utama",
@@ -82,8 +84,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
-      { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
       { to: "/settings", label: "Pengaturan", icon: Settings },
+      { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
     ],
   },
 ];

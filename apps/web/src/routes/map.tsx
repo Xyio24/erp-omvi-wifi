@@ -12,10 +12,12 @@ import {
   NavigationControl,
   Popup,
   ScaleControl,
+  setWorkerUrl,
   type MapLayerMouseEvent,
   type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Crosshair, Layers, LocateFixed, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -25,6 +27,10 @@ import { MAP_CENTER } from "../lib/config";
 import { mapFeaturesQuery } from "../lib/queries";
 import type { FeatureCollection, NearestOdp } from "../lib/types";
 import { cn, formatDate, STATUS_META } from "../lib/utils";
+
+// MapLibre 6 memuat worker dari file terpisah di samping bundle-nya. Vite tidak ikut menyalin file itu,
+// sehingga tanpa baris ini semua layer GeoJSON (ODP, pelanggan, garis) gagal dirender ("Worker failed to load").
+setWorkerUrl(maplibreWorkerUrl);
 
 /** Tipe data GeoJSON yang diterima MapLibre (tanpa bergantung pada @types/geojson global). */
 type GeoJSONData = Exclude<Parameters<GeoJSONSource["setData"]>[0], string>;
@@ -337,7 +343,9 @@ export function MapPage() {
 
   return (
     <div className="relative h-full min-h-[480px]">
-      <div ref={container} className="absolute inset-0" />
+      {/* Inline style: CSS MapLibre (.maplibregl-map { position: relative }) tidak ber-layer sehingga mengalahkan
+          utilitas Tailwind v4 "absolute"; tanpa ini tinggi peta 0 px dan kanvas tidak terlihat. */}
+      <div ref={container} style={{ position: "absolute", inset: 0 }} />
 
       <div className="absolute left-3 top-3 z-10 flex w-72 max-w-[calc(100%-4.5rem)] flex-col gap-2">
         <Card className="overflow-hidden">

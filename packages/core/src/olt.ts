@@ -118,7 +118,7 @@ export const PPPOE_ROTATION_STATUS_LABELS: Record<PppoeRotationStatus, string> =
   pending: "Menunggu ONU",
   onu_done: "ONU sudah, router belum",
   completed: "Selesai",
-  failed: "Gagal di ONU (perangkat belum berubah)",
+  failed: "Gagal di ONU (router belum diubah, bisa diulang)",
   simulated: "Simulasi (dry-run)",
   cancelled: "Dibatalkan",
 };

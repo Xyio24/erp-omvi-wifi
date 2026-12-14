@@ -124,6 +124,12 @@ const messagesRoute = createRoute({
   path: "/messages",
   component: lazyRouteComponent(() => import("./routes/messages"), "MessagesPage"),
 });
+// Halaman NOC dimuat terpisah (kelak berisi grafik)
+const nocRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/noc",
+  component: lazyRouteComponent(() => import("./routes/noc"), "NocPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
@@ -142,6 +148,7 @@ const routeTree = rootRoute.addChildren([
     leadQuickRoute,
     leadDetailRoute,
     messagesRoute,
+    nocRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,

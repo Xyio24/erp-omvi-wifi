@@ -601,3 +601,63 @@ export interface WhatsappStatus {
   webhookConfigured: boolean;
   checkedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// NOC (GET /api/noc/*)
+// ---------------------------------------------------------------------------
+export type OnuStateKey = "working" | "los" | "dying_gasp" | "offline" | "sync_mib" | "logging" | "auth_failed" | "unknown";
+
+export interface NocDeviceLastPoll {
+  status: "ok" | "error";
+  message: string;
+  at: string;
+  durationMs: number;
+  failures: number;
+  retryAt: string | null;
+  lastOkAt: string | null;
+}
+
+export interface NocDeviceHealthInfo {
+  at: string;
+  uptimeSeconds: number | null;
+  description: string | null;
+  version: string | null;
+  cpuLoad: number | null;
+  freeMemory: number | null;
+  totalMemory: number | null;
+  boardName: string | null;
+}
+
+export interface NocDevice {
+  kind: "olt" | "router";
+  id: string;
+  name: string;
+  host: string | null;
+  configured: boolean;
+  lastPoll: NocDeviceLastPoll | null;
+  health: NocDeviceHealthInfo | null;
+}
+
+export interface NocSummary {
+  generatedAt: string;
+  poller: {
+    enabled: boolean;
+    running: boolean;
+    lastBeatAt: string | null;
+    statusAvailable: boolean;
+    onuStateIntervalSec: number;
+    opticalIntervalSec: number;
+    trafficIntervalSec: number;
+  };
+  onu: { total: number; byState: Record<OnuStateKey, number>; lastSampleAt: string | null };
+  pppoe: { online: number; offline: number; activeSubscriptions: number; lastSampleAt: string | null };
+  devices: NocDevice[];
+}
+
+export interface NocStateChange {
+  time: string;
+  subscriptionId: string;
+  state: OnuStateKey;
+  previousState: OnuStateKey;
+  customer: { id: string; code: string; name: string };
+}

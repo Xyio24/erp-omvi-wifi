@@ -19,6 +19,8 @@ import type {
   MessageList,
   MessageTemplate,
   NearestOdp,
+  NocStateChange,
+  NocSummary,
   Olt,
   Package,
   Settings,
@@ -195,4 +197,16 @@ export const whatsappStatusQuery = queryOptions({
   queryFn: () => api<WhatsappStatus>("/whatsapp/status"),
   refetchInterval: 30_000,
   retry: false,
+});
+
+/** Halaman NOC: data dari poller, diperbarui otomatis tiap 30 detik. */
+export const nocSummaryQuery = queryOptions({
+  queryKey: ["noc", "summary"],
+  queryFn: () => api<NocSummary>("/noc/summary"),
+  refetchInterval: 30_000,
+});
+export const nocStateChangesQuery = queryOptions({
+  queryKey: ["noc", "state-changes"],
+  queryFn: () => api<NocStateChange[]>("/noc/state-changes?hours=24&limit=30"),
+  refetchInterval: 30_000,
 });

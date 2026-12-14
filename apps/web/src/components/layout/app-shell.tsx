@@ -63,7 +63,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { to: "/topology", label: "Topologi FTTH", icon: Network },
       { to: "/map", label: "Peta Jaringan", icon: MapIcon },
-      { to: "/noc", label: "NOC", icon: RadioTower, soon: "Fase 5" },
+      { to: "/noc", label: "NOC", icon: RadioTower, visible: anyOf("admin", "noc") },
     ],
   },
   {

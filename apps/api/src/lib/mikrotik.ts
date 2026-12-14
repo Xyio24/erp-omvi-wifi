@@ -58,8 +58,9 @@ export function mikrotikSettings(): Promise<MikrotikSettings> {
 /** Nama profil PPP isolir dari pengaturan "isolation". */
 export async function isolateProfileSetting(): Promise<string> {
   const isolation = await getSettingOrDefault("isolation", {
-    autoIsolate: false,
+    mode: "manual",
     isolateProfile: DEFAULT_ISOLATE_PROFILE,
+    graceDays: 0,
     graceMonths: 3,
     runAt: "00:05",
   });

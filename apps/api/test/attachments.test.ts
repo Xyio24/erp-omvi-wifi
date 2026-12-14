@@ -360,7 +360,7 @@ describe("lampiran: upload", () => {
     expect((await admin.get(`/api/attachments/${id}/file`)).status).toBe(200);
   });
 
-  it("isi foto KTP (data pribadi) hanya bisa dibuka admin", async () => {
+  it("isi foto KTP (data pribadi) hanya bisa dibuka admin & kasir", async () => {
     const up = await teknisi.upload({ ownerType: "customer", ownerId: ids.customer, kind: "ktp", file: { data: JPEG, name: "ktp.jpg", type: "image/jpeg" } });
     expect(up.status).toBe(201);
     const body = await j(up);
@@ -369,8 +369,8 @@ describe("lampiran: upload", () => {
     const byId = (list: { id: string }[]) => list.find((a) => a.id === body.id);
 
     // role lain tahu lampirannya ada, tapi tidak bisa membuka isinya
-    expect(byId(await j(kasir.get(`/api/attachments?ownerType=customer&ownerId=${ids.customer}`)))).toMatchObject({ restricted: true, fileUrl: null });
-    for (const s of [teknisi, kasir, noc]) {
+    expect(byId(await j(teknisi.get(`/api/attachments?ownerType=customer&ownerId=${ids.customer}`)))).toMatchObject({ restricted: true, fileUrl: null });
+    for (const s of [teknisi, noc]) {
       const res = await s.get(ktpUrl);
       expect(res.status).toBe(403);
       expect((await j(res)).error).toContain("data pribadi");
@@ -381,6 +381,9 @@ describe("lampiran: upload", () => {
       fileUrl: ktpUrl,
       isImage: true,
     });
+    // kasir boleh membuka isi KTP (keputusan owner 14 Des 2026)
+    expect(byId(await j(kasir.get(`/api/attachments?ownerType=customer&ownerId=${ids.customer}`)))).toMatchObject({ restricted: false, fileUrl: ktpUrl });
+    expect((await kasir.get(ktpUrl)).status).toBe(200);
     const adminRes = await admin.get(ktpUrl);
     expect(adminRes.status).toBe(200);
     expect(adminRes.headers.get("cache-control")).toBe("private, no-store");

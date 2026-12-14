@@ -306,7 +306,7 @@ async function loadPaymentDetail(id: string) {
     db.select().from(messageOutbox).where(eq(messageOutbox.dedupeKey, `payment:${id}:konfirmasi`)),
   ]);
 
-  const company = await getSettingOrDefault("company", { name: "OMVI NET", phone: "", bankInfo: "" });
+  const company = await getSettingOrDefault("company", { name: "OMVI NET", phone: "", bankInfo: "", adminWhatsapp: "" });
   const voidBlocked = voidBlockedReason({
     payment: row,
     latest: latest ?? null,

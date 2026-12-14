@@ -21,3 +21,6 @@ export * from "./whatsapp-outbox";
 export * from "./finance";
 export * from "./network";
 export * from "./work-orders";
+export * from "./customer-access";
+export * from "./pppoe-password";
+export * from "./hotspot-ssid";

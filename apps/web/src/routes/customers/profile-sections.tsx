@@ -2,15 +2,15 @@
 import { formatCoordinate, formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, BadgeCheck, Banknote, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, Banknote, CalendarClock, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
-import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge } from "./shared";
+import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge, type useCustomerPermissions } from "./shared";
 
-export type SubscriptionAction = "package" | "status" | "move" | "pppoe";
+export type SubscriptionAction = "package" | "status" | "move" | "pppoe" | "defer";
 
 /**
  * Tombol aksi jaringan (MikroTik) per status layanan. Server memeriksa ulang aturannya
@@ -42,23 +42,18 @@ function SectionEmpty({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------------------
 export function ServicesTab({
   data,
-  canWrite,
-  canNetwork,
-  canAdopt,
+  perms,
   onAction,
   onNetworkAction,
   onAdd,
 }: {
   data: CustomerProfile;
-  canWrite: boolean;
-  /** NOC/owner/super admin: adopsi secret lama. */
-  canAdopt: boolean;
-  /** Admin/NOC: isolir, buka isolir, putus sesi, sinkron secret. */
-  canNetwork: boolean;
+  perms: ReturnType<typeof useCustomerPermissions>;
   onAction: (kind: SubscriptionAction, sub: SubscriptionDetail) => void;
   onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
   onAdd: () => void;
 }) {
+  const { canWrite, canNetwork, canAdopt } = perms;
   if (data.subscriptions.length === 0) {
     return (
       <EmptyState icon={<PackageIcon className="size-8" />} title="Belum ada layanan">
@@ -82,29 +77,40 @@ export function ServicesTab({
               <div className="min-w-0">
                 <CardTitle className="flex flex-wrap items-center gap-2">
                   <span className="font-mono">{s.pppoeUsername}</span>
-                  <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} />
+                  <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} deferredUntil={s.isolationDeferred ? s.isolationDeferredUntil : null} />
                   {s.isMain && <Badge tone="brand">Utama</Badge>}
                 </CardTitle>
                 <p className="mt-0.5 text-sm text-slate-500">
                   {s.package ? `${s.package.name} · ${formatRupiah(s.package.price)}/bulan` : "Tanpa paket"}
                 </p>
               </div>
-              {canWrite && live && (
+              {live && (
                 <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => onAction("package", s)}>
-                    <PackageIcon className="size-3.5" /> Ganti paket
-                  </Button>
-                  {s.allowedTransitions.length > 0 && (
-                    <Button size="sm" variant="outline" onClick={() => onAction("status", s)}>
-                      <Power className="size-3.5" /> Ubah status
+                  {canWrite && (
+                    <>
+                      <Button size="sm" variant="outline" onClick={() => onAction("package", s)}>
+                        <PackageIcon className="size-3.5" /> Ganti paket
+                      </Button>
+                      {s.allowedTransitions.length > 0 && (
+                        <Button size="sm" variant="outline" onClick={() => onAction("status", s)}>
+                          <Power className="size-3.5" /> Ubah status
+                        </Button>
+                      )}
+                      <Button size="sm" variant="outline" onClick={() => onAction("move", s)}>
+                        <ArrowRightLeft className="size-3.5" /> Pindah port
+                      </Button>
+                    </>
+                  )}
+                  {perms.canDeferIsolation && s.status === "active" && !s.isFasum && (
+                    <Button size="sm" variant="outline" onClick={() => onAction("defer", s)}>
+                      <CalendarClock className="size-3.5" /> {s.isolationDeferred ? "Ubah tunda isolir" : "Tunda isolir"}
                     </Button>
                   )}
-                  <Button size="sm" variant="outline" onClick={() => onAction("move", s)}>
-                    <ArrowRightLeft className="size-3.5" /> Pindah port
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => onAction("pppoe", s)}>
-                    <KeyRound className="size-3.5" /> Password PPPoE
-                  </Button>
+                  {(canWrite || perms.canRevealPassword) && (
+                    <Button size="sm" variant="outline" onClick={() => onAction("pppoe", s)}>
+                      <KeyRound className="size-3.5" /> Password PPPoE
+                    </Button>
+                  )}
                 </div>
               )}
             </CardHeader>
@@ -114,7 +120,13 @@ export function ServicesTab({
                   {s.pppoeUsername}
                 </InfoRow>
                 <InfoRow label="Password PPPoE">
-                  {s.hasPppoePassword ? <Badge tone="green">Tersimpan (terenkripsi)</Badge> : <Badge tone="amber">Belum diisi</Badge>}
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    {s.hasPppoePassword ? <Badge tone="green">Dibuat sistem (terenkripsi)</Badge> : <Badge tone="amber">Password lama (belum dirotasi)</Badge>}
+                    {s.pppoeSyncPending && <Badge tone="amber">Belum dipasang di router/ONU</Badge>}
+                  </span>
+                  {s.hasPppoePassword && s.pppoePasswordRotatedAt && (
+                    <span className="block text-xs text-slate-500">Dibuat {formatDateTime(s.pppoePasswordRotatedAt)}</span>
+                  )}
                 </InfoRow>
                 <InfoRow label="Tanggal PSB">{formatDate(s.psbDate)}</InfoRow>
                 <InfoRow label="Aktif sejak">{formatDateTime(s.activatedAt)}</InfoRow>
@@ -122,6 +134,16 @@ export function ServicesTab({
                   {live ? <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} /> : "–"}
                 </InfoRow>
                 {s.isolatedSince && <InfoRow label="Isolir sejak">{formatDate(s.isolatedSince)}</InfoRow>}
+                {s.isolationDeferredUntil && live && (
+                  <InfoRow label="Tunda isolir">
+                    <span className={cn(!s.isolationDeferred && "text-slate-500 line-through")}>s/d {formatDate(s.isolationDeferredUntil)}</span>
+                    {!s.isolationDeferred && <span className="ml-1 text-xs text-slate-500">(sudah lewat)</span>}
+                    <span className="block text-xs text-slate-500">
+                      {s.isolationDeferReason}
+                      {s.isolationDeferredByName ? ` · oleh ${s.isolationDeferredByName}` : ""}
+                    </span>
+                  </InfoRow>
+                )}
                 {s.terminatedAt && (
                   <InfoRow label="Berhenti">
                     {formatDateTime(s.terminatedAt)}

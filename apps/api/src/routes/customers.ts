@@ -2,12 +2,16 @@
  * Pelanggan & layanan (menggantikan sheet "DB Pelanggan Active").
  *
  * Hak akses:
- * - Baca: admin, kasir, noc, teknisi (owner & super_admin selalu boleh).
- *   Sales/AE sengaja TIDAK bisa membaca data pelanggan: cukup memakai modul Lead, supaya data
- *   pribadi pelanggan (HP, alamat, NIK) tidak terbuka ke mitra penjualan.
+ * - Baca: admin, kasir, noc, teknisi, sales (owner & super_admin selalu boleh). Sales hanya membaca
+ *   (tidak pernah menulis) dan tidak melihat tagihan, riwayat isolir, lampiran, maupun riwayat audit.
  * - Tulis: admin (owner & super_admin selalu boleh). ID manual hanya owner/super_admin.
- * - NIK hanya terlihat oleh owner/super_admin/admin; role lain menerima null (termasuk di riwayat audit).
- * - Password PPPoE disimpan terenkripsi dan TIDAK pernah dikirim balik (cukup hasPppoePassword).
+ * - NIK hanya terlihat oleh owner/super_admin/admin/kasir; role lain menerima null (termasuk di riwayat audit).
+ *   Aturan lengkap ada di @omvi/core (customer-access.ts) agar web & API sama.
+ * - Password PPPoE dibuat sistem (unik per layanan), disimpan terenkripsi dan TIDAK pernah ada di
+ *   payload daftar/profil (cukup hasPppoePassword). Hanya owner/super_admin/noc yang boleh membukanya
+ *   lewat endpoint reveal (tercatat di audit, tidak di-cache).
+ * - Tunda isolir per layanan (admin & kasir): job isolir otomatis (gelombang 3) melewati layanan yang
+ *   ditunda; lihat shouldAutoIsolate di @omvi/core.
  *
  * ID pelanggan diterbitkan server lewat strategi aktif (Pengaturan "customer_id"), tidak pernah
  * berubah walau pelanggan pindah port, dan tidak pernah diterbitkan ulang (termasuk ID pelanggan berhenti).
@@ -16,16 +20,22 @@ import {
   allowedStatusTransitions,
   BILLED_STATUSES,
   canViewAttachmentContent,
+  canViewCustomerFinance,
+  canViewNik,
+  CUSTOMER_READ_ROLES,
   dueSoonUntil,
   escapeLikePattern,
   firstDueDate,
+  generatePppoePassword,
   getCustomerIdStrategy,
   isAttachmentOwnerType,
+  isIsolationDeferred,
   isValidManualCustomerId,
   isValidPppoeUsername,
   issueCustomerId,
   MANUAL_CUSTOMER_ID_STRATEGY,
   networkActionApplicability,
+  networkActionForStatusChange,
   nextPppoeUsername,
   normalizeMsisdn,
   normalizeNik,
@@ -37,6 +47,7 @@ import {
   SUBSCRIPTION_STATUSES,
   subscriptionDueState,
   todayLocal,
+  validateIsolationDeferral,
   type DueState,
   type LatLng,
   type SubscriptionStatus,
@@ -71,15 +82,19 @@ import { getSetting } from "./settings";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 
-/** Role yang boleh membaca data pelanggan (juga menentukan identitas pelanggan di layer peta). */
-export const CUSTOMER_READ_ROLES: readonly StaffRole[] = ["admin", "kasir", "noc", "teknisi"];
-
 const canRead = requireRole(...CUSTOMER_READ_ROLES);
 const canWrite = requireRole("admin");
 
 const isSuper = (u: CurrentUser) => u.roles.some((r) => r === "owner" || r === "super_admin");
-/** NIK hanya untuk owner/super_admin/admin. */
-const canSeeNik = (u: CurrentUser) => hasRole(u, ["admin"]);
+/** NIK hanya untuk owner/super_admin/admin/kasir (aturan di @omvi/core). */
+const canSeeNik = (u: CurrentUser) => canViewNik(u.roles);
+/** Isi password PPPoE hanya untuk owner/super_admin/noc; membuat ulang password: admin ke atas. */
+const canRevealPassword = requireRole("noc");
+const canRegeneratePassword = requireRole("admin");
+/** Tunda isolir: admin & kasir. */
+const canDeferIsolation = requireRole("admin", "kasir");
+/** Password manual (menimpa password buatan sistem) hanya owner/super_admin. */
+const canSetPasswordManually = requireRole();
 
 // ---------------------------------------------------------------------------
 // Skema input
@@ -191,6 +206,10 @@ const SubscriptionPatch = z
   .refine((p) => p.packageId !== undefined || p.isFasum !== undefined || p.status !== undefined, "Tidak ada perubahan");
 
 const MovePortInput = z.object({ odpPortId: z.uuid("Port ODP wajib dipilih"), reason: optText(500) });
+const IsolationDeferralInput = z.object({
+  until: z.iso.date("Tanggal tunda isolir tidak valid"),
+  reason: z.string().trim().min(3, "Alasan tunda isolir wajib diisi").max(300),
+});
 const PppoePasswordInput = z.object({ password: pppoePassword.nullable() });
 
 const ListQuery = z.object({
@@ -255,6 +274,14 @@ function customerPublic(row: CustomerRow, showNik: boolean) {
 export function subscriptionPublic({ pppoePasswordEnc, ...rest }: SubscriptionRow) {
   return { ...rest, hasPppoePassword: isSet(pppoePasswordEnc) };
 }
+
+/** Kolom tunda isolir yang dikosongkan saat layanan keluar dari status aktif atau tunda dibatalkan. */
+export const CLEAR_DEFERRAL = {
+  isolationDeferredUntil: null,
+  isolationDeferReason: null,
+  isolationDeferredBy: null,
+  isolationDeferredAt: null,
+} as const;
 
 /** Riwayat audit untuk ditampilkan: buang kolom …Enc; NIK disembunyikan untuk role yang tidak berhak. */
 function sanitizeAuditValue(value: unknown, showNik: boolean): unknown {
@@ -397,7 +424,11 @@ export async function insertSubscription(
       odpPortId: port.odpPortId,
       ponPortId: port.ponPortId,
       pppoeUsername,
-      pppoePasswordEnc: input.pppoePassword ? box.encrypt(input.pppoePassword) : null,
+      // Password dibuat sistem bila tidak diisi (unik per layanan). Layanan yang langsung aktif belum
+      // punya password ini di router/ONU, jadi ditandai perlu sinkron (pending_install diprovisioning nanti).
+      pppoePasswordEnc: box.encrypt(input.pppoePassword || generatePppoePassword()),
+      pppoePasswordRotatedAt: new Date(),
+      pppoeSyncPending: input.status !== "pending_install",
       psbDate: activation?.psbDate ?? null,
       activatedAt: activation?.activatedAt ?? null,
       nextDueDate: activation?.nextDueDate ?? null,
@@ -508,6 +539,7 @@ interface ListRow {
     isFasum: boolean;
     nextDueDate: string | null;
     psbDate: string | null;
+    isolationDeferredUntil: string | null;
     pppoeUsername: string;
     packageId: string | null;
     packageName: string | null;
@@ -526,10 +558,18 @@ interface SubscriptionDetail {
   isFasum: boolean;
   pppoeUsername: string;
   hasPppoePassword: boolean;
+  /** null = password lama (belum dirotasi lewat sistem). */
+  pppoePasswordRotatedAt: string | null;
+  /** Password baru sudah di ERP tetapi belum dipasang di router/ONU. */
+  pppoeSyncPending: boolean;
   psbDate: string | null;
   activatedAt: string | null;
   nextDueDate: string | null;
   isolatedSince: string | null;
+  isolationDeferredUntil: string | null;
+  isolationDeferReason: string | null;
+  isolationDeferredByName: string | null;
+  isolationDeferredAt: string | null;
   terminatedAt: string | null;
   terminationReason: string | null;
   createdAt: string;
@@ -606,6 +646,7 @@ export const customerRoutes = new Hono<AuthedEnv>()
             (select count(*)::int from subscriptions x where x.customer_id = cu.id and x.status <> 'terminated'),
           'main', case when m.id is null then null else json_build_object(
             'id', m.id, 'status', m.status, 'isFasum', m.is_fasum, 'nextDueDate', m.next_due_date, 'psbDate', m.psb_date,
+            'isolationDeferredUntil', m.isolation_deferred_until,
             'pppoeUsername', m.pppoe_username, 'packageId', p.id, 'packageName', p.name, 'packagePrice', p.price,
             'odpId', d.id, 'odpCode', d.code, 'odpPortNo', op.port_no, 'areaId', a.id, 'areaName', a.name) end
         ) as row
@@ -621,6 +662,7 @@ export const customerRoutes = new Hono<AuthedEnv>()
         ? {
             ...row.main,
             dueState: subscriptionDueState({ status: row.main.status, isFasum: row.main.isFasum, nextDueDate: row.main.nextDueDate, today }),
+            isolationDeferred: row.main.status === "active" && isIsolationDeferred(row.main.isolationDeferredUntil, today),
           }
         : null,
     }));
@@ -663,7 +705,10 @@ export const customerRoutes = new Hono<AuthedEnv>()
       select json_build_object(
         'id', s.id, 'status', s.status, 'isFasum', s.is_fasum, 'pppoeUsername', s.pppoe_username,
         'hasPppoePassword', coalesce(s.pppoe_password_enc, '') <> '',
+        'pppoePasswordRotatedAt', s.pppoe_password_rotated_at, 'pppoeSyncPending', s.pppoe_sync_pending,
         'psbDate', s.psb_date, 'activatedAt', s.activated_at, 'nextDueDate', s.next_due_date,
+        'isolationDeferredUntil', s.isolation_deferred_until, 'isolationDeferReason', s.isolation_defer_reason,
+        'isolationDeferredByName', du.name, 'isolationDeferredAt', s.isolation_deferred_at,
         'isolatedSince', s.isolated_since, 'terminatedAt', s.terminated_at, 'terminationReason', s.termination_reason,
         'createdAt', s.created_at, 'updatedAt', s.updated_at,
         'package', case when p.id is null then null else json_build_object(
@@ -689,6 +734,7 @@ export const customerRoutes = new Hono<AuthedEnv>()
       left join olts o on o.id = coalesce(pp.olt_id, apon.olt_id)
       left join onu_devices od on od.id = s.onu_device_id
       left join ont_models om on om.id = od.model_id
+      left join "user" du on du.id = s.isolation_deferred_by
       where s.customer_id = ${id}
       order by (s.status <> 'terminated') desc, s.created_at asc`);
     const subs = subRows.map(({ sub }, i) => ({
@@ -696,6 +742,7 @@ export const customerRoutes = new Hono<AuthedEnv>()
       isMain: i === 0,
       dueState: subscriptionDueState({ status: sub.status, isFasum: sub.isFasum, nextDueDate: sub.nextDueDate, today }) as DueState,
       allowedTransitions: allowedStatusTransitions(sub.status),
+      isolationDeferred: sub.status === "active" && isIsolationDeferred(sub.isolationDeferredUntil, today),
       onuInterface: safeOnuInterface(sub.topology.ponCode, sub.topology.onuIndex),
     }));
     const subIds = subs.map((s) => s.id);
@@ -811,27 +858,34 @@ export const customerRoutes = new Hono<AuthedEnv>()
         .limit(100),
     ]);
 
+    // Sales boleh membaca profil, tetapi tidak tagihan, riwayat isolir, lampiran, dan riwayat audit.
+    const full = canViewCustomerFinance(c.get("user").roles);
     return c.json({
       customer: { ...customerPublic(found.customer, showNik), closingByStaffName: found.closingByStaffName },
       subscriptions: subs,
-      payments: paymentRows,
-      paymentSummary: paymentSummary ?? { count: 0, totalAmount: 0, lastPaidAt: null },
-      isolationEvents: isolationRows,
+      restricted: !full,
+      payments: full ? paymentRows : [],
+      paymentSummary: full ? (paymentSummary ?? { count: 0, totalAmount: 0, lastPaidAt: null }) : { count: 0, totalAmount: 0, lastPaidAt: null },
+      isolationEvents: full ? isolationRows : [],
       workOrders: woRows,
       // Link isi lampiran sensitif (mis. KTP) hanya untuk role yang boleh membukanya (aturan @omvi/core
       // per jenis pemilik: pelanggan atau layanan).
-      attachments: attachmentRows.map((a) => ({
-        ...a,
-        externalUrl:
-          isAttachmentOwnerType(a.ownerType) && canViewAttachmentContent(c.get("user").roles, a.ownerType, a.kind)
-            ? safeExternalUrl(a.externalUrl)
-            : null,
-      })),
-      audit: auditRows.map((r) => ({
-        ...r,
-        before: sanitizeAuditValue(r.before, showNik),
-        after: sanitizeAuditValue(r.after, showNik),
-      })),
+      attachments: full
+        ? attachmentRows.map((a) => ({
+            ...a,
+            externalUrl:
+              isAttachmentOwnerType(a.ownerType) && canViewAttachmentContent(c.get("user").roles, a.ownerType, a.kind)
+                ? safeExternalUrl(a.externalUrl)
+                : null,
+          }))
+        : [],
+      audit: full
+        ? auditRows.map((r) => ({
+            ...r,
+            before: sanitizeAuditValue(r.before, showNik),
+            after: sanitizeAuditValue(r.after, showNik),
+          }))
+        : [],
       today,
     });
   })
@@ -930,7 +984,6 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         } // status belum ditagih (mis. ditangguhkan): jatuh tempo diisi saat aktif kembali (planStatusChange)
       }
 
-      let isolationEvent: { action: "isolate" | "restore" } | null = null;
       if (input.status !== undefined && input.status !== before.status) {
         const plan = rule(() =>
           planStatusChange({
@@ -946,21 +999,14 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
           }),
         );
         Object.assign(changes, { status: plan.status, ...plan.changes });
-        isolationEvent = plan.isolationEvent;
+      }
+      // Tunda isolir hanya bermakna untuk layanan aktif: berlaku habis begitu status berubah atau menjadi fasum.
+      if (before.isolationDeferredUntil && ((changes.status && changes.status !== "active") || changes.isFasum === true)) {
+        Object.assign(changes, CLEAR_DEFERRAL);
       }
 
-      if (!Object.keys(changes).length) return { row: before, packageChanged: false };
+      if (!Object.keys(changes).length) return { row: before, packageChanged: false, routerAction: null };
       const [updated] = await tx.update(subscriptions).set(changes).where(eq(subscriptions.id, id)).returning();
-      if (isolationEvent) {
-        await tx.insert(isolationEvents).values({
-          subscriptionId: id,
-          action: isolationEvent.action,
-          reason: "manual",
-          result: "skipped",
-          detail: `Perubahan status manual dari ERP${input.reason ? `: ${input.reason}` : ""}. Perangkat (MikroTik) tidak diubah.`,
-          actorUserId: user.id,
-        });
-      }
       await audit(c, tx, {
         action: changes.status ? "subscription.status" : "subscription.update",
         entityType: "subscription",
@@ -968,12 +1014,16 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         before,
         after: { ...updated, reason: input.reason ?? null },
       });
-      return { row: updated!, packageChanged: changes.packageId !== undefined };
+      const routerAction = changes.status ? networkActionForStatusChange(before.status, changes.status) : null;
+      return { row: updated!, packageChanged: changes.packageId !== undefined, routerAction };
     });
-    // Ganti paket: profil PPP secret di MikroTik ikut disinkronkan (setelah commit; worker membaca
-    // status terbaru, layanan isolir tetap memakai profil isolir). Perubahan status manual di sini
-    // sengaja TIDAK menyentuh router: pakai aksi jaringan (Isolir sekarang / Buka isolir).
-    if (result.packageChanged && networkActionApplicability("sync_secret", result.row.status).ok) {
+    // Setelah commit (worker membaca status terbaru dan melewati job basi):
+    // - status diubah manual: isolir/buka isolir/nonaktifkan/sinkron secret di MikroTik (keputusan owner;
+    //   dry-run sampai mode live diaktifkan). Worker mencatat isolir/buka isolir ke riwayat isolir.
+    // - ganti paket: profil PPP secret ikut disinkronkan (layanan isolir tetap memakai profil isolir).
+    if (result.routerAction && networkActionApplicability(result.routerAction, result.row.status).ok) {
+      await enqueueNetworkAction({ action: result.routerAction, subscriptionId: id, reason: "manual", actorUserId: user.id });
+    } else if (result.packageChanged && networkActionApplicability("sync_secret", result.row.status).ok) {
       await enqueueNetworkAction({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: user.id });
     }
     return c.json(subscriptionPublic(result.row));
@@ -1013,8 +1063,11 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
     return c.json({ ...subscriptionPublic(result.row), warnings: result.warnings });
   })
 
-  /** Set / ganti password PPPoE (disimpan terenkripsi, tidak pernah dikirim balik). null = hapus. */
-  .put("/:id/pppoe-password", canWrite, v("param", uuidParam), v("json", PppoePasswordInput), async (c) => {
+  /**
+   * Set password PPPoE manual (menimpa password buatan sistem) - hanya owner/super_admin. Admin memakai
+   * "buat ulang password". Disimpan terenkripsi, tidak pernah dikirim balik. null = kembali ke password lama.
+   */
+  .put("/:id/pppoe-password", canSetPasswordManually, v("param", uuidParam), v("json", PppoePasswordInput), async (c) => {
     const { id } = c.req.valid("param");
     const { password } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
@@ -1022,7 +1075,11 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
       if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
       const [updated] = await tx
         .update(subscriptions)
-        .set({ pppoePasswordEnc: password ? box.encrypt(password) : null })
+        .set({
+          pppoePasswordEnc: password ? box.encrypt(password) : null,
+          pppoePasswordRotatedAt: password ? new Date() : null,
+          pppoeSyncPending: password ? before.status !== "pending_install" : false,
+        })
         .where(eq(subscriptions.id, id))
         .returning();
       await audit(c, tx, {
@@ -1030,14 +1087,138 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         entityType: "subscription",
         entityId: id,
         before: { hasPppoePassword: isSet(before.pppoePasswordEnc) },
-        after: { hasPppoePassword: Boolean(password), pppoeUsername: before.pppoeUsername },
+        after: { hasPppoePassword: Boolean(password), pppoeUsername: before.pppoeUsername, pppoeSyncPending: updated!.pppoeSyncPending },
       });
       return updated!;
     });
-    // Password baru ikut disinkronkan ke secret MikroTik (sesi aktif tidak diputus). Password dihapus
-    // (null) tidak menghapus password di router: tidak ada yang perlu disinkronkan.
+    // Password baru ikut disinkronkan ke secret MikroTik (sesi aktif tidak diputus; dry-run sampai mode
+    // live diaktifkan). Password dihapus (null) tidak menghapus password di router.
     if (password && networkActionApplicability("sync_secret", row.status).ok) {
       await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
     }
-    return c.json({ id: row.id, pppoeUsername: row.pppoeUsername, hasPppoePassword: isSet(row.pppoePasswordEnc) });
+    return c.json(passwordState(row));
+  })
+
+  /**
+   * Buat ulang password PPPoE (admin ke atas): sistem membuat password acak baru, menyimpannya
+   * terenkripsi, dan menandai layanan perlu diperbarui di router/ONU (pppoeSyncPending). Nilainya TIDAK
+   * dikembalikan; owner/super_admin/noc membukanya lewat endpoint reveal.
+   */
+  .post("/:id/pppoe-password/regenerate", canRegeneratePassword, v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const row = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
+      const [updated] = await tx
+        .update(subscriptions)
+        .set({
+          pppoePasswordEnc: box.encrypt(generatePppoePassword()),
+          pppoePasswordRotatedAt: new Date(),
+          // Layanan yang belum dipasang (pending_install) menerima password ini saat provisioning pertama.
+          pppoeSyncPending: before.status !== "pending_install",
+        })
+        .where(eq(subscriptions.id, id))
+        .returning();
+      await audit(c, tx, {
+        action: "subscription.pppoe_password_regenerate",
+        entityType: "subscription",
+        entityId: id,
+        before: { hasPppoePassword: isSet(before.pppoePasswordEnc), pppoeSyncPending: before.pppoeSyncPending },
+        after: { hasPppoePassword: true, pppoeUsername: before.pppoeUsername, pppoeSyncPending: updated!.pppoeSyncPending },
+      });
+      return updated!;
+    });
+    // Password baru dikirim ke secret MikroTik lewat antrean (dry-run sampai mode live diaktifkan).
+    if (networkActionApplicability("sync_secret", row.status).ok) {
+      await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
+    }
+    return c.json(passwordState(row));
+  })
+
+  /**
+   * Buka password PPPoE (owner/super_admin/noc). POST + Cache-Control: no-store supaya tidak tersimpan di
+   * cache/riwayat browser. Pencatatan audit "reveal_pppoe_password" ada di transaksi yang sama dan terjadi
+   * SEBELUM nilai didekripsi: tanpa catatan audit, password tidak pernah keluar.
+   */
+  .post("/:id/pppoe-password/reveal", canRevealPassword, v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const password = await db.transaction(async (tx) => {
+      const [row] = await tx.select().from(subscriptions).where(eq(subscriptions.id, id));
+      if (!row) throw new HTTPException(404, { message: "Layanan tidak ditemukan" });
+      if (row.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
+      if (!row.pppoePasswordEnc) {
+        throw new HTTPException(404, { message: "Layanan ini belum punya password buatan sistem (password lama belum dirotasi)" });
+      }
+      await audit(c, tx, {
+        action: "reveal_pppoe_password",
+        entityType: "subscription",
+        entityId: id,
+        after: { pppoeUsername: row.pppoeUsername },
+      });
+      return box.decrypt(row.pppoePasswordEnc);
+    });
+    c.header("Cache-Control", "no-store, private");
+    c.header("Pragma", "no-cache");
+    return c.json({ password });
+  })
+
+  /** Tunda isolir sampai tanggal tertentu (admin & kasir): pelanggan yang minta bayar telat. Hanya layanan aktif non-fasum. */
+  .put("/:id/isolation-deferral", canDeferIsolation, v("param", uuidParam), v("json", IsolationDeferralInput), async (c) => {
+    const { id } = c.req.valid("param");
+    const { until, reason } = c.req.valid("json");
+    const user = c.get("user");
+    const today = todayLocal();
+    const problem = validateIsolationDeferral(until, today);
+    if (problem) throw new HTTPException(400, { message: problem });
+    const row = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      if (before.status !== "active") {
+        throw new HTTPException(409, { message: "Tunda isolir hanya untuk layanan yang sedang aktif" });
+      }
+      if (before.isFasum) throw new HTTPException(409, { message: "Layanan fasum tidak pernah diisolir" });
+      const [updated] = await tx
+        .update(subscriptions)
+        .set({ isolationDeferredUntil: until, isolationDeferReason: reason, isolationDeferredBy: user.id, isolationDeferredAt: new Date() })
+        .where(eq(subscriptions.id, id))
+        .returning();
+      await audit(c, tx, {
+        action: "subscription.isolation_defer",
+        entityType: "subscription",
+        entityId: id,
+        before: { isolationDeferredUntil: before.isolationDeferredUntil, isolationDeferReason: before.isolationDeferReason },
+        after: { isolationDeferredUntil: until, isolationDeferReason: reason },
+      });
+      return updated!;
+    });
+    return c.json(subscriptionPublic(row));
+  })
+
+  /** Batalkan tunda isolir (admin & kasir). */
+  .delete("/:id/isolation-deferral", canDeferIsolation, v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    const row = await db.transaction(async (tx) => {
+      const before = await loadSubscriptionForUpdate(tx, id);
+      if (!before.isolationDeferredUntil) throw new HTTPException(409, { message: "Layanan ini tidak sedang ditunda isolirnya" });
+      const [updated] = await tx.update(subscriptions).set(CLEAR_DEFERRAL).where(eq(subscriptions.id, id)).returning();
+      await audit(c, tx, {
+        action: "subscription.isolation_defer_clear",
+        entityType: "subscription",
+        entityId: id,
+        before: { isolationDeferredUntil: before.isolationDeferredUntil, isolationDeferReason: before.isolationDeferReason },
+        after: { isolationDeferredUntil: null },
+      });
+      return updated!;
+    });
+    return c.json(subscriptionPublic(row));
   });
+
+/** Status password PPPoE untuk respons (tanpa nilai apa pun). */
+function passwordState(row: SubscriptionRow) {
+  return {
+    id: row.id,
+    pppoeUsername: row.pppoeUsername,
+    hasPppoePassword: isSet(row.pppoePasswordEnc),
+    pppoePasswordRotatedAt: row.pppoePasswordRotatedAt,
+    pppoeSyncPending: row.pppoeSyncPending,
+  };
+}

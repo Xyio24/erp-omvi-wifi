@@ -1,4 +1,4 @@
-import { DEFAULT_MIKROTIK_SETTINGS, listCustomerIdStrategies } from "@omvi/core";
+import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -12,12 +12,39 @@ import type { AuthedEnv, CurrentUser } from "../types";
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
 const dbm = z.number().min(-50).max(10);
 
+/** Nomor WhatsApp admin: kosong atau nomor valid (disimpan dinormalisasi, mis. 6281200000001). */
+const adminWhatsapp = z
+  .string()
+  .trim()
+  .max(40)
+  .default("")
+  .transform((s, ctx) => {
+    if (s === "") return "";
+    const msisdn = normalizeMsisdn(s);
+    if (!msisdn) {
+      ctx.addIssue({ code: "custom", message: "Nomor WhatsApp admin tidak valid (contoh: 0812-0000-0001)" });
+      return z.NEVER;
+    }
+    return msisdn;
+  });
+
+/** Template SSID hotspot, mis. "OMVI-{{nomor_admin}}" (variabel: nomor_admin, id_pelanggan). */
+const ssidTemplate = z
+  .string()
+  .trim()
+  .default(DEFAULT_SSID_TEMPLATE)
+  .superRefine((t, ctx) => {
+    for (const message of ssidTemplateIssues(t)) ctx.addIssue({ code: "custom", message });
+  });
+
 /** Skema setiap kunci pengaturan. Kunci di luar daftar ini ditolak. */
 export const SETTING_SCHEMAS = {
   company: z.object({
     name: z.string().trim().min(1),
     bankInfo: z.string().trim(),
     phone: z.string().trim(),
+    /** Nomor WhatsApp admin untuk SSID hotspot "OMVI-{{nomor_admin}}" (tidak pernah di-hardcode). */
+    adminWhatsapp,
   }),
   customer_id: z.object({
     strategy: z
@@ -26,8 +53,11 @@ export const SETTING_SCHEMAS = {
   }),
   billing: z.object({ mode: z.literal("rolling"), cycleDays: z.number().int().min(1).max(90) }),
   isolation: z.object({
-    autoIsolate: z.boolean(),
+    /** manual (bawaan) = isolir lewat tombol di ERP; auto = job harian mengisolir yang lewat jatuh tempo. */
+    mode: z.enum(ISOLATION_MODES).default("manual"),
     isolateProfile: z.string().trim().min(1),
+    /** Toleransi hari setelah jatuh tempo sebelum diisolir otomatis (hanya mode auto). */
+    graceDays: z.number().int().min(0).max(30).default(0),
     graceMonths: z.number().int().min(1).max(24),
     runAt: hhmm,
   }),
@@ -41,7 +71,7 @@ export const SETTING_SCHEMAS = {
     hotspotVlan: z.number().int().min(1).max(4094),
     vlanProfile: z.string().trim().min(1),
     tcontProfile: z.string().trim().min(1),
-    ssidPrefix: z.string().max(20),
+    ssidTemplate,
   }),
   whatsapp: z
     .object({

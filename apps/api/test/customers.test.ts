@@ -120,6 +120,8 @@ let teknisi: Client;
 let kasir: Client;
 let noc: Client;
 let sales: Client;
+/** Pegawai tanpa role apa pun: tidak boleh membaca identitas pelanggan di peta. */
+let norole: Client;
 
 let areaM: string;
 let areaW: string;
@@ -134,13 +136,14 @@ let pkg30: string;
 const today = todayLocal();
 
 beforeAll(async () => {
-  [owner, admin, teknisi, kasir, noc, sales] = await Promise.all([
+  [owner, admin, teknisi, kasir, noc, sales, norole] = await Promise.all([
     login(["owner"]),
     login(["admin"]),
     login(["teknisi"]),
     login(["kasir"]),
     login(["noc"]),
     login(["sales"]),
+    login([]),
   ]);
 
   const [olt] = await db.insert(olts).values({ name: "OLT Contoh Pelanggan" }).returning();
@@ -206,9 +209,9 @@ async function create(client: Client, body: unknown, key?: string) {
 
 // ---------------------------------------------------------------------------
 describe("pelanggan: hak akses", () => {
-  it("baca: admin, kasir, noc, teknisi; sales ditolak", async () => {
-    for (const client of [admin, kasir, noc, teknisi, owner]) expect((await client("/api/customers")).status).toBe(200);
-    expect((await sales("/api/customers")).status).toBe(403);
+  it("baca: admin, kasir, noc, teknisi, sales (keputusan owner); pegawai tanpa role ditolak", async () => {
+    for (const client of [admin, kasir, noc, teknisi, sales, owner]) expect((await client("/api/customers")).status).toBe(200);
+    expect((await norole("/api/customers")).status).toBe(403);
   });
 
   it("tulis hanya admin (owner/super_admin selalu boleh): teknisi, kasir, noc ditolak", async () => {
@@ -512,21 +515,27 @@ describe("pelanggan: profil 360°", () => {
     expect(created.after.nik).toBe(NIK);
   });
 
-  it("NIK disembunyikan untuk role selain owner/super_admin/admin (juga di riwayat audit)", async () => {
-    for (const client of [teknisi, kasir, noc]) {
+  it("NIK hanya untuk owner/super_admin/admin/kasir; teknisi, noc, sales menerima null (juga di riwayat audit)", async () => {
+    // kasir ikut berhak melihat NIK (keputusan owner 14 Des 2026)
+    const asKasir = await j(kasir(`/api/customers/${ids.c1!.customerId}`));
+    expect(asKasir.customer.nik).toBe(NIK);
+    expect(asKasir.audit.find((a: { action: string }) => a.action === "customer.create").after.nik).toBe(NIK);
+    for (const client of [teknisi, noc, sales]) {
       const res = await client(`/api/customers/${ids.c1!.customerId}`);
       expect(res.status).toBe(200);
       const text = await res.text();
       expect(text).not.toContain(NIK);
       const p = JSON.parse(text);
       expect(p.customer.nik).toBeNull();
-      expect(p.audit.find((a: { action: string }) => a.action === "customer.create").after.nik).toBeNull();
+      // sales tidak menerima riwayat audit sama sekali
+      if (client === sales) expect(p.audit).toEqual([]);
+      else expect(p.audit.find((a: { action: string }) => a.action === "customer.create").after.nik).toBeNull();
     }
     expect((await j(owner(`/api/customers/${ids.c1!.customerId}`))).customer.nik).toBe(NIK);
-    expect((await sales(`/api/customers/${ids.c1!.customerId}`)).status).toBe(403);
+    expect((await norole(`/api/customers/${ids.c1!.customerId}`)).status).toBe(403);
   });
 
-  it("link lampiran KTP hanya untuk admin; link non-http dibuang", async () => {
+  it("link lampiran KTP hanya untuk admin & kasir; link non-http dibuang", async () => {
     const KTP_URL = "https://example.com/ktp-uji.jpg";
     const rows = await db
       .insert(attachments)
@@ -542,7 +551,8 @@ describe("pelanggan: profil 360°", () => {
       const asAdmin = await j(admin(`/api/customers/${ids.c1!.customerId}`));
       expect(find(asAdmin, rows[0]!.id)?.externalUrl).toBe(KTP_URL);
       expect(find(asAdmin, rows[1]!.id)?.externalUrl).toBeNull();
-      for (const client of [teknisi, kasir, noc]) {
+      expect(find(await j(kasir(`/api/customers/${ids.c1!.customerId}`)), rows[0]!.id)?.externalUrl).toBe(KTP_URL);
+      for (const client of [teknisi, noc]) {
         const res = await client(`/api/customers/${ids.c1!.customerId}`);
         const text = await res.text();
         expect(text).not.toContain(KTP_URL);
@@ -673,24 +683,27 @@ describe("layanan: status, paket, password PPPoE", () => {
     expect(await j(patch(id, { isFasum: true }))).toMatchObject({ status: "active", isFasum: true, nextDueDate: null });
   });
 
-  it("password PPPoE: set, ganti, hapus; tidak pernah dikirim balik", async () => {
+  it("password PPPoE manual (hanya owner/super_admin): set, ganti, hapus; tidak pernah dikirim balik", async () => {
     const url = `/api/subscriptions/${ids.c1!.subscriptionId}/pppoe-password`;
-    const res = await admin(url, { method: "PUT", body: { password: PPPOE_PASSWORD_2 } });
+    const res = await owner(url, { method: "PUT", body: { password: PPPOE_PASSWORD_2 } });
     expect(res.status).toBe(200);
-    expect(await j(res)).toEqual({ id: ids.c1!.subscriptionId, pppoeUsername: "137137", hasPppoePassword: true });
+    expect(await j(res)).toMatchObject({ id: ids.c1!.subscriptionId, pppoeUsername: "137137", hasPppoePassword: true });
     const [row] = await db.select().from(subscriptions).where(eq(subscriptions.id, ids.c1!.subscriptionId));
     expect(box.decrypt(row!.pppoePasswordEnc!)).toBe(PPPOE_PASSWORD_2);
 
-    expect((await admin(url, { method: "PUT", body: { password: "abc" } })).status).toBe(400);
-    expect((await admin(url, { method: "PUT", body: {} })).status).toBe(400);
-    expect((await teknisi(url, { method: "PUT", body: { password: PPPOE_PASSWORD_2 } })).status).toBe(403);
+    expect((await owner(url, { method: "PUT", body: { password: "abc" } })).status).toBe(400);
+    expect((await owner(url, { method: "PUT", body: {} })).status).toBe(400);
+    // admin memakai "buat ulang password", bukan menimpa manual
+    for (const client of [admin, kasir, noc, teknisi, sales]) {
+      expect((await client(url, { method: "PUT", body: { password: PPPOE_PASSWORD_2 } })).status).toBe(403);
+    }
 
     const c5url = `/api/subscriptions/${ids.c5!.subscriptionId}/pppoe-password`;
-    expect((await j(admin(c5url, { method: "PUT", body: { password: PPPOE_PASSWORD } }))).hasPppoePassword).toBe(true);
-    expect((await j(admin(c5url, { method: "PUT", body: { password: null } }))).hasPppoePassword).toBe(false);
+    expect((await j(owner(c5url, { method: "PUT", body: { password: PPPOE_PASSWORD } }))).hasPppoePassword).toBe(true);
+    expect((await j(owner(c5url, { method: "PUT", body: { password: null } }))).hasPppoePassword).toBe(false);
 
     const p = await j(admin(`/api/customers/${ids.c1!.customerId}`));
-    expect(p.audit.find((a: { action: string }) => a.action === "subscription.pppoe_password").after).toEqual({
+    expect(p.audit.find((a: { action: string }) => a.action === "subscription.pppoe_password").after).toMatchObject({
       hasPppoePassword: true,
       pppoeUsername: "137137",
     });
@@ -776,7 +789,7 @@ describe("layanan: pindah port & ID tidak pernah dipakai ulang", () => {
     expect((await j(revive)).error).toContain("sudah berhenti");
     expect((await admin(url, { method: "PATCH", body: { packageId: pkg30 } })).status).toBe(409);
     expect((await admin(`${url}/move-port`, { method: "POST", body: { odpPortId: odp4.port(6) } })).status).toBe(409);
-    expect((await admin(`${url}/pppoe-password`, { method: "PUT", body: { password: PPPOE_PASSWORD } })).status).toBe(409);
+    expect((await owner(`${url}/pppoe-password`, { method: "PUT", body: { password: PPPOE_PASSWORD } })).status).toBe(409);
 
     // Daftar: pelanggan tanpa layanan hidup tampil sebagai berhenti
     const list = await j(admin(`/api/customers?areaId=${areaM}&status=terminated`));
@@ -856,8 +869,14 @@ describe("peta: layer pelanggan", () => {
     expect(link(ids.c1!.customerId)).toBeUndefined();
   });
 
-  it("role tanpa akses data pelanggan (sales) hanya melihat titik, status & ODP tanpa identitas", async () => {
+  it("sales ikut melihat identitas pelanggan di peta (keputusan owner 14 Des 2026)", async () => {
     const fc = await j(sales("/api/map/features?layers=customers"));
+    const c3 = fc.features.find((f: { properties: { id: string } }) => f.properties.id === ids.c3!.customerId);
+    expect(c3.properties).toMatchObject({ kind: "customer", code: ids.c3!.code, name: NAMES.c3, status: "active", odpCode: "TSTM 1.3.7.1.3", odpPort: 5 });
+  });
+
+  it("pegawai tanpa role hanya melihat titik, status & ODP tanpa identitas", async () => {
+    const fc = await j(norole("/api/map/features?layers=customers"));
     const c3 = fc.features.find((f: { properties: { id: string } }) => f.properties.id === ids.c3!.customerId);
     expect(c3.properties).toMatchObject({
       kind: "customer",

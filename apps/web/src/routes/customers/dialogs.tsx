@@ -1,16 +1,16 @@
 /** Dialog aksi di profil pelanggan: ubah data, ganti paket, ubah status, pindah port, password PPPoE, layanan tambahan. */
-import { formatRupiah, todayLocal } from "@omvi/core";
+import { addDays, formatRupiah, MAX_ISOLATION_DEFERRAL_DAYS, todayLocal, validateIsolationDeferral } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Eye, EyeOff } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
 import { CUSTOMER_KEYS, packagesQuery, useApiMutation } from "../../lib/queries";
 import type { Customer, SubscriptionDetail, SubscriptionSaved, SubscriptionStatus } from "../../lib/types";
-import { cn } from "../../lib/utils";
+import { cn, formatDateTime } from "../../lib/utils";
 import { emptyPortSelection, OdpPortPicker } from "./odp-port-picker";
-import { CustomerFields, customerFormFrom, customerFormValid, customerPayload, STATUS_LABELS } from "./shared";
+import { CustomerFields, customerFormFrom, customerFormValid, customerPayload, STATUS_LABELS, type useCustomerPermissions } from "./shared";
 import { emptySubscriptionForm, SubscriptionFields, subscriptionFormValid, subscriptionPayload } from "./subscription-fields";
 
 function Footer({ onClose, onSave, loading, disabled, label = "Simpan", danger }: {
@@ -182,7 +182,7 @@ export function ChangeStatusDialog({ sub, onClose }: { sub: SubscriptionDetail; 
         {(to === "isolated" || (sub.status === "isolated" && (to === "active" || to === "suspended"))) && (
           <p className="flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle className="size-4 shrink-0" />
-            Ubah status di sini hanya mengubah data ERP, router MikroTik tidak disentuh. Untuk isolir/buka isolir sekaligus di router, pakai tombol "Isolir sekarang" / "Buka isolir" di bagian Jaringan pada tab Layanan.
+            Isolir dan buka isolir di sini ikut diantrekan ke router MikroTik (dry-run sampai mode live diaktifkan). Ditangguhkan/berhenti menonaktifkan secret PPPoE; aktif kembali menyinkronkan secret.
           </p>
         )}
       </div>
@@ -230,56 +230,222 @@ export function MovePortDialog({ sub, onClose }: { sub: SubscriptionDetail; onCl
 }
 
 // ---------------------------------------------------------------------------
-export function PppoePasswordDialog({ sub, onClose }: { sub: SubscriptionDetail; onClose: () => void }) {
-  const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
-  const valid = password.length >= 4 && password.length <= 64 && /^[\x21-\x7E]+$/.test(password);
-  const save = useApiMutation({
+type CustomerPermissions = ReturnType<typeof useCustomerPermissions>;
+
+/**
+ * Password PPPoE dibuat sistem (unik per layanan). Dari sini: lihat (owner/super admin/NOC, tercatat di audit),
+ * buat ulang (admin ke atas), atau timpa manual (owner/super admin saja).
+ */
+export function PppoePasswordDialog({ sub, perms, onClose }: { sub: SubscriptionDetail; perms: CustomerPermissions; onClose: () => void }) {
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState("");
+  const [showManual, setShowManual] = useState(false);
+  const validManual = manual.length >= 4 && manual.length <= 64 && /^[\x21-\x7E]+$/.test(manual);
+
+  // Password yang sedang tampil disembunyikan otomatis setelah 30 detik
+  useEffect(() => {
+    if (revealed === null) return;
+    const t = setTimeout(() => setRevealed(null), 30_000);
+    return () => clearTimeout(t);
+  }, [revealed]);
+
+  const reveal = useApiMutation({
+    fn: () => api<{ password: string }>(`/subscriptions/${sub.id}/pppoe-password/reveal`, { method: "POST" }),
+    // Riwayat audit di profil ikut diperbarui (pembukaan tercatat)
+    invalidate: CUSTOMER_KEYS,
+    onSuccess: (r) => {
+      setCopied(false);
+      setRevealed(r.password);
+    },
+  });
+  const regenerate = useApiMutation({
+    fn: () => api(`/subscriptions/${sub.id}/pppoe-password/regenerate`, { method: "POST" }),
+    invalidate: CUSTOMER_KEYS,
+    success: "Password PPPoE dibuat ulang. Router/ONU belum diperbarui.",
+    onSuccess: onClose,
+  });
+  const setManually = useApiMutation({
     fn: (value: string | null) =>
       api<{ hasPppoePassword: boolean }>(`/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: value } }),
     invalidate: CUSTOMER_KEYS,
     success: (r) => (r.hasPppoePassword ? "Password PPPoE disimpan" : "Password PPPoE dihapus"),
     onSuccess: onClose,
   });
+  const busy = reveal.isPending || regenerate.isPending || setManually.isPending;
+
+  async function copy() {
+    if (revealed === null) return;
+    try {
+      await navigator.clipboard.writeText(revealed);
+      setCopied(true);
+    } catch {
+      toast.error("Tidak bisa menyalin otomatis; salin manual dari kotak password.");
+    }
+  }
+
   return (
     <Dialog
       open
       onClose={onClose}
       title="Password PPPoE"
-      description={`Username: ${sub.pppoeUsername}. Password disimpan terenkripsi dan tidak bisa ditampilkan lagi. Setelah disimpan, sinkron secret ke MikroTik diantrekan otomatis.`}
+      description={`Username: ${sub.pppoeUsername}. Password dibuat sistem, unik per layanan, dan disimpan terenkripsi.`}
+      footer={<Button variant="outline" onClick={onClose}>Tutup</Button>}
+    >
+      <div className="space-y-4">
+        <div className="text-sm">
+          {sub.hasPppoePassword ? (
+            <p className="text-slate-700">
+              Password dibuat sistem{sub.pppoePasswordRotatedAt ? ` (${formatDateTime(sub.pppoePasswordRotatedAt)})` : ""}.
+            </p>
+          ) : (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+              <span className="font-medium">Password lama (belum dirotasi).</span> Router/ONU masih memakai password bersama yang lama. Klik
+              &quot;Buat ulang password&quot; untuk memberi password unik; tidak ada nilai yang ditampilkan sebelum itu.
+            </p>
+          )}
+          {sub.pppoeSyncPending && (
+            <p className="mt-2 flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              <AlertTriangle className="size-4 shrink-0" />
+              Password baru belum dipasang di router/ONU. Sinkron ke PPP secret MikroTik sudah diantrekan (dry-run sampai mode live
+              diaktifkan; secret lama harus diadopsi dulu). ONU pelanggan perlu diperbarui lewat provisioning (menyusul).
+            </p>
+          )}
+        </div>
+
+        {perms.canRevealPassword && sub.hasPppoePassword && (
+          <div className="space-y-2">
+            {revealed === null ? (
+              <Button variant="outline" loading={reveal.isPending} onClick={() => reveal.mutate(undefined)} disabled={busy}>
+                <Eye className="size-4" /> Lihat password
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <code className="select-all rounded-md bg-slate-100 px-3 py-1.5 font-mono text-base tracking-wide text-slate-900">{revealed}</code>
+                <Button variant="outline" size="sm" onClick={() => void copy()}>
+                  {copied ? "Tersalin" : "Salin"}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={() => setRevealed(null)}>
+                  <EyeOff className="size-4" /> Sembunyikan
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-slate-500">Setiap kali dibuka tercatat di riwayat audit (siapa & kapan). Tersembunyi otomatis setelah 30 detik.</p>
+          </div>
+        )}
+
+        {perms.canRegeneratePassword && (
+          <div className="space-y-1">
+            <Button
+              variant="outline"
+              loading={regenerate.isPending}
+              disabled={busy}
+              onClick={() =>
+                window.confirm(
+                  "Buat ulang password PPPoE layanan ini? Password lama di router/ONU tidak berlaku lagi setelah password baru dipasang.",
+                ) && regenerate.mutate(undefined)
+              }
+            >
+              <RefreshCw className="size-4" /> Buat ulang password
+            </Button>
+            <p className="text-xs text-slate-500">Layanan ditandai &quot;perlu diperbarui di router/ONU&quot;. Nilai baru dilihat oleh owner, super admin, atau NOC.</p>
+          </div>
+        )}
+
+        {perms.canSetPasswordManually && (
+          <div className="border-t border-slate-100 pt-3">
+            {!showManual ? (
+              <button type="button" className="text-xs text-slate-500 hover:text-slate-800 hover:underline" onClick={() => setShowManual(true)}>
+                Atur password manual (khusus owner/super admin)
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <Field label="Password manual" hint="4–64 karakter, tanpa spasi" error={manual && !validManual ? "Minimal 4 karakter, tanpa spasi" : undefined}>
+                  {(id) => (
+                    <Input id={id} type="password" value={manual} onChange={(e) => setManual(e.target.value)} autoComplete="new-password" aria-invalid={Boolean(manual) && !validManual} />
+                  )}
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" loading={setManually.isPending} disabled={!validManual || busy} onClick={() => setManually.mutate(manual)}>
+                    Simpan password manual
+                  </Button>
+                  {sub.hasPppoePassword && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-red-700"
+                      disabled={busy}
+                      onClick={() => window.confirm("Hapus password buatan sistem (kembali ke password lama)?") && setManually.mutate(null)}
+                    >
+                      Hapus password
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+/** Tunda isolir sampai tanggal tertentu (pelanggan yang minta bayar telat). Admin & kasir. */
+export function DeferIsolationDialog({ sub, onClose }: { sub: SubscriptionDetail; onClose: () => void }) {
+  const today = todayLocal();
+  const [until, setUntil] = useState(sub.isolationDeferredUntil ?? addDays(today, 7));
+  const [reason, setReason] = useState(sub.isolationDeferReason ?? "");
+  const save = useApiMutation({
+    fn: () => api(`/subscriptions/${sub.id}/isolation-deferral`, { method: "PUT", body: { until, reason } }),
+    invalidate: CUSTOMER_KEYS,
+    success: "Isolir ditunda",
+    onSuccess: onClose,
+  });
+  const clear = useApiMutation({
+    fn: () => api(`/subscriptions/${sub.id}/isolation-deferral`, { method: "DELETE" }),
+    invalidate: CUSTOMER_KEYS,
+    success: "Tunda isolir dibatalkan",
+    onSuccess: onClose,
+  });
+  const problem = validateIsolationDeferral(until, today);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Tunda isolir"
+      description={`Layanan ${sub.pppoeUsername}. Isolir otomatis (bila mode otomatis aktif) dilewati sampai tanggal ini; isolir manual tetap bisa dilakukan.`}
       footer={
         <>
-          {sub.hasPppoePassword && (
-            <Button
-              variant="ghost"
-              className="mr-auto text-red-700"
-              onClick={() => window.confirm("Hapus password PPPoE layanan ini?") && save.mutate(null)}
-              disabled={save.isPending}
-            >
-              Hapus password
+          {sub.isolationDeferredUntil && (
+            <Button variant="ghost" className="mr-auto text-red-700" loading={clear.isPending} disabled={save.isPending} onClick={() => clear.mutate(undefined)}>
+              Batalkan tunda
             </Button>
           )}
-          <Footer onClose={onClose} onSave={() => save.mutate(password)} loading={save.isPending} disabled={!valid} label={sub.hasPppoePassword ? "Ganti password" : "Simpan password"} />
+          <Footer
+            onClose={onClose}
+            onSave={() => save.mutate(undefined)}
+            loading={save.isPending}
+            disabled={Boolean(problem) || reason.trim().length < 3 || clear.isPending}
+            label={sub.isolationDeferredUntil ? "Ubah tunda" : "Tunda isolir"}
+          />
         </>
       }
     >
-      <Field label="Password baru" hint="4–64 karakter, tanpa spasi" error={password && !valid ? "Minimal 4 karakter, tanpa spasi" : undefined}>
-        {(id) => (
-          <div className="flex gap-2">
-            <Input
-              id={id}
-              type={show ? "text" : "password"}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="new-password"
-              aria-invalid={Boolean(password) && !valid}
-            />
-            <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={() => setShow((v) => !v)} aria-label={show ? "Sembunyikan" : "Tampilkan"}>
-              {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            </Button>
-          </div>
+      <div className="space-y-4">
+        <Field label="Tunda sampai tanggal" hint={`Maksimal ${MAX_ISOLATION_DEFERRAL_DAYS} hari dari hari ini`} error={problem ?? undefined}>
+          {(id) => <Input id={id} type="date" min={today} max={addDays(today, MAX_ISOLATION_DEFERRAL_DAYS)} value={until} onChange={(e) => setUntil(e.target.value)} />}
+        </Field>
+        <Field label="Alasan (wajib)">
+          {(id) => <Textarea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. pelanggan minta bayar setelah gajian tanggal 25" />}
+        </Field>
+        {sub.isolationDeferredByName && (
+          <p className="text-xs text-slate-500">
+            Ditunda oleh {sub.isolationDeferredByName}
+            {sub.isolationDeferredAt ? ` · ${formatDateTime(sub.isolationDeferredAt)}` : ""}.
+          </p>
         )}
-      </Field>
+      </div>
     </Dialog>
   );
 }

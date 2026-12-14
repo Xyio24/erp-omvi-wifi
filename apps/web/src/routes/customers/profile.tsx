@@ -27,6 +27,7 @@ import {
   AddSubscriptionDialog,
   ChangePackageDialog,
   ChangeStatusDialog,
+  DeferIsolationDialog,
   EditCustomerDialog,
   MovePortDialog,
   PppoePasswordDialog,
@@ -51,7 +52,8 @@ type DialogState =
   | { kind: "network"; action: NetworkJobAction; sub: SubscriptionDetail }
   | null;
 
-export function CustomerProfilePage({ customerId, tab }: { customerId: string; tab: ProfileTab }) {
+export function CustomerProfilePage({ customerId, tab: requestedTab }: { customerId: string; tab: ProfileTab }) {
+  let tab = requestedTab;
   const perms = useCustomerPermissions();
   const navigate = useNavigate({ from: "/customers/$customerId" });
   const profile = useQuery({ ...customerQuery(customerId), enabled: perms.canRead });
@@ -63,7 +65,7 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
   if (!perms.canRead) {
     return (
       <Page>
-        <EmptyState title="Tidak punya akses">Data pelanggan hanya untuk admin, kasir, NOC, teknisi, super admin & owner.</EmptyState>
+        <EmptyState title="Tidak punya akses">Data pelanggan hanya untuk admin, kasir, NOC, teknisi, sales, super admin & owner.</EmptyState>
       </Page>
     );
   }
@@ -88,14 +90,16 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
   const main = data.subscriptions.find((s) => s.isMain) ?? null;
   const liveCount = data.subscriptions.filter((s) => s.status !== "terminated").length;
 
+  // Sales membaca profil tanpa tagihan dan riwayat (server mengosongkan datanya: data.restricted)
   const tabs: TabItem<ProfileTab>[] = [
     { key: "ringkasan", label: "Ringkasan" },
     { key: "layanan", label: "Layanan", badge: data.subscriptions.length },
-    { key: "tagihan", label: "Tagihan", badge: data.payments.length || undefined },
+    ...(data.restricted ? [] : [{ key: "tagihan" as const, label: "Tagihan", badge: data.payments.length || undefined }]),
     { key: "perangkat", label: "Perangkat" },
-    { key: "riwayat", label: "Riwayat" },
+    ...(data.restricted ? [] : [{ key: "riwayat" as const, label: "Riwayat" }]),
     { key: "lokasi", label: "Lokasi" },
   ];
+  if (!tabs.some((t) => t.key === tab)) tab = "ringkasan";
 
   return (
     <Page>
@@ -104,7 +108,7 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">{c.name}</h1>
-            <SubscriptionStatusBadge status={main?.status} isFasum={main?.isFasum} />
+            <SubscriptionStatusBadge status={main?.status} isFasum={main?.isFasum} deferredUntil={main?.isolationDeferred ? main.isolationDeferredUntil : null} />
           </div>
           <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
             <span className="font-mono font-semibold text-brand-700">{c.code}</span>
@@ -131,9 +135,7 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
       {tab === "layanan" && (
         <ServicesTab
           data={data}
-          canWrite={perms.canWrite}
-          canNetwork={perms.canNetwork}
-          canAdopt={perms.canAdopt}
+          perms={perms}
           onAction={(kind, sub) => setDialog({ kind, sub })}
           onNetworkAction={(action, sub) => setDialog({ kind: "network", action, sub })}
           onAdd={() => setDialog({ kind: "add-sub" })}
@@ -149,7 +151,8 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
       {dialog?.kind === "package" && <ChangePackageDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "status" && <ChangeStatusDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "move" && <MovePortDialog sub={dialog.sub} onClose={close} />}
-      {dialog?.kind === "pppoe" && <PppoePasswordDialog sub={dialog.sub} onClose={close} />}
+      {dialog?.kind === "pppoe" && <PppoePasswordDialog sub={dialog.sub} perms={perms} onClose={close} />}
+      {dialog?.kind === "defer" && <DeferIsolationDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "network" && (
         <NetworkActionDialog
           subscriptionId={dialog.sub.id}
@@ -261,23 +264,26 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Pembayaran</CardTitle>
-            <button className="text-xs text-brand-700 hover:underline" onClick={() => onTab("tagihan")}>
-              Riwayat
-            </button>
-          </CardHeader>
-          <CardContent>
-            <dl>
-              <InfoRow label="Jumlah transaksi">{formatNumber(data.paymentSummary.count)}</InfoRow>
-              <InfoRow label="Total dibayar">{formatRupiah(data.paymentSummary.totalAmount)}</InfoRow>
-              <InfoRow label="Terakhir bayar">{formatDateTime(data.paymentSummary.lastPaidAt)}</InfoRow>
-            </dl>
-          </CardContent>
-        </Card>
+        {!data.restricted && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Pembayaran</CardTitle>
+              <button className="text-xs text-brand-700 hover:underline" onClick={() => onTab("tagihan")}>
+                Riwayat
+              </button>
+            </CardHeader>
+            <CardContent>
+              <dl>
+                <InfoRow label="Jumlah transaksi">{formatNumber(data.paymentSummary.count)}</InfoRow>
+                <InfoRow label="Total dibayar">{formatRupiah(data.paymentSummary.totalAmount)}</InfoRow>
+                <InfoRow label="Terakhir bayar">{formatDateTime(data.paymentSummary.lastPaidAt)}</InfoRow>
+              </dl>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
+      {!data.restricted && (
       <Card className="lg:col-span-3">
         <CardHeader>
           <CardTitle>Foto & lampiran</CardTitle>
@@ -336,6 +342,7 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
           )}
         </CardContent>
       </Card>
+      )}
     </div>
   );
 }

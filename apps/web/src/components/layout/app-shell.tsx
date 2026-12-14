@@ -1,4 +1,4 @@
-import { canUseWorkOrders, leadScopeForRoles, woPermissions } from "@omvi/core";
+import { canReadCustomers, canUseWorkOrders, leadScopeForRoles, woPermissions } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
@@ -57,7 +57,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Operasional",
     items: [
-      { to: "/customers", label: "Pelanggan", icon: Users, visible: anyOf("admin", "kasir", "noc", "teknisi") },
+      { to: "/customers", label: "Pelanggan", icon: Users, visible: (roles) => canReadCustomers(roles) },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },

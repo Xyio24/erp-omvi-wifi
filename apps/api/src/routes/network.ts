@@ -49,6 +49,7 @@ import { uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import { enqueueNetworkJob } from "../services/network-actions";
 import type { AuthedEnv, CurrentUser } from "../types";
+import { CLEAR_DEFERRAL } from "./customers";
 import { getSetting } from "./settings";
 
 export const canNetwork = requireRole("admin", "noc");
@@ -233,9 +234,11 @@ export const networkRoutes = new Hono<AuthedEnv>()
         reason: action === "isolate" ? "Isolir manual (aksi jaringan)" : "Buka isolir manual (aksi jaringan)",
         activation: { cycleDays },
       });
+      // Tunda isolir hanya berlaku untuk layanan aktif: hilang begitu layanan diisolir.
+      const clearDeferral = plan.status !== "active" && before.isolationDeferredUntil ? CLEAR_DEFERRAL : {};
       const [updated] = await tx
         .update(subscriptions)
-        .set({ status: plan.status, ...plan.changes })
+        .set({ status: plan.status, ...plan.changes, ...clearDeferral })
         .where(eq(subscriptions.id, id))
         .returning();
       await audit(c, tx, {

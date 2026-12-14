@@ -6,7 +6,9 @@ import {
   DEFAULT_COMMISSION_SETTINGS,
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
+  DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_SSID_TEMPLATE,
   DEFAULT_WORK_ORDER_SETTINGS,
   SYSTEM_CASH_CATEGORIES,
 } from "@omvi/core";
@@ -67,13 +69,17 @@ const SETTINGS: Record<string, unknown> = {
     /** Isi variabel {{info_rekening}}. Sengaja tidak di-hardcode: diisi dari env atau menu Pengaturan. */
     bankInfo: process.env.COMPANY_BANK_INFO ?? "",
     phone: process.env.COMPANY_PHONE ?? "",
+    /** Nomor WhatsApp admin (62812…) untuk SSID hotspot "OMVI-{{nomor_admin}}". Kosong sampai diisi di Pengaturan. */
+    adminWhatsapp: "",
   },
   customer_id: { strategy: DEFAULT_CUSTOMER_ID_STRATEGY },
   billing: { mode: "rolling", cycleDays: 30 },
   isolation: {
-    /** Mati sampai integrasi MikroTik diverifikasi. */
-    autoIsolate: false,
+    /** Manual (keputusan owner 14 Des 2026): isolir lewat tombol di ERP; "auto" hanya bila owner mengaktifkan. */
+    mode: DEFAULT_ISOLATION_MODE,
     isolateProfile: "ISOLIR",
+    /** Toleransi hari setelah jatuh tempo sebelum diisolir otomatis (hanya mode auto). */
+    graceDays: 0,
     graceMonths: 3,
     runAt: "00:05",
   },
@@ -85,7 +91,8 @@ const SETTINGS: Record<string, unknown> = {
     hotspotVlan: 999,
     vlanProfile: "omvinet666",
     tcontProfile: "100M",
-    ssidPrefix: "OMVI-",
+    /** SSID hotspot; {{nomor_admin}} = nomor WhatsApp admin dari pengaturan perusahaan. */
+    ssidTemplate: DEFAULT_SSID_TEMPLATE,
   },
   whatsapp: { autoEnabled: false, minDelaySec: 5, maxDelaySec: 20, dailyLimit: 200 },
   /**

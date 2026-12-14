@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { user } from "./auth";
 import { id, point, timestamps } from "./_common";
 import { odpPorts, ponPorts } from "./network";
 import { staff } from "./system";
@@ -82,10 +83,20 @@ export const subscriptions = pgTable(
     onuDeviceId: uuid().references(() => onuDevices.id, { onDelete: "set null" }),
     pppoeUsername: text().notNull(),
     pppoePasswordEnc: text(),
+    /** Kapan password PPPoE terakhir dibuat/diganti lewat sistem. null = masih password lama (belum dirotasi). */
+    pppoePasswordRotatedAt: timestamp({ withTimezone: true }),
+    /** Password baru sudah disimpan di ERP tetapi belum dipasang di router/ONU (dipakai alur MikroTik & provisioning). */
+    pppoeSyncPending: boolean().notNull().default(false),
     psbDate: date({ mode: "string" }),
     activatedAt: timestamp({ withTimezone: true }),
     nextDueDate: date({ mode: "string" }),
     isolatedSince: date({ mode: "string" }),
+    /** Tunda isolir sampai tanggal ini (termasuk). null = tidak ditunda. */
+    isolationDeferredUntil: date({ mode: "string" }),
+    isolationDeferReason: text(),
+    /** Pegawai yang menunda & kapan (nama user disimpan di audit; kolom ini untuk tampilan cepat). */
+    isolationDeferredBy: text().references(() => user.id, { onDelete: "set null" }),
+    isolationDeferredAt: timestamp({ withTimezone: true }),
     terminatedAt: timestamp({ withTimezone: true }),
     terminationReason: text(),
     ...timestamps,

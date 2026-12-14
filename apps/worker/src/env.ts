@@ -13,6 +13,8 @@ const EnvSchema = z.object({
   WORKER_QUEUE_PREFIX: z.string().trim().regex(/^[a-zA-Z0-9_-]{1,40}$/, "huruf, angka, _ atau -").default("omvi"),
   /** Interval pemeriksaan antrean WhatsApp (ms). */
   WORKER_TICK_MS: z.coerce.number().int().min(500).max(60_000).default(3000),
+  /** File heartbeat untuk health check container (diisi compose produksi); kosong = nonaktif. */
+  HEALTHCHECK_FILE: z.string().trim().optional(),
 });
 
 export type WorkerEnv = z.infer<typeof EnvSchema>;

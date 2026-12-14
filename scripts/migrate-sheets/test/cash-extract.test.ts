@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { totalsByAccount, extractCash, type PlannedCashRow } from "../src/cash/extract";
+import { checkImportedTotals, totalsByAccount, extractCash, type PlannedCashRow } from "../src/cash/extract";
+import { consoleSummary, markdownReport } from "../src/cash/report";
 import { Issues } from "../src/issues";
 import { cashWorkbook, FINANCE_TODAY, type CashFixtureOptions } from "./finance-fixtures";
 
@@ -136,5 +137,84 @@ describe("ekstraksi buku kas (CASH & TRANSFER)", () => {
       broken.sheets.get("CASH")![4]![1] = "Kolom Baru";
       expect(() => extractCash(broken, new Issues(), { today: FINANCE_TODAY })).toThrow(/Struktur CASH berubah/);
     });
+  });
+});
+
+describe("nominal teks vs SUM sheet: total sheet + teks = total impor", () => {
+  it("nominal teks dicatat per sel dengan nilai terbaca, dan total sheet dihitung hanya dari sel angka", () => {
+    const { plan, issues } = extract();
+    expect(issues.hasErrors).toBe(false);
+    const cash = plan.tabs.find((t) => t.tab === "CASH")!;
+    expect(cash.textCells).toEqual([{ at: "CASH!B10", side: "in", value: 75000, recordedAs: "in" }]);
+    // SUM sheet (angka saja) + teks = total impor
+    expect(cash.sheetTotal).toBe(270000);
+    expect(cash.sheetTotal! + cash.textIn - cash.textOut).toBe(345000);
+    expect(cash.importedIn - cash.importedOut).toBe(345000);
+    const transfer = plan.tabs.find((t) => t.tab === "TRANSFER")!;
+    expect(transfer.textCells).toEqual([]);
+    expect(transfer.importedIn - transfer.importedOut).toBe(transfer.sheetTotal);
+  });
+
+  it("nominal teks di kolom keluar dan teks negatif menggeser total impor sesuai arahnya", () => {
+    const { plan, issues } = extract({
+      cashIn: [[100000, "1/Juni/2026", "Payment a"], ["Rp-20.000", "2/Juni/2026", "Koreksi payment"]],
+      cashOut: [[30000, "3/Juni/2026", "Beli kabel"], ["Rp15.000", "4/Juni/2026", "Beli konektor"]],
+      transferIn: [],
+      transferOut: [],
+    });
+    expect(issues.hasErrors).toBe(false);
+    const cash = plan.tabs.find((t) => t.tab === "CASH")!;
+    expect(cash.textCells).toEqual([
+      { at: "CASH!B7", side: "in", value: -20000, recordedAs: "out" },
+      { at: "CASH!G7", side: "out", value: 15000, recordedAs: "out" },
+    ]);
+    // sheet: 100000 - 30000 = 70000; teks: -20000 (masuk) - 15000 (keluar) = -35000; impor: 100000 - (20000 + 30000 + 15000) = 35000
+    expect(cash.sheetTotal).toBe(70000);
+    expect(cash.importedIn - cash.importedOut).toBe(70000 + (-20000 - 15000));
+  });
+
+  it("teks yang tidak terbaca dicatat terpisah (tidak diimpor, tidak mengganggu total)", () => {
+    const { plan, issues } = extract({ cashIn: [[100000, "1/Juni/2026", "Payment a"], ["abc", "2/Juni/2026", "Payment rusak"]], cashOut: [], transferIn: [], transferOut: [] });
+    expect(issues.hasErrors).toBe(false);
+    const cash = plan.tabs.find((t) => t.tab === "CASH")!;
+    expect(cash.unreadable).toEqual(["CASH!B7"]);
+    expect(cash.textCells).toEqual([]);
+    expect(cash.importedIn).toBe(100000);
+  });
+
+  it("selisih di luar nominal teks = error (mis. baris hilang saat dibaca)", () => {
+    const { plan } = extract();
+    const broken = structuredClone(plan.tabs);
+    broken.find((t) => t.tab === "CASH")!.importedIn -= 1000;
+    const issues = new Issues();
+    checkImportedTotals(broken, plan.grand, issues);
+    expect(issues.list.filter((i) => i.severity === "error").map((i) => i.at)).toEqual(["CASH!C2", "TOTAL UANG!A2"]);
+    expect(issues.list[0]!.message).toMatch(/Total impor tab CASH 344000 tidak sama dengan total sheet 270000 \+ nominal teks 75000 = 345000/);
+    // tanpa selisih: tidak ada error
+    const ok = new Issues();
+    checkImportedTotals(plan.tabs, plan.grand, ok);
+    expect(ok.list).toEqual([]);
+  });
+
+  it("selisih total sheet vs SUM angka tidak diberi error kedua (hanya error total sheet)", () => {
+    const { issues } = extract({ totals: { CASH: 1 } });
+    expect(issues.list.filter((i) => i.severity === "error" && i.at === "CASH!C2")).toHaveLength(1);
+  });
+
+  it("baris tak terimpor karena error tanggal ikut menjadi selisih total impor", () => {
+    const { issues } = extract({ cashIn: [[1000, null, "Payment a"]], cashOut: [], transferIn: [], transferOut: [] });
+    const errors = issues.list.filter((i) => i.severity === "error");
+    expect(errors.map((e) => e.at)).toContain("CASH!C6");
+    expect(errors.some((e) => /Total impor tab CASH 0 tidak sama dengan total sheet 1000/.test(e.message))).toBe(true);
+  });
+
+  it("laporan menampilkan total sheet + teks = total impor dan daftar sel teks dengan nilainya", () => {
+    const { plan, issues } = extract();
+    const md = markdownReport(plan, issues, null, { generatedAt: new Date("2026-06-15T00:00:00Z") });
+    expect(md).toContain("### Total sheet + nominal teks = total impor");
+    expect(md).toMatch(/\| CASH \| Rp\s?270\.000 \| Rp\s?75\.000 \(1 sel\) \| Rp\s?345\.000 \| Rp\s?345\.000 \| cocok \|/);
+    expect(md).toMatch(/\| CASH!B10 \| uang masuk \| Rp\s?75\.000 \| masuk \|/);
+    const summary = consoleSummary(plan, issues, null);
+    expect(summary).toMatch(/total sheet \+ teks = total impor: .*1 sel teks.* cocok/);
   });
 });

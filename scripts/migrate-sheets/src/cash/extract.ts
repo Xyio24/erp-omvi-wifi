@@ -7,8 +7,14 @@
  *
  * Setiap baris dinilai: tanggal (teks Indonesia, serial, Date; tanggal janggal -> perlu ditinjau),
  * nominal ("Rp", pemisah ribuan), kategori (aturan kata kunci), dan nama di keterangan (dicocokkan
- * ke pelanggan/pegawai oleh apply). Total per tab dihitung ulang dan HARUS sama persis dengan sel total
- * di sheet; selisih = error (tidak ada yang disimpan).
+ * ke pelanggan/pegawai oleh apply).
+ *
+ * Verifikasi total (dua lapis; selisih = error dan tidak ada yang disimpan):
+ *   1. Total sheet dihitung persis seperti SUM di spreadsheet: HANYA sel bernilai angka. Hasilnya harus sama
+ *      dengan sel total (C2) dan tab TOTAL UANG.
+ *   2. Nominal yang diketik sebagai TEKS tetap diimpor, tetapi SUM sheet mengabaikannya. Nilainya dicatat per
+ *      sel (TabTotals.textCells), lalu dicek: total sheet + teks = total yang akan diimpor. Selisih karena
+ *      sebab lain (mis. baris hilang) = error.
  *
  * Fungsi ini murni (tanpa database).
  */
@@ -90,6 +96,18 @@ export interface PlannedCashRow {
   reviewReasons: string[];
 }
 
+/** Nominal berupa teks di sheet: diimpor, tetapi tidak ikut SUM spreadsheet. */
+export interface TextAmountCell {
+  /** Alamat sel nominal, mis. "CASH!B10". */
+  at: string;
+  /** Sisi sheet tempat sel berada (kolom uang masuk / keluar). */
+  side: Direction;
+  /** Nilai terbaca (bertanda; negatif = pengurang di kolomnya). */
+  value: number;
+  /** Arah transaksi yang dicatat setelah nominal negatif dibalik. */
+  recordedAs: Direction;
+}
+
 export interface TabTotals {
   tab: CashTab;
   /** Sel total di sheet (C2) dan isinya. */
@@ -98,9 +116,16 @@ export interface TabTotals {
   /** Jumlah nominal angka per sisi, persis seperti SUM di sheet. */
   sumIn: number;
   sumOut: number;
-  /** Nominal teks yang ikut diimpor tetapi tidak dijumlah sheet. */
+  /** Nominal teks yang ikut diimpor tetapi tidak dijumlah sheet (bertanda, per sisi). */
   textIn: number;
   textOut: number;
+  /** Sel nominal teks beserta nilai terbacanya. */
+  textCells: TextAmountCell[];
+  /** Sel teks yang tidak terbaca sebagai nominal (tidak diimpor; SUM sheet juga mengabaikannya). */
+  unreadable: string[];
+  /** Total baris yang akan diimpor dari tab ini (nominal mutlak per arah yang dicatat). */
+  importedIn: number;
+  importedOut: number;
 }
 
 export interface AccountTotals {
@@ -129,7 +154,19 @@ export function extractCash(book: Workbook, issues: Issues, options: { today: Lo
       continue;
     }
     assertHeaders(sheet, HEADER_ROW, layout.headers, layout.tab);
-    const totals: TabTotals = { tab: layout.tab, totalCell: at(layout.tab, "C", 2), sheetTotal: null, sumIn: 0, sumOut: 0, textIn: 0, textOut: 0 };
+    const totals: TabTotals = {
+      tab: layout.tab,
+      totalCell: at(layout.tab, "C", 2),
+      sheetTotal: null,
+      sumIn: 0,
+      sumOut: 0,
+      textIn: 0,
+      textOut: 0,
+      textCells: [],
+      unreadable: [],
+      importedIn: 0,
+      importedOut: 0,
+    };
     const label = headerText(cell(sheet[1], "B"));
     const total = parseAmount(cell(sheet[1], "C"));
     if (!label.startsWith("total") || total.value === null || total.fromText) {
@@ -141,11 +178,17 @@ export function extractCash(book: Workbook, issues: Issues, options: { today: Lo
     for (const side of layout.sides) {
       rows.push(...readSide(sheet, layout.tab, side, defaultAccount, totals, issues, options.today));
     }
+    for (const r of rows) {
+      if (r.tab !== layout.tab) continue;
+      if (r.direction === "in") totals.importedIn += r.amount;
+      else totals.importedOut += r.amount;
+    }
     tabs.push(totals);
   }
   pairTransfers(rows);
   checkTabTotals(tabs, issues);
   const grand = readGrandTotal(book, tabs, issues);
+  checkImportedTotals(tabs, grand, issues);
   return { rows, tabs, grand, file: book.file, today: options.today };
 }
 
@@ -200,6 +243,7 @@ function readSide(
 
     if (amount.value === null) {
       if (amount.invalid) {
+        if (amount.fromText) totals.unreadable.push(amountAt);
         issues.warn(amountAt, `Nominal "${text(cell(row, side.amount))}" tidak terbaca; baris tidak diimpor (SUM sheet juga mengabaikannya)`);
       } else {
         issues.warn(amountAt, "Nominal kosong; baris tidak diimpor");
@@ -231,6 +275,7 @@ function readSide(
       issues.warn(amountAt, `Nominal negatif di kolom uang ${side.direction === "in" ? "masuk" : "keluar"}; dicatat sebagai uang ${direction === "in" ? "masuk" : "keluar"}`);
       reasons.push("nominal negatif");
     }
+    if (amount.fromText) totals.textCells.push({ at: amountAt, side: side.direction, value: amount.value, recordedAs: direction });
 
     // ----- Tanggal -----
     const dateAt = where(side.date, r);
@@ -330,6 +375,40 @@ function checkTabTotals(tabs: TabTotals[], issues: Issues): void {
         `Total tab ${t.tab} di sheet ${t.sheetTotal}, hasil penjumlahan baris ${computed} (masuk ${t.sumIn} − keluar ${t.sumOut}); ada baris di luar rentang rumus atau rumus berubah`,
       );
     }
+  }
+}
+
+/**
+ * Rekonsiliasi dengan nominal teks: total sheet (SUM angka) + teks = total yang akan diimpor.
+ * Selisih di luar nominal teks berarti ada baris yang hilang atau berubah saat dibaca: error.
+ */
+export function checkImportedTotals(tabs: readonly TabTotals[], grand: CashPlan["grand"], issues: Issues): void {
+  for (const t of tabs) {
+    const sheetNet = t.sumIn - t.sumOut;
+    // Selisih terhadap total sheet sudah dilaporkan checkTabTotals; jangan menggandakan error yang sama
+    if (t.sheetTotal !== null && t.sheetTotal !== sheetNet) continue;
+    const textNet = t.textIn - t.textOut;
+    const expected = (t.sheetTotal ?? sheetNet) + textNet;
+    const imported = t.importedIn - t.importedOut;
+    if (imported !== expected) {
+      issues.error(
+        t.totalCell,
+        `Total impor tab ${t.tab} ${imported} tidak sama dengan total sheet ${t.sheetTotal ?? sheetNet} + nominal teks ${textNet} = ${expected}; ` +
+          `ada baris yang hilang atau berubah saat dibaca`,
+      );
+    }
+  }
+  // Gabungan: hanya bila TOTAL UANG sendiri cocok dengan SUM baris (selisihnya sudah dilaporkan readGrandTotal)
+  if (!grand || grand.net === null) return;
+  const sheetNet = tabs.reduce((s, t) => s + t.sumIn - t.sumOut, 0);
+  if (grand.net !== sheetNet) return;
+  const textNet = tabs.reduce((s, t) => s + t.textIn - t.textOut, 0);
+  const imported = tabs.reduce((s, t) => s + t.importedIn - t.importedOut, 0);
+  if (imported !== grand.net + textNet) {
+    issues.error(
+      at(SHEET_TOTAL, "A", 2),
+      `Total impor gabungan ${imported} tidak sama dengan total sheet ${grand.net} + nominal teks ${textNet} = ${grand.net + textNet}`,
+    );
   }
 }
 

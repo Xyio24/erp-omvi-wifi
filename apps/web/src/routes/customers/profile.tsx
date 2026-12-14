@@ -34,9 +34,10 @@ import {
 } from "./dialogs";
 import { NetworkActionDialog } from "../network/action-dialog";
 import { BillingTab, DevicesTab, HistoryTab, ServicesTab, topologyPath, type SubscriptionAction } from "./profile-sections";
+import { NetworkTab } from "./network-tab";
 import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
 
-export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "riwayat", "lokasi"] as const;
+export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "riwayat", "lokasi"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 
 /** validateSearch untuk /customers/$customerId: hanya ?tab= yang dikenal. */
@@ -96,6 +97,8 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
     { key: "layanan", label: "Layanan", badge: data.subscriptions.length },
     ...(data.restricted ? [] : [{ key: "tagihan" as const, label: "Tagihan", badge: data.payments.length || undefined }]),
     { key: "perangkat", label: "Perangkat" },
+    // Grafik NOC (redaman, traffic, status ONU): hanya untuk NOC, admin, super admin & owner
+    ...(perms.canNetwork ? [{ key: "jaringan" as const, label: "Jaringan" }] : []),
     ...(data.restricted ? [] : [{ key: "riwayat" as const, label: "Riwayat" }]),
     { key: "lokasi", label: "Lokasi" },
   ];
@@ -143,6 +146,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
       )}
       {tab === "tagihan" && <BillingTab data={data} />}
       {tab === "perangkat" && <DevicesTab data={data} />}
+      {tab === "jaringan" && <NetworkTab data={data} />}
       {tab === "riwayat" && <HistoryTab data={data} />}
       {tab === "lokasi" && <LocationTab data={data} canWrite={perms.canWrite} onEdit={() => setDialog({ kind: "edit" })} />}
 

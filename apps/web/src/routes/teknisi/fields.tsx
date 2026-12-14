@@ -125,10 +125,10 @@ export function PhotoCaptureField({
                   <span
                     className={cn(
                       "absolute inset-x-0 bottom-0 px-1 py-0.5 text-center text-[11px] font-medium text-white",
-                      up?.status === "pending" ? "bg-amber-600/90" : up ? "bg-red-600/90" : "bg-green-700/90",
+                      up?.status === "pending" ? "bg-amber-600/90" : up || !src ? "bg-red-600/90" : "bg-green-700/90",
                     )}
                   >
-                    {up ? (up.status === "pending" ? "Menunggu sinyal" : "Gagal unggah") : "Terkirim"}
+                    {up ? (up.status === "pending" ? "Menunggu sinyal" : "Gagal unggah") : src ? "Terkirim" : "Foto hilang"}
                   </span>
                 )}
                 <button type="button" onClick={() => void remove(ref)} aria-label={`Hapus foto ${i + 1}`} className="absolute right-1 top-1 rounded-full bg-black/60 p-1.5 text-white">

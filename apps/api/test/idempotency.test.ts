@@ -127,14 +127,14 @@ describe("Idempotency-Key: mulai kerja", () => {
     const first = await tech.json(`/api/work-orders/${wo.a}/start`, { method: "POST", headers: { "Idempotency-Key": k } });
     expect(first.status).toBe(200);
     expect(first.headers.get("idempotent-replay")).toBeNull();
-    const body1 = await first.json();
+    const body1 = await j(first);
     expect(body1.status).toBe("in_progress");
     const events = await eventCount(wo.a);
 
     const replay = await tech.json(`/api/work-orders/${wo.a}/start`, { method: "POST", headers: { "Idempotency-Key": k } });
     expect(replay.status).toBe(200);
     expect(replay.headers.get("idempotent-replay")).toBe("true");
-    expect(await replay.json()).toEqual(body1);
+    expect(await j(replay)).toEqual(body1);
     expect(await eventCount(wo.a)).toBe(events);
   });
 
@@ -203,7 +203,7 @@ describe("Idempotency-Key: simpan & kirim hasil", () => {
     const replay = await tech.json(`/api/work-orders/${wo.c}/submit`, { method: "POST", headers: { "Idempotency-Key": k }, body });
     expect(replay.status).toBe(200);
     expect(replay.headers.get("idempotent-replay")).toBe("true");
-    expect((await replay.json()).status).toBe("submitted");
+    expect((await j(replay)).status).toBe("submitted");
     expect(await eventCount(wo.c)).toBe(events);
     // Tanpa kunci, kirim kedua ditolak (status bukan lagi dikerjakan)
     expect((await tech.json(`/api/work-orders/${wo.c}/submit`, { method: "POST", body })).status).toBe(409);
@@ -258,11 +258,11 @@ describe("Idempotency-Key: unggah foto", () => {
     const fields = { ownerType: "work_order", ownerId: wo.rk, kind: "install_inside" };
     const first = await tech.upload(fields, JPEG, { "Idempotency-Key": k });
     expect(first.status).toBe(201);
-    const a1 = await first.json();
+    const a1 = await j(first);
     const replay = await tech.upload(fields, JPEG, { "Idempotency-Key": k });
     expect(replay.status).toBe(201);
     expect(replay.headers.get("idempotent-replay")).toBe("true");
-    expect((await replay.json()).id).toBe(a1.id);
+    expect((await j(replay)).id).toBe(a1.id);
     const rows = await db.select().from(attachments).where(and(eq(attachments.ownerId, wo.rk), eq(attachments.ownerType, "work_order")));
     expect(rows).toHaveLength(1);
   });

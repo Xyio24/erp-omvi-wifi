@@ -669,7 +669,14 @@ class SimConnection {
 
   private onuMngCommand(cmd: string, t: string[]): void {
     const onu = this.ctxOnu!;
+    if (cmd === "reboot") {
+      onu.rebootCount = (onu.rebootCount ?? 0) + 1;
+      return this.reply(["[Successful]"]);
+    }
     if (!ONU_MNG_COMMANDS.has(word0(t)) || t.length < 2 || !vlansValid(cmd)) return this.error();
+    // wan-ip N ditulis ulang = menimpa konfigurasi lama (bukan menambah baris)
+    const wan = /^wan-ip (\d+) /.exec(cmd);
+    if (wan) onu.config = onu.config.filter((c) => !c.startsWith(`wan-ip ${wan[1]} `));
     onu.config.push(cmd);
     this.showPrompt();
   }
@@ -698,6 +705,10 @@ class SimConnection {
     if (att) return this.withOnu(att[1], renderAttenuation);
     const detail = /^show gpon onu detail-info (\S+)$/.exec(cmd);
     if (detail) return this.withOnu(detail[1], renderOnuDetail);
+    const onuRun = /^show onu running config (\S+)$/.exec(cmd);
+    if (onuRun) {
+      return this.withOnu(onuRun[1], (o) => ["Building configuration...", "!", ...o.config.map((c) => "  " + c), "!"]);
+    }
     if (t[1] === "version") return this.reply(["ZXA10 C320 Software, Version V2.1.0 (simulator)"]);
     this.error();
   }

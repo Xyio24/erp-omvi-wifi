@@ -14,3 +14,4 @@ export * from "./output";
 export * from "./parsers";
 export * from "./onu-index";
 export * from "./snmp";
+export * from "./onu-actions";

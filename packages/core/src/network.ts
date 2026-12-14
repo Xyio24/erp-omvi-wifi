@@ -43,6 +43,12 @@ export interface NetworkJobData {
    * PPPoE). Default false supaya ganti paket tidak menimpa password lama yang masih dipakai modem.
    */
   syncPassword?: boolean;
+  /**
+   * Hanya sync_secret: langkah router pada rotasi password PPPoE (pppoe_rotations.id). Password diambil dari
+   * baris rotasi (password baru, tersimpan terenkripsi) dan baru dijadikan password aktif setelah router
+   * terverifikasi. Urutan wajib: ONU dulu, router kemudian.
+   */
+  rotationId?: string;
 }
 
 export const NETWORK_ACTION_LABELS: Record<NetworkJobAction, string> = {

@@ -4,3 +4,4 @@ export { parseOltRunningConfig, usedOnuIndexes, type ConfiguredOnu, type OnuAuth
 export { parseOnuStates, type OnuStateRow } from "./onu-state";
 export { parseAttenuation, type OnuAttenuation } from "./attenuation";
 export { parseOnuDetailInfo, parseZteDuration, type OnuDetailInfo, type OnuOfflineRecord } from "./detail-info";
+export { parseOnuRunningConfig, type OnuRunningConfig, type OnuWanIpConfig } from "./onu-running-config";

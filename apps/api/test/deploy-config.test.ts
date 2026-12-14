@@ -267,7 +267,29 @@ describe("Caddyfile", () => {
 
   it("IP klien untuk rate limit API tidak bisa dipalsukan lewat header", () => {
     expect(caddyfile).toContain("header_up Cf-Connecting-Ip {client_ip}");
-    expect(caddyfile).toContain("trusted_proxies static private_ranges");
+    expect(caddyfile).toContain("header_up X-Forwarded-For {client_ip}");
+  });
+
+  it("header IP klien hanya dipercaya di listener tunnel :8880 yang tidak dipublikasikan", () => {
+    // Blok global options: "servers [listener] { ... }"
+    const global = /^\{\n([\s\S]*?)^\}/m.exec(caddyfile)?.[1] ?? "";
+    const serverBlocks = [...global.matchAll(/^\tservers(?:[ \t]+(\S+))?[ \t]*\{\n([\s\S]*?)^\t\}/gm)].map((m) => ({
+      listener: m[1],
+      body: m[2]!,
+    }));
+    const trusting = serverBlocks.filter((b) => /trusted_proxies|client_ip_headers/.test(b.body));
+    // Tanpa listener = berlaku untuk SEMUA server, termasuk port publik/LAN: klien LAN (IP privat)
+    // bisa memalsukan Cf-Connecting-Ip dan lolos dari rate limit login
+    expect(trusting.map((b) => b.listener)).toEqual([":8880"]);
+    expect(caddyfile.match(/^\s*trusted_proxies\b/gm)).toHaveLength(1);
+    // Situs yang sama dilayani di listener publik & listener tunnel
+    expect(caddyfile).toMatch(/^\{\$SITE_ADDRESS::80\}, http:\/\/:8880 \{$/m);
+    // Port tunnel tidak boleh dipublikasikan ke host
+    for (const port of services.caddy!.ports!) expect(port, port).not.toMatch(/:8880(\/|$)/);
+    expect(read("infra/docker/Dockerfile")).not.toMatch(/^EXPOSE .*8880/m);
+    // cloudflared diarahkan ke listener tunnel, bukan port 80
+    expect(read("infra/cloudflared/config.example.yml")).toMatch(/^ {4}service: http:\/\/caddy:8880$/m);
+    expect(read("docs/deploy.md")).toContain("URL `caddy:8880`");
   });
 });
 

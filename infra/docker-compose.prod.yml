@@ -297,8 +297,9 @@ services:
 
   cloudflared:
     # Cloudflare Tunnel: koneksi keluar ke Cloudflare, tanpa port masuk. Token dari .env.production.
-    # Aturan hostname -> http://caddy:80 diatur di dashboard Zero Trust, atau lewat
-    # infra/cloudflared/config.yml (salin dari config.example.yml).
+    # Aturan hostname -> http://caddy:8880 (listener khusus tunnel, tidak dipublikasikan; hanya di
+    # sana Caddy memercayai header IP klien dari cloudflared) diatur di dashboard Zero Trust, atau
+    # lewat infra/cloudflared/config.yml (salin dari config.example.yml).
     image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:latest}
     profiles: ["tunnel"]
     restart: unless-stopped

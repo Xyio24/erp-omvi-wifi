@@ -133,6 +133,14 @@ jobs:
       - name: Build image api & web (tanpa push)
         run: ./infra/prod.sh build
 
+      - name: Caddy hanya memercayai header IP klien di listener tunnel
+        # Port publik (SITE_ADDRESS) tanpa trusted_proxies: klien LAN tidak bisa memalsukan
+        # Cf-Connecting-Ip untuk lolos dari rate limit login
+        run: |
+          docker run --rm --network none -e SITE_ADDRESS=:80 omvi/web:local \
+            caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$RUNNER_TEMP/caddy.json"
+          jq -e '[.apps.http.servers[] | select(.trusted_proxies != null) | .listen] == [[":8880"]]' "$RUNNER_TEMP/caddy.json"
+
       - name: Smoke test stack produksi
         run: |
           ./infra/prod.sh up -d --wait --wait-timeout 300

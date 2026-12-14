@@ -33,7 +33,7 @@ Pengguna (HP/laptop)
 Cloudflare ── Tunnel (koneksi KELUAR dari server, tanpa port masuk) ──┐
                                                                      ▼
 ┌─ server NOC (Docker Compose, project "omvi-prod") ─────────────────────────────┐
-│  cloudflared ──► caddy :80 ── web (file statis SPA)                            │
+│  cloudflared ──► caddy :8880 ── web (file statis SPA)                          │
 │                    └── /api/* ──► api :3100 ──► postgres (PostGIS+TimescaleDB)│
 │                                     │      └──► valkey (antrean BullMQ)       │
 │                                     └──► waha (WhatsApp)  [profile wa]        │
@@ -181,7 +181,10 @@ publik, port forwarding, atau membuka port di firewall. HTTPS diurus Cloudflare.
 2. Pada langkah instalasi, salin **token** (teks panjang setelah `--token`). Abaikan perintah
    instalasinya; cloudflared sudah ada di stack.
 3. Tab **Public Hostname** → tambah: subdomain `erp`, domain `example.com`, service **HTTP**,
-   URL `caddy:80`.
+   URL `caddy:8880`. Port 8880 adalah listener Caddy khusus tunnel (tidak dipublikasikan ke
+   host): hanya di sana Caddy memercayai IP pengunjung dari header `Cf-Connecting-Ip`. Jangan
+   arahkan ke `caddy:80`: semua pengguna akan tampak dari satu IP (cloudflared) sehingga rate
+   limit login berlaku bersama.
 4. Di `.env.production`:
    ```ini
    COMPOSE_PROFILES=tunnel
@@ -444,7 +447,8 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 | Login gagal / `Invalid origin` / CORS | `BETTER_AUTH_URL` & `WEB_ORIGIN` harus sama persis dengan URL di browser (https, tanpa `/` di akhir) |
 | Upload gagal `413` | Perbesar `CADDY_MAX_BODY`, lalu `./infra/prod.sh up -d caddy` |
 | Peta kosong, konsol browser: *Content Security Policy* | Isi `CSP_MAP_SOURCES` dengan origin tile/style, `up -d caddy` |
-| Situs tidak terbuka lewat domain | `./infra/prod.sh logs cloudflared`; cek token & Public Hostname mengarah ke `caddy:80` |
+| Situs tidak terbuka lewat domain | `./infra/prod.sh logs cloudflared`; cek token & Public Hostname mengarah ke `caddy:8880` |
+| Login sering `Too many requests` untuk semua pengguna | Public Hostname tunnel harus ke `caddy:8880`, bukan `caddy:80` (di port 80 header IP klien tidak dipercaya) |
 | Antrean error `OOM command not allowed` | Valkey penuh: naikkan `VALKEY_MAXMEMORY` & `VALKEY_MEM_LIMIT`, cek job yang menumpuk |
 | Postgres `could not resize shared memory segment` | Naikkan `shm_size` postgres di compose |
 | Container sering restart (OOM) | `docker stats`; naikkan `*_MEM_LIMIT` di `.env.production` |

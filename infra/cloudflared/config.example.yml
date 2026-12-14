@@ -10,7 +10,7 @@
 #    1. Cloudflare Zero Trust -> Networks -> Tunnels -> Create a tunnel -> Cloudflared.
 #    2. Salin token dari perintah instalasi yang ditampilkan (bagian setelah "--token"), isi ke
 #       CLOUDFLARE_TUNNEL_TOKEN di .env.production. Abaikan perintah instalasinya.
-#    3. Tab "Public Hostname": hostname erp.example.com -> Service HTTP, URL caddy:80
+#    3. Tab "Public Hostname": hostname erp.example.com -> Service HTTP, URL caddy:8880
 #    4. File ini TIDAK perlu disalin (aturan dari dashboard yang dipakai).
 #
 # B. Dikelola dari file ini (locally-managed)
@@ -21,14 +21,16 @@
 #       lalu ganti hostname di bawah. config.yml di-gitignore.
 #
 # Setelah itu: COMPOSE_PROFILES=tunnel di .env.production, lalu ./infra/prod.sh up -d
-# Pastikan SITE_ADDRESS=:80 (Caddy HTTP polos; HTTPS diurus Cloudflare) dan
-# BETTER_AUTH_URL / WEB_ORIGIN = https://erp.example.com
+# Pastikan BETTER_AUTH_URL / WEB_ORIGIN = https://erp.example.com (HTTPS diurus Cloudflare).
 
 # Tidak perlu `tunnel:` / `credentials-file:` karena cloudflared berjalan dengan token.
 ingress:
   - hostname: erp.example.com
-    # Nama service docker compose; lalu lintas tetap di jaringan internal Docker
-    service: http://caddy:80
+    # Nama service docker compose; lalu lintas tetap di jaringan internal Docker. Port 8880 =
+    # listener Caddy khusus tunnel (tidak dipublikasikan): hanya di sana IP klien asli dari header
+    # Cf-Connecting-Ip dipercaya. Jangan arahkan ke caddy:80, nanti semua pengguna tampak dari satu
+    # IP (cloudflared) dan rate limit login berlaku bersama.
+    service: http://caddy:8880
     originRequest:
       connectTimeout: 10s
       # Upload foto dari lapangan bisa lambat

@@ -175,7 +175,7 @@ function RouterDialog({ router, isSuper, onClose }: { router: RouterDevice | nul
           </Field>
         )}
         <Field label="Username API">{(id) => <Input id={id} value={form.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />}</Field>
-        <Field label={editing ? "Password API baru" : "Password API"} hint={editing ? (router!.hasPassword ? "Tersimpan terenkripsi. Kosongkan bila tidak diganti." : "Belum diisi.") : "Disimpan terenkripsi, tidak pernah ditampilkan lagi."}>
+        <Field label={editing ? "Password API baru" : "Password API"} hint={editing ? (router!.hasPassword ? "Tersimpan terenkripsi. Kosongkan bila tidak diganti (wajib diisi ulang bila host, port, TLS, atau username diubah)." : "Belum diisi.") : "Disimpan terenkripsi, tidak pernah ditampilkan lagi."}>
           {(id) => (
             <Input
               id={id}

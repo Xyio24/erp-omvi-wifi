@@ -204,6 +204,29 @@ describe("router: CRUD tanpa membocorkan password", () => {
     expect((await admin(`/api/network/routers/${created.id}`, { method: "PATCH", body: { name: "Z" } })).status).toBe(404);
   });
 
+  it("admin/NOC tidak bisa mengalihkan kredensial tersimpan: ubah host/port/TLS/username wajib disertai password", async () => {
+    const r = await makeRouter({ password: ROUTER_PASSWORD });
+    const patch = (client: Client, body: Record<string, unknown>) => client(`/api/network/routers/${r.id}`, { method: "PATCH", body });
+    for (const client of [admin, noc]) {
+      for (const body of [{ host: "192.0.2.77" }, { apiPort: 9999 }, { apiTls: true }, { username: "pengguna-lain" }]) {
+        const res = await patch(client, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(JSON.stringify(await res.json())).toContain("wajib disertai password");
+      }
+    }
+    const [unchanged] = await db.select().from(networkDevices).where(eq(networkDevices.id, r.id));
+    expect(unchanged).toMatchObject({ host: "127.0.0.1", apiTls: false });
+    // Nilai yang sama (tidak berubah) dan perubahan non-koneksi tidak memerlukan password
+    expect((await patch(admin, { host: "127.0.0.1", name: `${r.name}-c` })).status).toBe(200);
+    // Dengan password baru: boleh
+    expect(await j(patch(noc, { host: "192.0.2.77", password: "sandi-baru-uji" }))).toMatchObject({ host: "192.0.2.77", hasPassword: true });
+    // Mengosongkan password juga boleh (tidak ada kredensial yang bisa bocor)
+    expect(await j(patch(admin, { host: "127.0.0.1", password: null }))).toMatchObject({ host: "127.0.0.1", hasPassword: false });
+    // Owner boleh tanpa mengisi ulang
+    await patch(admin, { password: ROUTER_PASSWORD });
+    expect(await j(patch(owner, { host: "192.0.2.78" }))).toMatchObject({ host: "192.0.2.78", hasPassword: true });
+  });
+
   it("nama router kembar -> 409 dengan pesan ramah", async () => {
     const r = await makeRouter();
     const dup = await admin("/api/network/routers", { method: "POST", body: { name: r.name, host: "127.0.0.1" } });

@@ -97,6 +97,24 @@ function checkLiveModePermission(user: CurrentUser, turningOn: boolean) {
   }
 }
 
+/** Kolom yang menentukan KE MANA kredensial API router dikirim. */
+const CONNECTION_FIELDS = ["host", "apiPort", "apiTls", "username"] as const;
+
+/**
+ * Admin/NOC tidak boleh mengalihkan kredensial tersimpan ke tujuan lain: bila host, port, TLS atau
+ * username berubah, password harus ikut dikirim ulang (atau dikosongkan). Owner/super_admin boleh
+ * tanpa itu, karena mereka memang berhak melihat password router.
+ */
+function checkConnectionChange(user: CurrentUser, before: RouterRow, changes: Partial<RouterRow>, passwordSupplied: boolean) {
+  if (user.roles.some((r) => r === "owner" || r === "super_admin")) return;
+  const moved = CONNECTION_FIELDS.some((f) => changes[f] !== undefined && changes[f] !== before[f]);
+  if (moved && !passwordSupplied) {
+    throw new HTTPException(400, {
+      message: "Mengubah host, port, TLS, atau username router wajib disertai password API router (diisi ulang atau dikosongkan)",
+    });
+  }
+}
+
 async function loadRouter(id: string): Promise<RouterRow> {
   const [row] = await db.select().from(networkDevices).where(eq(networkDevices.id, id));
   if (!row) throw new HTTPException(404, { message: "Router tidak ditemukan" });
@@ -138,6 +156,7 @@ export const routerRoutes = new Hono<AuthedEnv>()
       const changes = Object.fromEntries(Object.entries(input).filter(([, x]) => x !== undefined)) as Partial<RouterRow>;
       const passwordEnc = secretPatch(password);
       if (passwordEnc !== undefined) changes.passwordEnc = passwordEnc;
+      checkConnectionChange(c.get("user"), before, changes, passwordEnc !== undefined);
       const liveAfter = changes.liveMode ?? before.liveMode;
       checkTls(changes.apiTls ?? before.apiTls, changes.tlsFingerprint !== undefined ? changes.tlsFingerprint : before.tlsFingerprint, liveAfter);
       checkLiveModePermission(c.get("user"), changes.liveMode === true && !before.liveMode);

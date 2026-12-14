@@ -1,0 +1,26 @@
+{
+  "name": "@omvi/zte",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Driver OLT ZTE C320/C300: template provisioning ONU, sesi CLI telnet/SSH, parser output, peta OID SNMP, dan simulator OLT untuk tes",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ssh2": "^1.15.6",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

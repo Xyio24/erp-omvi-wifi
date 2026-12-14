@@ -1,0 +1,20 @@
+{
+  "name": "@omvi/mikrotik",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Driver MikroTik RouterOS API (PPPoE, isolir, traffic, hotspot) dengan mode dry-run & simulator untuk tes",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -125,6 +125,15 @@ export async function applyPaymentsTx(tx: DbOrTx, plan: PaymentPlan, issues: Iss
         continue;
       }
       if (!update) {
+        // Kode sama belum tentu baris sama: urutan -n mengikuti urutan baris di sheet. Beri tanda bila isinya beda.
+        const diffs = [
+          existing.amount !== p.amount ? `nominal ${existing.amount} (database) vs ${p.amount} (sheet)` : null,
+          existing.paidAt.getTime() !== p.paidAt.getTime() ? "waktu bayar" : null,
+          existing.periodStart !== p.periodStart || existing.periodEnd !== p.periodEnd ? "periode" : null,
+        ].filter((d): d is string => d !== null);
+        if (diffs.length) {
+          issues.warn(p.where, `Kode ${p.code} sudah ada di database tetapi isinya berbeda dari sheet (${diffs.join("; ")}); dilewati. Periksa barisnya, lalu jalankan ulang dengan --update bila sheet yang benar`, p.customerCode);
+        }
         result.payments.skipped.push(p.code);
         result.writtenTotal += existing.amount;
         continue;

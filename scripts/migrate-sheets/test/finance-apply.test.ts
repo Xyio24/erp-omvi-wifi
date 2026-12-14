@@ -163,8 +163,13 @@ describe.skipIf(!reachable)("migrasi pembayaran ke database", () => {
 
       // --update menimpa nilai dari sheet
       await tx.update(payments).set({ amount: 1 }).where(eq(payments.code, "MIG-123111-20260610"));
+      const warningsBefore = p.paymentIssues.list.length;
       const kept = await applyPaymentsTx(tx, p.paymentPlan, p.paymentIssues, { dryRun: false });
       expect(kept.payments.updated).toEqual([]);
+      // Kode sama tetapi nominal beda: dilewati dengan peringatan, bukan diam-diam
+      const added = p.paymentIssues.list.slice(warningsBefore).filter((i) => /isinya berbeda/.test(i.message));
+      expect(added).toHaveLength(1);
+      expect(added[0]).toMatchObject({ severity: "warning", ref: "123111", message: expect.stringMatching(/isinya berbeda.*nominal 1 \(database\) vs 150000 \(sheet\).*--update/) });
       const updated = await applyPaymentsTx(tx, p.paymentPlan, p.paymentIssues, { dryRun: false, update: true });
       expect(updated.payments.updated).toHaveLength(3);
       const [fixed] = await tx.select({ amount: payments.amount }).from(payments).where(eq(payments.code, "MIG-123111-20260610"));

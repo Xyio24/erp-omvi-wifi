@@ -29,6 +29,20 @@
       "when": 1797199738826,
       "tag": "0003_whatsapp_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797232281686,
+      "tag": "0004_finance_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797232287855,
+      "tag": "0005_finance_system_categories",
+      "breakpoints": true
     }
   ]
 }

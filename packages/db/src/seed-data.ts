@@ -2,7 +2,13 @@
  * Seed data referensi. Idempoten: baris yang sudah ada TIDAK ditimpa,
  * jadi perubahan dari menu Pengaturan/Template Pesan aman saat seed dijalankan ulang.
  */
-import { DEFAULT_COVERAGE_SETTINGS, DEFAULT_CUSTOMER_ID_STRATEGY, DEFAULT_MESSAGE_TEMPLATES } from "@omvi/core";
+import {
+  DEFAULT_COMMISSION_SETTINGS,
+  DEFAULT_COVERAGE_SETTINGS,
+  DEFAULT_CUSTOMER_ID_STRATEGY,
+  DEFAULT_MESSAGE_TEMPLATES,
+  SYSTEM_CASH_CATEGORIES,
+} from "@omvi/core";
 import type { Db } from "./index";
 import { cashAccounts, cashCategories, messageTemplates, ontModels, packages, settings, waTargets } from "./schema";
 
@@ -31,16 +37,21 @@ const CASH_ACCOUNTS = [
   { name: "Rekening Transfer", type: "bank" as const },
 ];
 
+/**
+ * Kategori sistem (systemKey) + beberapa kategori bawaan yang bisa diubah/dihapus pengguna.
+ * Database lama di-upgrade oleh migrasi 0005_finance_system_categories (ganti nama & tandai sistem).
+ */
 const CASH_CATEGORIES = [
-  { name: "Pembayaran Pelanggan", direction: "in" as const, system: true },
+  ...Object.entries(SYSTEM_CASH_CATEGORIES).map(([systemKey, c]) => ({
+    name: c.name,
+    direction: c.direction,
+    system: true,
+    systemKey,
+    excludeFromPnl: c.excludeFromPnl,
+  })),
   { name: "Biaya Pasang Baru", direction: "in" as const, system: false },
-  { name: "Transfer Antar Akun", direction: "both" as const, system: true },
-  { name: "Fee Teknisi PSB", direction: "out" as const, system: false },
-  { name: "Fee AE/Sales", direction: "out" as const, system: false },
-  { name: "Cashback Pelanggan", direction: "out" as const, system: false },
-  { name: "Pembelian Material", direction: "out" as const, system: false },
-  { name: "Kasbon", direction: "both" as const, system: false },
-  { name: "Operasional", direction: "out" as const, system: false },
+  { name: "Modal Pemilik", direction: "in" as const, system: false, excludeFromPnl: true },
+  { name: "Prive Pemilik", direction: "out" as const, system: false, excludeFromPnl: true },
   { name: "Lainnya", direction: "both" as const, system: false },
 ];
 
@@ -78,6 +89,8 @@ const SETTINGS: Record<string, unknown> = {
   whatsapp: { autoEnabled: false, minDelaySec: 5, maxDelaySec: 20, dailyLimit: 200 },
   /** Cek coverage lead: radius maksimum ke ODP (meter) & jumlah kandidat ODP. */
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
+  /** Fee PSB/AE & cashback: 0 sampai owner mengisinya (fee 0 tidak dicatat). */
+  commissions: { ...DEFAULT_COMMISSION_SETTINGS },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

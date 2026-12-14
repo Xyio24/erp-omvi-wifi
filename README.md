@@ -49,9 +49,11 @@ traffic pelanggan, alarm dengan korelasi root cause (ONU → ODP → RK → PON)
 ```
 apps/api          REST API (Hono)                    → src/routes/*
 apps/web          Antarmuka web (React)              → src/routes/*
+apps/worker       Worker latar (BullMQ di Valkey)    → antrean WhatsApp via WAHA
 packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
                   isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
 packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
+packages/waha     Klien WAHA (kirim teks, status sesi, daftar grup, verifikasi webhook)
 infra/            docker-compose.yml (PostgreSQL, Valkey, WAHA)
 .github/          CI (typecheck, tes, build, gitleaks) & Dependabot
 ```
@@ -68,13 +70,24 @@ corepack pnpm infra:up          # PostgreSQL + Valkey
 corepack pnpm db:migrate
 corepack pnpm db:seed           # paket, model ONT, template pesan, pengaturan awal
 corepack pnpm --filter @omvi/api create-admin --email <email> --name "<nama>"
-corepack pnpm dev               # API :3100 + web http://localhost:5173
+corepack pnpm dev               # API :3100 + web http://localhost:5173 + worker
 ```
 
 Bila port 5432 atau 3100 sudah dipakai aplikasi lain, ubah `POSTGRES_PORT`/`DATABASE_URL`
 atau `API_PORT`/`BETTER_AUTH_URL` di `.env`.
 
-WhatsApp (WAHA): `corepack pnpm infra:up:wa`, lalu scan QR di `http://127.0.0.1:3001/dashboard`.
+### WhatsApp (WAHA)
+
+Pesan dicatat di menu **Pesan WhatsApp**. Mode manual (Salin / Buka WhatsApp lewat wa.me) tidak
+butuh WAHA. Kirim otomatis dikerjakan `apps/worker` dengan jeda acak & batas harian, dan
+**mati secara bawaan**; selama mati, pesan otomatis berstatus *Ditahan*.
+
+1. Isi `WAHA_API_KEY`, `WAHA_DASHBOARD_PASSWORD` dan `WAHA_WEBHOOK_HMAC_KEY` (`openssl rand -hex 32`) di `.env`.
+2. `corepack pnpm infra:up:wa`, lalu scan QR di `http://127.0.0.1:3001/dashboard` dengan nomor WhatsApp kantor.
+3. Cek kartu **Status WhatsApp** di Pengaturan, isi chat ID grup teknisi/NOC di *Pesan WhatsApp › Grup tujuan*.
+4. Aktifkan *Pengaturan › WhatsApp › Kirim otomatis*.
+
+Webhook WAHA (status terkirim/dibaca) hanya diterima bila tanda tangan HMAC SHA-512-nya cocok.
 
 ### Migrasi dari spreadsheet
 

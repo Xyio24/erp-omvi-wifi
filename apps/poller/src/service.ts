@@ -347,13 +347,18 @@ export class PollerService {
     const outcomes: RouterOutcome[] = await Promise.all(
       routers.map(async (router): Promise<RouterOutcome> => {
         const st = this.#state("router", router.id);
+        // Patokan counter dimuat sebelum cek backoff: router gagal tetap punya riwayat username-nya
+        if (!this.#countersLoaded.has(router.id)) {
+          try {
+            const saved = await this.#o.store.loadCounters(router.id);
+            if (saved && !this.#counters.has(router.id)) this.#counters.set(router.id, saved);
+            this.#countersLoaded.add(router.id);
+          } catch (error) {
+            this.#o.log.warn("Patokan counter router gagal dimuat", { device: router.name, error: errorText(error, this.#o.redactor) });
+          }
+        }
         // Router yang sedang backoff dianggap gagal pada siklus ini (layanannya tidak dicatat offline)
         if (time.getTime() < st.retryAt) return { routerId: router.id, reading: null };
-        if (!this.#countersLoaded.has(router.id)) {
-          const saved = await this.#o.store.loadCounters(router.id);
-          if (saved && !this.#counters.has(router.id)) this.#counters.set(router.id, saved);
-          this.#countersLoaded.add(router.id);
-        }
         return this.#limiter.run(async () => {
           const started = this.#now();
           const log = this.#o.log.child({ kind: "router", device: router.name });

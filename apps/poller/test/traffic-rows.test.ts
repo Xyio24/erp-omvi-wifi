@@ -118,4 +118,45 @@ describe("baris traffic", () => {
     expect(r.rows.filter((x) => x.subscriptionId === "sub-a")).toHaveLength(1);
     expect(r.stats.duplicateSessions).toBe(1);
   });
+
+  it("setelah restart (lastRouterByUser kosong): patokan counter router gagal menentukan yang tidak pasti", () => {
+    const snap = (u: string) => ({ sessionId: "*1", rxBytes: 1, txBytes: 1, at: T0 - 60_000, u });
+    // r2 gagal; patokan tersimpan: uji-b terakhir di r2. uji-c tidak ada di patokan router mana pun.
+    const counters: CounterState = new Map([
+      ["r1", new Map([["uji-a", snap("a")]])],
+      ["r2", new Map([["uji-b", snap("b")]])],
+    ]);
+    const r = buildTrafficRows({
+      now: new Date(T0),
+      subscriptions: subs,
+      outcomes: [
+        { routerId: "r1", reading: reading(T0, [["uji-a", "*1", 0, 0]]) },
+        { routerId: "r2", reading: null },
+      ],
+      counters,
+      lastRouterByUser: new Map(),
+      maxGapMs: 3_600_000,
+    });
+    expect(r.rows.map((x) => [x.subscriptionId, x.online])).toEqual([
+      ["sub-a", true],
+      ["sub-c", false],
+    ]);
+    expect(r.stats.uncertain).toBe(1);
+  });
+
+  it("setelah restart: router gagal tanpa patokan sama sekali tetap membuat layanan tidak pasti", () => {
+    const r = buildTrafficRows({
+      now: new Date(T0),
+      subscriptions: subs,
+      outcomes: [
+        { routerId: "r1", reading: reading(T0, [["uji-a", "*1", 0, 0]]) },
+        { routerId: "r2", reading: null },
+      ],
+      counters: new Map(),
+      lastRouterByUser: new Map(),
+      maxGapMs: 3_600_000,
+    });
+    expect(r.rows.map((x) => [x.subscriptionId, x.online])).toEqual([["sub-a", true]]);
+    expect(r.stats.uncertain).toBe(2);
+  });
 });

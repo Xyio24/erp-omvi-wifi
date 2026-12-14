@@ -8,7 +8,8 @@
  *   (null untuk sesi baru, counter yang direset, atau bacaan sebelumnya terlalu lama).
  * - Layanan aktif/isolir yang tidak online di router mana pun -> online=false, bps null. Bila ada
  *   router yang gagal dibaca, layanan yang terakhir terlihat di router itu (atau belum pernah
- *   terlihat sama sekali) TIDAK dicatat offline karena statusnya tidak diketahui.
+ *   terlihat sama sekali) TIDAK dicatat offline karena statusnya tidak diketahui. Bila belum pernah
+ *   terlihat sejak restart, patokan counter tersimpan per router dipakai untuk menentukannya.
  * - Sesi tanpa layanan yang cocok dihitung sebagai "tidak dikenal".
  */
 import { counterRate, type CounterSample } from "@omvi/core";
@@ -71,6 +72,19 @@ export interface BuildTrafficResult {
   rows: TrafficRow[];
   stats: TrafficStats;
   unknownSample: string[];
+}
+
+/**
+ * Router terakhir sebuah username belum diketahui (mis. poller baru restart): pakai patokan counter
+ * yang tersimpan. Username yang ada di patokan router gagal mungkin masih di sana -> tidak pasti.
+ * Router gagal tanpa patokan sama sekali tidak bisa disingkirkan -> tetap tidak pasti (konservatif).
+ */
+function lastSeenOnFailedRouter(username: string, failedRouters: ReadonlySet<string>, counters: CounterState): boolean {
+  for (const routerId of failedRouters) {
+    const known = counters.get(routerId);
+    if (known === undefined || known.has(username)) return true;
+  }
+  return false;
 }
 
 export function buildTrafficRows(input: BuildTrafficInput): BuildTrafficResult {
@@ -144,7 +158,9 @@ export function buildTrafficRows(input: BuildTrafficInput): BuildTrafficResult {
     if (onlineSubs.has(sub.id) || !TRAFFIC_EXPECTED_STATUSES.has(sub.status)) continue;
     if (failedRouters.size > 0) {
       const last = input.lastRouterByUser.get(sub.pppoeUsername);
-      if (last === undefined || failedRouters.has(last)) {
+      const uncertain =
+        last !== undefined ? failedRouters.has(last) : lastSeenOnFailedRouter(sub.pppoeUsername, failedRouters, input.counters);
+      if (uncertain) {
         stats.uncertain++;
         continue;
       }

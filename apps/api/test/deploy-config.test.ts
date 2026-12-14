@@ -223,6 +223,18 @@ describe(".env.production.example", () => {
     expect(envExample.values.get("COMPOSE_PROFILES")).toBe("");
   });
 
+  it("origin web yang dicontohkan selalu https (cookie sesi Secure ditolak di halaman http)", () => {
+    // BETTER_AUTH_URL https => better-auth memberi cookie sesi atribut Secure & awalan __Secure-,
+    // yang tidak disimpan browser di halaman http:// (mis. http://IP-LAN): login tidak bertahan
+    expect(envExample.values.get("BETTER_AUTH_URL")).toMatch(/^https:\/\//);
+    const texts = [read(".env.production.example"), read("docs/deploy.md")].join("\n");
+    const origins = [...texts.matchAll(/WEB_ORIGIN=([^\s`]+)/g)].flatMap((m) => m[1]!.split(","));
+    expect(origins.length).toBeGreaterThan(1);
+    for (const origin of origins) expect(origin, origin).toMatch(/^https:\/\/[^/]+$/);
+    // Komentar contoh juga tidak boleh menyarankan alamat http polos
+    expect(read(".env.production.example")).not.toMatch(/^#.*\bhttp:\/\//m);
+  });
+
   const git = spawnSync("git", ["--version"], { cwd: root });
   it.skipIf(git.status !== 0)("file contoh ikut repo, file berisi rahasia di-gitignore", () => {
     const ignored = (path: string) => spawnSync("git", ["check-ignore", "-q", path], { cwd: root }).status === 0;
@@ -263,6 +275,10 @@ describe("Caddyfile", () => {
     expect(hstsLines).toHaveLength(1);
     expect(hstsLines[0]).toMatch(/header @https /);
     expect(caddyfile).toMatch(/@https expression .*https/);
+  });
+
+  it("akses LAN lewat HTTPS dengan CA internal: root CA tidak dipasang ke trust store container", () => {
+    expect(caddyfile).toMatch(/^\tskip_install_trust$/m);
   });
 
   it("IP klien untuk rate limit API tidak bisa dipalsukan lewat header", () => {

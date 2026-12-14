@@ -207,9 +207,41 @@ Alternatif tanpa dashboard (aturan di file, *locally-managed*): lihat
 
 ### Akses dari LAN kantor (tanpa internet)
 
-Isi `CADDY_BIND` dengan IP LAN server (mis. `192.0.2.10`) dan tambahkan origin-nya:
-`WEB_ORIGIN=https://erp.example.com,http://192.0.2.10`. Akses lewat HTTP polos hanya untuk
-jaringan tepercaya; login lewat HTTP bisa disadap di jaringan yang sama.
+Login **hanya bisa lewat HTTPS**. Karena `BETTER_AUTH_URL` memakai `https://`, cookie sesi diberi
+atribut `Secure` (nama berawalan `__Secure-`) dan browser menolak menyimpannya di halaman
+`http://`. Membuka `http://192.0.2.10` akan selalu kembali ke halaman login, jadi jangan menambah
+origin `http://...` ke `WEB_ORIGIN`. Untuk LAN, pakai HTTPS dengan CA internal Caddy (tunnel tetap
+jalan lewat `caddy:8880`, tidak terpengaruh):
+
+1. DNS lokal: arahkan nama berakhiran `.internal`, mis. `erp.internal`, ke IP LAN server
+   (`192.0.2.10`), lewat DNS statis di router kantor atau file hosts di tiap perangkat. Akhiran
+   `.internal` membuat Caddy memakai CA internalnya (tanpa Let's Encrypt, tanpa internet).
+2. Di `.env.production`:
+   ```ini
+   SITE_ADDRESS=erp.internal
+   CADDY_BIND=192.0.2.10
+   WEB_ORIGIN=https://erp.example.com,https://erp.internal
+   ```
+3. `./infra/prod.sh up -d --wait`. Port 80 mengalihkan ke `https://erp.internal`.
+4. Ambil root CA Caddy (dibuat sekali, berlaku ±10 tahun) dan pasang sebagai CA tepercaya di
+   perangkat staf. File ini bukan rahasia; kunci privatnya tetap di volume `caddy_data`.
+   ```bash
+   ./infra/prod.sh exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > omvi-lan-root.crt
+   ```
+   Nama menu berbeda-beda per perangkat/bahasa, kira-kira:
+   - Android: *Settings → Security → Encryption & credentials → Install a certificate → CA
+     certificate*
+   - Windows: klik dua kali file → *Install Certificate* → *Local Machine* → *Trusted Root
+     Certification Authorities*
+   - iPhone/iPad: buka file untuk memasang profil, lalu aktifkan di *Settings → General → About →
+     Certificate Trust Settings*
+5. Buka `https://erp.internal`.
+
+Karena `CADDY_BIND` kini IP LAN, cek kesehatan dari server memakai listener internal:
+`./infra/prod.sh exec caddy wget -qO- http://127.0.0.1:8880/api/health`.
+
+> Root CA ini tersimpan di volume `caddy_data`. Bila volume itu terhapus, Caddy membuat root CA
+> baru dan semua perangkat staf harus memasang ulang sertifikatnya.
 
 ### HTTPS langsung dengan Caddy (tanpa Cloudflare)
 
@@ -445,6 +477,7 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 | Gagal menyimpan foto: `EACCES` | `sudo chown -R 10001:10001 /srv/omvi/storage` |
 | Browser: 502 Bad Gateway | api mati / restart: `./infra/prod.sh logs api` |
 | Login gagal / `Invalid origin` / CORS | `BETTER_AUTH_URL` & `WEB_ORIGIN` harus sama persis dengan URL di browser (https, tanpa `/` di akhir) |
+| Login berhasil tapi langsung kembali ke halaman login | Dibuka lewat `http://`: cookie sesi `Secure` ditolak browser. Pakai HTTPS (bagian 6, *Akses dari LAN kantor*) |
 | Upload gagal `413` | Perbesar `CADDY_MAX_BODY`, lalu `./infra/prod.sh up -d caddy` |
 | Peta kosong, konsol browser: *Content Security Policy* | Isi `CSP_MAP_SOURCES` dengan origin tile/style, `up -d caddy` |
 | Situs tidak terbuka lewat domain | `./infra/prod.sh logs cloudflared`; cek token & Public Hostname mengarah ke `caddy:8880` |

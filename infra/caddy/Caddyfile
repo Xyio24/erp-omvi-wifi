@@ -5,7 +5,9 @@
 #   SITE_ADDRESS     alamat situs di port yang DIPUBLIKASIKAN ke host (CADDY_BIND).
 #                    ":80" (default) = HTTP polos, cukup bila hanya diakses lewat Cloudflare Tunnel.
 #                    Nama domain publik (mis. erp.example.com) = Caddy mengurus sertifikat HTTPS sendiri
-#                    (butuh port 80/443 bisa dijangkau dari internet).
+#                    (butuh port 80/443 bisa dijangkau dari internet). Nama LAN berakhiran
+#                    .internal (mis. erp.internal) = HTTPS dengan CA internal Caddy, untuk akses dari
+#                    LAN kantor. Login butuh HTTPS: cookie sesi ber-atribut Secure ditolak di http://.
 #   CADDY_MAX_BODY   batas ukuran body request ke /api, mis. upload foto (default 25MB).
 #                    Jaga tetap di atas MAX_UPLOAD_MB milik API.
 #   CSP_MAP_SOURCES  host tambahan untuk basemap bila memakai VITE_MAP_STYLE_URL
@@ -16,6 +18,9 @@
 {
 	# Admin API hanya dari dalam container (dipakai `caddy reload`)
 	admin localhost:2019
+	# CA internal (situs .internal di LAN): root CA tidak dipasang ke trust store container
+	# (container read-only & non-root); root.crt dipasang manual di perangkat staf
+	skip_install_trust
 
 	# Header IP klien (Cf-Connecting-Ip dari cloudflared) HANYA dipercaya di listener tunnel.
 	# Listener yang dipublikasikan (SITE_ADDRESS) sengaja tanpa trusted_proxies: klien yang langsung

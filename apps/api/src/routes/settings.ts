@@ -12,7 +12,9 @@ import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
 const dbm = z.number().min(-50).max(10);
-const nocInt = (key: keyof typeof NOC_SETTING_LIMITS) =>
+/** Jam SLA tiket: 1 jam sampai 30 hari. */
+const slaHours = z.number().int().min(1).max(720);
+const nocInt =(key: keyof typeof NOC_SETTING_LIMITS) =>
   z.number().int().min(NOC_SETTING_LIMITS[key][0]).max(NOC_SETTING_LIMITS[key][1]);
 
 /** Nomor WhatsApp admin: kosong atau nomor valid (disimpan dinormalisasi, mis. 6281200000001). */
@@ -107,6 +109,17 @@ export const SETTING_SCHEMAS = {
   work_orders: z.object({
     technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
     dispatchOnAssign: z.boolean(),
+  }),
+  /** Helpdesk: target penyelesaian tiket (jam, 24/7) per prioritas. */
+  helpdesk: z.object({
+    slaHours: z
+      .object({
+        urgent: slaHours,
+        high: slaHours,
+        normal: slaHours,
+        low: slaHours,
+      })
+      .refine((s) => s.urgent <= s.high && s.high <= s.normal && s.normal <= s.low, "jam SLA harus makin longgar: mendesak ≤ tinggi ≤ normal ≤ rendah"),
   }),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({

@@ -105,15 +105,19 @@ async function insertOtherCustomer(tx: DbOrTx, code: string, sub: Partial<typeof
 
 describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
   it("tanpa topologi di database: error per pelanggan, tidak ada yang disimpan walau --apply", async () => {
-    const { plan, issues } = plans();
-    const result = await applyCustomers(conn!.db, plan, issues, { dryRun: false });
-    expect(result.blocked).toBe(true);
-    expect(result.dryRun).toBe(false);
-    expect(issues.list).toContainEqual(
-      expect.objectContaining({ severity: "error", at: "DB Pelanggan Active!I8", message: expect.stringMatching(/belum ada di database/) }),
-    );
-    const [left] = await conn!.db.select({ n: count() }).from(customers).where(inArray(customers.code, CODES));
-    expect(left!.n).toBe(0);
+    // Tetap di dalam transaksi yang di-rollback: bila database ternyata sudah berisi topologi uji,
+    // apply tidak terblokir dan TIDAK BOLEH ter-commit ke database DATABASE_URL.
+    await inRollback(async (tx) => {
+      const { plan, issues } = plans();
+      const result = await applyCustomers(tx, plan, issues, { dryRun: false });
+      expect(result.blocked).toBe(true);
+      expect(result.dryRun).toBe(false);
+      expect(issues.list).toContainEqual(
+        expect.objectContaining({ severity: "error", at: "DB Pelanggan Active!I8", message: expect.stringMatching(/belum ada di database/) }),
+      );
+      const [left] = await tx.select({ n: count() }).from(customers).where(inArray(customers.code, CODES));
+      expect(left!.n).toBe(0);
+    });
   });
 
   it("dry-run menjalankan semuanya lalu rollback", async () => {

@@ -3,6 +3,7 @@
  * jadi perubahan dari menu Pengaturan/Template Pesan aman saat seed dijalankan ulang.
  */
 import {
+  DEFAULT_BILLING_JOBS_SETTINGS,
   DEFAULT_COMMISSION_SETTINGS,
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
@@ -86,6 +87,8 @@ const SETTINGS: Record<string, unknown> = {
     runAt: "00:05",
   },
   reminders: { offsetsDays: [2, 1], sendAt: "09:00" },
+  /** Job harian penagihan di apps/worker (isolir jatuh tempo, reminder H-n, batas masa isolir). */
+  billing_jobs: { ...DEFAULT_BILLING_JOBS_SETTINGS },
   optical_thresholds: { rxWarnDbm: -25, rxCritDbm: -27, rxHighDbm: -8, baselineDropDb: 2 },
   provisioning: {
     dryRun: true,

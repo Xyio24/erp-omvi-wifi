@@ -1,4 +1,4 @@
-import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
+import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -67,6 +67,8 @@ export const SETTING_SCHEMAS = {
     runAt: hhmm,
   }),
   reminders: z.object({ offsetsDays: z.array(z.number().int().min(0).max(30)).max(5), sendAt: hhmm }),
+  /** Job harian penagihan di apps/worker: saklar, jam isolir jatuh tempo, batas kandidat cabut. */
+  billing_jobs: billingJobsSettingsSchema,
   optical_thresholds: z
     .object({ rxWarnDbm: dbm, rxCritDbm: dbm, rxHighDbm: dbm, baselineDropDb: z.number().min(0.5).max(10) })
     .refine((t) => t.rxCritDbm < t.rxWarnDbm && t.rxWarnDbm < t.rxHighDbm, "urutan harus: kritis < peringatan < terlalu kuat"),

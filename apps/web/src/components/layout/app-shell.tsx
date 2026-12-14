@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Banknote,
+  BellRing,
   Boxes,
   ClipboardCheck,
   ClipboardList,
@@ -51,7 +52,7 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu: Dashboard, Pelanggan, Lead, Work Order, Kasir, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
+// Urutan menu: Dashboard, Pelanggan, Lead, Work Order, Kasir, Penagihan, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
 // Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Router/Rekonsiliasi MikroTik, Status Server)
 // diletakkan di dekat menu induknya.
 const NAV: { section: string; items: NavItem[] }[] = [
@@ -68,6 +69,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/tickets", label: "Tiket", icon: LifeBuoy, badge: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
+      { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
       { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
     ],

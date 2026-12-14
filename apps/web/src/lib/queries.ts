@@ -3,6 +3,11 @@ import { toast } from "sonner";
 import { api, ApiError, errorMessage } from "./api";
 import type {
   AreaSummary,
+  BillingDismantleList,
+  BillingIsolationList,
+  BillingJobRuns,
+  BillingOverview,
+  BillingReminderList,
   AreaTree,
   CableCollection,
   CableSummary,
@@ -488,3 +493,33 @@ export const ticketSummaryQuery = (enabled = true) =>
 
 /** Setelah tiket berubah: tiket, WO (tiket bisa membuat WO), pelanggan & pesan WA. */
 export const TICKET_KEYS: QueryKey[] = [["tickets"], ["work-orders"], ["customers"], ["messages"]];
+
+// ---------------------------------------------------------------------------
+// Penagihan (kandidat isolir, reminder hari ini, kandidat cabut, riwayat job)
+// ---------------------------------------------------------------------------
+export const billingOverviewQuery = queryOptions({
+  queryKey: ["billing", "overview"],
+  queryFn: () => api<BillingOverview>("/billing/overview"),
+  refetchInterval: 60_000,
+});
+export const billingIsolationQuery = queryOptions({
+  queryKey: ["billing", "isolation"],
+  queryFn: () => api<BillingIsolationList>("/billing/isolation-candidates"),
+});
+export const billingRemindersQuery = queryOptions({
+  queryKey: ["billing", "reminders"],
+  queryFn: () => api<BillingReminderList>("/billing/reminders"),
+  // Status pesan berubah di worker / saat dikirim manual
+  refetchInterval: 30_000,
+});
+export const billingDismantleQuery = queryOptions({
+  queryKey: ["billing", "dismantle"],
+  queryFn: () => api<BillingDismantleList>("/billing/dismantle-candidates"),
+});
+export const billingJobRunsQuery = queryOptions({
+  queryKey: ["billing", "job-runs"],
+  queryFn: () => api<BillingJobRuns>("/billing/job-runs"),
+  refetchInterval: 15_000,
+});
+/** Setelah isolir / tunda isolir / WO dismantle: semua daftar penagihan + pelanggan dimuat ulang. */
+export const BILLING_KEYS: QueryKey[] = [["billing"], ["customers"], ["work-orders"], ["messages"]];

@@ -1514,3 +1514,111 @@ export interface TicketDetail extends TicketSlaInfo {
   notify?: TicketNotify | null;
   dispatch?: WoDispatch | null;
 }
+
+// ---------------------------------------------------------------------------
+// Penagihan (job harian isolir / reminder / kandidat cabut)
+// ---------------------------------------------------------------------------
+export interface BillingCustomerRef {
+  subscriptionId: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+}
+
+export interface BillingIsolationRow extends BillingCustomerRef {
+  hasPhone: boolean;
+  packageName: string;
+  price: number;
+  nextDueDate: string;
+  daysOverdue: number;
+}
+
+export interface BillingDeferredRow extends BillingIsolationRow {
+  deferredUntil: string;
+  deferReason: string | null;
+}
+
+export interface BillingIsolationList {
+  today: string;
+  mode: "manual" | "auto";
+  graceDays: number;
+  candidates: BillingIsolationRow[];
+  deferred: BillingDeferredRow[];
+}
+
+export interface BillingReminderRow extends BillingCustomerRef {
+  hasPhone: boolean;
+  packageName: string;
+  nextDueDate: string;
+  offsetDays: number;
+  templateKey: string;
+  message: OutboxMessage | null;
+}
+
+export interface BillingReminderList {
+  today: string;
+  offsetsDays: number[];
+  sendAt: string;
+  whatsappAutoEnabled: boolean;
+  items: BillingReminderRow[];
+}
+
+export interface BillingAgingGroup {
+  group: "under_6_months" | "over_6_months";
+  count: number;
+  outstanding: number;
+}
+
+export interface BillingDismantleRow extends BillingCustomerRef {
+  packageName: string;
+  price: number;
+  isolatedSince: string;
+  deadline: string;
+  monthsIsolated: number;
+  dismantleWo: { id: string; code: string } | null;
+}
+
+export interface BillingDismantleList {
+  today: string;
+  months: number;
+  isolatedTotal: number;
+  aging: { groups: BillingAgingGroup[]; total: { count: number; outstanding: number } };
+  candidates: BillingDismantleRow[];
+}
+
+export type BillingJobNameKey = "isolation" | "reminders" | "deadline";
+
+export interface BillingJobRun {
+  id: string;
+  name: BillingJobNameKey;
+  businessDate: string;
+  trigger: "schedule" | "manual";
+  status: "running" | "success" | "failed";
+  startedAt: string;
+  finishedAt: string | null;
+  counts: Record<string, number>;
+  error: string | null;
+  requestedByName: string | null;
+}
+
+export interface BillingJobRuns {
+  schedule: { enabled: boolean; isolationRunAt: string; remindersAt: string };
+  items: BillingJobRun[];
+}
+
+export interface BillingOverview {
+  today: string;
+  isolation: { mode: "manual" | "auto"; graceDays: number };
+  schedule: { enabled: boolean; isolationRunAt: string; remindersAt: string; dismantleCandidateMonths: number };
+  whatsappAutoEnabled: boolean;
+  counts: {
+    isolationCandidates: number;
+    deferred: number;
+    remindersDue: number;
+    remindersPending: number;
+    remindersMissing: number;
+    dismantleCandidates: number;
+    isolatedTotal: number;
+  };
+  lastRun: BillingJobRun | null;
+}

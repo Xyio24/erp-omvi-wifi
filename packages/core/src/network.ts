@@ -16,6 +16,17 @@ import type { SubscriptionStatus } from "./subscription";
 /** Nama antrean BullMQ (prefix kunci = WORKER_QUEUE_PREFIX). */
 export const NETWORK_ACTIONS_QUEUE = "network-actions";
 
+/**
+ * Opsi job untuk produsen antrean (apps/api dan job harian apps/worker): percobaan ulang saat router tidak
+ * terjangkau: 30 dtk, 1, 2, 4 menit (total 5 percobaan); riwayat job disimpan 7 hari (berhasil) / 30 hari (gagal).
+ */
+export const NETWORK_JOB_RETRY_OPTIONS = {
+  attempts: 5,
+  backoff: { type: "exponential" as const, delay: 30_000 },
+  removeOnComplete: { age: 7 * 86_400, count: 2_000 },
+  removeOnFail: { age: 30 * 86_400, count: 2_000 },
+};
+
 /** Aksi publik (kontrak apps/api/src/services/network-actions.ts). */
 export const NETWORK_ACTION_KINDS = ["isolate", "restore", "sync_secret", "disable_secret"] as const;
 export type NetworkActionKind = (typeof NETWORK_ACTION_KINDS)[number];

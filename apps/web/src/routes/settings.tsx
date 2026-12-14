@@ -2,7 +2,7 @@
  * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
  * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
  */
-import { buildHotspotSsid, DEFAULT_COVERAGE_SETTINGS, DEFAULT_NOC_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WORK_ORDER_SETTINGS, ISOLATION_MODE_LABELS, ISOLATION_MODES, MAX_ISOLATION_DEFERRAL_DAYS } from "@omvi/core";
+import { buildHotspotSsid, DEFAULT_BILLING_JOBS_SETTINGS, DEFAULT_COVERAGE_SETTINGS, DEFAULT_NOC_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WORK_ORDER_SETTINGS, ISOLATION_MODE_LABELS, ISOLATION_MODES, MAX_ISOLATION_DEFERRAL_DAYS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -87,7 +87,7 @@ const SECTIONS: Section[] = [
       { name: "graceDays", label: "Toleransi sebelum isolir otomatis (hari)", type: "number", hint: "0–30. Hanya berlaku di mode otomatis." },
       { name: "isolateProfile", label: "Nama PPP profile isolir di MikroTik", type: "text" },
       { name: "graceMonths", label: "Batas isolir sebelum dicabut (bulan)", type: "number" },
-      { name: "runAt", label: "Jam proses harian", type: "time" },
+      { name: "runAt", label: "Jam proses harian (lama)", type: "time", hint: "Tidak dipakai lagi: jam job isolir diatur di kartu Job harian penagihan." },
     ],
   },
   {
@@ -96,6 +96,24 @@ const SECTIONS: Section[] = [
     fields: [
       { name: "offsetsDays", label: "Kirim H-…", type: "numberList", hint: "Pisahkan dengan koma, mis. 2, 1" },
       { name: "sendAt", label: "Jam kirim", type: "time" },
+    ],
+  },
+  {
+    key: "billing_jobs",
+    title: "Job harian penagihan",
+    description:
+      "Worker menjalankan isolir jatuh tempo, reminder H-n, dan penghitungan kandidat cabut sekali per hari (waktu Asia/Jakarta). Riwayatnya ada di menu Penagihan › Riwayat job.",
+    help: () => (
+      <p className="mt-2 text-xs text-slate-600">
+        Isolir hanya berjalan sendiri bila Mode isolir = Otomatis; pada mode Manual job hanya menghitung kandidat isolir untuk admin. Reminder dikirim pada jam di kartu Reminder jatuh tempo;
+        selama kirim otomatis WhatsApp mati, pesannya menunggu sebagai antrean manual. Perubahan jam berlaku dalam 1 menit tanpa restart worker.
+      </p>
+    ),
+    defaults: { ...DEFAULT_BILLING_JOBS_SETTINGS },
+    fields: [
+      { name: "enabled", label: "Aktifkan job harian terjadwal", type: "checkbox" },
+      { name: "isolationRunAt", label: "Jam job isolir jatuh tempo", type: "time" },
+      { name: "dismantleCandidateMonths", label: "Isolir lebih lama dari … bulan = kandidat cabut", type: "number" },
     ],
   },
   {

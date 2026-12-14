@@ -4,6 +4,8 @@
  *   percobaan ulang;
  * - antrean aksi jaringan MikroTik ("network-actions": isolir, buka isolir, sinkron/nonaktifkan
  *   secret, putus sesi), dry-run sampai pemilik mematikannya di Pengaturan MikroTik.
+ * - job harian penagihan (antrean "billing-jobs", zona Asia/Jakarta): isolir jatuh tempo (hanya mode
+ *   otomatis), reminder H-n, dan penghitungan kandidat cabut; riwayatnya di tabel job_runs.
  * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
@@ -13,6 +15,9 @@
 import { createDb } from "@omvi/db";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
 import { loadWorkerEnv } from "./env";
+import { startBillingJobsRunner } from "./billing-queue";
+import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
+import { createNetworkEnqueuer } from "./network-enqueue";
 import { createHeartbeat } from "./heartbeat";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
@@ -64,8 +69,28 @@ const networkRunner = await startNetworkActionRunner({
   onError: (e) => console.error("[jaringan] Aksi jaringan gagal:", e),
 });
 
+const networkEnqueuer = createNetworkEnqueuer({ connection: redisConnection(env.REDIS_URL), prefix: env.WORKER_QUEUE_PREFIX });
+const billingProcessor = createBillingJobsProcessor({
+  db,
+  enqueueNetwork: networkEnqueuer.enqueue,
+  waha: waha.configured ? { configured: true } : { configured: false, reason: waha.reason },
+  log: (line) => console.warn(line),
+});
+const billingRunner = await startBillingJobsRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  process: async (data) => {
+    heartbeat.beat();
+    const reports = await billingProcessor.run(data as Parameters<typeof billingProcessor.run>[0]);
+    console.log(`[penagihan] ${describeBillingReports(reports)}`);
+    return reports.map((r) => ({ job: r.job, outcome: r.outcome, counts: r.counts }));
+  },
+  onError: (e) => console.error("[penagihan] Job harian gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan dan job harian penagihan aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -74,7 +99,7 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
-    await Promise.all([runner.close(), networkRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), networkEnqueuer.close()]);
     await pool.end();
   } finally {
     process.exit(0);

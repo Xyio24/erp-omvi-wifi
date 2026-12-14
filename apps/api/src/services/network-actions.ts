@@ -28,7 +28,7 @@
  * Di tes (NODE_ENV=test) job hanya dicatat di memori: tes tidak pernah menyentuh antrean Valkey
  * yang dipakai worker development.
  */
-import { NETWORK_ACTIONS_QUEUE, NETWORK_JOB_ACTIONS, NETWORK_ACTION_REASONS, type NetworkJobAction, type NetworkJobData } from "@omvi/core";
+import { NETWORK_ACTIONS_QUEUE, NETWORK_JOB_ACTIONS, NETWORK_JOB_RETRY_OPTIONS, NETWORK_ACTION_REASONS, type NetworkJobAction, type NetworkJobData } from "@omvi/core";
 import { auditLogs, eq, isolationEvents, user as userTable } from "@omvi/db";
 import { Queue, type JobsOptions } from "bullmq";
 import { z } from "zod";
@@ -49,13 +49,8 @@ export async function enqueueNetworkAction(req: NetworkActionRequest): Promise<v
   await enqueueNetworkJob(req);
 }
 
-/** Percobaan ulang saat router tidak terjangkau: 30 dtk, 1, 2, 4 menit (total 5 percobaan). */
-export const NETWORK_JOB_OPTIONS: JobsOptions = {
-  attempts: 5,
-  backoff: { type: "exponential", delay: 30_000 },
-  removeOnComplete: { age: 7 * 86_400, count: 2_000 },
-  removeOnFail: { age: 30 * 86_400, count: 2_000 },
-};
+/** Percobaan ulang saat router tidak terjangkau (opsi sama dengan job harian di apps/worker). */
+export const NETWORK_JOB_OPTIONS: JobsOptions = NETWORK_JOB_RETRY_OPTIONS;
 
 const JobRequest = z.object({
   action: z.enum(NETWORK_JOB_ACTIONS),

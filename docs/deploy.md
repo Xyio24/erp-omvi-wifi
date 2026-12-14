@@ -38,7 +38,7 @@ Cloudflare ── Tunnel (koneksi KELUAR dari server, tanpa port masuk) ──�
 │                                     │      └──► valkey (antrean BullMQ)       │
 │                                     └──► waha (WhatsApp)  [profile wa]        │
 │  migrate (sekali jalan setiap start: migrasi database)                        │
-│  worker (antrean job) [profile worker, menyusul]                               │
+│  worker (antrean WhatsApp, BullMQ) ──► postgres, valkey, waha                 │
 └────────────────────────────────────────────────────────────────────────────────┘
    /srv/omvi/storage  file upload (foto)        /srv/omvi/backups  dump terakhir
    /opt/omvi          clone repo + .env.production
@@ -241,19 +241,21 @@ lalu `./infra/prod.sh build && ./infra/prod.sh up -d` (nilai `VITE_*` dibakukan 
 API memanggil WAHA di `http://waha:3000` dan WAHA mengirim webhook ke `http://api:3100/api/webhooks/waha`
 lewat jaringan internal Docker (tidak lewat internet).
 
-### Worker antrean (menyusul)
+5. Isi `WAHA_WEBHOOK_HMAC_KEY` (`openssl rand -hex 32`, min. 16 karakter). Kunci yang sama dipakai
+   WAHA untuk menandatangani webhook dan API untuk memverifikasinya; kosong = webhook ditolak.
 
-Service `worker` sudah disiapkan sebagai placeholder: image yang sama dengan api, command
-`node /app/apps/worker/dist/index.mjs`, profile `worker`. Setelah `apps/worker` tersedia (punya
-skrip `build`, lihat [bagian 12](#12-catatan-untuk-pengembang)):
+### Worker antrean
 
-```ini
-COMPOSE_PROFILES=tunnel,wa,worker
-```
+Service `worker` (apps/worker, image yang sama dengan api, command
+`node /app/apps/worker/dist/index.mjs`) ikut berjalan tanpa profile. Worker mengambil pesan dari
+antrean `message_outbox` di database dan mengirimnya lewat WAHA dengan jeda acak & batas harian.
+Tanpa WAHA (atau selama pengiriman otomatis belum diaktifkan di **Pengaturan → WhatsApp**) pesan
+ditahan dengan alasan yang terbaca di menu **Pesan WhatsApp**, lalu dilepas otomatis begitu
+penyebabnya beres. Jalankan **satu** instance saja.
 
-lalu `./infra/prod.sh build && ./infra/prod.sh up -d`. Health check worker memakai file heartbeat:
-worker wajib memperbarui (touch) file `$HEALTHCHECK_FILE` (`/tmp/worker.alive`) minimal tiap
-2 menit; bila tidak, container ditandai *unhealthy*.
+Health check worker memakai file heartbeat: worker memperbarui file `$HEALTHCHECK_FILE`
+(`/tmp/worker.alive`) tiap ±30 detik selama loop antrean hidup; bila lebih dari 2 menit tidak
+diperbarui, container ditandai *unhealthy*. Log: `./infra/prod.sh logs -f worker`.
 
 ## 8. Upgrade
 
@@ -465,19 +467,20 @@ corepack pnpm --filter @omvi/api build    # -> apps/api/dist/{index,migrate,seed
 corepack pnpm --filter @omvi/api start    # node dist/index.mjs
 ```
 
-**Menambah app server baru** (mis. `apps/worker` dengan BullMQ, atau poller NOC):
+**Menambah app server baru** (mis. poller NOC; `apps/worker` sudah memakai pola ini):
 
-1. Di `apps/worker/package.json`:
+1. Di `apps/<nama>/package.json`:
    ```json
    "build": "node ../../tools/bundle.mjs src/index.ts",
    "start": "node --enable-source-maps dist/index.mjs"
    ```
 2. Tidak perlu mengubah Dockerfile: semua `apps/*/dist` (selain web) otomatis disalin ke image
    `omvi/api` di `/app/apps/<nama>/dist`.
-3. Di `infra/docker-compose.prod.yml`, service `worker` sudah ada; untuk app lain salin service
-   tersebut dan ganti `command`, mis. `["node", "/app/apps/poller/dist/index.mjs"]`.
-4. Proses tanpa HTTP memakai health check heartbeat: set `HEALTHCHECK_FILE` dan touch file itu
-   berkala dari proses (lihat `apps/api/src/lib/healthcheck.ts`).
+3. Di `infra/docker-compose.prod.yml`, salin service `worker` dan ganti `command`, mis.
+   `["node", "/app/apps/poller/dist/index.mjs"]`.
+4. Proses tanpa HTTP memakai health check heartbeat: set `HEALTHCHECK_FILE` dan perbarui file itu
+   berkala dari proses (contoh: `apps/worker/src/heartbeat.ts`, logika cek di
+   `apps/api/src/lib/healthcheck.ts`).
 5. Tangani `SIGTERM` (tutup koneksi, selesaikan job berjalan) seperti `apps/api/src/index.ts`.
 
 Modul native (`.node`) tidak bisa dibundel. Bila sebuah dependensi wajib native, tandai dengan

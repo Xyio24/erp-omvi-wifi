@@ -125,9 +125,9 @@ describe("docker-compose.prod.yml", () => {
     for (const name of APP_SERVICES) expect(services[name]!.image, name).toBe(image);
   });
 
-  it("worker: placeholder di profile 'worker' dengan health check heartbeat", () => {
+  it("worker: service inti dengan health check heartbeat", () => {
     const worker = services.worker!;
-    expect(worker.profiles).toEqual(["worker"]);
+    expect(worker.profiles).toBeUndefined();
     expect(worker.command).toEqual(["node", "/app/apps/worker/dist/index.mjs"]);
     expect(worker.environment?.HEALTHCHECK_FILE).toBe("/tmp/worker.alive");
     // Variabel app lain tetap terwarisi dari anchor
@@ -137,7 +137,7 @@ describe("docker-compose.prod.yml", () => {
   it("layanan opsional di profile: waha (wa) & cloudflared (tunnel); inti tanpa profile", () => {
     expect(services.waha!.profiles).toEqual(["wa"]);
     expect(services.cloudflared!.profiles).toEqual(["tunnel"]);
-    for (const name of ["postgres", "valkey", "migrate", "api", "caddy"]) {
+    for (const name of ["postgres", "valkey", "migrate", "api", "worker", "caddy"]) {
       expect(services[name]!.profiles, name).toBeUndefined();
     }
   });
@@ -211,6 +211,7 @@ describe(".env.production.example", () => {
       "CLOUDFLARE_TUNNEL_TOKEN",
       "WAHA_API_KEY",
       "WAHA_DASHBOARD_PASSWORD",
+      "WAHA_WEBHOOK_HMAC_KEY",
     ]) {
       expect(envExample.values.get(key), key).toBe("");
     }

@@ -2,14 +2,14 @@
 #
 # Selalu jalankan lewat pembungkus supaya env file & nama project konsisten:
 #   ./infra/prod.sh build          # build image api & web dari kode di repo ini
-#   ./infra/prod.sh up -d          # migrasi DB (sekali jalan) -> api -> caddy
+#   ./infra/prod.sh up -d          # migrasi DB (sekali jalan) -> api + worker -> caddy
 #   ./infra/prod.sh ps | logs -f api | exec api node dist/create-admin.mjs ...
 #
 # Konfigurasi & rahasia HANYA dari .env.production (salin dari .env.production.example, chmod 600).
 # Profile opsional (isi COMPOSE_PROFILES di .env.production, dipisah koma):
 #   tunnel  cloudflared (Cloudflare Tunnel): akses dari internet tanpa membuka port
 #   wa      WAHA (WhatsApp HTTP API)
-#   worker  worker antrean BullMQ (aktifkan setelah apps/worker tersedia)
+# Service inti (tanpa profile): postgres, valkey, migrate, api, worker (antrean BullMQ), caddy.
 #
 # Jaringan:
 #   data  internal (tanpa akses internet): postgres, valkey + app yang memakainya
@@ -191,17 +191,17 @@ services:
         condition: service_healthy
 
   worker:
-    # PLACEHOLDER: proses antrean BullMQ (apps/worker) memakai image yang sama dengan api.
-    # Belum aktif (profile "worker") sampai apps/worker punya skrip build; lihat docs/deploy.md.
+    # Worker latar (apps/worker, BullMQ di Valkey): antrean WhatsApp dikirim lewat WAHA. Image sama
+    # dengan api. Aman jalan tanpa WAHA: pesan otomatis ditahan sampai WAHA siap & pengiriman
+    # otomatis diaktifkan di Pengaturan. Jalankan SATU instance saja (jeda antar pesan per proses).
     # Poller NOC nanti cukup menyalin service ini dengan command lain, mis.
     #   command: ["node", "/app/apps/poller/dist/index.mjs"]
     <<: *app
-    profiles: ["worker"]
     command: ["node", "/app/apps/worker/dist/index.mjs"]
     working_dir: /app/apps/worker
     environment:
       <<: *app-environment
-      # Health check mode heartbeat: worker wajib men-touch file ini berkala (mis. tiap 30 detik)
+      # Health check mode heartbeat: worker memperbarui file ini tiap ±30 detik selama loop antrean hidup
       HEALTHCHECK_FILE: /tmp/worker.alive
       HEALTHCHECK_MAX_AGE_SEC: "120"
     volumes:
@@ -280,6 +280,8 @@ services:
       WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-NOWEB}
       WHATSAPP_HOOK_URL: http://api:3100/api/webhooks/waha
       WHATSAPP_HOOK_EVENTS: session.status,message.ack
+      # Webhook ditandatangani HMAC SHA-512; API menolak webhook tanpa tanda tangan yang cocok
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:-}
     volumes:
       - waha_sessions:/app/.sessions
     mem_limit: ${WAHA_MEM_LIMIT:-1g}

@@ -6,6 +6,7 @@ import {
   DEFAULT_COMMISSION_SETTINGS,
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
+  DEFAULT_HELPDESK_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_NOC_SETTINGS,
@@ -111,6 +112,8 @@ const SETTINGS: Record<string, unknown> = {
   noc: { ...DEFAULT_NOC_SETTINGS },
   /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */
   noc_snmp_profile: {},
+  /** Helpdesk: jam SLA per prioritas (24/7). */
+  helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

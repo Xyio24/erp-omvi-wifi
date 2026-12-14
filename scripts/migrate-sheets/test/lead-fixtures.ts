@@ -14,7 +14,7 @@ export const LEAD_HEADER = row({
   C: "Nama Pelanggan",
   D: "ALAMAT DETIL PEMASANGAN\n\nTulis Alamat Lengkap",
   E: "Nomer Whatsapp Yang terdaftar\nTolong di awali dengan 62 ya!!",
-  F: "Titik Kordinat Rumah Terpasang\n(Contoh ! : -7.93, 112.58",
+  F: "Titik Kordinat Rumah Terpasang\n(Contoh ! : -6.17, 106.82",
   G: "Foto Depan Rumah",
   H: "Foto KTP Customer\nAmbil gambar Miring",
   I: "MINAT PILIHAN PAKET LAYANAN",

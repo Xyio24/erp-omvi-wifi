@@ -5,18 +5,20 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Banknote, Boxes, RadioTower, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
+import { canUseTickets, ticketPermissions } from "@omvi/core";
+import { AlertTriangle, Banknote, Boxes, ClipboardCheck, LifeBuoy, RadioTower, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import { Chart } from "../components/chart/chart";
 import { AXIS_LINE, CHART_COLORS, fmtMonth, fmtNumber, fmtRupiah, fmtRupiahShort, SPLIT_LINE } from "../components/chart/theme";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
-import { dashboardQuery, meQuery } from "../lib/queries";
-import type { Dashboard } from "../lib/types";
+import { dashboardQuery, meQuery, ticketSummaryQuery } from "../lib/queries";
+import type { Dashboard, StaffRole } from "../lib/types";
 import { cn, formatNumber } from "../lib/utils";
 import { LowStockWidget } from "./inventory/low-stock-widget";
+import { pendingValidationCountQuery } from "./work-orders/validation-badge";
 
-function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" }) {
+function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" | "/tickets" | "/work-orders/validation" }) {
   const color = { slate: "text-slate-900", red: "text-red-700", green: "text-green-700", amber: "text-amber-700" }[tone];
   const body = (
     <CardContent className="flex items-start justify-between gap-3">
@@ -185,6 +187,41 @@ function Kpis({ d }: { d: Dashboard }) {
   );
 }
 
+/** Antrean kerja: tiket berjalan (helpdesk) dan WO menunggu validasi; tampil sesuai hak akses. */
+function WorkQueue({ roles }: { roles: readonly StaffRole[] }) {
+  const canTickets = canUseTickets(ticketPermissions(roles));
+  // Antrean validasi bisa dilihat owner, super admin & admin (API menolak role lain)
+  const canValidation = roles.some((r) => r === "owner" || r === "super_admin" || r === "admin");
+  const tickets = useQuery(ticketSummaryQuery(canTickets));
+  const pending = useQuery({ ...pendingValidationCountQuery, enabled: canValidation });
+  if (!canTickets && !canValidation) return null;
+  const t = tickets.data;
+  return (
+    <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {canTickets && (
+        <Stat
+          label="Tiket berjalan"
+          value={t ? formatNumber(t.open) : "–"}
+          hint={t ? `${formatNumber(t.breached)} lewat SLA · ${formatNumber(t.unassigned)} belum ditugaskan` : "memuat…"}
+          icon={<LifeBuoy className="size-5" />}
+          tone={t && t.breached > 0 ? "red" : "slate"}
+          to="/tickets"
+        />
+      )}
+      {canValidation && (
+        <Stat
+          label="Menunggu validasi"
+          value={pending.data ? formatNumber(pending.data.count) : "–"}
+          hint="work order yang hasilnya sudah dikirim teknisi"
+          icon={<ClipboardCheck className="size-5" />}
+          tone={pending.data && pending.data.count > 0 ? "amber" : "slate"}
+          to="/work-orders/validation"
+        />
+      )}
+    </div>
+  );
+}
+
 function Technicians({ d }: { d: Dashboard }) {
   const items = d.technicians!.items;
   return (
@@ -236,6 +273,7 @@ export function DashboardPage() {
   return (
     <Page>
       <PageHeader title={`Halo, ${me.data?.name ?? ""}`} description="Ringkasan bisnis & jaringan OMVI NET. Pembagian bulan mengikuti zona waktu Asia/Jakarta." />
+      {me.data && <WorkQueue roles={me.data.roles} />}
       {q.isPending ? (
         <LoadingBlock />
       ) : q.isError ? (

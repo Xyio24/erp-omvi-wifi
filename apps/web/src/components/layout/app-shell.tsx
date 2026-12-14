@@ -25,6 +25,7 @@ import {
   Settings,
   UserCog,
   Users,
+  Smartphone,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -57,8 +58,8 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu: Dashboard, Pelanggan, Lead, Work Order, Kasir, Penagihan, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
-// Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Router/Rekonsiliasi MikroTik, Status Server)
+// Urutan menu: Dashboard, Pelanggan, Lead, Work Order (+ Menunggu Validasi), Tiket, Kasir, Penagihan, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
+// Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Aplikasi Teknisi, Provisioning ONU, Router/Rekonsiliasi MikroTik, Status Server)
 // diletakkan di dekat menu induknya.
 const NAV: { section: string; items: NavItem[] }[] = [
   {
@@ -74,6 +75,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/work-orders/validation", label: "Menunggu Validasi", icon: ClipboardCheck, visible: anyOf("admin"), badge: <ValidationNavBadge /> },
       { to: "/tickets", label: "Tiket", icon: LifeBuoy, counter: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
+      // Area teknisi di HP (PWA, bisa dipakai tanpa sinyal) dengan tata letak sendiri
+      { to: "/teknisi", label: "Aplikasi Teknisi (HP)", icon: Smartphone, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },

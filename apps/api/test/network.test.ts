@@ -507,7 +507,7 @@ describe("enqueueNetworkAction (kontrak untuk modul lain)", () => {
 });
 
 describe("pemicu sinkron secret dari endpoint layanan", () => {
-  it("ganti paket memicu sync_secret (tanpa password); ganti password PPPoE memicu sync_secret dengan syncPassword", async () => {
+  it("ganti paket memicu sync_secret (tanpa password); ganti/buat ulang password PPPoE TIDAK mendorong password ke router", async () => {
     const { sub } = await makeSub("active");
     const [other] = await db.insert(packages).values({ name: `Paket Lain ${Date.now() % 1_000_000}`, speedMbps: 20, price: 200_000, mikrotikProfile: "PAKET-20M" }).returning();
     createdPackages.push(other!.id);
@@ -520,12 +520,15 @@ describe("pemicu sinkron secret dari endpoint layanan", () => {
     // Password manual hanya owner/super admin (keputusan owner); admin memakai "buat ulang password"
     const pw = await owner(`/api/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: "sandiujisandiuji" } });
     expect(pw.status, await pw.clone().text()).toBe(200);
-    expect(transport.jobs).toMatchObject([{ action: "sync_secret", subscriptionId: sub.id, syncPassword: true }]);
+    // Router dan ONU harus diselaraskan bersamaan: tidak ada job otomatis, hanya flag pppoeSyncPending
+    expect(transport.jobs).toHaveLength(0);
 
     transport.jobs.length = 0;
     const regen = await admin(`/api/subscriptions/${sub.id}/pppoe-password/regenerate`, { method: "POST" });
     expect(regen.status, await regen.clone().text()).toBe(200);
-    expect(transport.jobs).toMatchObject([{ action: "sync_secret", subscriptionId: sub.id, syncPassword: true, actorUserId: userIds.get("admin") }]);
+    expect(transport.jobs).toHaveLength(0);
+    const [flagged] = await db.select({ pending: subscriptions.pppoeSyncPending }).from(subscriptions).where(eq(subscriptions.id, sub.id));
+    expect(flagged!.pending).toBe(true);
 
     // Menghapus password tidak memicu apa pun; layanan berhenti tidak memicu
     transport.jobs.length = 0;

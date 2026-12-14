@@ -307,8 +307,8 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
           {sub.pppoeSyncPending && (
             <p className="mt-2 flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
               <AlertTriangle className="size-4 shrink-0" />
-              Password baru belum dipasang di router/ONU. Sinkron ke PPP secret MikroTik sudah diantrekan (dry-run sampai mode live
-              diaktifkan; secret lama harus diadopsi dulu). ONU pelanggan perlu diperbarui lewat provisioning (menyusul).
+              Password baru belum dipasang di router/ONU. Password tidak dikirim ke router otomatis supaya PPPoE tidak putus selagi ONU
+              masih memakai password lama: perbarui ONU pelanggan, lalu jalankan aksi &quot;Sinkron secret&quot; dengan opsi ganti password.
             </p>
           )}
         </div>

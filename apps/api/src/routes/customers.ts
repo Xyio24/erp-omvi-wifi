@@ -76,7 +76,7 @@ import { pgError } from "../lib/errors";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
-import { enqueueNetworkAction, enqueueNetworkJob } from "../services/network-actions";
+import { enqueueNetworkAction } from "../services/network-actions";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
 import { getSetting } from "./settings";
 
@@ -1091,11 +1091,9 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
       });
       return updated!;
     });
-    // Password baru ikut disinkronkan ke secret MikroTik (sesi aktif tidak diputus; dry-run sampai mode
-    // live diaktifkan). Password dihapus (null) tidak menghapus password di router.
-    if (password && networkActionApplicability("sync_secret", row.status).ok) {
-      await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
-    }
+    // Password TIDAK otomatis didorong ke router: ONU pelanggan masih memakai password lama, sehingga
+    // mendorongnya sendirian memutus PPPoE. Penyelarasan router + ONU dilakukan sengaja lewat aksi jaringan
+    // "Sinkron secret" (opsi ganti password) saat ONU ikut diperbarui; flag pppoeSyncPending menandainya.
     return c.json(passwordState(row));
   })
 
@@ -1128,10 +1126,9 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
       });
       return updated!;
     });
-    // Password baru dikirim ke secret MikroTik lewat antrean (dry-run sampai mode live diaktifkan).
-    if (networkActionApplicability("sync_secret", row.status).ok) {
-      await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
-    }
+    // Password TIDAK otomatis didorong ke router: ONU pelanggan masih memakai password lama, sehingga
+    // mendorongnya sendirian memutus PPPoE. Penyelarasan router + ONU dilakukan sengaja lewat aksi jaringan
+    // "Sinkron secret" (opsi ganti password) saat ONU ikut diperbarui; flag pppoeSyncPending menandainya.
     return c.json(passwordState(row));
   })
 

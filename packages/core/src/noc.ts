@@ -78,6 +78,9 @@ export const DEFAULT_NOC_KEY_PREFIX = "noc";
  * - `<prefix>:health:<kind>:<id>`  snapshot kesehatan perangkat (uptime, CPU, versi), ber-TTL;
  * - `<prefix>:status:<kind>:<id>`  hasil poll terakhir per perangkat (ok/error + pesan);
  * - `<prefix>:poller`              heartbeat proses poller (aktif/nonaktif, siklus terakhir), ber-TTL.
+ * Pub/sub traffic live (API meminta, poller menjawab; lihat LiveTrafficRequest/Sample):
+ * - `<prefix>:live:request`        channel permintaan sampel on-demand dari API ke poller;
+ * - `<prefix>:live:sample:<subId>` channel jawaban poller untuk satu layanan.
  */
 export function nocKeys(prefix: string = DEFAULT_NOC_KEY_PREFIX) {
   return {
@@ -85,6 +88,8 @@ export function nocKeys(prefix: string = DEFAULT_NOC_KEY_PREFIX) {
     status: (kind: NocDeviceKind, id: string) => `${prefix}:status:${kind}:${id}`,
     poller: `${prefix}:poller`,
     counters: (routerId: string) => `${prefix}:counters:${routerId}`,
+    liveRequest: `${prefix}:live:request`,
+    liveSample: (subscriptionId: string) => `${prefix}:live:sample:${subscriptionId}`,
   };
 }
 
@@ -220,4 +225,62 @@ export function opticalResolution(fromMs: number, toMs: number): NocResolution {
 /** Traffic: mentah <= 2 hari, selebihnya dari agregat per jam (traffic_hourly). */
 export function trafficResolution(fromMs: number, toMs: number): "raw" | "1h" {
   return toMs - fromMs <= NOC_RAW_MAX_MS ? "raw" : "1h";
+}
+
+// ---------------------------------------------------------------------------
+// Traffic live (SSE): sampel on-demand lewat Valkey pub/sub
+// ---------------------------------------------------------------------------
+
+/** Selang antar sampel yang dikirim ke browser (ms). */
+export const LIVE_TRAFFIC_INTERVAL_MS = 3000;
+/** Satu aliran live berhenti sendiri setelah ini (ms). */
+export const LIVE_TRAFFIC_MAX_DURATION_MS = 5 * 60_000;
+/** Aliran live bersamaan per pengguna. */
+export const LIVE_TRAFFIC_MAX_STREAMS_PER_USER = 3;
+/** Aliran live bersamaan di seluruh server (melindungi koneksi Valkey & router). */
+export const LIVE_TRAFFIC_MAX_STREAMS_TOTAL = 30;
+
+/** Permintaan API ke poller (publish ke nocKeys().liveRequest). */
+export interface LiveTrafficRequest {
+  subscriptionId: string;
+}
+
+/** Jawaban poller (publish ke nocKeys().liveSample(subscriptionId)). Arah dari sisi pelanggan. */
+export interface LiveTrafficSample {
+  subscriptionId: string;
+  /** Waktu bacaan (ISO). */
+  at: string;
+  /** Download pelanggan (bps); null = belum ada pembanding (bacaan pertama) / sesi baru. */
+  rxBps: number | null;
+  /** Upload pelanggan (bps). */
+  txBps: number | null;
+  online: boolean;
+  ipAddress: string | null;
+}
+
+export function parseLiveTrafficRequest(raw: string): LiveTrafficRequest | null {
+  try {
+    const v = JSON.parse(raw) as Partial<LiveTrafficRequest> | null;
+    return v && typeof v.subscriptionId === "string" && /^[0-9a-f-]{36}$/i.test(v.subscriptionId) ? { subscriptionId: v.subscriptionId } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseLiveTrafficSample(raw: string): LiveTrafficSample | null {
+  try {
+    const v = JSON.parse(raw) as Partial<LiveTrafficSample> | null;
+    if (!v || typeof v.subscriptionId !== "string" || typeof v.at !== "string" || typeof v.online !== "boolean") return null;
+    const bps = (n: unknown) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? n : null);
+    return {
+      subscriptionId: v.subscriptionId,
+      at: v.at,
+      rxBps: bps(v.rxBps),
+      txBps: bps(v.txBps),
+      online: v.online,
+      ipAddress: typeof v.ipAddress === "string" ? v.ipAddress : null,
+    };
+  } catch {
+    return null;
+  }
 }

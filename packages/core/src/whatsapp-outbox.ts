@@ -17,6 +17,19 @@ export const OUTBOX_STATUSES = [
   "cancelled",
 ] as const;
 export type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
+export type OutboxChannel = "waha" | "manual";
+
+/** Label status untuk log pesan di UI. */
+export const OUTBOX_STATUS_LABELS: Record<OutboxStatus, string> = {
+  queued: "Antre",
+  held: "Ditahan",
+  sending: "Sedang dikirim",
+  sent: "Terkirim",
+  failed: "Gagal",
+  manual_pending: "Menunggu kirim manual",
+  manual_done: "Terkirim manual",
+  cancelled: "Dibatalkan",
+};
 
 /** Percobaan kirim maksimum sebelum pesan ditandai gagal. */
 export const OUTBOX_MAX_ATTEMPTS = 5;
@@ -208,4 +221,78 @@ export function evaluateSendGate(input: SendGateInput): SendGate {
 
   if (input.nextSendAt && input.nextSendAt.getTime() > now.getTime()) return { action: "wait", until: input.nextSendAt };
   return { action: "send", remainingQuota: remaining };
+}
+
+// ---------------------------------------------------------------------------
+// Pesan baru & aksi manusia (dipakai API dan UI)
+// ---------------------------------------------------------------------------
+
+export interface InitialOutboxInput {
+  /** auto = antre dikirim worker via WAHA, manual = dikirim manusia lewat wa.me / salin teks. */
+  mode: "auto" | "manual";
+  autoEnabled: boolean;
+  wahaConfigured: boolean;
+  wahaProblem?: string;
+}
+
+/**
+ * Status awal pesan baru. Pesan otomatis langsung "held" (dengan alasan) bila kirim otomatis
+ * dimatikan atau WAHA belum dikonfigurasi, supaya UI langsung menunjukkan kenapa pesan belum
+ * terkirim; worker melepasnya ke "queued" begitu syaratnya terpenuhi.
+ */
+export function initialOutboxState(input: InitialOutboxInput): { channel: OutboxChannel; status: OutboxStatus; holdReason: string | null } {
+  if (input.mode === "manual") return { channel: "manual", status: "manual_pending", holdReason: null };
+  if (!input.autoEnabled) return { channel: "waha", status: "held", holdReason: holdReasonMessage("auto_disabled") };
+  if (!input.wahaConfigured) {
+    return { channel: "waha", status: "held", holdReason: holdReasonMessage("waha_not_configured", { wahaProblem: input.wahaProblem }) };
+  }
+  return { channel: "waha", status: "queued", holdReason: null };
+}
+
+export type OutboxAction = "retry" | "cancel" | "markSent";
+
+/**
+ * Aksi yang boleh dilakukan pada pesan:
+ * - retry: pesan WAHA yang gagal / dibatalkan diantrekan lagi (percobaan dihitung ulang dari nol);
+ * - cancel: pesan yang belum terkirim (antre, ditahan, menunggu kirim manual, gagal);
+ * - markSent: pesan sudah dikirim manusia (manual, atau pesan WAHA yang akhirnya dikirim manual).
+ * Pesan "sending" tidak bisa diubah: worker sedang memanggil WAHA.
+ */
+export function outboxActionAllowed(action: OutboxAction, msg: { status: OutboxStatus; channel: OutboxChannel }): boolean {
+  switch (action) {
+    case "retry":
+      return msg.channel === "waha" && (msg.status === "failed" || msg.status === "cancelled");
+    case "cancel":
+      return msg.status === "queued" || msg.status === "held" || msg.status === "manual_pending" || msg.status === "failed";
+    case "markSent":
+      return msg.status === "manual_pending" || msg.status === "queued" || msg.status === "held" || msg.status === "failed";
+  }
+}
+
+/** Status asal yang diizinkan untuk sebuah aksi di kanal mana pun (untuk klausa WHERE yang atomik). */
+export function outboxActionStatuses(action: OutboxAction): OutboxStatus[] {
+  return OUTBOX_STATUSES.filter(
+    (status) => outboxActionAllowed(action, { status, channel: "waha" }) || outboxActionAllowed(action, { status, channel: "manual" }),
+  );
+}
+
+/** Ack WAHA: -1 gagal, 0 pending, 1 terkirim ke server, 2 diterima perangkat, 3 dibaca, 4 diputar. */
+export const ACK_LABELS: Record<number, string> = {
+  [-1]: "Gagal di WhatsApp",
+  0: "Menunggu",
+  1: "Terkirim ke server",
+  2: "Diterima",
+  3: "Dibaca",
+  4: "Diputar",
+};
+
+/**
+ * Ack baru setelah event webhook. Event bisa datang tidak berurutan, jadi ack hanya naik
+ * (dibaca tidak turun jadi diterima). Ack gagal (-1) hanya berlaku bila pesan belum diterima.
+ */
+export function nextAck(current: number | null | undefined, incoming: number): number {
+  if (current === null || current === undefined) return incoming;
+  if (incoming === -1) return current >= 2 ? current : -1;
+  if (current === -1) return incoming >= 2 ? incoming : -1;
+  return Math.max(current, incoming);
 }

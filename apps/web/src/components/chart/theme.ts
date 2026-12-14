@@ -83,3 +83,7 @@ export const BASE_OPTION = {
 
 export const AXIS_LINE = { lineStyle: { color: CHART_COLORS.axis } };
 export const SPLIT_LINE = { lineStyle: { color: CHART_COLORS.grid } };
+
+/** Escape teks dinamis (nama paket/area dll.) sebelum dimasukkan ke formatter tooltip ECharts, karena tooltip dirender sebagai HTML. */
+export const escapeHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");

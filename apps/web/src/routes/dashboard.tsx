@@ -10,7 +10,7 @@ import { AlertTriangle, Banknote, Boxes, ClipboardCheck, LifeBuoy, RadioTower, T
 import type { ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import { Chart } from "../components/chart/chart";
-import { AXIS_LINE, CHART_COLORS, fmtMonth, fmtNumber, fmtRupiah, fmtRupiahShort, SPLIT_LINE } from "../components/chart/theme";
+import { AXIS_LINE, CHART_COLORS, escapeHtml, fmtMonth, fmtNumber, fmtRupiah, fmtRupiahShort, SPLIT_LINE } from "../components/chart/theme";
 import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
 import { dashboardQuery, meQuery, ticketSummaryQuery } from "../lib/queries";
 import type { Dashboard, StaffRole } from "../lib/types";
@@ -64,7 +64,7 @@ function revenueOption(d: Dashboard) {
     tooltip: {
       formatter: (params: Array<{ axisValueLabel: string; marker: string; seriesName: string; value: number }>) => {
         const total = params.reduce((s, p) => s + p.value, 0);
-        return `${params[0]!.axisValueLabel}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtRupiah(p.value)}`).join("<br/>")}<br/><b>Total: ${fmtRupiah(total)}</b>`;
+        return `${escapeHtml(params[0]!.axisValueLabel)}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtRupiah(p.value)}`).join("<br/>")}<br/><b>Total: ${fmtRupiah(total)}</b>`;
       },
     },
     xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
@@ -83,7 +83,7 @@ function mrrOption(d: Dashboard) {
       axisPointer: { type: "shadow" },
       formatter: (p: Array<{ dataIndex: number }>) => {
         const item = pk[p[0]!.dataIndex]!;
-        return `${item.name}<br/>${fmtNumber(item.subscriptions)} pelanggan × ${fmtRupiah(item.price)}<br/><b>${fmtRupiah(item.amount)}</b>`;
+        return `${escapeHtml(item.name)}<br/>${fmtNumber(item.subscriptions)} pelanggan × ${fmtRupiah(item.price)}<br/><b>${fmtRupiah(item.amount)}</b>`;
       },
     },
     xAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
@@ -103,7 +103,7 @@ function ponOption(d: Dashboard) {
       axisPointer: { type: "shadow" },
       formatter: (p: Array<{ dataIndex: number }>) => {
         const x = pon[p[0]!.dataIndex]!;
-        return `${x.name}${x.portCode ? ` (${x.portCode})` : ""}<br/>${fmtNumber(x.used)} / ${fmtNumber(x.capacity)} pelanggan (${fmtNumber(x.percent)}%)`;
+        return `${escapeHtml(x.name)}${x.portCode ? ` (${escapeHtml(x.portCode)})` : ""}<br/>${fmtNumber(x.used)} / ${fmtNumber(x.capacity)} pelanggan (${fmtNumber(x.percent)}%)`;
       },
     },
     xAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: SPLIT_LINE },
@@ -136,7 +136,7 @@ function overdueOption(d: Dashboard) {
       axisPointer: { type: "shadow" },
       formatter: (p: Array<{ dataIndex: number }>) => {
         const x = b[p[0]!.dataIndex]!;
-        return `${x.label}<br/>${fmtNumber(x.count)} layanan · ${fmtRupiah(x.amount)}`;
+        return `${escapeHtml(x.label)}<br/>${fmtNumber(x.count)} layanan · ${fmtRupiah(x.amount)}`;
       },
     },
     xAxis: { type: "category", data: b.map((x) => x.label), axisLine: AXIS_LINE, axisTick: { show: false } },

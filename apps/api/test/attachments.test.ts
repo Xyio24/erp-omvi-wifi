@@ -27,11 +27,12 @@ import { randomUUID } from "node:crypto";
 import { readdir, readFile, rm, unlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
 import { env, webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
+import { storage } from "../src/lib/attachments";
 import type { StaffRole } from "../src/types";
 
 const ORIGIN = webOrigins[0]!;
@@ -535,5 +536,74 @@ describe("lampiran: pemilik dihapus", () => {
 
     // lampiran pemilik lain tidak tersentuh
     expect(await j(teknisi.get(`/api/attachments?ownerType=rk&ownerId=${ids.rk}`))).toEqual(otherBefore);
+  });
+
+  /** ODP uji baru tanpa port RK (cukup sebagai pemilik lampiran). */
+  async function newOdp(code: string) {
+    const [odp] = await db.insert(odps).values({ code }).returning();
+    return odp!;
+  }
+
+  /** Tunggu sampai minimal `n` koneksi di database uji sedang menunggu lock milik koneksi lain. */
+  async function waitForLockWaiters(n: number): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      const { rows } = await pool.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0",
+      );
+      if (rows[0]!.n >= n) return;
+      if (Date.now() > deadline) throw new Error(`Timeout: hanya ${rows[0]!.n} dari ${n} koneksi yang menunggu lock`);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+
+  it("ODP terhapus saat file upload sedang ditulis: upload 404, tanpa lampiran & file yatim", async () => {
+    const odp = await newOdp("ABC 1.1.1.2.2");
+    const filesBefore = await storedFiles();
+    const realPut = storage.put.bind(storage);
+    // Admin menghapus ODP tepat di antara cek pemilik dan insert lampiran
+    const put = vi.spyOn(storage, "put").mockImplementation(async (data, meta) => {
+      expect((await admin.del(`/api/topology/odps/${odp.id}`)).status).toBe(204);
+      return realPut(data, meta);
+    });
+    try {
+      const res = await teknisi.upload({ ownerType: "odp", ownerId: odp.id, kind: "install_far", file: { data: JPEG, name: "a.jpg", type: "image/jpeg" } });
+      expect(put).toHaveBeenCalledOnce();
+      expect(res.status).toBe(404);
+      expect((await j(res)).error).toBe("ODP tidak ditemukan");
+    } finally {
+      put.mockRestore();
+    }
+    expect(await db.select().from(attachments).where(eq(attachments.ownerId, odp.id))).toEqual([]);
+    expect(await storedFiles()).toEqual(filesBefore);
+  });
+
+  it("hapus ODP yang bersamaan dengan upload menunggu upload commit, lalu ikut menghapus lampiran barunya", async () => {
+    const odp = await newOdp("ABC 1.1.1.2.3");
+    const filesBefore = await storedFiles();
+    // Tahan upload di tengah transaksinya: insert lampiran menunggu kunci tabel ini dilepas
+    const blocker = await pool.connect();
+    let upload: Promise<Response> | undefined;
+    let removal: Promise<Response> | undefined;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("LOCK TABLE attachments IN SHARE MODE");
+      upload = teknisi.upload({ ownerType: "odp", ownerId: odp.id, kind: "install_far", file: { data: JPEG, name: "a.jpg", type: "image/jpeg" } });
+      await waitForLockWaiters(1);
+      removal = admin.del(`/api/topology/odps/${odp.id}`);
+      await waitForLockWaiters(2);
+      await blocker.query("COMMIT");
+
+      const [up, del] = await Promise.all([upload, removal]);
+      expect(up.status).toBe(201);
+      expect(del.status).toBe(204);
+    } finally {
+      await blocker.query("ROLLBACK").catch(() => undefined);
+      blocker.release();
+      await Promise.allSettled([upload, removal]);
+    }
+    expect(await db.select().from(odps).where(eq(odps.id, odp.id))).toEqual([]);
+    expect(await db.select().from(attachments).where(eq(attachments.ownerId, odp.id))).toEqual([]);
+    expect(await storedFiles()).toEqual(filesBefore);
   });
 });

@@ -39,6 +39,7 @@ import {
   rks,
   user as userTable,
   workOrders,
+  type DbOrTx,
 } from "@omvi/db";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -135,10 +136,18 @@ async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId:
   }
 }
 
-async function ownerExists(ownerType: AttachmentOwnerType, ownerId: string): Promise<boolean> {
+/**
+ * Pastikan pemilik lampiran ada. Dengan `tx` (transaksi insert lampiran), baris pemilik dikunci
+ * FOR KEY SHARE sampai commit: hapus pemilik yang berjalan bersamaan menunggu upload selesai lalu
+ * ikut menghapus lampiran barunya (removeOwnerAttachments), atau pemilik sudah terhapus sehingga
+ * upload dijawab 404. Tanpa kunci ini lampiran bisa menempel ke pemilik yang sudah dihapus (yatim).
+ * Kunci KEY SHARE tidak menghalangi UPDATE biasa pada pemilik.
+ */
+async function assertOwnerExists(ownerType: AttachmentOwnerType, ownerId: string, tx?: DbOrTx): Promise<void> {
   const table = OWNER_TABLES[ownerType];
-  const rows = await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId)).limit(1);
-  return rows.length > 0;
+  const query = (tx ?? db).select({ id: table.id }).from(table).where(eq(table.id, ownerId)).limit(1);
+  const rows = await (tx ? query.for("key share") : query);
+  if (rows.length === 0) throw new HTTPException(404, { message: `${ATTACHMENT_OWNERS[ownerType].label} tidak ditemukan` });
 }
 
 /**
@@ -204,13 +213,13 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       const data = new Uint8Array(await file.arrayBuffer());
       const type = detectFileType(data);
       if (!type) throw new HTTPException(415, { message: `Jenis file tidak didukung. Gunakan ${uploadTypesLabel()}.` });
-      if (!(await ownerExists(ownerType, ownerId))) {
-        throw new HTTPException(404, { message: `${ATTACHMENT_OWNERS[ownerType].label} tidak ditemukan` });
-      }
+      // Cek awal supaya file tidak ditulis untuk pemilik yang tidak ada; dicek ulang dengan kunci di transaksi
+      await assertOwnerExists(ownerType, ownerId);
 
       const stored = await storage.put(data, { ext: type.ext, contentType: type.mime });
       try {
         const row = await db.transaction(async (tx) => {
+          await assertOwnerExists(ownerType, ownerId, tx);
           const [created] = await tx
             .insert(attachments)
             .values({ ownerType, ownerId, kind, storageKey: stored.key, mimeType: type.mime, sizeBytes: stored.size, uploadedBy: user.id })

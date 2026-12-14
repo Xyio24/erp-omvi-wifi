@@ -11,6 +11,7 @@ import {
 } from "./command";
 import { DryRunExecutor } from "./dry-run";
 import { RouterOsArgumentError } from "./errors";
+import { GuardedExecutor, type WriteRateLimiter } from "./safety";
 import { HotspotUserApi } from "./hotspot";
 import { InterfaceApi } from "./interfaces";
 import { isolatePppUser, restorePppUser, type ProfileChangeResult } from "./isolation";
@@ -18,6 +19,8 @@ import { PppActiveApi, PppProfileApi, PppSecretApi } from "./ppp";
 import { SystemApi } from "./system";
 
 export class MikrotikApi {
+  /** Executor yang sudah dibungkus lapisan pengaman tulis (safety.ts); semua API di bawah memakainya. */
+  readonly executor: RouterOsExecutor;
   readonly pppSecret: PppSecretApi;
   readonly pppActive: PppActiveApi;
   readonly pppProfile: PppProfileApi;
@@ -25,7 +28,10 @@ export class MikrotikApi {
   readonly system: SystemApi;
   readonly hotspotUser: HotspotUserApi;
 
-  constructor(readonly executor: RouterOsExecutor) {
+  constructor(executor: RouterOsExecutor, options: { rateLimiter?: WriteRateLimiter } = {}) {
+    // Perintah tulis di luar daftar putih ditolak di sini, apa pun executor-nya (live, dry-run, tes)
+    this.executor = executor instanceof GuardedExecutor ? executor : new GuardedExecutor(executor, options);
+    executor = this.executor;
     this.pppSecret = new PppSecretApi(executor);
     this.pppActive = new PppActiveApi(executor);
     this.pppProfile = new PppProfileApi(executor);
@@ -102,6 +108,8 @@ export interface MikrotikRunOptions {
    * (perintah tulis tetap hanya dicatat). Default false: tidak ada koneksi sama sekali.
    */
   readFromRouter?: boolean;
+  /** Batas laju tulis per router (mode live); gunakan satu instance per router. */
+  rateLimiter?: WriteRateLimiter;
 }
 
 export interface MikrotikRunResult<T> {
@@ -139,6 +147,7 @@ export async function runMikrotik<T>(
   if (mode !== "live") throw new RouterOsArgumentError(`Mode MikroTik tidak dikenal: ${String(mode)}`);
   return withClient(connection, async (client) => {
     const recorder = new WriteRecorder(client);
-    return { mode, result: await fn(new MikrotikApi(recorder)), writes: [...recorder.writes] };
+    const api = new MikrotikApi(recorder, options.rateLimiter ? { rateLimiter: options.rateLimiter } : {});
+    return { mode, result: await fn(api), writes: [...recorder.writes] };
   });
 }

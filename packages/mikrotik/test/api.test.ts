@@ -4,6 +4,7 @@ import {
   pppoeInterfaceName,
   RouterOsArgumentError,
   RouterOsDisconnectedError,
+  RouterOsSafetyError,
   RouterOsTrapError,
   withRouterOs,
 } from "../src";
@@ -27,7 +28,6 @@ describe("pppSecret", () => {
       password: "sandi-uji-001",
       profile: "PAKET-10M",
       comment: "Pelanggan Contoh",
-      remoteAddress: "192.0.2.21",
     });
     expect(id).toMatch(/^\*[0-9A-F]+$/);
     expect(sim.secret("PLG-001")).toMatchObject({ password: "sandi-uji-001", service: "pppoe", profile: "PAKET-10M" });
@@ -39,7 +39,7 @@ describe("pppSecret", () => {
       service: "pppoe",
       profile: "PAKET-10M",
       localAddress: null,
-      remoteAddress: "192.0.2.21",
+      remoteAddress: null,
       callerId: null,
       disabled: false,
       comment: "Pelanggan Contoh",
@@ -110,25 +110,26 @@ describe("pppSecret", () => {
     expect(sim.secret("PLG-007")?.disabled).toBe("false");
   });
 
-  it("ganti nama lewat set", async () => {
+  it("ganti nama dan ubah alamat secret ditolak lapisan pengaman (router tidak berubah)", async () => {
     const { sim, api } = await setup();
     sim.addSecret({ name: "PLG-008" });
-    expect(await api.pppSecret.set("PLG-008", { name: "PLG-008B" })).toBe(true);
-    expect(sim.secret("PLG-008")).toBeUndefined();
-    expect(sim.secret("PLG-008B")).toBeDefined();
+    expect(await settle(api.pppSecret.set("PLG-008", { name: "PLG-008B" }))).toBeInstanceOf(RouterOsSafetyError);
+    expect(await settle(api.pppSecret.set("PLG-008", { remoteAddress: "192.0.2.21" }))).toBeInstanceOf(RouterOsSafetyError);
+    expect(await settle(api.pppSecret.add({ name: "PLG-008C", password: "x-uji", profile: "PAKET-10M", localAddress: "192.0.2.1" }))).toBeInstanceOf(RouterOsSafetyError);
+    expect(sim.secret("PLG-008")).toBeDefined();
+    expect(sim.secret("PLG-008B")).toBeUndefined();
+    expect(sim.secret("PLG-008C")).toBeUndefined();
+    expect(sim.secret("PLG-008")?.["remote-address"]).toBeUndefined();
   });
 
-  it("disable / enable / remove", async () => {
+  it("disable / enable (secret tidak pernah dihapus)", async () => {
     const { sim, api } = await setup();
     sim.addSecret({ name: "PLG-009" });
     expect(await api.pppSecret.disable("PLG-009")).toBe(true);
     expect((await api.pppSecret.get("PLG-009"))?.disabled).toBe(true);
     expect(await api.pppSecret.enable("PLG-009")).toBe(true);
     expect(sim.secret("PLG-009")?.disabled).toBe("false");
-    expect(await api.pppSecret.remove("PLG-009")).toBe(true);
-    expect(sim.secret("PLG-009")).toBeUndefined();
-
-    expect(await api.pppSecret.remove("PLG-009")).toBe(false);
+    expect(sim.secret("PLG-009")).toBeDefined();
     expect(await api.pppSecret.enable("TIDAK-ADA")).toBe(false);
     expect(await api.pppSecret.disable("TIDAK-ADA")).toBe(false);
   });
@@ -137,7 +138,7 @@ describe("pppSecret", () => {
     const { sim, api } = await setup();
     sim.addSecret({ name: "PLG-010" });
     sim.addSecret({ name: "PLG-011" });
-    expect(await api.pppSecret.remove("PLG-010,PLG-011")).toBe(false);
+    expect(await api.pppSecret.disable("PLG-010,PLG-011")).toBe(false);
     expect(await api.pppSecret.disable("PLG-010,PLG-011")).toBe(false);
     expect(sim.items("/ppp/secret").map((s) => [s.name, s.disabled])).toEqual([
       ["PLG-010", "false"],

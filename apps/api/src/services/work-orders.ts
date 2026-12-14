@@ -298,6 +298,8 @@ export async function resolveWorkOrder(tx: DbOrTx, type: WoType, input: Record<s
 
     case "psb": {
       const p = input as WoPayload<"psb">;
+      // Kunci layanan supaya dua WO PSB yang dibuat bersamaan tidak sama-sama lolos cek duplikat
+      await tx.execute(sql`select id from subscriptions where id = ${p.subscriptionId} for update`);
       const s = await loadSubscriptionRef(tx, p.subscriptionId);
       if (s.status !== "pending_install") throw new HTTPException(409, { message: "WO PSB hanya untuk layanan berstatus Menunggu pasang" });
       const dup = await openWorkOrderWhere(tx, "psb", sql`${workOrders.subscriptionId} = ${s.id}`, exceptId);

@@ -993,6 +993,26 @@ describe("konversi lead -> PSB", () => {
     expect(wrong.status).toBe(409);
     expect((await j(wrong)).error).toContain("Menunggu pasang");
   });
+
+  it("dua WO PSB serentak untuk layanan yang sama: hanya satu yang jadi", async () => {
+    // Layanan menunggu pasang tanpa port ODP (semua port uji sudah terpakai oleh skenario lain)
+    const [cu] = await db.insert(customers).values({ code: "TSTWO-06", name: "Pelanggan Contoh WO 6", phone: "6281200000106" }).returning();
+    madeCustomers.add(cu!.id);
+    const [sub] = await db
+      .insert(subscriptions)
+      .values({ customerId: cu!.id, packageId: pkg15, status: "pending_install", pppoeUsername: "uji-wo-6" })
+      .returning();
+    const c = { customerId: cu!.id, subscriptionId: sub!.id };
+    const results = await Promise.all([
+      post(admin, "/api/work-orders", { type: "psb", payload: { subscriptionId: c.subscriptionId } }),
+      post(admin, "/api/work-orders", { type: "psb", payload: { subscriptionId: c.subscriptionId } }),
+    ]);
+    const created = results.filter((r) => r.status === 201);
+    for (const r of created) madeWo.push((await j(r.clone())).id);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const rows = await db.select({ id: workOrders.id }).from(workOrders).where(eq(workOrders.subscriptionId, c.subscriptionId));
+    expect(rows).toHaveLength(1);
+  });
 });
 
 describe("dispatch ke grup teknisi & pengaturan work_orders", () => {

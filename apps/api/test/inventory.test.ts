@@ -326,6 +326,43 @@ describe("inventaris: consumeMaterials & returnMaterials", () => {
     expect(byWo.items.every((m: { refCode: string }) => m.refCode === "WO-UJI-INV-0001")).toBe(true);
   });
 
+  it("barang kembali tidak boleh melebihi yang dibawa teknisi / work order", async () => {
+    const item = await createItem(admin, { name: "Barang Uji Kembali", unit: "m", openingQty: 100 });
+    const conflict = (e: unknown) => e instanceof HTTPException && e.status === 409;
+
+    await db.transaction((tx) => consumeMaterials(tx, { workOrderId, staffId: teknisiStaffId, lines: [{ itemId: item.id, qty: 10 }] }));
+    expect(await balanceOf(item.id)).toBe(90);
+
+    // Lebih dari yang dikeluarkan -> ditolak, saldo tidak berubah
+    await expect(
+      db.transaction((tx) => returnMaterials(tx, { workOrderId, staffId: teknisiStaffId, lines: [{ itemId: item.id, qty: 50 }] })),
+    ).rejects.toSatisfy(conflict);
+    expect(await balanceOf(item.id)).toBe(90);
+
+    // Pengembalian sah, lalu pengulangan yang sama ditolak (tidak idempoten tanpa batas)
+    await db.transaction((tx) => returnMaterials(tx, { workOrderId, staffId: teknisiStaffId, lines: [{ itemId: item.id, qty: 4 }] }));
+    await db.transaction((tx) => returnMaterials(tx, { workOrderId, staffId: teknisiStaffId, lines: [{ itemId: item.id, qty: 6 }] }));
+    expect(await balanceOf(item.id)).toBe(100);
+    await expect(
+      db.transaction((tx) => returnMaterials(tx, { workOrderId, staffId: teknisiStaffId, lines: [{ itemId: item.id, qty: 0.5 }] })),
+    ).rejects.toSatisfy(conflict);
+
+    // Lewat API manual: teknisi tanpa kiriman tidak bisa "mengembalikan" barang
+    const manual = await admin("/api/inventory/movements", { method: "POST", body: { itemId: item.id, type: "return", qty: 5, staffId: teknisiStaffId } });
+    expect(manual.status).toBe(409);
+    expect(await manual.text()).toContain("melebihi");
+    expect(await balanceOf(item.id)).toBe(100);
+
+    // Tanpa teknisi, dibatasi oleh work order
+    await expect(
+      db.transaction((tx) => returnMaterials(tx, { workOrderId, lines: [{ itemId: item.id, qty: 1 }] })),
+    ).rejects.toSatisfy(conflict);
+
+    // Barang yang dibawa tampil nol, bukan minus
+    const mine = await j(teknisi("/api/inventory/my-items"));
+    expect(mine.items.find((i: { itemId: string }) => i.itemId === item.id)).toMatchObject({ issued: 10, returned: 10, outstanding: 0 });
+  });
+
   it("work order tidak dikenal ditolak", async () => {
     const item = await createItem(admin, { name: "Barang Uji WO", unit: "pcs", openingQty: 1 });
     await expect(

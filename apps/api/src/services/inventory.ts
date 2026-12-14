@@ -17,6 +17,7 @@
  */
 import {
   assertOnuTransition,
+  assertReturnWithinOutstanding,
   assertSufficientStock,
   formatAssetCode,
   mergeMaterialLines,
@@ -135,6 +136,8 @@ export async function recordStockMovements(
     }
   }
 
+  await assertReturnsWithinOutstanding(tx, inputs, itemById);
+
   const createdBy = opts.c?.get("user").id ?? null;
   const rows = await tx
     .insert(stockMovements)
@@ -158,6 +161,51 @@ export async function recordStockMovements(
     await auditInTx(tx, opts, { action: `stock.${row.type}`, entityType: "item", entityId: row.itemId, after: row });
   }
   return rows;
+}
+
+/**
+ * Barang kembali dibatasi oleh yang pernah keluar dan belum kembali. Cakupan dipilih dari yang
+ * paling spesifik: teknisi, lalu work order, lalu pelanggan. Baris barang dikunci oleh pemanggil
+ * (recordStockMovements) sehingga dua pengembalian paralel tidak bisa sama-sama lolos.
+ */
+async function assertReturnsWithinOutstanding(
+  tx: DbOrTx,
+  inputs: readonly StockMovementInput[],
+  itemById: ReadonlyMap<string, { name: string; unit: string | null }>,
+): Promise<void> {
+  const wanted = new Map<string, { input: StockMovementInput; qty: number; label: string; scope: ReturnType<typeof sql> }>();
+  for (const m of inputs) {
+    if (m.type !== "return") continue;
+    let key: string;
+    let label: string;
+    let scope: ReturnType<typeof sql>;
+    if (m.staffId) {
+      key = `s:${m.staffId}`;
+      label = "teknisi ini";
+      scope = sql`staff_id = ${m.staffId}::uuid`;
+    } else if (m.refType === "work_order" && m.refId) {
+      key = `w:${m.refId}`;
+      label = "di work order ini";
+      scope = sql`ref_type = 'work_order' and ref_id = ${m.refId}::uuid`;
+    } else if (m.customerId) {
+      key = `c:${m.customerId}`;
+      label = "pelanggan ini";
+      scope = sql`customer_id = ${m.customerId}::uuid`;
+    } else {
+      continue;
+    }
+    const k = `${m.itemId}|${key}`;
+    const cur = wanted.get(k);
+    wanted.set(k, { input: m, qty: roundQty((cur?.qty ?? 0) + m.qty), label, scope });
+  }
+  for (const { input, qty, label, scope } of wanted.values()) {
+    const { rows } = await tx.execute<{ outstanding: number }>(
+      sql`select coalesce(sum(case type when 'out' then qty when 'return' then -qty else 0 end), 0)::float8 as outstanding
+          from stock_movements where item_id = ${input.itemId}::uuid and ${scope}`,
+    );
+    const outstanding = Number(rows[0]?.outstanding ?? 0);
+    rule(() => assertReturnWithinOutstanding(itemById.get(input.itemId)!, outstanding, qty, label), 409);
+  }
 }
 
 export interface WorkOrderMaterialsInput {

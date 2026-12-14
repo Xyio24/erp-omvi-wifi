@@ -73,6 +73,26 @@ export function assertSufficientStock(item: { name: string; unit?: string | null
   }
 }
 
+/**
+ * Barang kembali tidak boleh melebihi yang masih dibawa (keluar dikurangi sudah kembali) pada
+ * cakupan yang sama (teknisi, work order, atau pelanggan). Penambahan stok tanpa asal-usul hanya
+ * boleh lewat penyesuaian yang beralasan.
+ */
+export function assertReturnWithinOutstanding(
+  item: { name: string; unit?: string | null },
+  outstanding: number,
+  returning: number,
+  scopeLabel: string,
+): void {
+  if (returning <= 0) return;
+  if (roundQty(outstanding - returning) < 0) {
+    const unit = item.unit ? ` ${item.unit}` : "";
+    throw new Error(
+      `Pengembalian ${item.name} melebihi yang dibawa ${scopeLabel}: sisa ${formatQty(Math.max(outstanding, 0))}${unit}, dikembalikan ${formatQty(returning)}${unit}`,
+    );
+  }
+}
+
 /** 12.5 -> "12,5" (format angka Indonesia, maksimal 3 desimal). */
 export function formatQty(n: number): string {
   return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 3 }).format(roundQty(n));

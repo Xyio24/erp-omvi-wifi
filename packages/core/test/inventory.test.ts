@@ -4,6 +4,7 @@ import {
   allowedPurchaseTransitions,
   assertOnuTransition,
   assertPurchaseTransition,
+  assertReturnWithinOutstanding,
   assertSufficientStock,
   canReceivePurchase,
   canTransitionOnu,
@@ -60,6 +61,16 @@ describe("mutasi stok", () => {
     );
     // saldo 0.3 dari 0.1 + 0.2 tidak boleh gagal karena galat floating point
     expect(() => assertSufficientStock({ name: "X" }, 0.1 + 0.2, 0.3)).not.toThrow();
+  });
+
+  it("barang kembali tidak boleh melebihi yang dibawa", () => {
+    const item = { name: "Kabel Drop", unit: "m" };
+    expect(() => assertReturnWithinOutstanding(item, 10, 10, "teknisi ini")).not.toThrow();
+    expect(() => assertReturnWithinOutstanding(item, 10, 10.5, "teknisi ini")).toThrow(
+      "Pengembalian Kabel Drop melebihi yang dibawa teknisi ini: sisa 10 m, dikembalikan 10,5 m",
+    );
+    expect(() => assertReturnWithinOutstanding(item, -2, 1, "teknisi ini")).toThrow("sisa 0 m");
+    expect(() => assertReturnWithinOutstanding(item, 0.1 + 0.2, 0.3, "x")).not.toThrow();
   });
 
   it("status saldo & stok menipis", () => {

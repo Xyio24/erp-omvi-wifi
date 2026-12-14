@@ -55,7 +55,7 @@ import {
 } from "@omvi/db/schema";
 import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { z, ZodError } from "zod";
+import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
 import { LATLNG } from "../lib/geo-sql";
@@ -160,7 +160,8 @@ type WoFilter = z.infer<typeof FilterQuery>;
 /** Validasi payload/submission per jenis; path error diberi awalan nama isian (payload.areaId, ...). */
 function parseFor<S extends z.ZodType>(schema: S, raw: unknown, prefix: string): z.output<S> {
   const r = schema.safeParse(raw);
-  if (!r.success) throw new ZodError(r.error.issues.map((i) => ({ ...i, path: [prefix, ...i.path] })));
+  // ZodRealError (turunan Error) supaya ditangkap onError Hono; ZodError biasa bukan Error
+  if (!r.success) throw new z.ZodRealError(r.error.issues.map((i) => ({ ...i, path: [prefix, ...i.path] })));
   return r.data;
 }
 

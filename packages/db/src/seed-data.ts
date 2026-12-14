@@ -2,7 +2,12 @@
  * Seed data referensi. Idempoten: baris yang sudah ada TIDAK ditimpa,
  * jadi perubahan dari menu Pengaturan/Template Pesan aman saat seed dijalankan ulang.
  */
-import { DEFAULT_COVERAGE_SETTINGS, DEFAULT_CUSTOMER_ID_STRATEGY, DEFAULT_MESSAGE_TEMPLATES } from "@omvi/core";
+import {
+  DEFAULT_COVERAGE_SETTINGS,
+  DEFAULT_CUSTOMER_ID_STRATEGY,
+  DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_WORK_ORDER_SETTINGS,
+} from "@omvi/core";
 import type { Db } from "./index";
 import { cashAccounts, cashCategories, messageTemplates, ontModels, packages, settings, waTargets } from "./schema";
 
@@ -78,6 +83,8 @@ const SETTINGS: Record<string, unknown> = {
   whatsapp: { autoEnabled: false, minDelaySec: 5, maxDelaySec: 20, dailyLimit: 200 },
   /** Cek coverage lead: radius maksimum ke ODP (meter) & jumlah kandidat ODP. */
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
+  /** Work order: grup WA teknisi tujuan dispatch & kirim otomatis saat WO ditugaskan. */
+  work_orders: { ...DEFAULT_WORK_ORDER_SETTINGS },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

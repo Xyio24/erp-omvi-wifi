@@ -56,6 +56,11 @@ export const SETTING_SCHEMAS = {
     maxDistanceM: z.number().int().min(10).max(5000),
     maxResults: z.number().int().min(1).max(20),
   }),
+  /** Work order: grup WA teknisi (kunci di menu Pesan WhatsApp › Grup tujuan) & kirim otomatis saat ditugaskan. */
+  work_orders: z.object({
+    technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
+    dispatchOnAssign: z.boolean(),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;

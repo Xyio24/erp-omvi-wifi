@@ -53,6 +53,8 @@ apps/worker       Worker latar (BullMQ di Valkey)    → antrean WhatsApp via WA
 packages/core     Aturan bisnis murni + unit test: kode topologi, ID pelanggan, jatuh tempo,
                   isolir, parser koordinat/Plus Code, template pesan, uang, tanggal
 packages/db       Skema Drizzle, migrasi SQL (PostGIS/Timescale), seed
+packages/mikrotik Driver MikroTik RouterOS API (TLS + pin sidik jari, PPPoE, isolir, traffic;
+                  default dry-run) + simulator RouterOS untuk tes
 packages/waha     Klien WAHA (kirim teks, status sesi, daftar grup, verifikasi webhook)
 packages/zte      Driver OLT ZTE C320/C300: template provisioning ONU, sesi CLI telnet/SSH
                   (default dry-run), parser output, peta OID SNMP, simulator OLT untuk tes

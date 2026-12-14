@@ -1,8 +1,30 @@
+import { BUSINESS_TIMEZONE, formatDateId, isLocalDate } from "@omvi/core";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+/** Tanggal tanpa jam ("2026-12-07") -> "07 Des 2026". */
+export function formatDate(d: string | null | undefined): string {
+  return d && isLocalDate(d) ? formatDateId(d) : "–";
+}
+
+const DATE_TIME = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: BUSINESS_TIMEZONE });
+
+/** Timestamp ISO -> "14 Des 2026, 10.30" (WIB). */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "–";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "–" : DATE_TIME.format(d);
+}
+
+/** "6281200000001" -> "0812-0000-0001" (format tampilan nomor Indonesia). */
+export function formatPhone(msisdn: string | null | undefined): string {
+  if (!msisdn) return "–";
+  const local = msisdn.startsWith("62") ? `0${msisdn.slice(2)}` : msisdn;
+  return local.replace(/^(\d{4})(\d{4})(\d+)$/, "$1-$2-$3");
 }
 
 export function formatDbm(v: number | null | undefined): string {

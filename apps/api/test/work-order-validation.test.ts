@@ -856,6 +856,47 @@ describe("validasi bangun RK & ODP", () => {
     expect(child!.cableNote).toContain(odpA.code);
     expect(child!.cableNote).toContain("port 7");
 
+    // Bebaskan sementara port RK 8 (dipakai ODP cadangan) untuk uji penolakan ODP terusan
+    const spare = buildOdpCode(rkMain.code, 8);
+    await db.update(odps).set({ rkPortId: null }).where(eq(odps.code, spare));
+
+    // Port induk 7 sudah mencatu ODP terusan tadi: ODP terusan lain di port yang sama ditolak
+    const dupPort = await makeWo({ type: "build_odp", areaId: areaMain, payload: { rkId: rkMain.id, rkPort: 8, parentOdpId: odpA.id } });
+    await db.update(workOrders).set({ submission: await nodeSubmission(dupPort, { materials: [], parentOdpPortNo: 7 }) }).where(eq(workOrders.id, dupPort));
+    const resDup = await validate(superAdmin, dupPort);
+    expect(resDup.status).toBe(409);
+    expect((await j(resDup)).error).toContain("sudah mencatu ODP");
+
+    // Port induk dipakai pelanggan aktif
+    const occupant = await makeCustomer({ status: "active", port: odpA.port(4) });
+    const usedPort = await makeWo({ type: "build_odp", areaId: areaMain, payload: { rkId: rkMain.id, rkPort: 8, parentOdpId: odpA.id } });
+    await db.update(workOrders).set({ submission: await nodeSubmission(usedPort, { materials: [], parentOdpPortNo: 4 }) }).where(eq(workOrders.id, usedPort));
+    const resUsed = await validate(superAdmin, usedPort);
+    expect(resUsed.status).toBe(409);
+    expect((await j(resUsed)).error).toContain("sudah dipakai pelanggan");
+    await db.update(subscriptions).set({ status: "terminated" }).where(eq(subscriptions.id, occupant.subscriptionId));
+
+    // ODP induk nonaktif
+    await db.update(odps).set({ status: "inactive" }).where(eq(odps.id, odpB.id));
+    const inactive = await makeWo({ type: "build_odp", areaId: areaMain, payload: { rkId: rkMain.id, rkPort: 8, parentOdpId: odpB.id } });
+    await db.update(workOrders).set({ submission: await nodeSubmission(inactive, { materials: [] }) }).where(eq(workOrders.id, inactive));
+    const resInactive = await validate(superAdmin, inactive);
+    expect(resInactive.status).toBe(409);
+    expect((await j(resInactive)).error).toContain("tidak aktif");
+    await db.update(odps).set({ status: "active" }).where(eq(odps.id, odpB.id));
+
+    // ODP induk di RK lain
+    const [otherRk] = await db.select({ id: rks.id }).from(rks).where(eq(rks.areaId, areaFull)).limit(1);
+    const [otherPort] = await db.select({ id: rkPorts.id }).from(rkPorts).where(eq(rkPorts.rkId, otherRk!.id)).limit(1);
+    const [foreign] = await db.insert(odps).values({ rkPortId: otherPort!.id, code: "TSTVN-ODP-LAIN", status: "active" }).returning();
+    const cross = await makeWo({ type: "build_odp", areaId: areaMain, payload: { rkId: rkMain.id, rkPort: 8, parentOdpId: foreign!.id } });
+    await db.update(workOrders).set({ submission: await nodeSubmission(cross, { materials: [] }) }).where(eq(workOrders.id, cross));
+    const resCross = await validate(superAdmin, cross);
+    expect(resCross.status).toBe(409);
+    expect((await j(resCross)).error).toContain("RK lain");
+    await db.delete(odps).where(eq(odps.id, foreign!.id));
+    await db.update(odps).set({ rkPortId: rkMain.port(8) }).where(eq(odps.code, spare));
+
     // Port RK 1 sudah mencatu odpA
     const taken = await makeWo({ type: "build_odp", areaId: areaMain, payload: { rkId: rkMain.id, rkPort: 1 } });
     await db.update(workOrders).set({ submission: await nodeSubmission(taken, { materials: [] }) }).where(eq(workOrders.id, taken));

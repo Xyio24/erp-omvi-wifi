@@ -633,6 +633,26 @@ async function validateBuildRk(ctx: Ctx) {
   await applyMaterials(ctx, "consume");
 }
 
+function parentCableNote(parentCode: string, portNo: number | null) {
+  return `ODP terusan dari ${parentCode}${portNo ? ` port ${portNo}` : ""}`;
+}
+
+/** RK tempat sebuah ODP berada; ODP terusan ditelusuri lewat induknya (rantai dibatasi supaya tidak berputar). */
+async function rkOfOdp(ctx: Ctx, odp: { rkPortId: string | null; parentOdpId: string | null }): Promise<string | null> {
+  let cur = odp;
+  for (let depth = 0; depth < 16; depth++) {
+    if (cur.rkPortId) {
+      const [port] = await ctx.tx.select({ rkId: rkPorts.rkId }).from(rkPorts).where(eq(rkPorts.id, cur.rkPortId));
+      return port?.rkId ?? null;
+    }
+    if (!cur.parentOdpId) return null;
+    const [next] = await ctx.tx.select({ rkPortId: odps.rkPortId, parentOdpId: odps.parentOdpId }).from(odps).where(eq(odps.id, cur.parentOdpId));
+    if (!next) return null;
+    cur = next;
+  }
+  return null;
+}
+
 async function validateBuildOdp(ctx: Ctx) {
   const p = ctx.wo.payload as { rkId: string; rkPort: number; parentOdpId?: string | null; placement?: string | null; cableType?: string | null; distanceM?: number | null; plannedLocation?: { lat: number; lng: number } | null };
   const s = ctx.wo.submission as WoSubmission<"build_odp">;
@@ -648,9 +668,33 @@ async function validateBuildOdp(ctx: Ctx) {
   const parentId = p.parentOdpId ?? s.parentOdpId ?? null;
   let cableNote: string | null = null;
   if (parentId) {
-    const [parent] = await ctx.tx.select({ code: odps.code }).from(odps).where(eq(odps.id, parentId));
+    // Kunci ODP induk supaya dua ODP terusan tidak berebut port induk yang sama
+    const [parent] = await ctx.tx
+      .select({ code: odps.code, status: odps.status, rkPortId: odps.rkPortId, parentOdpId: odps.parentOdpId })
+      .from(odps)
+      .where(eq(odps.id, parentId))
+      .for("update");
     if (!parent) throw new HTTPException(400, { message: "ODP induk tidak ditemukan" });
-    cableNote = `ODP terusan dari ${parent.code}${s.parentOdpPortNo ? ` port ${s.parentOdpPortNo}` : ""}`;
+    if (parent.status !== "active") throw new HTTPException(409, { message: `ODP induk ${parent.code} tidak aktif` });
+    const parentRkId = await rkOfOdp(ctx, parent);
+    if (parentRkId && parentRkId !== p.rkId) throw new HTTPException(409, { message: `ODP induk ${parent.code} berada di RK lain` });
+    const parentPortNo = s.parentOdpPortNo ?? null;
+    if (parentPortNo != null) {
+      const [used] = await ctx.tx
+        .select({ id: subscriptions.id })
+        .from(subscriptions)
+        .innerJoin(odpPorts, eq(odpPorts.id, subscriptions.odpPortId))
+        .where(and(eq(odpPorts.odpId, parentId), eq(odpPorts.portNo, parentPortNo), sql`${subscriptions.status} <> 'terminated'`))
+        .limit(1);
+      if (used) throw new HTTPException(409, { message: `Port ${parentPortNo} pada ODP induk ${parent.code} sudah dipakai pelanggan` });
+      const [feeds] = await ctx.tx
+        .select({ code: odps.code })
+        .from(odps)
+        .where(and(eq(odps.parentOdpId, parentId), eq(odps.cableNote, parentCableNote(parent.code, parentPortNo))))
+        .limit(1);
+      if (feeds) throw new HTTPException(409, { message: `Port ${parentPortNo} pada ODP induk ${parent.code} sudah mencatu ODP ${feeds.code}` });
+    }
+    cableNote = parentCableNote(parent.code, parentPortNo);
   }
   const { odp } = await createOdpNode(ctx.c, ctx.tx, {
     rkId: p.rkId,

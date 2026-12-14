@@ -9,7 +9,7 @@
  *  - teknisi: hanya WO yang ditugaskan ke data pegawainya (WO lain = 404); mulai, simpan & kirim hasil.
  *  - sales: hanya WO yang terhubung ke lead miliknya (baca saja).
  * Setiap transisi menulis work_order_events + audit log di transaksi yang sama.
- * Validasi super admin (dengan efek samping aktivasi, stok, kas) dibangun di gelombang 3.
+ * Validasi super admin (efek samping aktivasi, stok, kas, topologi): services/work-order-validation.ts.
  */
 import {
   assertWoTransition,
@@ -61,6 +61,15 @@ import { audit } from "../lib/audit";
 import { LATLNG } from "../lib/geo-sql";
 import { uuidParam, v } from "../lib/validate";
 import { toPublicMessage } from "../services/messages";
+import {
+  assertCanValidate,
+  countPendingValidation,
+  listPendingValidation,
+  previewValidation,
+  userCanValidate,
+  validateWorkOrder,
+  type ValidationResult,
+} from "../services/work-order-validation";
 import {
   cancelSideEffects,
   dispatchOnAssign,
@@ -123,6 +132,10 @@ const SubmissionInput = z.object({ submission: rawObject });
 const SubmitInput = z.object({ submission: rawObject.optional() });
 const ReturnInput = z.object({ note: z.string().trim().min(1, "Catatan revisi wajib diisi").max(1000) });
 const CancelInput = z.object({ reason: z.string().trim().min(1, "Alasan pembatalan wajib diisi").max(500) });
+const ValidateInput = z.object({
+  installDate: isoDate.nullish(),
+  skipStock: z.object({ reason: z.string().trim().min(1, "Alasan wajib diisi untuk validasi tanpa potong stok").max(500) }).nullish(),
+});
 
 /** "psb,gangguan" -> ["psb", "gangguan"] */
 const csvEnum = <const T extends readonly [string, ...string[]]>(values: T) =>
@@ -131,6 +144,16 @@ const csvEnum = <const T extends readonly [string, ...string[]]>(values: T) =>
     .optional()
     .transform((s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined))
     .pipe(z.array(z.enum(values)).min(1).optional());
+
+const PendingQuery = z.object({
+  type: z
+    .string()
+    .optional()
+    .transform((s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined))
+    .pipe(z.array(z.enum(WO_TYPES)).min(1).optional()),
+  areaId: z.uuid("ID area tidak valid").optional(),
+  technicianId: z.uuid("ID teknisi tidak valid").optional(),
+});
 
 const filterFields = {
   type: csvEnum(WO_TYPES),
@@ -231,6 +254,12 @@ function assertWork(a: WoActor, v: VisibleWo) {
   if (!(a.perms.workAll || (a.perms.workAssigned && v.isAssignee))) {
     throw new HTTPException(403, { message: "Hanya teknisi yang ditugaskan (atau admin) yang bisa mengerjakan work order ini" });
   }
+}
+
+/** Antrean validasi: validator (owner/super admin/role di pengaturan) dan admin. */
+async function assertQueueAccess(c: Context<AuthedEnv>, a: WoActor) {
+  if (a.perms.workAll) return;
+  await assertCanValidate(c);
 }
 
 const statusLabel = (s: WoStatus) => `"${WO_STATUS_LABELS[s]}"`;
@@ -386,7 +415,7 @@ async function detail(c: Context<AuthedEnv>, a: WoActor, id: string) {
     messages: messages.map(toPublicMessage),
     checklist: woChecklist(wo.type, submission),
     missing: woMissingFields(wo.type, submission),
-    actions: woAvailableActions(a.perms, wo, { isAssignee: v.isAssignee }),
+    actions: woAvailableActions(a.perms, wo, { isAssignee: v.isAssignee, canValidate: await userCanValidate(a.user.roles) }),
     isAssignee: v.isAssignee,
     canViewAttachments: canAccessAttachments(a.user.roles, "work_order"),
   };
@@ -459,8 +488,14 @@ function assertInProgress(wo: WorkOrderRow) {
 // ---------------------------------------------------------------------------
 
 /** Respons mutasi: detail terbaru + hasil dispatch (bila ada). */
-async function respond(c: Context<AuthedEnv>, a: WoActor, id: string, extra: { dispatch?: DispatchResult | null; effects?: string[] } = {}, status: 200 | 201 = 200) {
-  return c.json({ ...(await detail(c, a, id)), dispatch: extra.dispatch ?? null, effects: extra.effects ?? [] }, status);
+async function respond(
+  c: Context<AuthedEnv>,
+  a: WoActor,
+  id: string,
+  extra: { dispatch?: DispatchResult | null; effects?: string[]; validation?: ValidationResult | null } = {},
+  status: 200 | 201 = 200,
+) {
+  return c.json({ ...(await detail(c, a, id)), dispatch: extra.dispatch ?? null, effects: extra.effects ?? [], validation: extra.validation ?? null }, status);
 }
 
 export const workOrderRoutes = new Hono<AuthedEnv>()
@@ -531,9 +566,40 @@ export const workOrderRoutes = new Hono<AuthedEnv>()
     return c.json({ technicians, ontModels: models, cashAccounts: accounts, items: itemRows });
   })
 
+  /** Antrean "Menunggu validasi" (terlama dulu) untuk validator & admin. */
+  .get("/pending-validation", v("query", PendingQuery), async (c) => {
+    const a = actorOf(c);
+    await assertQueueAccess(c, a);
+    return c.json({ items: await listPendingValidation(c.req.valid("query")) });
+  })
+  .get("/pending-validation/count", async (c) => {
+    const a = actorOf(c);
+    await assertQueueAccess(c, a);
+    return c.json({ count: await countPendingValidation() });
+  })
+
   .get("/:id", v("param", uuidParam), async (c) => {
     const a = actorOf(c);
     return c.json(await detail(c, a, c.req.valid("param").id));
+  })
+
+  /** Pratinjau validasi: semua efek samping dijalankan di transaksi yang dibatalkan (tidak ada yang berubah). */
+  .post("/:id/validation/preview", v("param", uuidParam), v("json", ValidateInput), async (c) => {
+    const a = actorOf(c);
+    await assertCanValidate(c);
+    const { id } = c.req.valid("param");
+    await loadVisible(db, id, a);
+    return c.json(await previewValidation(c, id, c.req.valid("json")));
+  })
+
+  /** Validasi super admin: submitted -> validated -> closed beserta seluruh efek sampingnya (satu transaksi). */
+  .post("/:id/validate", v("param", uuidParam), v("json", ValidateInput), async (c) => {
+    const a = actorOf(c);
+    await assertCanValidate(c);
+    const { id } = c.req.valid("param");
+    await loadVisible(db, id, a);
+    const validation = await validateWorkOrder(c, id, c.req.valid("json"));
+    return respond(c, a, id, { validation });
   })
 
   /** Buat WO per jenis. Bila teknisi dipilih, WO langsung "Ditugaskan" dan dikirim ke grup teknisi. */

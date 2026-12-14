@@ -1,4 +1,4 @@
-import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
+import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_WO_VALIDATOR_ROLES, WO_VALIDATOR_ROLES, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -107,6 +107,8 @@ export const SETTING_SCHEMAS = {
   work_orders: z.object({
     technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
     dispatchOnAssign: z.boolean(),
+    /** Role (selain owner, yang selalu boleh) yang boleh memvalidasi WO; bawaan hanya super admin. */
+    validatorRoles: z.array(z.enum(WO_VALIDATOR_ROLES)).max(WO_VALIDATOR_ROLES.length).default([...DEFAULT_WO_VALIDATOR_ROLES]),
   }),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({

@@ -82,6 +82,19 @@ describe("peta OID SNMP ZTE (PERLU VERIFIKASI)", () => {
     expect(convertOpticalPower(p.oltRxPower, 1.5)).toBeNull();
   });
 
+  it("nilai kosong/bukan bilangan bulat utuh -> null, bukan daya optik palsu", () => {
+    const p = getZteSnmpProfile();
+    // Number("") === 0: tanpa penolakan, OLT Rx jadi 0 dBm dan ONU Rx jadi -30 dBm.
+    for (const raw of ["", " ", "\t", "1e3", "0x10", "12abc", "-", "1.0"]) {
+      expect(convertOpticalPower(p.oltRxPower, raw)).toBeNull();
+      expect(convertOpticalPower(p.onuRxPower, raw)).toBeNull();
+    }
+    // Teks bilangan bulat (boleh bertanda & spasi di ujung) tetap diterima.
+    expect(convertOpticalPower(p.oltRxPower, " -21549 ")).toBe(-21.549);
+    expect(convertOpticalPower(p.onuRxPower, "+5000")).toBe(-20);
+    expect(convertOpticalPower(p.oltRxPower, Number.NaN)).toBeNull();
+  });
+
   it("konversi phase state", () => {
     const m = getZteSnmpProfile().onuPhaseState;
     expect(convertPhaseState(m, 4)).toBe("working");
@@ -91,6 +104,9 @@ describe("peta OID SNMP ZTE (PERLU VERIFIKASI)", () => {
     expect(convertPhaseState(m, 3)).toBe("sync_mib");
     expect(convertPhaseState(m, 99)).toBe("unknown");
     expect(convertPhaseState(m, "x")).toBe("unknown");
+    expect(convertPhaseState(m, "")).toBe("unknown");
+    expect(convertPhaseState(m, " ")).toBe("unknown");
+    expect(convertPhaseState(m, " 4 ")).toBe("working");
   });
 
   it("override dari pengaturan (tanpa ubah kode) dan tidak mengubah profil bawaan", () => {

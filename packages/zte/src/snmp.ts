@@ -235,9 +235,20 @@ export function parseOnuMetricOid(
   return { pon: formatPon(address), onuIndex };
 }
 
+/**
+ * Nilai mentah SNMP -> bilangan bulat, atau null. Teks hanya diterima bila berupa bilangan bulat
+ * desimal utuh: Number("") === 0, sehingga nilai kosong (ONU offline/OctetString kosong) tanpa
+ * pengecekan ini menjadi daya optik palsu (0 dBm / -30 dBm).
+ */
 const toInt = (raw: number | string | bigint): number | null => {
-  const n = typeof raw === "bigint" ? Number(raw) : typeof raw === "string" ? Number(raw.trim()) : raw;
-  return Number.isInteger(n) ? n : null;
+  let n: number;
+  if (typeof raw === "bigint") n = Number(raw);
+  else if (typeof raw === "string") {
+    const text = raw.trim();
+    if (!/^[-+]?\d{1,15}$/.test(text)) return null;
+    n = Number(text);
+  } else n = raw;
+  return Number.isSafeInteger(n) ? n : null;
 };
 
 /** Konversi nilai mentah SNMP daya optik -> dBm (3 desimal); null bila tidak ada data/tidak wajar. */

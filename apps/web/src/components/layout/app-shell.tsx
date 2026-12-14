@@ -1,4 +1,4 @@
-import { canReadCustomers, canUseWorkOrders, leadScopeForRoles, woPermissions } from "@omvi/core";
+import { canReadCustomers, canUseTickets, canUseWorkOrders, leadScopeForRoles, ticketPermissions, woPermissions } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Handshake,
+  LifeBuoy,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -27,7 +28,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { authClient } from "../../lib/auth";
-import { meQuery } from "../../lib/queries";
+import { meQuery, ticketSummaryQuery } from "../../lib/queries";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { RebootBanner } from "../system/reboot";
@@ -38,6 +39,8 @@ interface NavItem {
   label: string;
   icon: LucideIcon;
   soon?: string;
+  /** Lencana jumlah di samping label ("tickets" = tiket berjalan, merah bila ada yang terlambat). */
+  badge?: "tickets";
   /** Tampilkan hanya bila role pengguna memenuhi syarat (bawaan: semua). */
   visible?: (roles: readonly StaffRole[]) => boolean;
 }
@@ -62,6 +65,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/customers", label: "Pelanggan", icon: Users, visible: (roles) => canReadCustomers(roles) },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
+      { to: "/tickets", label: "Tiket", icon: LifeBuoy, badge: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
@@ -93,6 +97,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { data: me } = useQuery(meQuery);
   const roles = me?.roles ?? [];
+  const tickets = useQuery(ticketSummaryQuery(canUseTickets(ticketPermissions(roles))));
   return (
     <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
       {NAV.map((group) => (
@@ -119,7 +124,18 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     activeProps={{ className: "bg-white/15 font-medium text-white" }}
                   >
                     <item.icon className="size-4" />
-                    {item.label}
+                    <span className="flex-1">{item.label}</span>
+                    {item.badge === "tickets" && tickets.data && tickets.data.open > 0 && (
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                          tickets.data.breached > 0 ? "bg-red-500 text-white" : "bg-white/20 text-white",
+                        )}
+                        title={tickets.data.breached > 0 ? `${tickets.data.open} tiket berjalan, ${tickets.data.breached} terlambat` : `${tickets.data.open} tiket berjalan`}
+                      >
+                        {tickets.data.open}
+                      </span>
+                    )}
                   </Link>
                 )}
               </li>

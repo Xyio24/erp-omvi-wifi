@@ -5,16 +5,25 @@
  *   isolate        profil secret -> profil isolir (pengaturan isolation.isolateProfile) + putus sesi
  *   restore        profil secret -> profil paket (packages.mikrotik_profile) + putus sesi
  *   sync_secret    buat/perbarui secret: nama = username PPPoE, password (didekripsi), profil sesuai
- *                  status, service pppoe, comment = ID pelanggan; ditangguhkan = secret nonaktif
- *   disable_secret nonaktifkan secret + putus sesi
+ *                  status, service pppoe, comment = penanda "omvi:<ID pelanggan>"; ditangguhkan =
+ *                  secret nonaktif. Password secret yang sudah ada hanya ditulis bila job meminta
+ *                  (syncPassword: ganti password PPPoE), supaya ganti paket tidak menimpa password
+ *                  lama yang masih dipakai modem.
+ *   disable_secret nonaktifkan secret + putus sesi (secret TIDAK dihapus)
  *   kick_session   putus sesi aktif saja (aksi "Putus sesi" di profil pelanggan)
+ *   adopt_secret   beri penanda "omvi:<ID pelanggan>" pada secret lama (hanya menambah penanda)
  *
  * Aturan:
  * - Status layanan di database = sumber kebenaran. Job yang sudah tidak sesuai (mis. isolir yang
  *   keduluan pembayaran) dilewati dan dicatat "skipped", jadi urutan job & percobaan ulang aman.
- * - Pengaturan "mikrotik".dryRun (bawaan true; tidak terbaca = dianggap true): perintah tulis hanya
- *   dicatat. Bila router terdaftar & terjangkau, keadaan router DIBACA supaya pratinjau akurat;
- *   bila tidak, pratinjau memakai data sintetis. Dry-run tidak pernah dicoba ulang.
+ * - Mode live HANYA bila pengaturan "mikrotik".dryRun dimatikan DAN router itu sendiri diaktifkan
+ *   live (network_devices.live_mode); selain itu dry-run (kill switch global menang; pengaturan
+ *   tidak terbaca = dry-run): perintah tulis hanya dicatat. Bila router terdaftar & terjangkau,
+ *   keadaan router DIBACA supaya pratinjau akurat; bila tidak, pratinjau memakai data sintetis.
+ *   Dry-run tidak pernah dicoba ulang.
+ * - Keselamatan router (packages/mikrotik/src/safety.ts + ppp-actions.ts): hanya /ppp/secret,
+ *   /ppp/active (dan nanti /ip/hotspot/user) yang bisa ditulis; hanya secret bertanda omvi:<kode>
+ *   yang diubah; nama ganda menghentikan aksi; hasil tulis dibaca ulang; tulis dibatasi laju per router.
  * - Live: error koneksi (router mati, timeout, koneksi putus) dicoba ulang oleh BullMQ dengan
  *   backoff; hasil baru dicatat setelah berhasil atau percobaan terakhir. Error lain (login
  *   ditolak, sertifikat tidak cocok, perintah ditolak) langsung dicatat gagal.
@@ -29,6 +38,7 @@ import {
   NETWORK_JOB_ACTIONS,
   networkActionApplicability,
   pickPppoeRouter,
+  resolveNetworkMode,
   targetProfileFor,
   type MikrotikSettings,
   type NetworkActionResult,
@@ -54,6 +64,8 @@ import {
   RouterOsError,
   runMikrotik,
   runPppAction,
+  WriteRateLimiter,
+  type FieldChange,
   type PppActionInput,
   type PppActionResult,
   type RouterOsConnectOptions,
@@ -66,6 +78,7 @@ const JobSchema = z.object({
   reason: z.enum(NETWORK_ACTION_REASONS),
   actorUserId: z.string().min(1).max(100).nullish(),
   requestedAt: z.string().optional(),
+  syncPassword: z.boolean().optional(),
 });
 
 /** Sama dengan skema "mikrotik" di apps/api/src/routes/settings.ts. */
@@ -91,6 +104,10 @@ export interface NetworkActionOutcome {
   /** Perintah tulis yang dikirim (live) atau yang akan dikirim (dry-run); password disamarkan. */
   commands: string[];
   routerName: string | null;
+  /** Perubahan pada secret (sebelum -> sesudah; password disamarkan) untuk audit. */
+  changes: FieldChange[];
+  /** Hasil tulis sudah dibaca ulang dari router dan cocok (hanya live). */
+  verified: boolean;
   /** true = belum dicatat; job harus dilempar ulang supaya BullMQ mencoba lagi (error koneksi). */
   retry: boolean;
 }
@@ -101,6 +118,8 @@ export interface NetworkActionProcessorOptions {
   encryptionKey?: string | null;
   connectTimeoutMs?: number;
   commandTimeoutMs?: number;
+  /** Batas perintah tulis per router per jendela (default 60 per menit). */
+  rateLimit?: { maxWrites?: number; windowMs?: number; maxWaitMs?: number };
 }
 
 type RouterRow = typeof networkDevices.$inferSelect;
@@ -123,6 +142,17 @@ function clip(text: string): string {
 export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions) {
   const { db } = opts;
   const box = opts.encryptionKey ? createSecretBox(opts.encryptionKey) : null;
+  const limiters = new Map<string, WriteRateLimiter>();
+
+  /** Satu pembatas laju per router, dipakai bersama semua job (worker hanya satu instance). */
+  function limiterFor(routerId: string): WriteRateLimiter {
+    let limiter = limiters.get(routerId);
+    if (!limiter) {
+      limiter = new WriteRateLimiter(opts.rateLimit ?? {});
+      limiters.set(routerId, limiter);
+    }
+    return limiter;
+  }
 
   async function loadSettings(): Promise<{ mikrotik: MikrotikSettings; isolateProfile: string }> {
     const rows = await db
@@ -209,6 +239,8 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
         router: outcome.routerName,
         detail: outcome.detail,
         commands: outcome.commands,
+        changes: outcome.changes,
+        verified: outcome.verified,
         attempt: attempt.attempt,
       },
     });
@@ -227,7 +259,7 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
   async function process(raw: unknown, attempt: NetworkAttempt = { attempt: 1, maxAttempts: 1 }): Promise<NetworkActionOutcome> {
     const parsed = JobSchema.safeParse(raw);
     if (!parsed.success) {
-      return { result: "failed", detail: "Data job aksi jaringan tidak valid", commands: [], routerName: null, retry: false };
+      return { result: "failed", detail: "Data job aksi jaringan tidak valid", commands: [], changes: [], verified: false, routerName: null, retry: false };
     }
     const data: NetworkJobData = {
       action: parsed.data.action,
@@ -235,19 +267,24 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
       reason: parsed.data.reason,
       actorUserId: parsed.data.actorUserId ?? null,
       requestedAt: parsed.data.requestedAt ?? new Date().toISOString(),
+      syncPassword: parsed.data.syncPassword === true,
     };
     const label = NETWORK_ACTION_LABELS[data.action];
 
     const sub = await loadSubscription(data.subscriptionId);
     const { mikrotik, isolateProfile } = await loadSettings();
-    const mode = mikrotik.dryRun ? "dry_run" : "live";
+    const routers = await db.select().from(networkDevices).orderBy(asc(networkDevices.name));
+    const pick = pickPppoeRouter(routers, mikrotik.defaultRouterId);
+    // Live hanya bila dry-run global mati DAN router diaktifkan live (dry-run menang)
+    const resolved = resolveNetworkMode(mikrotik, pick.ok ? pick.router : null);
+    const mode = resolved.mode;
 
     const finish = async (outcome: NetworkActionOutcome): Promise<NetworkActionOutcome> => {
       if (!outcome.retry) await record(data, sub !== null, outcome, mode, attempt);
       return outcome;
     };
     const stop = (result: NetworkActionResult, detail: string, routerName: string | null = null) =>
-      finish({ result, detail: clip(detail), commands: [], routerName, retry: false });
+      finish({ result, detail: clip(detail), commands: [], changes: [], verified: false, routerName, retry: false });
 
     if (!sub) return stop("skipped", `${label} dilewati: layanan tidak ditemukan (sudah dihapus)`);
     const applicable = networkActionApplicability(data.action, sub.status);
@@ -274,30 +311,30 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
     }
     const input: PppActionInput = {
       username: sub.pppoeUsername,
+      customerCode: sub.customerCode,
       ...(profile ? { profile } : {}),
       password,
-      comment: sub.customerCode,
+      updatePassword: data.syncPassword === true,
       disabled: data.action === "sync_secret" && sub.status === "suspended",
     };
 
-    const routers = await db.select().from(networkDevices).orderBy(asc(networkDevices.name));
-    const pick = pickPppoeRouter(routers, mikrotik.defaultRouterId);
-
     // ---------------------------------------------------------------- dry-run
     if (mode === "dry_run") {
-      let note: string | null = null;
+      // Dry-run global mati tetapi router belum diizinkan live: jelaskan kenapa tidak dikirim
+      const modeNote = mikrotik.dryRun ? null : !pick.ok ? `${pick.message}` : resolved.reason;
+      let note: string | null = modeNote ? `dry-run: ${modeNote}` : null;
       let run: { result: PppActionResult; writes: string[] } | null = null;
       const routerName = pick.ok ? pick.router.name : null;
-      if (!pick.ok) note = `${pick.message}; pratinjau tanpa data router`;
+      if (!pick.ok) note = [note, `${pick.message}; pratinjau tanpa data router`].filter(Boolean).join("; ");
       else {
         const conn = connection(pick.router);
-        if (!conn.ok) note = `${conn.message}; pratinjau tanpa data router`;
+        if (!conn.ok) note = [note, `${conn.message}; pratinjau tanpa data router`].filter(Boolean).join("; ");
         else {
           try {
             // Hanya perintah BACA yang diteruskan ke router; perintah tulis dicatat saja
             run = await runMikrotik(conn.options, { mode: "dry_run", readFromRouter: true }, (api) => runPppAction(api, data.action, input));
           } catch (e) {
-            note = `router '${pick.router.name}' tidak bisa dibaca: ${describeError(e)}; pratinjau tanpa data router`;
+            note = [note, `router '${pick.router.name}' tidak bisa dibaca: ${describeError(e)}; pratinjau tanpa data router`].filter(Boolean).join("; ");
           }
         }
       }
@@ -309,6 +346,8 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
         result: "dry_run",
         detail: describe(run.result, { note, routerName, commands: run.writes }),
         commands: run.writes,
+        changes: run.result.changes,
+        verified: false,
         routerName,
         retry: false,
       });
@@ -322,15 +361,17 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
     const canRetry = attempt.attempt < attempt.maxAttempts;
 
     try {
-      const { result, writes } = await runMikrotik(conn.options, { mode: "live" }, (api) => runPppAction(api, data.action, input));
+      const { result, writes } = await runMikrotik(conn.options, { mode: "live", rateLimiter: limiterFor(router.id) }, (api) =>
+        runPppAction(api, data.action, input),
+      );
       const detail = describe(result, { routerName: router.name, commands: writes, attempt });
       if (result.status === "failed" && isTransientRouterError(result.errorCode) && canRetry) {
-        return { result: "failed", detail, commands: writes, routerName: router.name, retry: true };
+        return { result: "failed", detail, commands: writes, changes: result.changes, verified: false, routerName: router.name, retry: true };
       }
       let status: NetworkActionResult = result.status === "ok" ? "ok" : "failed";
       // Secret tidak ada = pelanggan memang tidak bisa tersambung: tujuan nonaktifkan sudah tercapai
       if (result.status === "not_found" && data.action === "disable_secret") status = "skipped";
-      return finish({ result: status, detail, commands: writes, routerName: router.name, retry: false });
+      return finish({ result: status, detail, commands: writes, changes: result.changes, verified: result.verified, routerName: router.name, retry: false });
     } catch (e) {
       // Gagal membuka koneksi / login (perintah belum ada yang terkirim)
       const code = e instanceof RouterOsError ? e.code : undefined;
@@ -338,8 +379,9 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
         `${label} gagal: router '${router.name}' tidak bisa dihubungi: ${describeError(e)}` +
           (attempt.maxAttempts > 1 ? ` [percobaan ${attempt.attempt}/${attempt.maxAttempts}]` : ""),
       );
-      if (isTransientRouterError(code) && canRetry) return { result: "failed", detail, commands: [], routerName: router.name, retry: true };
-      return finish({ result: "failed", detail, commands: [], routerName: router.name, retry: false });
+      const failed = { result: "failed" as const, detail, commands: [], changes: [], verified: false, routerName: router.name };
+      if (isTransientRouterError(code) && canRetry) return { ...failed, retry: true };
+      return finish({ ...failed, retry: false });
     }
   }
 

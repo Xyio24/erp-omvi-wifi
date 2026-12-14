@@ -9,8 +9,8 @@ import {
   GANGGUAN_CAUSES,
   OLD_DEVICE_CONDITION_LABELS,
   OLD_DEVICE_CONDITIONS,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
+  WO_PAYMENT_METHOD_LABELS,
+  WO_PAYMENT_METHODS,
   RK_PORT_COUNT,
   WO_MAX_MATERIAL_LINES,
   type AttachmentKind,
@@ -307,7 +307,7 @@ function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOptions | 
     case "oldCondition":
       return OLD_DEVICE_CONDITIONS.map((c) => ({ value: c, label: OLD_DEVICE_CONDITION_LABELS[c] }));
     case "payMethod":
-      return PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] }));
+      return WO_PAYMENT_METHODS.map((m) => ({ value: m, label: WO_PAYMENT_METHOD_LABELS[m] }));
   }
 }
 

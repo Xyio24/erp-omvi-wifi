@@ -186,13 +186,13 @@ const installStage2 = z.object({
   onuRxDbm: dbmSchema.nullish(),
 });
 
-export const PAYMENT_METHODS = ["cash", "transfer"] as const;
-export type WoPaymentMethod = (typeof PAYMENT_METHODS)[number];
-export const PAYMENT_METHOD_LABELS: Record<WoPaymentMethod, string> = { cash: "Tunai", transfer: "Transfer" };
+export const WO_PAYMENT_METHODS = ["cash", "transfer"] as const;
+export type WoPaymentMethod = (typeof WO_PAYMENT_METHODS)[number];
+export const WO_PAYMENT_METHOD_LABELS: Record<WoPaymentMethod, string> = { cash: "Tunai", transfer: "Transfer" };
 
 const firstPayment = z.object({
   amount: z.number().int("Nominal tanpa desimal").min(0, "Nominal tidak boleh negatif").max(100_000_000, "Nominal terlalu besar").nullish(),
-  method: z.enum(PAYMENT_METHODS).nullish(),
+  method: z.enum(WO_PAYMENT_METHODS).nullish(),
   cashAccountId: z.uuid("ID akun kas tidak valid").nullish(),
 });
 

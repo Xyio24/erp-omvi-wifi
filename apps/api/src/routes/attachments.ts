@@ -18,6 +18,8 @@ import {
   isAttachmentOwnerType,
   isImageMimeType,
   isUploadMimeType,
+  leadAccess,
+  leadScopeForRoles,
   restrictedKindRoles,
   safeExternalUrl,
   UPLOAD_FILE_TYPES,
@@ -115,6 +117,24 @@ function canViewContent(user: CurrentUser, ownerType: string, kind: string): boo
   return canAccess(user, ownerType) && (!only || hasRole(user, only));
 }
 
+/**
+ * Cakupan pemilik: sales hanya boleh melihat/menambah lampiran lead MILIKNYA (sama dengan menu
+ * Lead). Lead orang lain dijawab 404 supaya keberadaannya tidak bocor.
+ */
+async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId: string): Promise<void> {
+  if (ownerType !== "lead") return;
+  const scope = leadScopeForRoles(user.roles);
+  if (scope !== "own") return;
+  const [lead] = await db
+    .select({ status: leads.status, closingByStaffId: leads.closingByStaffId })
+    .from(leads)
+    .where(eq(leads.id, ownerId))
+    .limit(1);
+  if (!lead || !leadAccess(scope, user.staffId, lead).view) {
+    throw new HTTPException(404, { message: "Lead tidak ditemukan" });
+  }
+}
+
 async function ownerExists(ownerType: AttachmentOwnerType, ownerId: string): Promise<boolean> {
   const table = OWNER_TABLES[ownerType];
   const rows = await db.select({ id: table.id }).from(table).where(eq(table.id, ownerId)).limit(1);
@@ -156,6 +176,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
     const { ownerType, ownerId } = c.req.valid("query");
     const user = c.get("user");
     assertCanAccess(user, ownerType);
+    await assertOwnerInScope(user, ownerType, ownerId);
     const rows = await db
       .select({ ...getTableColumns(attachments), uploadedByName: userTable.name })
       .from(attachments)
@@ -176,6 +197,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       const { ownerType, ownerId, kind, file } = c.req.valid("form");
       const user = c.get("user");
       assertCanAccess(user, ownerType);
+      await assertOwnerInScope(user, ownerType, ownerId);
       if (file.size === 0) throw new HTTPException(400, { message: "File kosong" });
       if (file.size > MAX_BYTES) throw new HTTPException(413, { message: TOO_LARGE });
 
@@ -211,6 +233,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
     if (!row) throw new HTTPException(404, { message: "Lampiran tidak ditemukan" });
     const user = c.get("user");
     assertCanAccess(user, row.ownerType);
+    await assertOwnerInScope(user, row.ownerType, row.ownerId);
     if (!canViewContent(user, row.ownerType, row.kind)) {
       throw new HTTPException(403, { message: "Lampiran ini berisi data pribadi dan hanya bisa dibuka admin" });
     }

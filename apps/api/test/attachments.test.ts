@@ -169,6 +169,9 @@ beforeAll(async () => {
   noc = await session("lampiran-noc@test.local", ["noc"]);
   sales = await session("lampiran-sales@test.local", ["sales"]);
   noRole = await session("lampiran-tanpa-role@test.local", []);
+  // Lead uji milik sales di atas (sales hanya boleh mengakses lampiran lead miliknya)
+  const [salesStaff] = await db.select({ id: staff.id }).from(staff).where(eq(staff.name, "Uji Lampiran sales"));
+  await db.update(leads).set({ closingByStaffId: salesStaff!.id }).where(eq(leads.id, ids.lead));
 });
 
 afterAll(async () => {
@@ -312,6 +315,24 @@ describe("lampiran: upload", () => {
     expect(webp.status).toBe(201);
     expect((await j(webp)).mimeType).toBe("image/webp");
     expect((await owner.upload({ ownerType: "lead", ownerId: ids.lead, kind: "house", file })).status).toBe(201);
+  });
+
+  it("sales hanya bisa mengakses lampiran lead miliknya (lead orang lain -> 404)", async () => {
+    const [other] = await db.insert(leads).values({ source: "admin", name: "Calon Pelanggan Lain", phone: "081200000003" }).returning();
+    const file = { data: JPEG, name: "rumah.jpg", type: "image/jpeg" };
+    const up = await admin.upload({ ownerType: "lead", ownerId: other!.id, kind: "house", file });
+    expect(up.status).toBe(201);
+    const { id } = await j(up);
+
+    const list = await sales.get(`/api/attachments?ownerType=lead&ownerId=${other!.id}`);
+    expect(list.status).toBe(404);
+    expect((await j(list)).error).toBe("Lead tidak ditemukan");
+    expect((await sales.upload({ ownerType: "lead", ownerId: other!.id, kind: "house", file })).status).toBe(404);
+    expect((await sales.get(`/api/attachments/${id}/file`)).status).toBe(404);
+    // lead milik sendiri tetap bisa
+    expect((await sales.get(`/api/attachments?ownerType=lead&ownerId=${ids.lead}`)).status).toBe(200);
+    // admin melihat semua lead
+    expect((await admin.get(`/api/attachments/${id}/file`)).status).toBe(200);
   });
 
   it("isi foto KTP (data pribadi) hanya bisa dibuka admin", async () => {

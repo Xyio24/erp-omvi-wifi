@@ -33,6 +33,7 @@ import { Hono, type Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
+import { deleteStoredFiles, removeOwnerAttachments } from "../lib/attachments";
 import { audit } from "../lib/audit";
 import { findNearestOdps } from "../lib/odp-queries";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
@@ -490,7 +491,7 @@ export const leadRoutes = new Hono<AuthedEnv>()
   .delete("/:id", requireRole("admin"), v("param", uuidParam), async (c) => {
     const actor = actorOf(c);
     const { id } = c.req.valid("param");
-    await db.transaction(async (tx) => {
+    const fileKeys = await db.transaction(async (tx) => {
       const before = await loadVisibleLead(tx, id, actor);
       if (!leadAccess(actor.scope, actor.staffId, before).delete) {
         throw new HTTPException(409, {
@@ -501,6 +502,9 @@ export const leadRoutes = new Hono<AuthedEnv>()
       if (wo) throw new HTTPException(409, { message: "Lead sudah terhubung ke work order dan tidak bisa dihapus" });
       await tx.delete(leads).where(eq(leads.id, id));
       await audit(c, tx, { action: "lead.delete", entityType: "lead", entityId: id, before });
+      // Foto rumah/KTP calon pelanggan ikut dihapus supaya tidak jadi lampiran yatim
+      return removeOwnerAttachments(c, tx, "lead", id);
     });
+    await deleteStoredFiles(fileKeys);
     return c.body(null, 204);
   });

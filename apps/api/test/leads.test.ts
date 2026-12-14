@@ -8,6 +8,7 @@ import { DEFAULT_COVERAGE_SETTINGS, distanceMeters, type LatLng } from "@omvi/co
 import { and, eq, inArray, like } from "@omvi/db";
 import {
   areas,
+  attachments,
   auditLogs,
   customers,
   leads,
@@ -471,8 +472,20 @@ describe("lead: hapus", () => {
     expect(blocked.status).toBe(409);
     expect((await j(blocked)).error).toContain("tidak bisa dihapus");
 
+    // Lampiran lead (link eksternal: tanpa file di penyimpanan) ikut terhapus bersama lead
+    const [foto] = await db
+      .insert(attachments)
+      .values({ ownerType: "lead", ownerId: lead.dua, kind: "house", externalUrl: "https://example.com/foto-rumah-uji.jpg" })
+      .returning();
+
     expect((await admin(`/api/leads/${lead.dua}`, { method: "DELETE" })).status).toBe(204);
     expect((await admin(`/api/leads/${lead.dua}`)).status).toBe(404);
+    expect(await db.select().from(attachments).where(eq(attachments.id, foto!.id))).toEqual([]);
+    const fotoLogs = await db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.entityId, foto!.id), eq(auditLogs.action, "attachment.delete")));
+    expect(fotoLogs).toHaveLength(1);
     const [log] = await db
       .select()
       .from(auditLogs)

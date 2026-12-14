@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
 import { baseDatabaseUrl, testDatabaseUrl } from "./test/test-db.ts";
-import { testStorageDir } from "./test/test-storage.ts";
+import { testHostDirs, testStorageDir } from "./test/test-storage.ts";
+
+const hostDirs = testHostDirs(testDatabaseUrl());
 
 export default defineConfig({
   test: {
@@ -12,6 +14,11 @@ export default defineConfig({
       // Upload tes ke folder temp (bukan storage/ asli) dengan batas kecil supaya tes ukuran cepat
       STORAGE_DIR: testStorageDir(testDatabaseUrl()),
       MAX_UPLOAD_MB: "1",
+      // Pertukaran status dengan host (backup, reboot): folder temp, diisi tes dengan berkas palsu
+      HOST_STATUS_DIR: hostDirs.status,
+      HOST_APPROVAL_DIR: hostDirs.approval,
+      // Dipercaya hanya dari loopback: tes memakai alamat sambungan palsu 127.0.0.1 / 198.51.100.x
+      API_TRUSTED_PROXIES: "loopback",
       // Tes tidak pernah memakai WAHA dari .env; tes WhatsApp mengarahkannya ke WAHA palsu lokal.
       WAHA_URL: "",
       WAHA_API_KEY: "",

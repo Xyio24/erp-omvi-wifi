@@ -1,6 +1,7 @@
 import { auditLogs, type DbOrTx } from "@omvi/db";
 import type { Context } from "hono";
 import type { AuthedEnv } from "../types";
+import { clientIp } from "./request-ip";
 
 export interface AuditEntry {
   action: string;
@@ -18,9 +19,7 @@ export function redact<T>(row: T): T {
   ) as T;
 }
 
-export function clientIp(c: Context): string | null {
-  return c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
-}
+export { clientIp };
 
 export async function audit(c: Context<AuthedEnv>, tx: DbOrTx, e: AuditEntry): Promise<void> {
   const user = c.get("user");

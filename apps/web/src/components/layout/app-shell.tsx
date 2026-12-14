@@ -14,6 +14,7 @@ import {
   MessageSquareText,
   Network,
   RadioTower,
+  Server,
   Settings,
   UserCog,
   Users,
@@ -25,6 +26,7 @@ import { authClient } from "../../lib/auth";
 import { meQuery } from "../../lib/queries";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
+import { RebootBanner } from "../system/reboot";
 import { Button } from "../ui";
 
 interface NavItem {
@@ -72,6 +74,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
+      { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
       { to: "/settings", label: "Pengaturan", icon: Settings },
     ],
   },
@@ -189,6 +192,7 @@ export function AppShell() {
             </div>
           )}
         </header>
+        <RebootBanner />
         <main className={cn("min-h-0 flex-1 overflow-y-auto")}>
           <Outlet />
         </main>

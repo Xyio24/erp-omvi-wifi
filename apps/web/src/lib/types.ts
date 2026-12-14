@@ -601,3 +601,51 @@ export interface WhatsappStatus {
   webhookConfigured: boolean;
   checkedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Status server (GET /api/system/status)
+// ---------------------------------------------------------------------------
+export type RebootState = "none" | "pending" | "approved" | "rebooting";
+
+export interface RebootStatus {
+  /** false = pemantau reboot di host belum terpasang / berkas tidak terbaca. */
+  available: boolean;
+  /** Berkas status tidak diperbarui >30 menit: pemantau di host kemungkinan mati. */
+  stale: boolean;
+  state: RebootState;
+  requestId: string | null;
+  requestedAt: string | null;
+  kernelRunning: string | null;
+  packages: string[];
+  approvedBy: string | null;
+  approvedAt: string | null;
+  windowStart: string | null;
+  windowMinutes: number | null;
+  blockedBy: string | null;
+}
+
+export interface JobStatus {
+  available: boolean;
+  state: "running" | "ok" | "failed" | null;
+  warning: "overdue" | "stuck" | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  lastSuccessAt: string | null;
+  snapshotId: string | null;
+  durationSec: number | null;
+  dumpBytes: number | null;
+  tables: number | null;
+  storageFiles: number | null;
+  envIncluded: boolean | null;
+  keep: string | null;
+  error: string | null;
+}
+
+export interface SystemStatus {
+  /** HOST_STATUS_DIR terpasang di API. */
+  configured: boolean;
+  canApprove: boolean;
+  backup: JobStatus;
+  restoreTest: JobStatus;
+  reboot: RebootStatus;
+}

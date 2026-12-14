@@ -7,6 +7,7 @@ import { auth } from "./auth";
 import { db } from "./db";
 import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
+import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
@@ -16,6 +17,7 @@ import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
 import { packageRoutes } from "./routes/packages";
 import { settingsRoutes } from "./routes/settings";
+import { systemRoutes } from "./routes/system";
 import { meRoutes, staffRoutes } from "./routes/staff";
 import { topologyRoutes } from "./routes/topology";
 import { waTargetRoutes } from "./routes/wa-targets";
@@ -39,7 +41,7 @@ base
     }),
   )
   // Publik: login/logout/session (better-auth) & health check
-  .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+  .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(requestForAuth(c)))
   .get("/api/health", async (c) => {
     await db.execute(sql`select 1`);
     return c.json({ ok: true, time: new Date().toISOString() });
@@ -63,7 +65,8 @@ const api = new Hono<AuthedEnv>()
   .route("/leads", leadRoutes)
   .route("/messages", messageRoutes)
   .route("/wa-targets", waTargetRoutes)
-  .route("/whatsapp", whatsappRoutes);
+  .route("/whatsapp", whatsappRoutes)
+  .route("/system", systemRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

@@ -4,8 +4,9 @@
 # Jalankan manual: sudo systemctl start omvi-restore-test  |  log: journalctl -u omvi-restore-test
 [Unit]
 Description=Uji restore backup OMVI ERP
-Wants=network-online.target
-After=network-online.target docker.service omvi-backup.service
+# remote-fs.target: mount NAS (NFS/SMB di /etc/fstab dengan _netdev) sudah ter-mount sebelum jalan
+Wants=network-online.target remote-fs.target
+After=network-online.target remote-fs.target docker.service omvi-backup.service
 Requires=docker.service
 
 [Service]

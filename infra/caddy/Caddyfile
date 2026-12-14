@@ -13,8 +13,18 @@
 #   CSP_MAP_SOURCES  host tambahan untuk basemap bila memakai VITE_MAP_STYLE_URL
 #                    (mis. "https://api.maptiler.com"), dipisah spasi.
 #
-# Port 8880 KHUSUS Cloudflare Tunnel (cloudflared -> http://caddy:8880). Port ini tidak pernah
-# dipublikasikan ke host, jadi hanya container di jaringan Docker yang bisa menjangkaunya.
+# Tiga pintu masuk dengan tingkat kepercayaan berbeda terhadap header IP klien:
+#   NPM (DEFAULT)  :8081  Nginx Proxy Manager di LAN -> server ini. Dipublikasikan ke IP LAN server
+#                         (NPM_BIND/NPM_PORT) dan HANYA melayani alamat TRUSTED_PROXY (IP NPM);
+#                         sumber lain dijawab 403. IP klien dibaca dari CLIENT_IP_HEADER yang
+#                         dikirim NPM (default X-Forwarded-For).
+#   Tunnel (opsional) :8880  Cloudflare Tunnel (cloudflared -> http://caddy:8880). Tidak pernah
+#                         dipublikasikan ke host: hanya container di jaringan Docker yang menjangkaunya.
+#   SITE_ADDRESS          port 80/443 biasa (cek lokal, HTTPS langsung / LAN). Tanpa kepercayaan
+#                         pada header IP klien sama sekali.
+#   TRUSTED_PROXY    IP/CIDR NPM (beberapa dipisah spasi). Default 127.0.0.1 = tidak ada yang
+#                    dipercaya, sehingga listener NPM menolak semua koneksi sampai diisi.
+#   CLIENT_IP_HEADER header IP klien dari NPM (default X-Forwarded-For; boleh Cf-Connecting-Ip).
 {
 	# Admin API hanya dari dalam container (dipakai `caddy reload`)
 	admin localhost:2019
@@ -22,13 +32,22 @@
 	# (container read-only & non-root); root.crt dipasang manual di perangkat staf
 	skip_install_trust
 
-	# Header IP klien (Cf-Connecting-Ip dari cloudflared) HANYA dipercaya di listener tunnel.
-	# Listener yang dipublikasikan (SITE_ADDRESS) sengaja tanpa trusted_proxies: klien yang langsung
-	# ke Caddy (mis. dari LAN, IP privat) tidak boleh bisa memalsukan IP-nya lewat header, karena
-	# rate limit login per IP & audit log di API memakai IP ini.
+	# Header IP klien HANYA dipercaya di listener tunnel (:8880, dari cloudflared) dan listener NPM
+	# (:8081, dari alamat TRUSTED_PROXY). Listener yang dipublikasikan (SITE_ADDRESS) sengaja tanpa
+	# trusted_proxies: klien yang langsung ke Caddy (mis. dari LAN, IP privat) tidak boleh bisa
+	# memalsukan IP-nya lewat header, karena rate limit login per IP & audit log di API memakai IP ini.
 	servers :8880 {
 		trusted_proxies static private_ranges
 		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
+	}
+
+	# Listener NPM: hanya alamat NPM yang dipercaya. Mode strict membaca X-Forwarded-For dari
+	# kanan dan melewati alamat tepercaya, sehingga entri palsu yang ditulis klien di kiri rantai
+	# (NPM menambahkan alamat sambungan di kanan) tidak pernah dipakai.
+	servers :8081 {
+		trusted_proxies static {$TRUSTED_PROXY:127.0.0.1}
+		trusted_proxies_strict
+		client_ip_headers {$CLIENT_IP_HEADER:X-Forwarded-For}
 	}
 }
 
@@ -39,8 +58,8 @@ http://:2080 {
 	respond 404
 }
 
-# Situs yang sama di dua listener: SITE_ADDRESS (dipublikasikan) & :8880 (Cloudflare Tunnel)
-{$SITE_ADDRESS::80}, http://:8880 {
+# Isi situs (dipakai semua listener lewat "import site_body")
+(site_body) {
 	encode zstd gzip
 
 	# `defer`: diterapkan saat respons ditulis, sehingga juga menimpa header bawaan API
@@ -97,4 +116,19 @@ http://:2080 {
 		output stdout
 		format json
 	}
+}
+
+# Situs yang sama di dua listener: SITE_ADDRESS (dipublikasikan) & :8880 (Cloudflare Tunnel)
+{$SITE_ADDRESS::80}, http://:8880 {
+	import site_body
+}
+
+# Nginx Proxy Manager di LAN. Selain alamat NPM (TRUSTED_PROXY), sambungan ditolak di sini
+# (tambahan di atas filter jaringan: port Docker melewati ufw). `handle` ini harus paling awal.
+http://:8081 {
+	@bukan_npm not remote_ip {$TRUSTED_PROXY:127.0.0.1}
+	handle @bukan_npm {
+		respond "Forbidden" 403
+	}
+	import site_body
 }

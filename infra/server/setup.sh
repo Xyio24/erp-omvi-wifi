@@ -7,8 +7,10 @@
 #
 # Yang dilakukan:
 #   - zona waktu Asia/Jakarta, sinkron jam dengan chrony
-#   - unattended-upgrades (update keamanan otomatis, TANPA reboot otomatis kecuali AUTO_REBOOT=1)
-#   - ufw: tolak semua koneksi masuk kecuali SSH (+ 80/443 bila OPEN_HTTP=1)
+#   - unattended-upgrades (update keamanan otomatis, TIDAK PERNAH reboot sendiri: reboot menunggu
+#     persetujuan NOC lewat infra/server/reboot-watch.sh)
+#   - ufw: tolak semua koneksi masuk kecuali SSH, + port Caddy hanya dari IP Nginx Proxy Manager
+#     (NPM_IP), + 80/443 bila OPEN_HTTP=1
 #   - fail2ban untuk sshd
 #   - Docker Engine + compose plugin dari repo resmi Docker
 #   - user deploy (anggota grup docker), folder data /srv/omvi & /opt/omvi
@@ -18,13 +20,16 @@
 #   DEPLOY_USER=omvi        user untuk deploy & menjalankan docker compose
 #   DEPLOY_SSH_KEY=         public key SSH yang ditambahkan ke user deploy
 #   SSH_PORT=22             port SSH yang diizinkan ufw (port sshd sendiri tidak diubah)
+#   NPM_IP=                 IP (atau CIDR) host Nginx Proxy Manager di LAN, mis. 192.0.2.5. Bila diisi,
+#                           ufw mengizinkan HANYA alamat itu ke port NPM_PORT (listener NPM milik Caddy).
+#                           Kosong = tidak ada aturan (mis. memakai Cloudflare Tunnel).
+#   NPM_PORT=8081           port listener NPM di server ini (samakan dengan NPM_PORT di .env.production)
 #   OPEN_HTTP=0             1 = izinkan 80/443 di ufw (hanya bila Caddy melayani langsung dari
-#                           internet/LAN; untuk Cloudflare Tunnel biarkan 0)
+#                           internet/LAN; untuk NPM atau Cloudflare Tunnel biarkan 0)
 #   SWAP_SIZE=              mis. 2G untuk membuat /swapfile; kosong = tidak membuat swap
 #   SSH_HARDEN=0            1 = matikan login SSH dengan password & login root
 #                           (WAJIB sudah bisa login dengan key, kalau tidak Anda terkunci)
-#   AUTO_REBOOT=0           1 = unattended-upgrades boleh reboot otomatis pukul 03:30 bila perlu
-#   OMVI_DATA_DIR=/srv/omvi folder data (upload & staging backup)
+#   OMVI_DATA_DIR=/srv/omvi folder data (upload, staging backup, status & persetujuan reboot)
 #   OMVI_APP_DIR=/opt/omvi  folder clone repo
 #   DOCKER_APT_SUITE=       codename repo Docker bila rilis Ubuntu ini belum didukung (mis. noble)
 set -Eeuo pipefail
@@ -34,9 +39,10 @@ DEPLOY_USER="${DEPLOY_USER:-omvi}"
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-}"
 SSH_PORT="${SSH_PORT:-22}"
 OPEN_HTTP="${OPEN_HTTP:-0}"
+NPM_IP="${NPM_IP:-}"
+NPM_PORT="${NPM_PORT:-8081}"
 SWAP_SIZE="${SWAP_SIZE:-}"
 SSH_HARDEN="${SSH_HARDEN:-0}"
-AUTO_REBOOT="${AUTO_REBOOT:-0}"
 OMVI_DATA_DIR="${OMVI_DATA_DIR:-/srv/omvi}"
 OMVI_APP_DIR="${OMVI_APP_DIR:-/opt/omvi}"
 # uid/gid user "omvi" di dalam image api (infra/docker/Dockerfile): pemilik folder storage
@@ -81,13 +87,17 @@ apt_install() {
 [[ ${VERSION_ID:-} == "26.04" ]] || warn "dirancang untuk Ubuntu 26.04 LTS, terdeteksi ${VERSION_ID:-?}"
 [[ $DEPLOY_USER =~ ^[a-z_][a-z0-9_-]*$ ]] || die "DEPLOY_USER tidak valid: $DEPLOY_USER"
 [[ $SSH_PORT =~ ^[0-9]+$ ]] || die "SSH_PORT harus angka"
+[[ $NPM_PORT =~ ^[0-9]+$ && $NPM_PORT -ge 1 && $NPM_PORT -le 65535 ]] || die "NPM_PORT harus angka 1-65535"
+# Satu IPv4/IPv6 atau CIDR; tidak boleh "any"/0.0.0.0/0: itu membuka port untuk semua orang
+[[ -z $NPM_IP || $NPM_IP =~ ^[0-9a-fA-F:.]+(/[0-9]{1,3})?$ ]] || die "NPM_IP harus berupa IP atau CIDR, mis. 192.0.2.5"
+[[ $NPM_IP != 0.0.0.0* && $NPM_IP != ::/0* && $NPM_IP != */0 ]] || die "NPM_IP terlalu luas: isi alamat host NPM saja"
 [[ -z $SWAP_SIZE || $SWAP_SIZE =~ ^[0-9]+[MG]$ ]] || die "SWAP_SIZE harus seperti 2G atau 512M"
 
 # --- Paket dasar ---------------------------------------------------------------
 log "Paket dasar"
 apt-get update -q >/dev/null
 apt_install ca-certificates curl gnupg chrony unattended-upgrades ufw fail2ban python3-systemd \
-  git openssl restic rclone
+  git openssl restic rclone nfs-common cifs-utils
 
 # --- Waktu ------------------------------------------------------------------------
 log "Zona waktu & sinkronisasi jam"
@@ -111,15 +121,14 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";
 EOF
-reboot_flag=false
-[[ $AUTO_REBOOT == 1 ]] && reboot_flag=true
-# Hanya origin keamanan Ubuntu (bawaan); paket Docker TIDAK ikut diupgrade otomatis
-install_content /etc/apt/apt.conf.d/52omvi-unattended-upgrades 0644 <<EOF || true
+# Hanya origin keamanan Ubuntu (bawaan); paket Docker TIDAK ikut diupgrade otomatis.
+# Reboot otomatis SELALU mati: server baru di-reboot setelah NOC menyetujuinya di aplikasi
+# (infra/server/reboot-watch.sh membaca /var/run/reboot-required).
+install_content /etc/apt/apt.conf.d/52omvi-unattended-upgrades 0644 <<'EOF' || true
 // OMVI ERP (infra/server/setup.sh)
 Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
 Unattended-Upgrade::Remove-Unused-Dependencies "true";
-Unattended-Upgrade::Automatic-Reboot "$reboot_flag";
-Unattended-Upgrade::Automatic-Reboot-Time "03:30";
+Unattended-Upgrade::Automatic-Reboot "false";
 EOF
 systemctl enable --now unattended-upgrades >/dev/null
 
@@ -199,11 +208,16 @@ fi
 install -d -m 0755 "$OMVI_DATA_DIR"
 install -d -m 0750 -o "$APP_UID" -g "$APP_UID" "$OMVI_DATA_DIR/storage"
 install -d -m 0700 "$OMVI_DATA_DIR/backups"
+# Pertukaran status dengan container API (hanya berkas berformat ketat, tanpa eksekusi perintah):
+#   host-status    ditulis host (backup, reboot-watch), dibaca container lewat mount read-only
+#   host-approval  ditulis container (persetujuan reboot dari NOC), dibaca & divalidasi host
+install -d -m 0755 "$OMVI_DATA_DIR/host-status"
+install -d -m 0750 -o "$APP_UID" -g "$APP_UID" "$OMVI_DATA_DIR/host-approval"
 install -d -m 0700 /etc/omvi
 if [[ ! -d $OMVI_APP_DIR ]]; then
   install -d -m 0750 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$OMVI_APP_DIR"
 fi
-info "data: $OMVI_DATA_DIR (storage milik uid $APP_UID), aplikasi: $OMVI_APP_DIR, konfigurasi backup: /etc/omvi"
+info "data: $OMVI_DATA_DIR (storage & host-approval milik uid $APP_UID), aplikasi: $OMVI_APP_DIR, konfigurasi backup: /etc/omvi"
 
 # --- Firewall ---------------------------------------------------------------------------
 log "Firewall (ufw)"
@@ -215,8 +229,14 @@ if [[ $OPEN_HTTP == 1 ]]; then
   ufw allow 443/tcp comment "HTTPS (Caddy)" >/dev/null
   ufw allow 443/udp comment "HTTP/3 (Caddy)" >/dev/null
 fi
+if [[ -n $NPM_IP ]]; then
+  # Ingress default: Cloudflare -> NPM (LAN) -> listener NPM milik Caddy. Hanya host NPM yang boleh ke port ini.
+  ufw allow from "$NPM_IP" to any port "$NPM_PORT" proto tcp comment "NPM -> Caddy" >/dev/null
+  info "port $NPM_PORT/tcp hanya untuk $NPM_IP (NPM)"
+fi
 ufw --force enable >/dev/null
-info "aktif. Catatan: port yang dipublikasikan Docker melewati ufw; lihat CADDY_BIND di .env.production"
+info "aktif. Catatan: port yang dipublikasikan Docker melewati ufw. Penyaring sebenarnya untuk port NPM:"
+info "NPM_BIND (IP LAN) + TRUSTED_PROXY di .env.production; Caddy menolak sumber selain NPM dengan 403"
 
 # --- fail2ban ----------------------------------------------------------------------------
 log "fail2ban (sshd)"
@@ -303,5 +323,7 @@ cat <<EOF
       1. Login sebagai $DEPLOY_USER, clone repo ke $OMVI_APP_DIR
       2. cp .env.production.example .env.production && chmod 600 .env.production, lalu isi
       3. ./infra/prod.sh build && ./infra/prod.sh up -d
-      4. Backup: /etc/omvi/backup.env + unit systemd di infra/backup/systemd
+      4. Backup ke NAS: /etc/omvi/backup.env + unit systemd di infra/backup/systemd
+      5. Reboot setelah update kernel (persetujuan NOC): unit systemd di infra/server/systemd,
+         lihat docs/deploy.md bagian 10
 EOF

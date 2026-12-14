@@ -8,7 +8,11 @@ OMVI_LOG_TAG="${OMVI_LOG_TAG:-omvi-backup}"
 
 log() { printf '%s [%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$OMVI_LOG_TAG" "$*"; }
 warn() { log "PERINGATAN: $*" >&2; }
+# Pesan GAGAL terakhir: dicatat ke berkas status supaya tampil di aplikasi (menu Status Server)
+OMVI_LAST_ERROR=""
 die() {
+  # shellcheck disable=SC2034 # dibaca oleh skrip yang men-source file ini (trap EXIT)
+  OMVI_LAST_ERROR="$*"
   log "GAGAL: $*" >&2
   exit 1
 }
@@ -80,6 +84,10 @@ load_config() {
   BACKUP_STAGING_DIR="${BACKUP_STAGING_DIR:-/srv/omvi/backups}"
   BACKUP_HOST="${BACKUP_HOST:-omvi-erp}"
   BACKUP_TAG="${BACKUP_TAG:-omvi}"
+  # Folder berkas status untuk aplikasi (ditulis di sini, dibaca container API read-only)
+  HOST_STATUS_DIR="${HOST_STATUS_DIR:-/srv/omvi/host-status}"
+  # Folder NAS yang WAJIB ter-mount sebelum backup berjalan (kosong = tidak diperiksa)
+  BACKUP_REQUIRE_MOUNT="${BACKUP_REQUIRE_MOUNT:-}"
 
   [[ -n ${RESTIC_REPOSITORY:-}${RESTIC_REPOSITORY_FILE:-} ]] || die "RESTIC_REPOSITORY belum diisi di $BACKUP_ENV_FILE"
   [[ -n ${RESTIC_PASSWORD:-}${RESTIC_PASSWORD_FILE:-}${RESTIC_PASSWORD_COMMAND:-} ]] ||
@@ -97,6 +105,58 @@ acquire_lock() {
   [[ -d $dir && -w $dir ]] || dir="${TMPDIR:-/tmp}"
   exec 9>"$dir/$name.lock"
   flock -n 9 || die "$name lain masih berjalan (lock $dir/$name.lock)"
+}
+
+# Pastikan folder NAS benar-benar ter-mount. Tanpa ini, mount yang gagal membuat restic menulis ke
+# folder kosong di disk lokal server (disk penuh, dan backup tampak berhasil padahal tidak ke NAS).
+require_mount() {
+  local path=${1:-}
+  [[ -n $path ]] || return 0
+  # Sentuh folder supaya mount x-systemd.automount ikut terpasang
+  ls -- "$path" >/dev/null 2>&1 || true
+  mountpoint -q -- "$path" || die "NAS belum ter-mount di $path (BACKUP_REQUIRE_MOUNT): backup dibatalkan supaya tidak menulis ke disk lokal"
+}
+
+# Bersihkan teks untuk berkas status: hanya karakter aman, maksimal 200 karakter.
+status_text() {
+  local s=${1:-}
+  s=${s//[^A-Za-z0-9 ._:\/@()+=,-]/_}
+  printf '%s' "${s:0:200}"
+}
+
+# Nilai string dari berkas status JSON buatan write_status_json (kosong bila tidak ada).
+status_value() {
+  local file=$1 key=$2
+  [[ -r $file ]] || return 0
+  sed -n "s/.*\"$key\":\"\([^\"]*\)\".*/\1/p" "$file" | head -n 1
+}
+
+# Tulis berkas status JSON untuk aplikasi, secara atomik (tulis sementara lalu rename), mode 644.
+# Argumen: nama-berkas lalu pasangan "s:kunci=teks" (string, dibersihkan status_text) atau
+# "n:kunci=angka". Gagal menulis hanya memberi peringatan: status tidak boleh menggagalkan backup.
+write_status_json() {
+  local name=$1 dir=$HOST_STATUS_DIR spec kind key value body="" tmp
+  shift
+  for spec in "$@"; do
+    kind=${spec%%:*}
+    key=${spec#*:}
+    value=${key#*=}
+    key=${key%%=*}
+    [[ $key =~ ^[a-z_]+$ ]] || continue
+    if [[ $kind == n ]]; then
+      [[ $value =~ ^[0-9]+$ ]] || value=0
+      body+=",\"$key\":$value"
+    else
+      body+=",\"$key\":\"$(status_text "$value")\""
+    fi
+  done
+  # Folder normalnya dibuat infra/server/setup.sh (755, supaya container API bisa membacanya);
+  # skrip ini berumask 077, jadi buat eksplisit dengan mode 755.
+  [[ -d $dir ]] || install -d -m 0755 -- "$dir" 2>/dev/null || { warn "folder status $dir tidak bisa dibuat"; return 0; }
+  tmp=$(mktemp "$dir/.$name.XXXXXX" 2>/dev/null) || { warn "folder status $dir tidak bisa ditulis"; return 0; }
+  printf '{"v":1,"updated_at":"%s"%s}\n' "$(date --iso-8601=seconds 2>/dev/null || date)" "$body" >"$tmp"
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$dir/$name" || warn "gagal menulis $dir/$name"
 }
 
 # Pastikan repo restic sudah di-init. Sengaja TIDAK init otomatis: salah ketik URL repo

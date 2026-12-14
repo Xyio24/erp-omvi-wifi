@@ -3,9 +3,10 @@
 #   sudo systemctl daemon-reload && sudo systemctl enable --now omvi-backup.timer
 # Jalankan manual: sudo systemctl start omvi-backup   |  log: journalctl -u omvi-backup
 [Unit]
-Description=Backup OMVI ERP (pg_dump + storage -> restic)
-Wants=network-online.target
-After=network-online.target docker.service
+Description=Backup OMVI ERP (pg_dump + storage + .env.production -> restic di NAS)
+# remote-fs.target: mount NAS (NFS/SMB di /etc/fstab dengan _netdev) sudah ter-mount sebelum jalan
+Wants=network-online.target remote-fs.target
+After=network-online.target remote-fs.target docker.service
 Requires=docker.service
 
 [Service]

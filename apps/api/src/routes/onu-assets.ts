@@ -248,9 +248,9 @@ export const onuAssetRoutes = new Hono<AuthedEnv>()
     const rows = await db
       .select({
         model: ontModels,
-        deviceCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ${ontModels.id})`,
-        stockCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ${ontModels.id} and d.status = 'stock')`,
-        installedCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ${ontModels.id} and d.status = 'installed')`,
+        deviceCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ont_models.id)`,
+        stockCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ont_models.id and d.status = 'stock')`,
+        installedCount: sql<number>`(select count(*)::int from onu_devices d where d.model_id = ont_models.id and d.status = 'installed')`,
       })
       .from(ontModels)
       .orderBy(asc(ontModels.name));

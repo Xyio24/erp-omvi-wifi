@@ -502,7 +502,7 @@ export const inventoryRoutes = new Hono<AuthedEnv>()
     const rows = await db
       .select({
         supplier: suppliers,
-        purchaseCount: sql<number>`(select count(*)::int from purchase_requests p where p.supplier_id = ${suppliers.id})`,
+        purchaseCount: sql<number>`(select count(*)::int from purchase_requests p where p.supplier_id = suppliers.id)`,
       })
       .from(suppliers)
       .orderBy(asc(suppliers.name));

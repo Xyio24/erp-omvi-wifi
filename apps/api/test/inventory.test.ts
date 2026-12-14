@@ -454,6 +454,12 @@ describe("inventaris: supplier & RAB", () => {
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ status: "received", total: 400_000, lineCount: 2, qtyOrdered: 11, qtyReceived: 11, supplierName: "Supplier Uji Kabel" });
   });
+
+  it("daftar supplier menghitung jumlah RAB-nya", async () => {
+    const list = await j(admin("/api/inventory/suppliers"));
+    const s = list.find((x: { id: string }) => x.id === supplierId);
+    expect(s.purchaseCount).toBeGreaterThanOrEqual(1);
+  });
 });
 
 // ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
 import { env } from "../env";
+import { deleteStoredFiles, removeOwnerAttachments } from "../lib/attachments";
 import { audit } from "../lib/audit";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, optionalText, uuidParam, v } from "../lib/validate";
@@ -306,11 +307,14 @@ export const topologyRoutes = new Hono<AuthedEnv>()
   })
   .delete("/rks/:id", requireRole("admin"), v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
-    await db.transaction(async (tx) => {
+    const fileKeys = await db.transaction(async (tx) => {
       const [before] = await tx.delete(rks).where(eq(rks.id, id)).returning();
       if (!before) throw new HTTPException(404, { message: "RK tidak ditemukan" });
       await audit(c, tx, { action: "rk.delete", entityType: "rk", entityId: id, before });
+      // Foto RK (termasuk link hasil migrasi) ikut dihapus supaya tidak jadi lampiran yatim
+      return removeOwnerAttachments(c, tx, "rk", id);
     });
+    await deleteStoredFiles(fileKeys);
     return c.body(null, 204);
   })
 
@@ -350,11 +354,14 @@ export const topologyRoutes = new Hono<AuthedEnv>()
   })
   .delete("/odps/:id", requireRole("admin"), v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
-    await db.transaction(async (tx) => {
+    const fileKeys = await db.transaction(async (tx) => {
       const [before] = await tx.delete(odps).where(eq(odps.id, id)).returning();
       if (!before) throw new HTTPException(404, { message: "ODP tidak ditemukan" });
       await audit(c, tx, { action: "odp.delete", entityType: "odp", entityId: id, before });
+      // Foto ODP (termasuk link hasil migrasi) ikut dihapus supaya tidak jadi lampiran yatim
+      return removeOwnerAttachments(c, tx, "odp", id);
     });
+    await deleteStoredFiles(fileKeys);
     return c.body(null, 204);
   })
   /** ODP yang masih punya port kosong (untuk form PSB). */

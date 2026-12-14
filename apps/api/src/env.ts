@@ -1,13 +1,18 @@
 import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
+const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 const base64Key32 = z
   .string()
   .refine((v) => Buffer.from(v, "base64").length === 32, "harus 32 byte dalam base64 (openssl rand -base64 32)");
+
+/** Nilai kosong di .env ("VAR=") dianggap tidak diisi supaya default berlaku. */
+const blankToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
 
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -20,6 +25,12 @@ export const EnvSchema = z.object({
   /** Origin frontend; boleh lebih dari satu dipisah koma. */
   WEB_ORIGIN: z.string().min(1),
   OMVI_ENCRYPTION_KEY: base64Key32,
+  /** Folder file upload. Default <repo>/storage; path relatif dihitung dari root repo. */
+  STORAGE_DIR: z
+    .preprocess(blankToUndefined, z.string().optional())
+    .transform((dir) => resolve(repoRoot, dir ?? "storage")),
+  /** Batas ukuran satu file upload (MB). */
+  MAX_UPLOAD_MB: z.preprocess(blankToUndefined, z.coerce.number().positive().max(50, "maksimal 50 MB").default(10)),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

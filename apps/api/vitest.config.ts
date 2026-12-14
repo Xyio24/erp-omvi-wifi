@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { baseDatabaseUrl, testDatabaseUrl } from "./test/test-db.ts";
+import { testStorageDir } from "./test/test-storage.ts";
 
 export default defineConfig({
   test: {
@@ -8,6 +9,9 @@ export default defineConfig({
       NODE_ENV: "test",
       OMVI_BASE_DATABASE_URL: baseDatabaseUrl(),
       DATABASE_URL: testDatabaseUrl(),
+      // Upload tes ke folder temp (bukan storage/ asli) dengan batas kecil supaya tes ukuran cepat
+      STORAGE_DIR: testStorageDir(testDatabaseUrl()),
+      MAX_UPLOAD_MB: "1",
     },
     fileParallelism: false,
     testTimeout: 20_000,

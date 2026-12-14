@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "build": "node ../../tools/bundle.mjs src/index.ts",
+    "build": "node ../../tools/bundle.mjs src/index.ts --external cpu-features",
     "start": "node --enable-source-maps dist/index.mjs",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"

@@ -7,7 +7,7 @@ import { ATTACHMENT_KINDS, attachmentKindsFor, type AttachmentKind, type Attachm
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, CircleCheck, FileText, RotateCcw, Upload, X } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { errorMessage } from "../../lib/api";
+import { ApiError, errorMessage } from "../../lib/api";
 import {
   attachmentsKey,
   formatBytes,
@@ -40,6 +40,12 @@ const FILE_ACCEPT = "image/*,.heic,.heif,application/pdf";
 
 function isTouchDevice(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+/** Hanya gangguan sementara (jaringan, server, sesi) yang layak dicoba lagi; 400/403/404/413/415 tidak. */
+function isRetryable(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return true;
+  return err.status === 0 || err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500;
 }
 
 function statusText(it: UploadItem): string {
@@ -83,7 +89,8 @@ export function PhotoUpload({
   const fileRef = useRef<HTMLInputElement>(null);
   const nextId = useRef(1);
   const controllers = useRef(new Map<number, AbortController>());
-  const previews = useRef(new Set<string>());
+  /** Object URL pratinjau per item (dilepas saat item dihapus / komponen ditutup). */
+  const previews = useRef(new Map<number, string>());
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
 
   const update = (id: number, patch: Partial<UploadItem>) =>
@@ -91,14 +98,12 @@ export function PhotoUpload({
 
   function remove(id: number) {
     controllers.current.get(id)?.abort();
-    setItems((list) => {
-      const it = list.find((x) => x.id === id);
-      if (it?.previewUrl) {
-        URL.revokeObjectURL(it.previewUrl);
-        previews.current.delete(it.previewUrl);
-      }
-      return list.filter((x) => x.id !== id);
-    });
+    const url = previews.current.get(id);
+    if (url) {
+      URL.revokeObjectURL(url);
+      previews.current.delete(id);
+    }
+    setItems((list) => list.filter((x) => x.id !== id));
   }
 
   // Bersihkan saat komponen ditutup: batalkan upload, lepas object URL, hentikan timer
@@ -109,6 +114,7 @@ export function PhotoUpload({
     return () => {
       ctrls.forEach((c) => c.abort());
       urls.forEach((u) => URL.revokeObjectURL(u));
+      urls.clear();
       pending.forEach((t) => clearTimeout(t));
     };
   }, []);
@@ -125,7 +131,7 @@ export function PhotoUpload({
         let previewUrl: string | undefined;
         if (prepared.blob.type.startsWith("image/")) {
           previewUrl = URL.createObjectURL(prepared.blob);
-          previews.current.add(previewUrl);
+          previews.current.set(id, previewUrl);
         }
         if (maxBytes && prepared.blob.size > maxBytes) {
           update(id, {
@@ -156,20 +162,24 @@ export function PhotoUpload({
       { ownerType, ownerId, kind: next.kind, file: next.blob, fileName: next.uploadName ?? next.name },
       { signal: ctrl.signal, onProgress: (p) => update(next.id, { progress: p }) },
     )
-      .then(async (a) => {
-        update(next.id, { status: "done", progress: 1 });
-        onUploaded?.(a);
-        await qc.invalidateQueries({ queryKey: attachmentsKey(ownerType, ownerId) });
-        const t = setTimeout(() => {
-          timers.current.delete(t);
-          remove(next.id);
-        }, 2500);
-        timers.current.add(t);
-      })
-      .catch((err: unknown) => {
-        if (ctrl.signal.aborted) return;
-        update(next.id, { status: "error", retryable: true, error: errorMessage(err) });
-      })
+      .then(
+        (a) => {
+          // Sudah tersimpan di server: apa pun yang terjadi setelah ini tidak boleh menandai gagal
+          // (tombol "Coba lagi" akan membuat duplikat)
+          update(next.id, { status: "done", progress: 1 });
+          void qc.invalidateQueries({ queryKey: attachmentsKey(ownerType, ownerId) });
+          const t = setTimeout(() => {
+            timers.current.delete(t);
+            remove(next.id);
+          }, 2500);
+          timers.current.add(t);
+          onUploaded?.(a);
+        },
+        (err: unknown) => {
+          if (ctrl.signal.aborted) return;
+          update(next.id, { status: "error", retryable: isRetryable(err), error: errorMessage(err) });
+        },
+      )
       .finally(() => controllers.current.delete(next.id));
     // Sengaja hanya bergantung pada antrean (items); props pemilik tidak berubah selama dialog terbuka
   }, [items]);

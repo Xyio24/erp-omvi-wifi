@@ -3,13 +3,13 @@
  * garis topologi RK->ODP->rumah, dan jalur kabel.
  */
 import { Hono } from "hono";
+import { CUSTOMER_READ_ROLES } from "@omvi/core";
 import { sql, type SQL } from "@omvi/db";
 import { z } from "zod";
 import { db } from "../db";
 import { v } from "../lib/validate";
 import { hasRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
-import { CUSTOMER_READ_ROLES } from "./customers";
 
 export const MAP_LAYERS = ["areas", "olts", "rks", "odps", "customers", "links", "cables"] as const;
 type Layer = (typeof MAP_LAYERS)[number];
@@ -61,7 +61,7 @@ const LAYER_SQL: Record<Exclude<Layer, "customers">, SQL> = {
 
 /**
  * Rumah pelanggan (warna = status layanan utama). Identitas (ID, nama, paket, jatuh tempo) hanya untuk
- * role yang boleh membaca data pelanggan; role lain (mis. sales) hanya melihat titik, status & ODP.
+ * role yang boleh membaca data pelanggan (termasuk sales); pengguna tanpa hak baca hanya melihat titik, status & ODP.
  */
 function customersLayer(showIdentity: boolean): SQL {
   const ident = (expr: SQL) => (showIdentity ? expr : sql`null`);

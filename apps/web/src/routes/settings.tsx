@@ -2,7 +2,7 @@
  * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
  * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
  */
-import { buildHotspotSsid, DEFAULT_COVERAGE_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WORK_ORDER_SETTINGS, ISOLATION_MODE_LABELS, ISOLATION_MODES, MAX_ISOLATION_DEFERRAL_DAYS } from "@omvi/core";
+import { buildHotspotSsid, DEFAULT_COVERAGE_SETTINGS, DEFAULT_NOC_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WORK_ORDER_SETTINGS, ISOLATION_MODE_LABELS, ISOLATION_MODES, MAX_ISOLATION_DEFERRAL_DAYS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -163,6 +163,21 @@ const SECTIONS: Section[] = [
       { name: "technicianGroupKey", label: "Kunci grup teknisi", type: "text", hint: "Sama dengan kunci di Pesan WhatsApp › Grup tujuan, mis. technician_group" },
       { name: "dispatchOnAssign", label: "Kirim otomatis ke grup saat WO ditugaskan", type: "checkbox" },
     ],
+  },
+  {
+    key: "noc",
+    title: "Poller NOC",
+    description:
+      "Pengumpul data OLT (SNMP) dan router MikroTik untuk menu NOC. Nonaktif secara bawaan: aktifkan setelah OID SNMP OLT diverifikasi (docs/noc-verifikasi-snmp.md). Hanya membaca perangkat.",
+    fields: [
+      { name: "enabled", label: "Aktifkan poller NOC", type: "checkbox", hint: "Perubahan berlaku dalam sekitar 30 detik tanpa restart." },
+      { name: "onuStateIntervalSec", label: "Interval status ONU (detik)", type: "number", hint: "30–3600. Bawaan 60." },
+      { name: "opticalIntervalSec", label: "Interval redaman ONU (detik)", type: "number", hint: "60–86400. Bawaan 300." },
+      { name: "trafficIntervalSec", label: "Interval PPPoE & traffic (detik)", type: "number", hint: "60–3600. Bawaan 300." },
+      { name: "snmpTimeoutMs", label: "Batas waktu SNMP (ms)", type: "number", hint: "500–30000. Bawaan 3000." },
+      { name: "maxConcurrentDevices", label: "Perangkat diproses bersamaan", type: "number", hint: "1–16. Bawaan 2." },
+    ],
+    defaults: { ...DEFAULT_NOC_SETTINGS },
   },
   {
     key: "whatsapp",

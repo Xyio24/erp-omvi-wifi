@@ -181,6 +181,50 @@ export function getZteSnmpProfile(model: string = "C320", override?: ZteSnmpProf
   return merged;
 }
 
+const OVERRIDE_KEYS = ["enterpriseOid", "verified", "ifIndex", "onuPhaseState", "onuRxPower", "onuTxPower", "oltRxPower"] as const;
+
+/** Override profil SNMP per model OLT, disimpan di pengaturan "noc_snmp_profile". */
+export type ZteSnmpProfileOverrides = Partial<Record<ZteOltModel, ZteSnmpProfileOverride>>;
+
+/**
+ * Validasi nilai pengaturan "noc_snmp_profile": { "C320": { onuRxPower: { scale: 0.01 }, verified: true } }.
+ * Hanya model C320/C300 dan kunci profil yang dikenal; hasil gabungan dengan profil bawaan harus lolos
+ * validasi profil. Melempar ZteValidationError (pesan Indonesia) bila tidak valid.
+ */
+export function parseSnmpProfileOverrides(value: unknown): ZteSnmpProfileOverrides {
+  const issues: { param: string; message: string }[] = [];
+  const out: ZteSnmpProfileOverrides = {};
+  if (!isPlainObject(value)) throw new ZteValidationError([{ param: "snmp", message: "harus berupa objek { C320: {...}, C300: {...} }" }]);
+  for (const [model, override] of Object.entries(value)) {
+    if (model !== "C320" && model !== "C300") {
+      issues.push({ param: model, message: "model OLT harus C320 atau C300" });
+      continue;
+    }
+    if (!isPlainObject(override)) {
+      issues.push({ param: model, message: "override harus berupa objek" });
+      continue;
+    }
+    const unknownKeys = Object.keys(override).filter((k) => !(OVERRIDE_KEYS as readonly string[]).includes(k));
+    if (unknownKeys.length > 0) {
+      issues.push({ param: model, message: `kunci tidak dikenal: ${unknownKeys.join(", ")}` });
+      continue;
+    }
+    if ("verified" in override && typeof override.verified !== "boolean") {
+      issues.push({ param: model, message: "verified harus true atau false" });
+      continue;
+    }
+    try {
+      getZteSnmpProfile(model, override as ZteSnmpProfileOverride);
+      out[model] = override as ZteSnmpProfileOverride;
+    } catch (error) {
+      if (error instanceof ZteValidationError) issues.push(...error.issues.map((i) => ({ param: model, message: i.message })));
+      else throw error;
+    }
+  }
+  if (issues.length > 0) throw new ZteValidationError(issues);
+  return out;
+}
+
 export function encodePonIfIndex(pon: string | PonAddress, enc: IfIndexEncoding): number {
   const a = typeof pon === "string" ? parsePon(pon) : pon;
   return enc.base + (a.shelf - enc.shelfBase) * enc.shelfStep + a.slot * enc.slotStep + a.port * enc.portStep;

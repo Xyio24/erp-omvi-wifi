@@ -24,6 +24,8 @@ export default defineConfig({
       WAHA_API_KEY: "",
       WAHA_SESSION: "default",
       WAHA_WEBHOOK_HMAC_KEY: "",
+      // Status NOC di Valkey memakai prefix khusus tes supaya tidak bentrok dengan poller sungguhan
+      NOC_KEY_PREFIX: "noc_apitest",
     },
     fileParallelism: false,
     testTimeout: 20_000,

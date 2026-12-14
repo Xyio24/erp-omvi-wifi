@@ -8,6 +8,7 @@ import {
   DEFAULT_CUSTOMER_ID_STRATEGY,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_NOC_SETTINGS,
   DEFAULT_SSID_TEMPLATE,
   DEFAULT_WORK_ORDER_SETTINGS,
   SYSTEM_CASH_CATEGORIES,
@@ -106,6 +107,10 @@ const SETTINGS: Record<string, unknown> = {
   commissions: { ...DEFAULT_COMMISSION_SETTINGS },
   /** Work order: grup WA teknisi tujuan dispatch & kirim otomatis saat WO ditugaskan. */
   work_orders: { ...DEFAULT_WORK_ORDER_SETTINGS },
+  /** Poller NOC: mati sampai OID SNMP ZTE diverifikasi & perangkat siap dipantau. */
+  noc: { ...DEFAULT_NOC_SETTINGS },
+  /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */
+  noc_snmp_profile: {},
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

@@ -203,6 +203,12 @@ const receiptRoute = createRoute({
   validateSearch: parseReceiptSearch,
   component: lazyRouteComponent(() => import("./routes/kasir/receipt"), "ReceiptPage"),
 });
+// Halaman NOC dimuat terpisah (kelak berisi grafik)
+const nocRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/noc",
+  component: lazyRouteComponent(() => import("./routes/noc"), "NocPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const financeRoute = createRoute({
@@ -242,6 +248,7 @@ const routeTree = rootRoute.addChildren([
     cashierRoute,
     paymentHistoryRoute,
     paymentRecapRoute,
+    nocRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,

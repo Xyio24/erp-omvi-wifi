@@ -4,6 +4,7 @@ import { pool } from "./db";
 import { env } from "./env";
 import { startHostWatcher } from "./services/host-notify";
 import { closeNetworkJobTransport } from "./services/network-actions";
+import { closeNocValkey } from "./lib/noc-status";
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
   console.log(`OMVI API berjalan di http://${info.address}:${info.port} (${env.NODE_ENV})`);
@@ -19,6 +20,7 @@ function shutdown(signal: string) {
   console.log(`${signal} diterima, menutup server...`);
   stopHostWatcher?.();
   server.close(() => {
+    closeNocValkey();
     void closeNetworkJobTransport()
       .catch(() => {})
       .then(() => pool.end())

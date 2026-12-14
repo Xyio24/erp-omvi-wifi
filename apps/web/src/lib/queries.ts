@@ -26,6 +26,8 @@ import type {
   NetworkJobAction,
   NetworkPreview,
   NetworkStatus,
+  NocStateChange,
+  NocSummary,
   Olt,
   Package,
   ReconciliationResult,
@@ -337,3 +339,18 @@ export const woOptionsQuery = queryOptions({
 
 /** Setelah WO berubah: WO, lead, pelanggan, topologi (port ODP terpakai/bebas) & pesan WA. */
 export const WO_KEYS: QueryKey[] = [["work-orders"], ["leads"], ["customers"], ["topology"], ["messages"]];
+
+// ---------------------------------------------------------------------------
+// NOC (data poller)
+// ---------------------------------------------------------------------------
+/** Halaman NOC: data dari poller, diperbarui otomatis tiap 30 detik. */
+export const nocSummaryQuery = queryOptions({
+  queryKey: ["noc", "summary"],
+  queryFn: () => api<NocSummary>("/noc/summary"),
+  refetchInterval: 30_000,
+});
+export const nocStateChangesQuery = queryOptions({
+  queryKey: ["noc", "state-changes"],
+  queryFn: () => api<NocStateChange[]>("/noc/state-changes?hours=24&limit=30"),
+  refetchInterval: 30_000,
+});

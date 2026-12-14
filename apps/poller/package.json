@@ -1,0 +1,31 @@
+{
+  "name": "@omvi/poller",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Poller NOC OMVI ERP: status & redaman ONU dari OLT ZTE (SNMP) dan sesi PPPoE & traffic dari MikroTik, disimpan ke TimescaleDB",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "build": "node ../../tools/bundle.mjs src/index.ts src/verify-snmp.ts",
+    "start": "node --enable-source-maps dist/index.mjs",
+    "poll-once": "tsx src/index.ts --once",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "verify-snmp": "tsx src/verify-snmp.ts"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "@omvi/mikrotik": "workspace:*",
+    "@omvi/zte": "workspace:*",
+    "ioredis": "^6.1.1",
+    "net-snmp": "^3.29.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

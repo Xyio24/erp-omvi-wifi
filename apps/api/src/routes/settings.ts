@@ -1,5 +1,6 @@
-import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
+import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, ssidTemplateIssues } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
+import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -11,6 +12,8 @@ import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
 const dbm = z.number().min(-50).max(10);
+const nocInt = (key: keyof typeof NOC_SETTING_LIMITS) =>
+  z.number().int().min(NOC_SETTING_LIMITS[key][0]).max(NOC_SETTING_LIMITS[key][1]);
 
 /** Nomor WhatsApp admin: kosong atau nomor valid (disimpan dinormalisasi, mis. 6281200000001). */
 const adminWhatsapp = z
@@ -104,6 +107,27 @@ export const SETTING_SCHEMAS = {
   work_orders: z.object({
     technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
     dispatchOnAssign: z.boolean(),
+  }),
+  /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
+  noc: z.object({
+    enabled: z.boolean(),
+    onuStateIntervalSec: nocInt("onuStateIntervalSec"),
+    opticalIntervalSec: nocInt("opticalIntervalSec"),
+    trafficIntervalSec: nocInt("trafficIntervalSec"),
+    snmpTimeoutMs: nocInt("snmpTimeoutMs"),
+    maxConcurrentDevices: nocInt("maxConcurrentDevices"),
+  }),
+  /**
+   * Koreksi profil OID SNMP ZTE hasil verifikasi NOC (docs/noc-verifikasi-snmp.md), per model OLT:
+   * { "C320": { "onuRxPower": { "scale": 0.002 }, "verified": true } }. Kosong = profil bawaan.
+   */
+  noc_snmp_profile: z.record(z.string(), z.unknown()).transform((value, ctx) => {
+    try {
+      return parseSnmpProfileOverrides(value);
+    } catch (error) {
+      ctx.addIssue({ code: "custom", message: error instanceof Error ? error.message : "profil SNMP tidak valid" });
+      return z.NEVER;
+    }
   }),
 } as const;
 

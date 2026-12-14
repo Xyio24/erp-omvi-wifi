@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { and, createDb, eq, inArray } from "@omvi/db";
-import { auditLogs, customers, jobRuns, messageOutbox, packages, settings, subscriptions } from "@omvi/db/schema";
+import { auditLogs, customers, isolationEvents, jobRuns, messageOutbox, packages, settings, subscriptions } from "@omvi/db/schema";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createBillingJobsProcessor, describeBillingReports, type BillingJobsProcessorOptions } from "../src/billing-jobs";
 import type { NetworkEnqueue } from "../src/network-enqueue";
@@ -179,14 +179,55 @@ describe("isolir jatuh tempo", () => {
     expect(msg!.body).not.toContain("{{");
   });
 
-  it("antrean jaringan yang gagal tidak membatalkan isolir di ERP dan dihitung", async () => {
+  it("antrean jaringan yang gagal tidak membatalkan isolir di ERP; run ditandai gagal dan dihitung", async () => {
     await useSettings({ mode: "auto" });
     failNetwork = true;
     const a = await addSub();
-    const [report] = await processor().run(manual("isolation"));
-    expect(report!.outcome).toBe("success");
+    const [report] = await processor().run(schedule("isolation"));
+    expect(report!.outcome).toBe("failed");
     expect(report!.counts).toMatchObject({ isolated: 1, networkFailed: 1, notified: 1 });
     expect((await statusOf(a.sub.id)).status).toBe("isolated");
+    const [run] = await db.select().from(jobRuns);
+    expect(run).toMatchObject({ status: "failed" });
+    expect(run!.error).toContain("gagal diantrekan");
+    expect(run!.counts).toMatchObject({ isolated: 1, networkFailed: 1 });
+  });
+
+  it("run gagal karena antrean jaringan diambil alih: aksi router yang tertinggal diantrekan ulang tanpa pesan ganda", async () => {
+    await useSettings({ mode: "auto" });
+    failNetwork = true;
+    const a = await addSub();
+    await processor().run(schedule("isolation"));
+    expect(networkCalls).toEqual([]);
+
+    failNetwork = false;
+    const [retry] = await processor().run(schedule("isolation"));
+    expect(retry).toMatchObject({ outcome: "success" });
+    expect(retry!.counts).toMatchObject({ requeued: 1, isolated: 0, notified: 0 });
+    expect(networkCalls).toHaveLength(1);
+    expect(networkCalls[0]).toMatchObject({ action: "isolate", reason: "overdue", subscriptionId: a.sub.id, actorUserId: null });
+    expect(await db.select().from(jobRuns)).toHaveLength(1);
+    expect(await outboxFor(a.sub.id)).toHaveLength(1);
+  });
+
+  it("sapuan tidak mengantrekan ulang layanan yang sudah punya event isolate hari ini atau diisolir hari lain", async () => {
+    await useSettings({ mode: "auto" });
+    const done = await addSub({ status: "isolated", isolatedSince: TODAY, nextDueDate: "2026-12-10" });
+    await db.insert(isolationEvents).values({ subscriptionId: done.sub.id, action: "isolate", reason: "overdue", result: "dry_run", executedAt: NOW });
+    const older = await addSub({ status: "isolated", isolatedSince: "2026-12-01", nextDueDate: "2026-11-20" });
+    const pending = await addSub({ status: "isolated", isolatedSince: TODAY, nextDueDate: "2026-12-10" });
+    const [report] = await processor().run(manual("isolation"));
+    expect(report!.counts).toMatchObject({ requeued: 1 });
+    expect(networkCalls.map((c) => c.subscriptionId)).toEqual([pending.sub.id]);
+    expect(networkCalls.map((c) => c.subscriptionId)).not.toContain(done.sub.id);
+    expect(networkCalls.map((c) => c.subscriptionId)).not.toContain(older.sub.id);
+  });
+
+  it("mode manual tidak menyapu ulang aksi router", async () => {
+    await addSub({ status: "isolated", isolatedSince: TODAY, nextDueDate: "2026-12-10" });
+    const [report] = await processor().run(manual("isolation"));
+    expect(report!.counts.requeued).toBeUndefined();
+    expect(networkCalls).toEqual([]);
   });
 
   it("pelanggan tanpa nomor WA tetap diisolir, pesan dilewati", async () => {
@@ -235,9 +276,11 @@ describe("dedupe tanggal & job_runs", () => {
 
   it("Jalankan sekarang (manual) boleh diulang dan aman: tidak mengisolir dua kali", async () => {
     await useSettings({ mode: "auto" });
-    await addSub();
+    const a = await addSub();
     const p = processor();
     await p.run(schedule("isolation"));
+    // Pemroses jaringan (nyata) mencatat isolation_events; antrean palsu di tes ini tidak, jadi dicatat di sini.
+    await db.insert(isolationEvents).values({ subscriptionId: a.sub.id, action: "isolate", reason: "overdue", result: "dry_run", executedAt: NOW });
     const again = await p.run(manual("isolation"));
     expect(again[0]).toMatchObject({ outcome: "success" });
     expect(again[0]!.counts).toMatchObject({ candidates: 0, isolated: 0 });

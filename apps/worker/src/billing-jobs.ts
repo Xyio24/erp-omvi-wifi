@@ -40,8 +40,8 @@ import {
   type BillingJobTrigger,
   type LocalDate,
 } from "@omvi/core";
-import { and, eq, inArray, isNotNull, lte, sql, type Db } from "@omvi/db";
-import { auditLogs, jobRuns, packages, subscriptions } from "@omvi/db/schema";
+import { and, eq, inArray, isNotNull, lte, not, exists, sql, type Db } from "@omvi/db";
+import { auditLogs, isolationEvents, jobRuns, packages, subscriptions } from "@omvi/db/schema";
 import { z } from "zod";
 import { readBillingSettings, type BillingRuntimeSettings } from "./billing-settings";
 import { enqueueCustomerMessage, type MessageContext } from "./messages";
@@ -165,6 +165,13 @@ export function createBillingJobsProcessor(opts: BillingJobsProcessorOptions): B
     };
     try {
       const counts = await JOBS[name](ctx);
+      // Aksi router yang gagal diantrekan: run ditandai gagal (hitungan tetap tersimpan) supaya run
+      // terjadwal boleh diambil alih lagi hari itu; sapuan di awal job mengantrekan ulang yang tertinggal.
+      if ((counts.networkFailed ?? 0) > 0) {
+        const message = `${counts.networkFailed} aksi router gagal diantrekan (antrean jaringan bermasalah)`;
+        await db.update(jobRuns).set({ status: "failed", finishedAt: clock(), counts, error: message }).where(eq(jobRuns.id, claimed.id));
+        return { job: name, outcome: "failed", runId: claimed.id, counts, error: message };
+      }
       await db.update(jobRuns).set({ status: "success", finishedAt: clock(), counts }).where(eq(jobRuns.id, claimed.id));
       return { job: name, outcome: "success", runId: claimed.id, counts };
     } catch (e) {
@@ -232,6 +239,11 @@ async function runIsolation(ctx: JobContext): Promise<JobCounts> {
   // Mode manual (bawaan): tidak ada yang diisolir; admin memutuskan dari daftar kandidat.
   if (mode !== "auto") return counts;
 
+  // Sapuan: layanan yang diisolir hari ini (run sebelumnya gagal mengantrekan aksi router, atau worker
+  // mati di antara commit dan enqueue) tetapi belum punya isolation_events isolate. Dijalankan SEBELUM
+  // loop utama supaya layanan yang baru diisolir run ini tidak diantrekan dua kali.
+  await requeueMissingIsolateActions(ctx, counts);
+
   for (const row of candidates) {
     try {
       const done = await isolateOne(ctx, row.id);
@@ -272,6 +284,43 @@ async function runIsolation(ctx: JobContext): Promise<JobCounts> {
     }
   }
   return counts;
+}
+
+/** Awal tanggal bisnis (Asia/Jakarta tanpa DST, UTC+7). */
+function startOfBusinessDay(date: LocalDate): Date {
+  return new Date(`${date}T00:00:00+07:00`);
+}
+
+/** Antrekan ulang aksi "isolate" (reason overdue) untuk layanan isolir hari ini yang belum punya event isolate. */
+async function requeueMissingIsolateActions(ctx: JobContext, counts: JobCounts): Promise<void> {
+  const dayStart = startOfBusinessDay(ctx.today);
+  const missing = await ctx.db
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.status, "isolated"),
+        eq(subscriptions.isolatedSince, ctx.today),
+        not(
+          exists(
+            ctx.db
+              .select({ one: sql`1` })
+              .from(isolationEvents)
+              .where(and(eq(isolationEvents.subscriptionId, subscriptions.id), eq(isolationEvents.action, "isolate"), sql`${isolationEvents.executedAt} >= ${dayStart.toISOString()}::timestamptz`)),
+          ),
+        ),
+      ),
+    );
+  counts.requeued = 0;
+  for (const row of missing) {
+    try {
+      await ctx.enqueueNetwork({ action: "isolate", subscriptionId: row.id, reason: "overdue", actorUserId: null });
+      counts.requeued! += 1;
+    } catch (e) {
+      counts.networkFailed! += 1;
+      ctx.log(`[penagihan] Aksi isolir ${row.id} gagal diantrekan ulang: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
 }
 
 /**

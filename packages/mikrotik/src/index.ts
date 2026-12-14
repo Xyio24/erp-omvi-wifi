@@ -11,6 +11,9 @@
  *   const conn = { host, username, password, tls: { fingerprint256 } };
  *   await runMikrotik(conn, { mode: "live" }, (api) => api.restore("PLG001", "PAKET-10M"));
  *
+ *   // Aksi antrean jaringan ERP (isolir, buka isolir, sinkron/nonaktifkan secret, putus sesi):
+ *   await runMikrotik(conn, { mode }, (api) => runPppAction(api, "sync_secret", { username, password, profile }));
+ *
  *   // Tingkat rendah: new MikrotikApi(new DryRunExecutor()) atau withRouterOs(conn, fn).
  *
  * Simulator RouterOS untuk tes ada di "@omvi/mikrotik/testing".
@@ -58,6 +61,7 @@ export * from "./interfaces";
 export * from "./system";
 export * from "./hotspot";
 export * from "./isolation";
+export * from "./ppp-actions";
 export {
   MikrotikApi,
   runMikrotik,

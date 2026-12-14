@@ -113,6 +113,7 @@ function fakeSource(samples: Array<Partial<LiveSample>>, notice?: string): { sou
 const defaults = { ...liveTrafficConfig };
 /** Pengaturan "noc" asli (seed) dipulihkan di akhir supaya berkas uji lain tidak terpengaruh. */
 let originalNoc: unknown;
+let originalThresholds: unknown;
 
 beforeAll(async () => {
   owner = await loginAs("nch-owner@test.local", ["owner"]);
@@ -124,6 +125,10 @@ beforeAll(async () => {
   const [pkg] = await db.select().from(packages).limit(1);
   pkgId = pkg!.id;
   originalNoc = (await db.select().from(settings).where(eq(settings.key, "noc")))[0]?.value;
+  // Ambang redaman bawaan (tes lain, mis. api.test.ts, bisa mengubahnya di database uji bersama)
+  originalThresholds = (await db.select().from(settings).where(eq(settings.key, "optical_thresholds")))[0]?.value;
+  const thresholds = { rxWarnDbm: -25, rxCritDbm: -27, rxHighDbm: -8, baselineDropDb: 2 };
+  await db.insert(settings).values({ key: "optical_thresholds", value: thresholds }).onConflictDoUpdate({ target: settings.key, set: { value: thresholds } });
 });
 
 afterEach(() => {
@@ -142,6 +147,8 @@ afterAll(async () => {
     if (createdRouters.length) await db.delete(networkDevices).where(inArray(networkDevices.id, createdRouters));
     if (originalNoc === undefined) await db.delete(settings).where(eq(settings.key, "noc"));
     else await db.update(settings).set({ value: originalNoc as never }).where(eq(settings.key, "noc"));
+    if (originalThresholds === undefined) await db.delete(settings).where(eq(settings.key, "optical_thresholds"));
+    else await db.update(settings).set({ value: originalThresholds as never }).where(eq(settings.key, "optical_thresholds"));
   } finally {
     closeNocValkey();
     await pool.end();

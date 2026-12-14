@@ -19,4 +19,8 @@ Nice=10
 IOSchedulingClass=idle
 PrivateTmp=true
 ProtectSystem=full
+# /etc read-only karena ProtectSystem, kecuali /etc/omvi: rclone menulis ulang rclone.conf saat
+# token OAuth (Google Drive/OneDrive) diperbarui. Tanpa ini token baru hilang tiap kali jalan dan
+# remote yang merotasi refresh token akhirnya menolak login (backup gagal terus).
+ReadWritePaths=-/etc/omvi
 NoNewPrivileges=true

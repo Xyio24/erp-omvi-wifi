@@ -343,6 +343,27 @@ describe("skrip shell infra", () => {
   );
 });
 
+describe("unit systemd backup", () => {
+  const backupEnv = parseEnvExample(read("infra/backup/backup.env.example")).values;
+
+  it.each(["omvi-backup.service", "omvi-restore-test.service"])(
+    "%s: folder RCLONE_CONFIG tetap bisa ditulis walau ProtectSystem aktif",
+    (unit) => {
+      const text = read(`infra/backup/systemd/${unit}`);
+      const directives = (key: string) =>
+        [...text.matchAll(new RegExp(`^${key}=(.*)$`, "gm"))].flatMap((m) => m[1]!.trim().split(/\s+/));
+      // ProtectSystem=full/strict membuat /etc read-only; rclone menulis ulang rclone.conf saat token
+      // OAuth diperbarui, jadi foldernya harus ada di ReadWritePaths (awalan "-" = abaikan bila tidak ada)
+      expect(directives("ProtectSystem")).toEqual(["full"]);
+      const rcloneConfig = backupEnv.get("RCLONE_CONFIG")!;
+      expect(rcloneConfig).toMatch(/^\/etc\//);
+      const rcloneDir = rcloneConfig.slice(0, rcloneConfig.lastIndexOf("/"));
+      const writable = directives("ReadWritePaths").map((p) => p.replace(/^-/, ""));
+      expect(writable.some((p) => rcloneDir === p || rcloneDir.startsWith(`${p}/`)), writable.join(" ")).toBe(true);
+    },
+  );
+});
+
 /** Bash untuk menguji lib.sh: di Windows pakai Git Bash (bash di PATH bisa jadi milik WSL). */
 function findBash(): string | undefined {
   if (process.platform === "win32") {

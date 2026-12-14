@@ -171,14 +171,27 @@ describe("Idempotency-Key: mulai kerja", () => {
 });
 
 describe("Idempotency-Key: simpan & kirim hasil", () => {
-  it("PATCH submission diulang dengan kunci sama: tidak diterapkan dua kali (body kedua diabaikan)", async () => {
+  it("PATCH submission diulang dengan kunci dan isi yang sama: tidak diterapkan dua kali", async () => {
     const k = key("save");
-    const first = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body: { submission: { summary: "Survei pertama" } } });
+    const body = { submission: { summary: "Survei pertama" } };
+    const first = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body });
     expect(first.status).toBe(200);
-    const replay = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body: { submission: { summary: "Isi lain" } } });
+    const replay = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body });
     expect(replay.headers.get("idempotent-replay")).toBe("true");
     const [row] = await db.select().from(workOrders).where(eq(workOrders.id, wo.a));
     expect((row!.submission as { summary: string }).summary).toBe("Survei pertama");
+  });
+
+  it("kunci yang sama dengan isi berbeda ditolak 409 dan isi kedua tidak diterapkan", async () => {
+    const k = key("save-diff");
+    const first = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body: { submission: { summary: "Isi pertama" } } });
+    expect(first.status).toBe(200);
+    const other = await tech.json(`/api/work-orders/${wo.a}/submission`, { method: "PATCH", headers: { "Idempotency-Key": k }, body: { submission: { summary: "Isi lain" } } });
+    expect(other.status).toBe(409);
+    expect(other.headers.get("idempotent-replay")).toBeNull();
+    expect((await j(other)).error).toMatch(/dipakai untuk permintaan lain/);
+    const [row] = await db.select().from(workOrders).where(eq(workOrders.id, wo.a));
+    expect((row!.submission as { summary: string }).summary).toBe("Isi pertama");
   });
 
   it("submit gagal (data belum lengkap) melepas kunci; kunci yang sama bisa dipakai ulang setelah dilengkapi", async () => {
@@ -265,6 +278,20 @@ describe("Idempotency-Key: unggah foto", () => {
     expect((await j(replay)).id).toBe(a1.id);
     const rows = await db.select().from(attachments).where(and(eq(attachments.ownerId, wo.rk), eq(attachments.ownerType, "work_order")));
     expect(rows).toHaveLength(1);
+  });
+
+  it("kunci yang sama untuk unggahan berbeda (kind/isi file) ditolak 409 tanpa menyimpan file", async () => {
+    const k = key("upl-diff");
+    const base = { ownerType: "work_order", ownerId: wo.rk, kind: "install_inside" };
+    const first = await tech.upload(base, JPEG, { "Idempotency-Key": k });
+    expect(first.status).toBe(201);
+    const before = (await db.select().from(attachments).where(eq(attachments.ownerId, wo.rk))).length;
+    const otherKind = await tech.upload({ ...base, kind: "install_far" }, JPEG, { "Idempotency-Key": k });
+    expect(otherKind.status).toBe(409);
+    const otherFile = await tech.upload(base, Uint8Array.from([...JPEG, 0x00]), { "Idempotency-Key": k });
+    expect(otherFile.status).toBe(409);
+    expect((await j(otherFile)).error).toMatch(/dipakai untuk permintaan lain/);
+    expect((await db.select().from(attachments).where(eq(attachments.ownerId, wo.rk))).length).toBe(before);
   });
 
   it("tanpa kunci setiap unggahan dihitung terpisah (perilaku lama)", async () => {

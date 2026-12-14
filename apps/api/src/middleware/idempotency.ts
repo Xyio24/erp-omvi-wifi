@@ -5,11 +5,15 @@
  *  - kunci baru           -> permintaan dijalankan; respons sukses (2xx) disimpan di idempotency_keys;
  *  - kunci sudah selesai  -> respons PERTAMA dikembalikan (header Idempotent-Replay: true), handler tidak dijalankan lagi;
  *  - kunci sedang jalan   -> 409 (klien mencoba lagi sebentar);
- *  - kunci dipakai untuk permintaan lain (method/path beda) -> 409;
+ *  - kunci dipakai untuk permintaan lain (method/path/isi beda) -> 409. Isi permintaan disidik-jari (SHA-256):
+ *    JSON memakai isi mentah, multipart memakai field dan isi file; jadi kunci yang sama tidak bisa
+ *    mengembalikan hasil unggahan/simpanan lain secara diam-diam;
  *  - respons gagal (non-2xx) tidak disimpan: kunci dilepas supaya klien boleh mencoba lagi setelah memperbaiki masalahnya.
  * Kunci dibatasi per pengguna. Pasang SETELAH autentikasi/RBAC supaya replay tidak melewati pemeriksaan akses.
  */
+import { createHash } from "node:crypto";
 import { and, eq, idempotencyKeys, sql } from "@omvi/db";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db";
@@ -20,6 +24,28 @@ export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_.:-]{8,128}$/;
 export const IDEMPOTENCY_STALE_SECONDS = 120;
 /** Kunci selesai disimpan selama ini; PWA tidak menunda pengiriman lebih lama dari itu. */
 export const IDEMPOTENCY_RETENTION_DAYS = 30;
+
+const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+
+/** Sidik jari isi permintaan. Hono menyimpan body di cache, jadi handler/validator masih bisa membacanya. */
+async function bodyFingerprint(c: Context): Promise<string> {
+  if (c.req.method === "GET" || c.req.method === "HEAD") return "";
+  const type = c.req.header("content-type") ?? "";
+  try {
+    if (/^multipart\/form-data/i.test(type)) {
+      const parts: string[] = [];
+      for (const [name, value] of await c.req.formData()) {
+        if (typeof value === "string") parts.push(`${name}=${value}`);
+        else parts.push(`${name}=file:${value.name}:${value.size}:${value.type}:${sha256(new Uint8Array(await value.arrayBuffer()))}`);
+      }
+      return sha256(parts.sort().join("\n"));
+    }
+    return sha256(await c.req.text());
+  } catch {
+    // Isi tidak terbaca: handler akan menolaknya; sidik jari khusus supaya tidak cocok dengan isi sah
+    return "unreadable";
+  }
+}
 
 async function claim(userId: string, key: string, scope: string): Promise<boolean> {
   const rows = await db.insert(idempotencyKeys).values({ userId, key, scope }).onConflictDoNothing().returning({ id: idempotencyKeys.id });
@@ -34,7 +60,8 @@ export function idempotent() {
       throw new HTTPException(400, { message: "Idempotency-Key: 8–128 karakter huruf, angka, - _ . :" });
     }
     const userId = c.get("user").id;
-    const scope = `${c.req.method} ${c.req.path}`;
+    const legacyScope = `${c.req.method} ${c.req.path}`;
+    const scope = `${legacyScope}#${await bodyFingerprint(c)}`;
 
     let owned = await claim(userId, key, scope);
     if (!owned) {
@@ -43,7 +70,8 @@ export function idempotent() {
         .from(idempotencyKeys)
         .where(and(eq(idempotencyKeys.userId, userId), eq(idempotencyKeys.key, key)));
       if (row) {
-        if (row.scope !== scope) throw new HTTPException(409, { message: "Idempotency-Key sudah dipakai untuk permintaan lain" });
+        // Kunci yang dibuat sebelum sidik jari ada (hanya "METHOD /path") tetap dikenali selama masih disimpan
+        if (row.scope !== scope && row.scope !== legacyScope) throw new HTTPException(409, { message: "Idempotency-Key sudah dipakai untuk permintaan lain" });
         if (row.responseStatus !== null) {
           return c.json(row.responseBody ?? null, row.responseStatus as 200, { "Idempotent-Replay": "true" });
         }

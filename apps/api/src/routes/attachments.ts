@@ -258,9 +258,10 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
     // multipart/form-data tidak memicu preflight CORS: tolak kiriman dari origin lain
     csrf({ origin: webOrigins }),
     requireRole(...ANY_UPLOAD_ROLE),
+    // Batas ukuran SEBELUM idempotent(): sidik jari isi membaca seluruh body
+    bodyLimit({ maxSize: MAX_BYTES + MULTIPART_OVERHEAD, onError: (c) => c.json({ error: TOO_LARGE }, 413) }),
     // Unggahan yang diulang PWA (Idempotency-Key sama) mengembalikan lampiran pertama, tanpa file ganda
     idempotent(),
-    bodyLimit({ maxSize: MAX_BYTES + MULTIPART_OVERHEAD, onError: (c) => c.json({ error: TOO_LARGE }, 413) }),
     v("form", UploadForm),
     async (c) => {
       const { ownerType, ownerId, kind, file } = c.req.valid("form");

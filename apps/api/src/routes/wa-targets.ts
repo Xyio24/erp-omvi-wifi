@@ -37,12 +37,20 @@ const chatIdSchema = z
     return z.NEVER;
   });
 
-const TargetInput = z.object({
+const TargetFields = z.object({
   key: targetKeySchema,
   name: z.string().trim().min(1, "nama wajib diisi").max(80),
   chatId: chatIdSchema.nullish(),
-  active: z.boolean().default(true),
+  active: z.boolean(),
 });
+const TargetInput = TargetFields.extend({ active: z.boolean().default(true) });
+/**
+ * PATCH tanpa nilai bawaan: field yang tidak dikirim tidak diubah (default `active: true` di sini
+ * akan diam-diam mengaktifkan lagi grup yang sudah dinonaktifkan).
+ */
+const TargetPatch = TargetFields.omit({ key: true })
+  .partial()
+  .refine((o) => Object.values(o).some((x) => x !== undefined), "tidak ada field yang diubah");
 
 const decorate = (row: typeof waTargets.$inferSelect) => ({ ...row, isBuiltIn: BUILT_IN_TARGET_KEYS.includes(row.key) });
 
@@ -64,7 +72,7 @@ export const waTargetRoutes = new Hono<AuthedEnv>()
     return c.json(decorate(row), 201);
   })
   /** Kunci tidak bisa diubah (dipakai kode modul lain). */
-  .patch("/:id", canManage, v("param", uuidParam), v("json", TargetInput.omit({ key: true }).partial()), async (c) => {
+  .patch("/:id", canManage, v("param", uuidParam), v("json", TargetPatch), async (c) => {
     const { id } = c.req.valid("param");
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {

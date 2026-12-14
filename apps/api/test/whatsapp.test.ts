@@ -430,6 +430,10 @@ describe("grup tujuan (wa-targets)", () => {
 
     const patched = await j(noc(`/api/wa-targets/${t.id}`, { method: "PATCH", body: { chatId: "", active: false } }));
     expect(patched).toMatchObject({ chatId: null, active: false });
+    // Field yang tidak dikirim tidak berubah: grup nonaktif tidak diaktifkan lagi diam-diam
+    const renamed = await j(noc(`/api/wa-targets/${t.id}`, { method: "PATCH", body: { name: "Grup Sales Baru" } }));
+    expect(renamed).toMatchObject({ name: "Grup Sales Baru", chatId: null, active: false });
+    expect((await noc(`/api/wa-targets/${t.id}`, { method: "PATCH", body: {} })).status).toBe(400);
 
     const inactive = await admin("/api/messages", {
       method: "POST",
@@ -448,7 +452,7 @@ describe("grup tujuan (wa-targets)", () => {
     expect((await j(del)).error).toContain("Grup bawaan");
 
     const audits = await db.select().from(auditLogs).where(and(eq(auditLogs.entityType, "wa_target"), eq(auditLogs.entityId, t.id)));
-    expect(audits.map((a) => a.action).sort()).toEqual(["wa_target.create", "wa_target.delete", "wa_target.update"]);
+    expect(audits.map((a) => a.action).sort()).toEqual(["wa_target.create", "wa_target.delete", "wa_target.update", "wa_target.update"]);
   });
 });
 

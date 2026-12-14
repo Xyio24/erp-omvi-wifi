@@ -9,6 +9,7 @@ import {
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_NOC_SETTINGS,
+  DEFAULT_PAYMENT_INSTRUCTIONS,
   DEFAULT_SSID_TEMPLATE,
   DEFAULT_WORK_ORDER_SETTINGS,
   SYSTEM_CASH_CATEGORIES,
@@ -73,6 +74,8 @@ const SETTINGS: Record<string, unknown> = {
     /** Nomor WhatsApp admin (62812…) untuk SSID hotspot "OMVI-{{nomor_admin}}". Kosong sampai diisi di Pengaturan. */
     adminWhatsapp: "",
   },
+  /** Rekening/e-wallet halaman publik: kosong sampai diisi di Pengaturan (tidak pernah di-hardcode). */
+  payment_instructions: { ...DEFAULT_PAYMENT_INSTRUCTIONS },
   customer_id: { strategy: DEFAULT_CUSTOMER_ID_STRATEGY },
   billing: { mode: "rolling", cycleDays: 30 },
   isolation: {

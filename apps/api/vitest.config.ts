@@ -19,6 +19,9 @@ export default defineConfig({
       HOST_APPROVAL_DIR: hostDirs.approval,
       // Dipercaya hanya dari loopback: tes memakai alamat sambungan palsu 127.0.0.1 / 198.51.100.x
       API_TRUSTED_PROXIES: "loopback",
+      // Halaman isolir publik: pelanggan di 198.51.100.0/24 (TEST-NET-2); "peer Caddy" = loopback
+      PUBLIC_ISOLIR_TRUSTED_NETS: "198.51.100.0/24",
+      PUBLIC_ISOLIR_PROXIES: "127.0.0.1",
       // Tes tidak pernah memakai WAHA dari .env; tes WhatsApp mengarahkannya ke WAHA palsu lokal.
       WAHA_URL: "",
       WAHA_API_KEY: "",

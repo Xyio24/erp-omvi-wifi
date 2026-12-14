@@ -1236,3 +1236,145 @@ export interface NocStateChange {
   previousState: OnuStateKey;
   customer: { id: string; code: string; name: string };
 }
+
+// ---------------------------------------------------------------------------
+// Dashboard (GET /api/dashboard) & grafik NOC
+// ---------------------------------------------------------------------------
+export interface DashboardAccess {
+  business: boolean;
+  revenue: boolean;
+  cash: boolean;
+  technicians: boolean;
+  network: boolean;
+}
+
+export interface Dashboard {
+  generatedAt: string;
+  timezone: string;
+  today: string;
+  /** "YYYY-MM", urut dari terlama. */
+  months: string[];
+  access: DashboardAccess;
+  business: {
+    subscriptions: { active: number; isolated: number; fasum: number; pendingInstall: number; suspended: number; terminated: number; live: number };
+    psbPerMonth: number[];
+    churnPerMonth: number[];
+    netGrowthPerMonth: number[];
+    lowStockCount: number;
+  } | null;
+  revenue: {
+    mrr: { total: number; subscriptions: number; byPackage: Array<{ packageId: string; name: string; price: number; subscriptions: number; amount: number }> };
+    revenuePerMonth: number[];
+    revenueByMethod: { cash: number[]; transfer: number[]; gateway: number[] };
+    paymentCountPerMonth: number[];
+    lastMonthRevenue: number;
+    overdue: { count: number; amount: number; buckets: Array<{ key: string; label: string; count: number; amount: number }> };
+  } | null;
+  cash: {
+    accounts: Array<{ id: string; name: string; type: string; balance: number }>;
+    totalBalance: number;
+    incomePerMonth: number[];
+    expensePerMonth: number[];
+    profitPerMonth: number[];
+  } | null;
+  technicians: {
+    items: Array<{ staffId: string; name: string; perMonth: number[]; total: number; avgHoursToSubmit: number | null; submittedSamples: number }>;
+  } | null;
+  network: {
+    pon: Array<{ areaId: string; name: string; portCode: string | null; oltName: string | null; used: number; capacity: number; percent: number }>;
+    odp: {
+      total: number;
+      totalPorts: number;
+      usedPorts: number;
+      fillPercent: number;
+      buckets: Array<{ key: string; label: string; count: number }>;
+      nearlyFull: Array<{ id: string; code: string; used: number; ports: number }>;
+    };
+    problemOnus: number;
+  } | null;
+}
+
+export interface OpticalThresholds {
+  rxWarnDbm: number;
+  rxCritDbm: number;
+  rxHighDbm: number;
+  baselineDropDb: number;
+}
+
+export interface OpticalPoint {
+  time: string;
+  onuRxDbm: number | null;
+  onuTxDbm: number | null;
+  oltRxDbm: number | null;
+  onuRxMinDbm?: number | null;
+  onuRxMaxDbm?: number | null;
+  oltRxMinDbm?: number | null;
+  samples?: number;
+}
+
+export interface OpticalHistory {
+  resolution: "raw" | "1h" | "6h" | "1d";
+  from: string;
+  to: string;
+  thresholds: OpticalThresholds;
+  baselineOnuRxDbm: number | null;
+  points: OpticalPoint[];
+}
+
+export interface TrafficPoint {
+  time: string;
+  rxBps: number | null;
+  txBps: number | null;
+  rxBpsMax?: number | null;
+  txBpsMax?: number | null;
+  online?: boolean;
+  onlineRatio?: number | null;
+}
+
+export interface TrafficHistory {
+  resolution: "raw" | "1h";
+  from: string;
+  to: string;
+  points: TrafficPoint[];
+}
+
+export interface OnuStateHistory {
+  from: string;
+  to: string;
+  changes: Array<{ time: string; state: OnuStateKey }>;
+  latest: { time: string; state: OnuStateKey } | null;
+}
+
+export type OpticalLevel = "ok" | "warning" | "critical" | "high";
+export type OpticalReason = "rx_critical" | "rx_warning" | "rx_high" | "baseline_drop";
+
+export interface ProblemOnu {
+  subscriptionId: string;
+  customer: { id: string; code: string; name: string };
+  pppoeUsername: string;
+  areaName: string | null;
+  odpCode: string | null;
+  onuRxDbm: number;
+  baselineRxDbm: number | null;
+  dropDb: number | null;
+  level: OpticalLevel;
+  reasons: OpticalReason[];
+  sampleAt: string;
+  state: OnuStateKey | null;
+}
+
+export interface ProblemOnuList {
+  thresholds: OpticalThresholds;
+  total: number;
+  evaluated: number;
+  items: ProblemOnu[];
+}
+
+export interface LiveTrafficPoint {
+  time: string;
+  rxBps: number | null;
+  txBps: number | null;
+  online: boolean;
+  ipAddress: string | null;
+  source: "live" | "stored";
+}

@@ -1,139 +1,336 @@
+/**
+ * Dashboard bisnis & jaringan. Bagian yang tampil mengikuti peran (server mengirim null untuk bagian
+ * yang tidak boleh dilihat; lihat apps/api/src/routes/dashboard.ts): kasir tanpa saldo kas/laba,
+ * NOC hanya jaringan, teknisi tidak melihat angka bisnis.
+ */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Map as MapIcon, Network, RadioTower, Users } from "lucide-react";
+import { AlertTriangle, Banknote, Boxes, RadioTower, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
+import type { ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
-import { Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
-import { areasQuery, meQuery, packagesQuery } from "../lib/queries";
-import { formatNumber } from "../lib/utils";
+import { Chart } from "../components/chart/chart";
+import { AXIS_LINE, CHART_COLORS, fmtMonth, fmtNumber, fmtRupiah, fmtRupiahShort, SPLIT_LINE } from "../components/chart/theme";
+import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
+import { dashboardQuery, meQuery } from "../lib/queries";
+import type { Dashboard } from "../lib/types";
+import { cn, formatNumber } from "../lib/utils";
 import { LowStockWidget } from "./inventory/low-stock-widget";
 
-function Stat({ label, value, icon: Icon, hint }: { label: string; value: string; icon: typeof Users; hint?: string }) {
+function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" }) {
+  const color = { slate: "text-slate-900", red: "text-red-700", green: "text-green-700", amber: "text-amber-700" }[tone];
+  const body = (
+    <CardContent className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+        <p className={cn("mt-1 truncate text-2xl font-semibold tabular-nums", color)}>{value}</p>
+        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+      </div>
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">{icon}</div>
+    </CardContent>
+  );
+  return <Card className={to ? "transition-shadow hover:shadow-md" : undefined}>{to ? <Link to={to}>{body}</Link> : body}</Card>;
+}
+
+const monthLabels = (d: Dashboard) => d.months.map(fmtMonth);
+
+function growthOption(d: Dashboard) {
+  const b = d.business!;
+  return {
+    legend: { data: ["PSB baru", "Berhenti"] },
+    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
+    yAxis: { type: "value", minInterval: 1, splitLine: SPLIT_LINE },
+    series: [
+      { name: "PSB baru", type: "bar", barMaxWidth: 18, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: b.psbPerMonth },
+      { name: "Berhenti", type: "bar", barMaxWidth: 18, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: b.churnPerMonth },
+    ],
+  };
+}
+
+function revenueOption(d: Dashboard) {
+  const r = d.revenue!;
+  const bar = (name: string, data: number[]) => ({
+    name,
+    type: "bar",
+    stack: "total",
+    barMaxWidth: 28,
+    // Jarak 2px antar segmen supaya warna tidak menyatu
+    itemStyle: { borderColor: "#fff", borderWidth: 1 },
+    data,
+  });
+  return {
+    legend: { data: ["Tunai", "Transfer", "Gateway"] },
+    tooltip: {
+      formatter: (params: Array<{ axisValueLabel: string; marker: string; seriesName: string; value: number }>) => {
+        const total = params.reduce((s, p) => s + p.value, 0);
+        return `${params[0]!.axisValueLabel}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtRupiah(p.value)}`).join("<br/>")}<br/><b>Total: ${fmtRupiah(total)}</b>`;
+      },
+    },
+    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
+    yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
+    series: [bar("Tunai", r.revenueByMethod.cash), bar("Transfer", r.revenueByMethod.transfer), bar("Gateway", r.revenueByMethod.gateway)],
+  };
+}
+
+function mrrOption(d: Dashboard) {
+  const pk = [...d.revenue!.mrr.byPackage].reverse();
+  return {
+    legend: false,
+    grid: { top: 8, left: 8, right: 24, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (p: Array<{ dataIndex: number }>) => {
+        const item = pk[p[0]!.dataIndex]!;
+        return `${item.name}<br/>${fmtNumber(item.subscriptions)} pelanggan × ${fmtRupiah(item.price)}<br/><b>${fmtRupiah(item.amount)}</b>`;
+      },
+    },
+    xAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
+    yAxis: { type: "category", data: pk.map((p) => p.name), axisLine: AXIS_LINE, axisTick: { show: false } },
+    series: [{ type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [0, 4, 4, 0], color: CHART_COLORS.blue }, data: pk.map((p) => p.amount) }],
+  };
+}
+
+function ponOption(d: Dashboard) {
+  const pon = [...d.network!.pon].reverse();
+  const color = (p: number) => (p >= 90 ? CHART_COLORS.critical : p >= 70 ? CHART_COLORS.warning : CHART_COLORS.blue);
+  return {
+    legend: false,
+    grid: { top: 8, left: 8, right: 24, bottom: 8, containLabel: true },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (p: Array<{ dataIndex: number }>) => {
+        const x = pon[p[0]!.dataIndex]!;
+        return `${x.name}${x.portCode ? ` (${x.portCode})` : ""}<br/>${fmtNumber(x.used)} / ${fmtNumber(x.capacity)} pelanggan (${fmtNumber(x.percent)}%)`;
+      },
+    },
+    xAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: SPLIT_LINE },
+    yAxis: { type: "category", data: pon.map((p) => p.name), axisLine: AXIS_LINE, axisTick: { show: false } },
+    series: [{ type: "bar", barMaxWidth: 14, itemStyle: { borderRadius: [0, 4, 4, 0] }, data: pon.map((p) => ({ value: p.percent, itemStyle: { color: color(p.percent) } })) }],
+  };
+}
+
+function profitOption(d: Dashboard) {
+  const c = d.cash!;
+  return {
+    legend: { data: ["Kas masuk", "Kas keluar", "Laba kas"] },
+    tooltip: { valueFormatter: (v: number) => fmtRupiah(v) },
+    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
+    yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
+    series: [
+      { name: "Kas masuk", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.incomePerMonth },
+      { name: "Kas keluar", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.expensePerMonth },
+      { name: "Laba kas", type: "line", lineStyle: { width: 2 }, symbolSize: 6, data: c.profitPerMonth },
+    ],
+  };
+}
+
+function overdueOption(d: Dashboard) {
+  const b = d.revenue!.overdue.buckets;
+  return {
+    legend: false,
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      formatter: (p: Array<{ dataIndex: number }>) => {
+        const x = b[p[0]!.dataIndex]!;
+        return `${x.label}<br/>${fmtNumber(x.count)} layanan · ${fmtRupiah(x.amount)}`;
+      },
+    },
+    xAxis: { type: "category", data: b.map((x) => x.label), axisLine: AXIS_LINE, axisTick: { show: false } },
+    yAxis: { type: "value", minInterval: 1, splitLine: SPLIT_LINE },
+    series: [{ type: "bar", barMaxWidth: 32, itemStyle: { borderRadius: [4, 4, 0, 0], color: CHART_COLORS.orange }, data: b.map((x) => x.count) }],
+  };
+}
+
+function ChartCard({ title, hint, children, className }: { title: string; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <Card>
-      <CardContent className="flex items-center gap-4">
-        <div className="flex size-11 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-          <Icon className="size-5" />
-        </div>
+    <Card className={className}>
+      <CardHeader>
         <div>
-          <p className="text-sm text-slate-500">{label}</p>
-          <p className="text-2xl font-semibold tabular-nums text-slate-900">{value}</p>
-          {hint && <p className="text-xs text-slate-400">{hint}</p>}
+          <CardTitle>{title}</CardTitle>
+          {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
-      </CardContent>
+      </CardHeader>
+      <CardContent>{children}</CardContent>
     </Card>
+  );
+}
+
+function Kpis({ d }: { d: Dashboard }) {
+  const b = d.business;
+  const r = d.revenue;
+  const c = d.cash;
+  const n = d.network;
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {b && <Stat label="Pelanggan aktif" value={formatNumber(b.subscriptions.active)} hint={`+ ${formatNumber(b.subscriptions.fasum)} FASUM · ${formatNumber(b.subscriptions.pendingInstall)} menunggu pasang`} icon={<Users className="size-5" />} to="/customers" />}
+      {b && <Stat label="Isolir" value={formatNumber(b.subscriptions.isolated)} hint={`${formatNumber(b.subscriptions.terminated)} berhenti (total)`} icon={<UserMinus className="size-5" />} tone={b.subscriptions.isolated > 0 ? "amber" : "slate"} to="/customers" />}
+      {r && <Stat label="MRR" value={fmtRupiah(r.mrr.total)} hint={`${formatNumber(r.mrr.subscriptions)} layanan aktif berbayar`} icon={<TrendingUp className="size-5" />} />}
+      {r && <Stat label={`Pendapatan ${fmtMonth(d.months.at(-1)!)}`} value={fmtRupiah(r.lastMonthRevenue)} hint="pembayaran tidak void" icon={<Banknote className="size-5" />} />}
+      {r && (
+        <Stat
+          label="Tunggakan"
+          value={fmtRupiah(r.overdue.amount)}
+          hint={`${formatNumber(r.overdue.count)} layanan lewat jatuh tempo (1 siklus)`}
+          icon={<AlertTriangle className="size-5" />}
+          tone={r.overdue.count > 0 ? "red" : "slate"}
+        />
+      )}
+      {c && <Stat label="Saldo kas" value={fmtRupiah(c.totalBalance)} hint={`${c.accounts.length} akun aktif`} icon={<Wallet className="size-5" />} to="/finance" />}
+      {n && <Stat label="ONU bermasalah" value={formatNumber(n.problemOnus)} hint="redaman di luar ambang" icon={<WifiOff className="size-5" />} tone={n.problemOnus > 0 ? "red" : "green"} to="/noc" />}
+      {n && <Stat label="Port ODP terpakai" value={`${formatNumber(n.odp.usedPorts)} / ${formatNumber(n.odp.totalPorts)}`} hint={`${n.odp.fillPercent}% dari ${formatNumber(n.odp.total)} ODP`} icon={<RadioTower className="size-5" />} />}
+      {b && <Stat label="Stok menipis" value={formatNumber(b.lowStockCount)} hint="barang habis atau di bawah minimum" icon={<Boxes className="size-5" />} tone={b.lowStockCount > 0 ? "amber" : "slate"} to="/inventory" />}
+    </div>
+  );
+}
+
+function Technicians({ d }: { d: Dashboard }) {
+  const items = d.technicians!.items;
+  return (
+    <ChartCard title="Kinerja teknisi" hint="Work order tervalidasi/ditutup per bulan dan rata-rata waktu dari penugasan sampai laporan masuk" className="lg:col-span-2">
+      {items.length === 0 ? (
+        <p className="text-sm text-slate-500">Belum ada work order tervalidasi pada rentang ini.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="text-xs uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Teknisi</th>
+                {d.months.slice(-6).map((m) => (
+                  <th key={m} className="px-2 py-2 text-right font-medium">
+                    {fmtMonth(m)}
+                  </th>
+                ))}
+                <th className="px-2 py-2 text-right font-medium">Total</th>
+                <th className="pl-3 py-2 text-right font-medium">Rata-rata ke laporan</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {items.map((t) => (
+                <tr key={t.staffId}>
+                  <td className="py-2 pr-3 font-medium text-slate-800">{t.name}</td>
+                  {t.perMonth.slice(-6).map((n, i) => (
+                    <td key={i} className="px-2 py-2 text-right tabular-nums text-slate-600">
+                      {n || "–"}
+                    </td>
+                  ))}
+                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{t.total}</td>
+                  <td className="pl-3 py-2 text-right tabular-nums text-slate-600">{t.avgHoursToSubmit === null ? "–" : `${fmtNumber(t.avgHoursToSubmit)} jam`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </ChartCard>
   );
 }
 
 export function DashboardPage() {
   const me = useQuery(meQuery);
-  const areas = useQuery(areasQuery);
-  const pkgs = useQuery(packagesQuery);
-
-  const totals = (areas.data ?? []).reduce(
-    (acc, a) => ({
-      rk: acc.rk + a.rkCount,
-      odp: acc.odp + a.odpCount,
-      customers: acc.customers + a.customerCount,
-      capacity: acc.capacity + a.capacity,
-    }),
-    { rk: 0, odp: 0, customers: 0, capacity: 0 },
-  );
+  const q = useQuery(dashboardQuery(12));
+  const d = q.data;
+  const anyAccess = d ? Object.values(d.access).some(Boolean) : true;
 
   return (
     <Page>
-      <PageHeader title={`Halo, ${me.data?.name ?? ""}`} description="Ringkasan jaringan & layanan OMVI NET." />
-
-      {areas.isPending ? (
+      <PageHeader title={`Halo, ${me.data?.name ?? ""}`} description="Ringkasan bisnis & jaringan OMVI NET. Pembagian bulan mengikuti zona waktu Asia/Jakarta." />
+      {q.isPending ? (
         <LoadingBlock />
-      ) : areas.isError ? (
-        <ErrorBlock error={areas.error} onRetry={() => void areas.refetch()} />
+      ) : q.isError ? (
+        <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />
+      ) : !anyAccess ? (
+        <EmptyState title="Tidak ada ringkasan untuk peran Anda">Pekerjaan Anda ada di menu Work Order dan Pelanggan.</EmptyState>
       ) : (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Area / PON aktif" value={formatNumber(areas.data.length)} icon={RadioTower} />
-            <Stat label="RK" value={formatNumber(totals.rk)} icon={Network} hint="maks. 2 per area (splitter 1:2)" />
-            <Stat label="ODP" value={formatNumber(totals.odp)} icon={MapIcon} />
-            <Stat
-              label="Port pelanggan terpakai"
-              value={`${formatNumber(totals.customers)} / ${formatNumber(totals.capacity)}`}
-              icon={Users}
-              hint="kapasitas 128 per PON"
-            />
-          </div>
+        <div className="space-y-6">
+          <Kpis d={q.data} />
 
-          <div className="mt-6 grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Utilisasi PON per area</CardTitle>
-                <Link to="/topology" className="text-sm font-medium text-brand-700 hover:underline">
-                  Kelola topologi
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {areas.data.length === 0 ? (
+          <div className="grid gap-6 lg:grid-cols-2">
+            {d!.business && (
+              <ChartCard title="PSB baru vs berhenti" hint="Per bulan, tanpa FASUM">
+                <Chart option={growthOption(d!)} ariaLabel="Grafik batang PSB baru dan pelanggan berhenti per bulan" />
+              </ChartCard>
+            )}
+            {d!.revenue && (
+              <ChartCard title="Pendapatan per bulan" hint="Pembayaran tidak void, per metode">
+                <Chart option={revenueOption(d!)} ariaLabel="Grafik batang bertumpuk pendapatan per bulan menurut metode bayar" />
+              </ChartCard>
+            )}
+            {d!.revenue && (
+              <ChartCard title="MRR per paket" hint="Layanan aktif non-FASUM × harga paket">
+                {d!.revenue.mrr.byPackage.length === 0 ? <p className="text-sm text-slate-500">Belum ada layanan aktif.</p> : <Chart option={mrrOption(d!)} height={Math.max(160, d!.revenue.mrr.byPackage.length * 44)} ariaLabel="Grafik batang MRR per paket" />}
+              </ChartCard>
+            )}
+            {d!.revenue && (
+              <ChartCard title="Tunggakan menurut umur" hint="Layanan aktif/isolir non-FASUM yang lewat jatuh tempo">
+                <Chart option={overdueOption(d!)} height={220} ariaLabel="Grafik jumlah layanan menunggak menurut umur tunggakan" />
+              </ChartCard>
+            )}
+            {d!.network && (
+              <ChartCard title="Utilisasi PON" hint="Pelanggan terpakai dari kapasitas 128 per PON · kuning ≥ 70%, merah ≥ 90%">
+                {d!.network.pon.length === 0 ? (
                   <EmptyState title="Belum ada area">
-                    Mulai dari menu <b>Topologi FTTH</b>: tambah OLT &amp; PON port, lalu area, RK, dan ODP.
+                    Mulai dari menu <Link to="/topology" className="font-medium text-brand-700 underline">Topologi</Link>.
                   </EmptyState>
                 ) : (
-                  <ul className="space-y-4">
-                    {areas.data.map((a) => {
-                      const pct = a.capacity ? Math.round((a.customerCount / a.capacity) * 100) : 0;
-                      return (
-                        <li key={a.id}>
-                          <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-                            <Link to="/topology/areas/$areaId" params={{ areaId: a.id }} className="font-medium text-slate-800 hover:underline">
-                              {a.name} <span className="font-mono text-xs text-slate-500">{a.portCode ?? "belum ada PON"}</span>
-                            </Link>
-                            <span className="tabular-nums text-slate-600">
-                              {a.customerCount}/{a.capacity} · {a.rkCount} RK · {a.odpCount} ODP
-                            </span>
-                          </div>
-                          <div
-                            className="h-2 overflow-hidden rounded-full bg-slate-100"
-                            role="meter"
-                            aria-valuenow={pct}
-                            aria-valuemin={0}
-                            aria-valuemax={100}
-                            aria-label={`Utilisasi ${a.name}`}
-                          >
-                            <div
-                              className={pct >= 90 ? "h-full bg-red-500" : pct >= 70 ? "h-full bg-amber-500" : "h-full bg-brand-600"}
-                              style={{ width: `${Math.max(pct, a.customerCount ? 2 : 0)}%` }}
-                            />
-                          </div>
+                  <Chart option={ponOption(d!)} height={Math.max(160, d!.network.pon.length * 36)} ariaLabel="Grafik batang utilisasi PON per area" />
+                )}
+              </ChartCard>
+            )}
+            {d!.network && (
+              <ChartCard title="Pengisian ODP" hint={`${fmtNumber(d!.network.odp.usedPorts)} dari ${fmtNumber(d!.network.odp.totalPorts)} port terpakai`}>
+                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {d!.network.odp.buckets.map((b) => (
+                    <li key={b.key} className="rounded-lg border border-slate-100 px-3 py-2">
+                      <p className="text-xs text-slate-500">{b.label}</p>
+                      <p className="text-lg font-semibold tabular-nums">{formatNumber(b.count)}</p>
+                    </li>
+                  ))}
+                </ul>
+                {d!.network.odp.nearlyFull.length > 0 && (
+                  <div className="mt-4">
+                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Hampir penuh (≥ 75%)</p>
+                    <ul className="divide-y divide-slate-100 text-sm">
+                      {d!.network.odp.nearlyFull.map((o) => (
+                        <li key={o.id} className="flex items-center justify-between py-1.5">
+                          <span className="font-mono text-xs text-slate-700">{o.code}</span>
+                          <Badge tone={o.used >= o.ports ? "red" : "amber"}>
+                            {o.used}/{o.ports} port
+                          </Badge>
                         </li>
-                      );
-                    })}
-                  </ul>
+                      ))}
+                    </ul>
+                  </div>
                 )}
-              </CardContent>
-            </Card>
+              </ChartCard>
+            )}
+            {d!.cash && (
+              <ChartCard title="Laba kas per bulan" hint="Kas masuk − keluar, tanpa transfer antar akun, kasbon dan modal">
+                <Chart option={profitOption(d!)} ariaLabel="Grafik kas masuk, kas keluar dan laba kas per bulan" />
+              </ChartCard>
+            )}
+            {d!.cash && (
+              <ChartCard title="Saldo per akun kas">
+                <ul className="divide-y divide-slate-100 text-sm">
+                  {d!.cash.accounts.map((a) => (
+                    <li key={a.id} className="flex items-center justify-between py-2">
+                      <span className="text-slate-700">{a.name}</span>
+                      <span className="tabular-nums font-medium text-slate-900">{fmtRupiah(a.balance)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </ChartCard>
+            )}
+            {d!.technicians && <Technicians d={d!} />}
+          </div>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Paket layanan</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {pkgs.data ? (
-                  <ul className="divide-y divide-slate-100 text-sm">
-                    {pkgs.data.map((p) => (
-                      <li key={p.id} className="flex items-center justify-between py-2">
-                        <span className="font-medium text-slate-800">{p.name}</span>
-                        <span className="tabular-nums text-slate-600">Rp {formatNumber(p.price)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <LoadingBlock label="Memuat paket…" />
-                )}
-                <p className="mt-3 text-xs text-slate-400">Statistik billing, isolir & pendapatan menyusul di Fase 3.</p>
-              </CardContent>
-            </Card>
-          </div>
-          <div className="mt-6 grid gap-6 lg:grid-cols-3">
-            <LowStockWidget />
-          </div>
-        </>
+          {d!.business && (
+            <div className="grid gap-6 lg:grid-cols-3">
+              <LowStockWidget />
+            </div>
+          )}
+        </div>
       )}
     </Page>
   );

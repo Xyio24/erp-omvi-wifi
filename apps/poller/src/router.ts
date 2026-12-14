@@ -80,3 +80,52 @@ export const readRouter: RouterReader = async (target, options) => {
     await client.close();
   }
 };
+
+/** Bacaan satu pelanggan (traffic live on-demand). */
+export interface RouterUserReading {
+  /** Waktu baca counter (epoch ms). */
+  at: number;
+  /** .id sesi di /ppp/active. */
+  sessionId: string;
+  address: string | null;
+  /** Counter byte interface "<pppoe-username>" dari sisi router; null bila interface tidak ditemukan. */
+  counter: { rxBytes: number; txBytes: number } | null;
+}
+
+/** Hasil: null = pelanggan tidak punya sesi aktif di router ini. Gagal koneksi/perintah -> dilempar. */
+export type RouterUserReader = (target: RouterTarget, username: string, options: RouterReadOptions) => Promise<RouterUserReading | null>;
+
+/**
+ * Baca SATU pelanggan (hanya perintah print dengan filter nama): sesi aktif dan counter interface
+ * "<pppoe-USERNAME>". Jauh lebih ringan daripada readRouter(), dipakai grafik traffic live.
+ */
+export const readRouterUser: RouterUserReader = async (target, username, options) => {
+  const now = options.now ?? Date.now;
+  const client = await RouterOsClient.connect({
+    ...target.connection,
+    connectTimeoutMs: options.connectTimeoutMs,
+    commandTimeoutMs: options.commandTimeoutMs,
+  });
+  try {
+    const api = new MikrotikApi(client);
+    const [session] = await api.pppActive.findByName(username);
+    if (!session) return null;
+    const { records } = await client.execute({
+      command: "/interface/print",
+      where: { name: `<pppoe-${username}>` },
+      proplist: COUNTER_PROPS,
+    });
+    const at = now();
+    const rec = records.find((r) => pppoeUsernameFromInterface(r.name ?? "") === username);
+    const rxBytes = rec ? parseNumber(rec["rx-byte"]) : null;
+    const txBytes = rec ? parseNumber(rec["tx-byte"]) : null;
+    return {
+      at,
+      sessionId: session.id,
+      address: session.address,
+      counter: rxBytes !== null && txBytes !== null ? { rxBytes, txBytes } : null,
+    };
+  } finally {
+    await client.close();
+  }
+};

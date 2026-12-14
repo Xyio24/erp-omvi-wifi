@@ -113,3 +113,31 @@ describe("resolusi data grafik", () => {
     expect(trafficResolution(0, 3 * DAY)).toBe("1h");
   });
 });
+
+describe("traffic live (pesan Valkey)", () => {
+  it("kunci channel memakai prefix", async () => {
+    const { nocKeys } = await import("../src/noc");
+    expect(nocKeys("x").liveRequest).toBe("x:live:request");
+    expect(nocKeys("x").liveSample("abc")).toBe("x:live:sample:abc");
+  });
+  it("parseLiveTrafficRequest menolak data buruk", async () => {
+    const { parseLiveTrafficRequest } = await import("../src/noc");
+    expect(parseLiveTrafficRequest("bukan json")).toBeNull();
+    expect(parseLiveTrafficRequest('{"subscriptionId":"abc"}')).toBeNull();
+    expect(parseLiveTrafficRequest('{"subscriptionId":"11111111-1111-4111-8111-111111111111"}')).toEqual({
+      subscriptionId: "11111111-1111-4111-8111-111111111111",
+    });
+  });
+  it("parseLiveTrafficSample menormalkan nilai", async () => {
+    const { parseLiveTrafficSample } = await import("../src/noc");
+    expect(parseLiveTrafficSample("[]")).toBeNull();
+    expect(parseLiveTrafficSample('{"subscriptionId":"s","at":"2026-12-01T00:00:00Z","rxBps":-5,"txBps":10,"online":true}')).toEqual({
+      subscriptionId: "s",
+      at: "2026-12-01T00:00:00Z",
+      rxBps: null,
+      txBps: 10,
+      online: true,
+      ipAddress: null,
+    });
+  });
+});

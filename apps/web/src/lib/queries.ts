@@ -12,6 +12,7 @@ import type {
   CodePreview,
   CustomerListResponse,
   CustomerProfile,
+  Dashboard,
   FeatureCollection,
   Lead,
   LeadBoard,
@@ -29,6 +30,10 @@ import type {
   NetworkPreview,
   NetworkStatus,
   NocStateChange,
+  OnuStateHistory,
+  OpticalHistory,
+  ProblemOnuList,
+  TrafficHistory,
   NocSummary,
   Olt,
   Package,
@@ -375,3 +380,48 @@ export const nocStateChangesQuery = queryOptions({
   queryFn: () => api<NocStateChange[]>("/noc/state-changes?hours=24&limit=30"),
   refetchInterval: 30_000,
 });
+
+// ---------------------------------------------------------------------------
+// Dashboard & grafik NOC
+// ---------------------------------------------------------------------------
+export const dashboardQuery = (months = 12) =>
+  queryOptions({
+    queryKey: ["dashboard", months],
+    queryFn: () => api<Dashboard>(`/dashboard?months=${months}`),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+
+export const nocProblemOnusQuery = queryOptions({
+  queryKey: ["noc", "problem-onus"],
+  queryFn: () => api<ProblemOnuList>("/noc/problem-onus?limit=100"),
+  refetchInterval: 60_000,
+});
+
+/** Rentang riwayat NOC dalam jam; dihitung saat query dijalankan (bukan di queryKey). */
+export const nocOpticalQuery = (subscriptionId: string, hours: number) =>
+  queryOptions({
+    queryKey: ["noc", "optical", subscriptionId, hours],
+    queryFn: () => api<OpticalHistory>(`/noc/subscriptions/${subscriptionId}/optical?${rangeQuery(hours)}`),
+    staleTime: 30_000,
+  });
+
+export const nocTrafficQuery = (subscriptionId: string, hours: number) =>
+  queryOptions({
+    queryKey: ["noc", "traffic", subscriptionId, hours],
+    queryFn: () => api<TrafficHistory>(`/noc/subscriptions/${subscriptionId}/traffic?${rangeQuery(hours)}`),
+    staleTime: 30_000,
+  });
+
+export const nocStateQuery = (subscriptionId: string, hours: number) =>
+  queryOptions({
+    queryKey: ["noc", "state", subscriptionId, hours],
+    queryFn: () => api<OnuStateHistory>(`/noc/subscriptions/${subscriptionId}/state?${rangeQuery(hours)}`),
+    staleTime: 30_000,
+  });
+
+function rangeQuery(hours: number): string {
+  const to = new Date();
+  const from = new Date(to.getTime() - hours * 3_600_000);
+  return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
+}

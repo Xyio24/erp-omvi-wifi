@@ -19,7 +19,8 @@ import { loadPollerEnv } from "./env";
 import { createHeartbeat } from "./heartbeat";
 import { createLogger, SecretRedactor } from "./log";
 import { pollOnce } from "./once";
-import { readRouter } from "./router";
+import { attachLiveTrafficHandler, LiveTrafficHandler } from "./live";
+import { readRouter, readRouterUser } from "./router";
 import { PollerService } from "./service";
 import { createNetSnmpClient } from "./snmp/session";
 import { createValkeyStore, MemoryNocStore } from "./store";
@@ -96,6 +97,24 @@ const service = new PollerService({
 });
 service.start();
 heartbeat.beat();
+
+// Traffic live on-demand: API meminta lewat Valkey pub/sub, poller membaca satu pelanggan dari router
+const liveSubscriber = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null, connectTimeout: 5000 });
+liveSubscriber.on("error", () => {});
+const stopLive = await attachLiveTrafficHandler(
+  new LiveTrafficHandler({
+    db,
+    redactor,
+    log,
+    keyPrefix: env.NOC_KEY_PREFIX,
+    getSettings: () => service.currentSettings(),
+    getInventory: () => service.currentInventory(),
+    readUser: readRouterUser,
+    publish: (channel, message) => redis.publish(channel, message),
+  }),
+  liveSubscriber,
+  log,
+);
 log.info(`OMVI poller NOC berjalan (${env.NODE_ENV}); status aktif/nonaktif dibaca dari Pengaturan > NOC`);
 
 let closing = false;
@@ -106,6 +125,8 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await service.stop(25_000);
+    await stopLive();
+    liveSubscriber.disconnect();
     redis.disconnect();
     await pool.end();
   } finally {

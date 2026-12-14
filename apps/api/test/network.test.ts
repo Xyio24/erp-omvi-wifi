@@ -494,13 +494,19 @@ describe("pemicu sinkron secret dari endpoint layanan", () => {
     expect(transport.jobs[0]!.syncPassword).toBeUndefined();
 
     transport.jobs.length = 0;
-    const pw = await admin(`/api/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: "SandiBaruUji123" } });
+    // Password manual hanya owner/super admin (keputusan owner); admin memakai "buat ulang password"
+    const pw = await owner(`/api/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: "sandiujisandiuji" } });
     expect(pw.status, await pw.clone().text()).toBe(200);
     expect(transport.jobs).toMatchObject([{ action: "sync_secret", subscriptionId: sub.id, syncPassword: true }]);
 
+    transport.jobs.length = 0;
+    const regen = await admin(`/api/subscriptions/${sub.id}/pppoe-password/regenerate`, { method: "POST" });
+    expect(regen.status, await regen.clone().text()).toBe(200);
+    expect(transport.jobs).toMatchObject([{ action: "sync_secret", subscriptionId: sub.id, syncPassword: true, actorUserId: userIds.get("admin") }]);
+
     // Menghapus password tidak memicu apa pun; layanan berhenti tidak memicu
     transport.jobs.length = 0;
-    await admin(`/api/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: null } });
+    await owner(`/api/subscriptions/${sub.id}/pppoe-password`, { method: "PUT", body: { password: null } });
     expect(transport.jobs).toHaveLength(0);
   });
 });

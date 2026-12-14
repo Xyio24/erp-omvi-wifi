@@ -32,6 +32,7 @@ import { db, pool } from "../src/db";
 import { env, webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
 import { createSecretBox } from "../src/lib/secrets";
+import { createMemoryNetworkTransport, setNetworkJobTransport } from "../src/services/network-actions";
 import type { StaffRole } from "../src/types";
 
 const ORIGIN = webOrigins[0]!;
@@ -599,6 +600,14 @@ describe("pelanggan: ubah data", () => {
 
 describe("layanan: status, paket, password PPPoE", () => {
   const patch = (id: string, body: unknown, client: Client = admin) => client(`/api/subscriptions/${id}`, { method: "PATCH", body });
+  // Aksi router dicatat di memori (tidak ada Valkey/MikroTik yang disentuh)
+  const network = createMemoryNetworkTransport();
+  beforeAll(() => {
+    setNetworkJobTransport(network);
+  });
+  afterAll(() => {
+    setNetworkJobTransport(null);
+  });
 
   it("aktivasi dari menunggu pasang: tanggal PSB hari ini, jatuh tempo +30 hari", async () => {
     const res = await patch(ids.c1!.subscriptionId, { status: "active" });
@@ -609,20 +618,21 @@ describe("layanan: status, paket, password PPPoE", () => {
     expect(s).not.toHaveProperty("pppoePasswordEnc");
   });
 
-  it("isolir & buka isolir manual tercatat di riwayat isolir (perangkat tidak disentuh)", async () => {
+  it("isolir & buka isolir manual mengantrekan aksi router (riwayat isolir ditulis worker)", async () => {
+    network.jobs.length = 0;
     const iso = await j(patch(ids.c1!.subscriptionId, { status: "isolated", reason: "Uji isolir" }));
     expect(iso).toMatchObject({ status: "isolated", isolatedSince: today });
     const restore = await j(patch(ids.c1!.subscriptionId, { status: "active" }));
     expect(restore).toMatchObject({ status: "active", isolatedSince: null });
 
-    const events = await db.select().from(isolationEvents).where(eq(isolationEvents.subscriptionId, ids.c1!.subscriptionId));
-    expect(events.map((e) => [e.action, e.reason, e.result]).sort()).toEqual([
-      ["isolate", "manual", "skipped"],
-      ["restore", "manual", "skipped"],
+    expect(network.jobs.map((x) => [x.action, x.subscriptionId, x.reason])).toEqual([
+      ["isolate", ids.c1!.subscriptionId, "manual"],
+      ["restore", ids.c1!.subscriptionId, "manual"],
     ]);
-    const p = await j(teknisi(`/api/customers/${ids.c1!.customerId}`));
-    expect(p.isolationEvents).toHaveLength(2);
-    expect(p.isolationEvents[0].actorName).toBe("Uji Pelanggan admin");
+    expect(network.jobs[0]!.actorUserId).toBeTruthy();
+    // Tidak ada lagi baris "skipped": hasil aksi (dry-run / ok / gagal) dicatat worker
+    const events = await db.select().from(isolationEvents).where(eq(isolationEvents.subscriptionId, ids.c1!.subscriptionId));
+    expect(events).toEqual([]);
   });
 
   it("isolir -> ditangguhkan -> aktif: tanggal isolir dihapus & riwayat ditutup; isolir berikutnya mulai hari ini", async () => {
@@ -630,8 +640,8 @@ describe("layanan: status, paket, password PPPoE", () => {
     expect(await j(patch(id, { status: "isolated" }))).toMatchObject({ status: "isolated", isolatedSince: today });
     expect(await j(patch(id, { status: "suspended" }))).toMatchObject({ status: "suspended", isolatedSince: null });
     expect(await j(patch(id, { status: "active" }))).toMatchObject({ status: "active", isolatedSince: null });
-    const events = await db.select().from(isolationEvents).where(eq(isolationEvents.subscriptionId, id));
-    expect(events.map((e) => e.action).sort()).toEqual(["isolate", "restore"]);
+    // Ditangguhkan menonaktifkan secret; aktif kembali menyinkronkan secret (bukan buka isolir)
+    expect(network.jobs.filter((x) => x.subscriptionId === id).map((x) => x.action)).toEqual(["isolate", "disable_secret", "sync_secret"]);
 
     // Sisa tanggal isolir lama (mis. data lama) tidak dipakai ulang saat diisolir lagi
     await db.update(subscriptions).set({ isolatedSince: addDays(today, -60) }).where(eq(subscriptions.id, id));

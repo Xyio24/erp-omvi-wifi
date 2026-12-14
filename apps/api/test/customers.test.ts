@@ -778,6 +778,22 @@ describe("peta: layer pelanggan", () => {
     expect(feature(ids.c1!.customerId).properties).toMatchObject({ status: "active", odpCode: "TSTM 1.3.7.1.4", odpPort: 1 });
     expect(link(ids.c1!.customerId)).toBeUndefined();
   });
+
+  it("role tanpa akses data pelanggan (sales) hanya melihat titik, status & ODP tanpa identitas", async () => {
+    const fc = await j(sales("/api/map/features?layers=customers"));
+    const c3 = fc.features.find((f: { properties: { id: string } }) => f.properties.id === ids.c3!.customerId);
+    expect(c3.properties).toMatchObject({
+      kind: "customer",
+      code: null,
+      name: null,
+      packageName: null,
+      nextDueDate: null,
+      status: "active",
+      odpCode: "TSTM 1.3.7.1.3",
+      odpPort: 5,
+    });
+    expect(JSON.stringify(fc)).not.toContain(NAMES.c3);
+  });
 });
 
 describe("keamanan respons", () => {

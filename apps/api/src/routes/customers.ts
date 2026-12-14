@@ -61,12 +61,15 @@ import { pgError } from "../lib/errors";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
-import type { AuthedEnv, CurrentUser } from "../types";
+import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
 import { getSetting } from "./settings";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 
-const canRead = requireRole("admin", "kasir", "noc", "teknisi");
+/** Role yang boleh membaca data pelanggan (juga menentukan identitas pelanggan di layer peta). */
+export const CUSTOMER_READ_ROLES: readonly StaffRole[] = ["admin", "kasir", "noc", "teknisi"];
+
+const canRead = requireRole(...CUSTOMER_READ_ROLES);
 const canWrite = requireRole("admin");
 
 const isSuper = (u: CurrentUser) => u.roles.some((r) => r === "owner" || r === "super_admin");

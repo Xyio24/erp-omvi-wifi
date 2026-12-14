@@ -7,14 +7,16 @@ import { sql, type SQL } from "@omvi/db";
 import { z } from "zod";
 import { db } from "../db";
 import { v } from "../lib/validate";
+import { hasRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
+import { CUSTOMER_READ_ROLES } from "./customers";
 
 export const MAP_LAYERS = ["areas", "olts", "rks", "odps", "customers", "links", "cables"] as const;
 type Layer = (typeof MAP_LAYERS)[number];
 
 const LIVE_SUB = sql.raw(`s.status <> 'terminated'`);
 
-const LAYER_SQL: Record<Layer, SQL> = {
+const LAYER_SQL: Record<Exclude<Layer, "customers">, SQL> = {
   areas: sql`
     select ST_AsGeoJSON(a.coverage)::json as geometry,
            json_build_object('kind', 'area', 'id', a.id, 'name', a.name, 'shortCode', a.short_code) as properties
@@ -38,20 +40,6 @@ const LAYER_SQL: Record<Layer, SQL> = {
       from odp_ports op where op.odp_id = d.id
     ) u
     where d.location is not null`,
-  customers: sql`
-    select ST_AsGeoJSON(cu.location)::json,
-           json_build_object('kind', 'customer', 'id', cu.id, 'code', cu.code, 'name', cu.name,
-             'status', coalesce(s.status::text, 'none'), 'isFasum', coalesce(s.is_fasum, false),
-             'nextDueDate', s.next_due_date, 'packageName', p.name, 'odpCode', d.code, 'odpPort', op.port_no)
-    from customers cu
-    -- Layanan utama = layanan hidup paling awal (sama dengan daftar & profil pelanggan)
-    left join lateral (
-      select * from subscriptions s where s.customer_id = cu.id order by (${LIVE_SUB}) desc, s.created_at asc limit 1
-    ) s on true
-    left join packages p on p.id = s.package_id
-    left join odp_ports op on op.id = s.odp_port_id
-    left join odps d on d.id = op.odp_id
-    where cu.location is not null`,
   links: sql`
     select ST_AsGeoJSON(ST_MakeLine(r.location, d.location))::json,
            json_build_object('kind', 'link', 'level', 'rk-odp', 'fromId', r.id, 'toId', d.id)
@@ -71,6 +59,28 @@ const LAYER_SQL: Record<Layer, SQL> = {
     from cable_segments cs`,
 };
 
+/**
+ * Rumah pelanggan (warna = status layanan utama). Identitas (ID, nama, paket, jatuh tempo) hanya untuk
+ * role yang boleh membaca data pelanggan; role lain (mis. sales) hanya melihat titik, status & ODP.
+ */
+function customersLayer(showIdentity: boolean): SQL {
+  const ident = (expr: SQL) => (showIdentity ? expr : sql`null`);
+  return sql`
+    select ST_AsGeoJSON(cu.location)::json,
+           json_build_object('kind', 'customer', 'id', cu.id, 'code', ${ident(sql`cu.code`)}, 'name', ${ident(sql`cu.name`)},
+             'status', coalesce(s.status::text, 'none'), 'isFasum', coalesce(s.is_fasum, false),
+             'nextDueDate', ${ident(sql`s.next_due_date`)}, 'packageName', ${ident(sql`p.name`)}, 'odpCode', d.code, 'odpPort', op.port_no)
+    from customers cu
+    -- Layanan utama = layanan hidup paling awal (sama dengan daftar & profil pelanggan)
+    left join lateral (
+      select * from subscriptions s where s.customer_id = cu.id order by (${LIVE_SUB}) desc, s.created_at asc limit 1
+    ) s on true
+    left join packages p on p.id = s.package_id
+    left join odp_ports op on op.id = s.odp_port_id
+    left join odps d on d.id = op.odp_id
+    where cu.location is not null`;
+}
+
 const MapQuery = z.object({
   layers: z
     .string()
@@ -81,8 +91,9 @@ const MapQuery = z.object({
 
 export const mapRoutes = new Hono<AuthedEnv>().get("/features", v("query", MapQuery), async (c) => {
   const { layers } = c.req.valid("query");
+  const showIdentity = hasRole(c.get("user"), CUSTOMER_READ_ROLES);
   const union = sql.join(
-    layers.map((l) => sql`(${LAYER_SQL[l]})`),
+    layers.map((l) => sql`(${l === "customers" ? customersLayer(showIdentity) : LAYER_SQL[l]})`),
     sql` union all `,
   );
   const { rows } = await db.execute<{ fc: unknown }>(sql`

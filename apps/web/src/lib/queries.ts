@@ -23,6 +23,7 @@ import type {
   Package,
   Settings,
   StaffMember,
+  SystemStatus,
   TemplateVariable,
   WaTarget,
   WhatsappStatus,
@@ -194,5 +195,16 @@ export const whatsappStatusQuery = queryOptions({
   queryKey: ["whatsapp", "status"],
   queryFn: () => api<WhatsappStatus>("/whatsapp/status"),
   refetchInterval: 30_000,
+  retry: false,
+});
+
+// ---------------------------------------------------------------------------
+// Status server (backup ke NAS, reboot setelah update kernel)
+// ---------------------------------------------------------------------------
+export const systemStatusQuery = queryOptions({
+  queryKey: ["system", "status"],
+  queryFn: () => api<SystemStatus>("/system/status"),
+  // Banner reboot harus cepat muncul; pemantau host menulis status tiap 5 menit
+  refetchInterval: 60_000,
   retry: false,
 });

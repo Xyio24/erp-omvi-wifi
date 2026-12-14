@@ -15,6 +15,7 @@ import { parseLeadSearch } from "./routes/leads/shared";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
+import { SystemPage } from "./routes/system";
 import { TemplatesPage } from "./routes/templates";
 import { AreaPage } from "./routes/topology/area";
 import { TopologyPage } from "./routes/topology/index";
@@ -127,6 +128,7 @@ const messagesRoute = createRoute({
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
+const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
@@ -145,6 +147,7 @@ const routeTree = rootRoute.addChildren([
     templatesRoute,
     staffRoute,
     settingsRoute,
+    systemRoute,
   ]),
 ]);
 

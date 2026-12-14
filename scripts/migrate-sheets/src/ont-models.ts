@@ -24,3 +24,19 @@ export function matchOntModel<T extends OntModelRef>(raw: string | null | undefi
   const bySuffix = models.filter((m) => modelKey(m.name).endsWith(key));
   return bySuffix.length === 1 ? bySuffix[0]! : null;
 }
+
+/** Merek yang tidak dipakai OMVI (hanya ZTE); pilihan modemnya tidak perlu dilaporkan. */
+export function isUnusedBrand(raw: string | null | undefined): boolean {
+  return Boolean(raw) && /fiber\s*-?\s*home|\bfh\s?[-\d]|^hg6\d{3}/i.test(raw!.trim());
+}
+
+/**
+ * Teks yang tampak seperti serial number, bukan nama model ("ZTEGD1DA11A0", "FHTT12345678"):
+ * satu kata tanpa spasi, minimal 10 karakter, campuran huruf dan angka. Pilihan model berisi spasi
+ * ("ZTE F670L - 5G") atau pendek ("HG8145V5") tidak dianggap serial.
+ */
+export function looksLikeSerialNumber(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  const s = raw.trim();
+  return /^[A-Za-z0-9]{10,}$/.test(s) && /[A-Za-z]/.test(s) && /\d/.test(s);
+}

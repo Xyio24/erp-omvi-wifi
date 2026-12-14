@@ -1,4 +1,4 @@
-import { attachmentKindLabel, distanceMeters, isAttachmentKindAllowed } from "@omvi/core";
+import { attachmentKindLabel, distanceMeters, isAttachmentKindAllowed, RESTRICTED_ATTACHMENT_KINDS } from "@omvi/core";
 import { describe, expect, it } from "vitest";
 import { extractCustomers, legacyState, type PlannedCustomer } from "../src/customers/extract";
 import { Issues, type Issue } from "../src/issues";
@@ -289,5 +289,96 @@ describe("ekstraksi pelanggan dari export sheet", () => {
   it("baris kosong diabaikan; ODP2 & ODP3 tetap terbaca", () => {
     const { plan } = extract();
     expect(new Set(plan.customers.map((c) => c.odpCode))).toEqual(new Set([ODP1, ODP2, ODP3]));
+  });
+
+  describe("WO yang belum divalidasi dianggap aktif sejak tanggal PSB", () => {
+    const woAt = (psb: string | null, cycleDays?: number) => {
+      const issues = new Issues();
+      const books = customerWorkbooks({ wo: { "123132": { L: psb ? sheetTime(`${psb}T00:00:00`) : null } } });
+      const plan = extractCustomers(books, issues, { today: TODAY, reference: TEST_REFERENCE, ...(cycleDays ? { cycleDays } : {}) });
+      return { wo: plan.customers.find((c) => c.code === "123132") as PlannedCustomer, issues };
+    };
+
+    it("PSB sudah lewat tetapi belum jatuh tempo -> aktif, jatuh tempo = PSB + 30 hari", () => {
+      const { wo, issues } = woAt("2026-06-01");
+      expect(wo).toMatchObject({
+        origin: "wo",
+        status: "active",
+        isFasum: false,
+        psbDate: "2026-06-01",
+        nextDueDate: "2026-07-01",
+        isolatedSince: null,
+      });
+      expect(wo.activatedAt?.toISOString()).toBe("2026-05-31T17:00:00.000Z"); // 2026-06-01 00:00 WIB
+      expect(issues.list).toContainEqual(
+        expect.objectContaining({ severity: "info", at: "WO.Pasng Baru!L8", ref: "123132", message: expect.stringMatching(/AKTIF sejak PSB 2026-06-01; jatuh tempo 2026-07-01/) }),
+      );
+    });
+
+    it("jatuh tempo sudah lewat atau tepat hari ini -> aturan isolir biasa", () => {
+      expect(woAt("2026-04-01").wo).toMatchObject({ status: "isolated", nextDueDate: "2026-05-01", isolatedSince: "2026-05-01" });
+      // PSB 2026-05-16 + 30 hari = 2026-06-15 = hari ini -> isolir (sama seperti Expired = hari ini)
+      expect(woAt("2026-05-16").wo).toMatchObject({ status: "isolated", isolatedSince: "2026-06-15" });
+      expect(woAt("2026-05-17").wo).toMatchObject({ status: "active", nextDueDate: "2026-06-16" });
+    });
+
+    it("siklus tagihan mengikuti pengaturan", () => {
+      // PSB 2026-06-10 + 14 hari = 2026-06-24 (dengan 30 hari: 2026-07-10)
+      expect(woAt("2026-06-10", 14).wo).toMatchObject({ status: "active", nextDueDate: "2026-06-24" });
+      expect(woAt("2026-06-10").wo).toMatchObject({ status: "active", nextDueDate: "2026-07-10" });
+    });
+
+    it("tanpa tanggal PSB atau PSB di masa depan tetap menunggu pemasangan", () => {
+      const none = woAt(null);
+      expect(none.wo).toMatchObject({ status: "pending_install", nextDueDate: null, activatedAt: null });
+      expect(none.issues.list).toContainEqual(expect.objectContaining({ severity: "warning", at: "WO.Pasng Baru!L8" }));
+      const future = woAt("2026-06-20");
+      expect(future.wo).toMatchObject({ status: "pending_install", nextDueDate: null, activatedAt: null, psbDate: "2026-06-20" });
+      expect(future.issues.list).toContainEqual(expect.objectContaining({ severity: "warning", at: "WO.Pasng Baru!L8", message: expect.stringMatching(/masa depan/) }));
+    });
+  });
+
+  describe("pilihan Versi Modem (tab Bank Name)", () => {
+    const withOptions = (...options: string[]) => {
+      const books = customerWorkbooks();
+      const bank = books.das.sheets.get("Bank Name")!;
+      for (const o of options) bank.push(row({ C: o }));
+      const issues = new Issues();
+      const plan = extractCustomers(books, issues, { today: TODAY, reference: TEST_REFERENCE });
+      return { plan, issues };
+    };
+
+    it("pilihan yang tampak seperti serial number diperingatkan (salah isi data)", () => {
+      const { issues } = withOptions("ZTEGD1DA11A0", "ZTE F672Y", "HG8145V5");
+      const warned = issues.list.filter((i) => i.severity === "warning" && i.at.startsWith("Bank Name!"));
+      expect(warned).toEqual([expect.objectContaining({ at: "Bank Name!C7", message: expect.stringMatching(/serial number/) })]);
+    });
+
+    it("model yang dikenal tidak diperingatkan", () => {
+      const { issues } = withOptions();
+      expect(issues.list.filter((i) => i.at.startsWith("Bank Name!"))).toEqual([]);
+    });
+  });
+
+  describe("foto KTP dari form pemasangan (F. Pem Baru)", () => {
+    it("dimigrasi sebagai lampiran pelanggan jenis KTP yang dikenal aturan lampiran", () => {
+      const { byCode, issueAt } = extract();
+      const ktp = (code: string) => byCode(code).attachments.filter((a) => a.kind === "ktp");
+      expect(ktp("123112")).toEqual([{ owner: "customer", kind: "ktp", url: "https://drive.google.com/open?id=ktp-contoh-2" }]);
+      // Jawaban cashback "Tidak" tidak menghalangi foto KTP diambil
+      expect(ktp("123121")).toEqual([{ owner: "customer", kind: "ktp", url: "https://drive.google.com/open?id=ktp-contoh-3" }]);
+      expect(isAttachmentKindAllowed("customer", "ktp")).toBe(true);
+      expect(RESTRICTED_ATTACHMENT_KINDS.ktp).toBeDefined();
+      expect(issueAt("F. Pem Baru!H4", "info")).toHaveLength(1);
+      expect(issueAt("F. Pem Baru!H2")).toEqual([]); // baris contoh tanpa Timestamp dilewati
+    });
+
+    it("KTP tanpa pelanggan yang cocok atau bukan tautan diperingatkan, tidak dimigrasi", () => {
+      const { byCode, plan, issueAt } = extract();
+      expect(issueAt("F. Pem Baru!H5", "warning")[0]?.message).toMatch(/Foto KTP tidak bisa dicocokkan/);
+      expect(issueAt("F. Pem Baru!H7", "warning")[0]?.message).toMatch(/bukan tautan/);
+      expect(byCode("123111").attachments.some((a) => a.kind === "ktp")).toBe(false);
+      expect(plan.customers.flatMap((c) => c.attachments).filter((a) => a.kind === "ktp")).toHaveLength(2);
+    });
   });
 });

@@ -1,7 +1,7 @@
 /** User hotspot (dasar untuk voucher di fase berikutnya). Aksi per nama memakai .id, sama seperti PPP. */
 import type { RouterOsExecutor, RouterOsRecord } from "./command";
 import { RouterOsArgumentError } from "./errors";
-import { optionalText, parseBool, parseNumber, requireText, yesNo } from "./values";
+import { optionalText, parseBool, parseNumber, requireItemId, requireText, yesNo } from "./values";
 
 export interface HotspotUser {
   id: string;
@@ -103,7 +103,8 @@ export class HotspotUserApi {
   async remove(name: string): Promise<boolean> {
     const user = await this.get(name);
     if (!user) return false;
-    await this.executor.execute({ command: "/ip/hotspot/user/remove", attrs: { ".id": user.id } });
+    const id = requireItemId(user.id, ".id user hotspot");
+    await this.executor.execute({ command: "/ip/hotspot/user/remove", attrs: { ".id": id } });
     return true;
   }
 }

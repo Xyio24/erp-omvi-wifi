@@ -384,6 +384,8 @@ export class RouterOsSimulator {
   readonly #menus = new Map<string, SimulatorItem[]>();
   readonly #traffic = new Map<string, Required<TrafficRates>>();
   readonly #sessionProfiles = new Map<string, string>();
+  /** .id sesi aktif -> nama interface dinamisnya. */
+  readonly #sessionInterfaces = new Map<string, string>();
   readonly #hangs = new Set<string>();
   readonly #latency = new Map<string, number>();
   readonly #failures = new Map<string, Array<{ message: string; category: number | undefined }>>();
@@ -507,7 +509,12 @@ export class RouterOsSimulator {
       radius: "false",
     });
     this.#sessionProfiles.set(id, secret.profile ?? "default");
-    this.addInterface({ name: `<pppoe-${name}>`, type: "pppoe-in", dynamic: true });
+    // Seperti RouterOS: sesi kedua untuk nama yang sama (only-one=no) mendapat "<pppoe-NAMA-2>", dst.
+    const ifaces = this.#items("/interface");
+    let ifaceName = `<pppoe-${name}>`;
+    for (let i = 2; ifaces.some((it) => it.name === ifaceName); i++) ifaceName = `<pppoe-${name}-${i}>`;
+    this.addInterface({ name: ifaceName, type: "pppoe-in", dynamic: true });
+    this.#sessionInterfaces.set(id, ifaceName);
     return id;
   }
 
@@ -866,11 +873,14 @@ export class RouterOsSimulator {
 
   #afterSessionRemoved(session: SimulatorItem): void {
     const name = session.name ?? "";
-    this.#sessionProfiles.delete(session[".id"] ?? "");
+    const id = session[".id"] ?? "";
+    const ifaceName = this.#sessionInterfaces.get(id) ?? `<pppoe-${name}>`;
+    this.#sessionProfiles.delete(id);
+    this.#sessionInterfaces.delete(id);
     const ifaces = this.#items("/interface");
-    const index = ifaces.findIndex((i) => i.name === `<pppoe-${name}>`);
+    const index = ifaces.findIndex((i) => i.name === ifaceName);
     if (index >= 0) ifaces.splice(index, 1);
-    this.#traffic.delete(`<pppoe-${name}>`);
+    this.#traffic.delete(ifaceName);
     if (this.#options.autoReconnect) {
       const secret = this.#items("/ppp/secret").find((s) => s.name === name);
       if (secret && secret.disabled !== "true") {

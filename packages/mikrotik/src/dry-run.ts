@@ -43,6 +43,8 @@ export interface DryRunOptions {
 /** Awalan .id sintetis, mis. "*DRY1". Tidak pernah dikirim ke router. */
 export const DRY_RUN_ID_PREFIX = "*DRY";
 
+const SINGLE_RECORD_MENUS = new Set(["/system/resource/print", "/system/identity/print"]);
+
 export class DryRunExecutor implements RouterOsExecutor {
   readonly mode = "dry_run" as const;
   readonly #reads: RouterOsExecutor | undefined;
@@ -96,6 +98,8 @@ export class DryRunExecutor implements RouterOsExecutor {
       }
       return [record];
     }
+    // Menu berisi tepat satu record (resource, identity): satu record kosong, nilainya tidak diketahui.
+    if (SINGLE_RECORD_MENUS.has(command.command)) return [emptyRecord()];
     const where = command.where ?? {};
     if (where.name === undefined) return [];
     const record = emptyRecord();

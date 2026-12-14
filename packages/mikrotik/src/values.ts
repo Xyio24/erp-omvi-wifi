@@ -51,6 +51,20 @@ export function parseDuration(value: string | undefined): number | null {
   return pos > 0 && pos === v.length ? total : null;
 }
 
+/** .id RouterOS: "*" + heksadesimal (atau "*DRY<n>" dari dry-run). */
+const ITEM_ID_RE = /^\*[0-9A-Za-z]+$/;
+
+/**
+ * Wajib .id tunggal yang sah. Koma ditolak: "=.id=*1,*2" berarti BEBERAPA item sekaligus,
+ * sehingga .id dari luar tidak boleh bisa memperluas sasaran perintah.
+ */
+export function requireItemId(value: unknown, label: string): string {
+  if (typeof value !== "string" || !ITEM_ID_RE.test(value)) {
+    throw new RouterOsArgumentError(`${label} tidak valid (harus satu .id RouterOS, mis. *1A)`);
+  }
+  return value;
+}
+
 /** Wajib teks tidak kosong (nama secret, profil, interface). */
 export function requireText(value: unknown, label: string): string {
   if (typeof value !== "string" || value.trim() === "") {

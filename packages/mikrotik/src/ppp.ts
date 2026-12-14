@@ -7,7 +7,7 @@
  */
 import type { RouterOsExecutor, RouterOsRecord } from "./command";
 import { RouterOsArgumentError, RouterOsTrapError } from "./errors";
-import { optionalText, parseBool, parseDuration, requireText, yesNo } from "./values";
+import { optionalText, parseBool, parseDuration, requireItemId, requireText, yesNo } from "./values";
 
 export type PppService = "any" | "async" | "l2tp" | "ovpn" | "pppoe" | "pptp" | "sstp";
 
@@ -210,7 +210,7 @@ export class PppSecretApi {
 
   /** Ubah secret berdasarkan .id (dari list/get). */
   async setById(id: string, patch: PppSecretPatch): Promise<void> {
-    requireText(id, ".id secret");
+    requireItemId(id, ".id secret");
     const attrs = secretAttrs(patch);
     if (Object.keys(attrs).length === 0) throw new RouterOsArgumentError("Tidak ada perubahan untuk secret PPPoE");
     await this.executor.execute({ command: "/ppp/secret/set", attrs: { ".id": id, ...attrs } });
@@ -233,7 +233,7 @@ export class PppSecretApi {
   async #byName(name: string, command: string): Promise<boolean> {
     const secret = await this.get(name);
     if (!secret) return false;
-    await this.executor.execute({ command, attrs: { ".id": secret.id } });
+    await this.executor.execute({ command, attrs: { ".id": requireItemId(secret.id, ".id secret") } });
     return true;
   }
 }
@@ -266,8 +266,9 @@ export class PppActiveApi {
     let removed = 0;
     for (const session of sessions) {
       if (!session.id) continue;
+      const id = requireItemId(session.id, ".id sesi aktif");
       try {
-        await this.executor.execute({ command: "/ppp/active/remove", attrs: { ".id": session.id } });
+        await this.executor.execute({ command: "/ppp/active/remove", attrs: { ".id": id } });
         removed++;
       } catch (error) {
         // Sesi sudah berakhir sendiri di antara print dan remove: hasil akhirnya sama.

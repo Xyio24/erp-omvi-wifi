@@ -356,7 +356,12 @@ export class RouterOsClient implements RouterOsExecutor {
     const ready = this.#state === "open" || (duringLogin && this.#state === "connecting");
     const socket = this.#socket;
     if (!ready || !socket) {
-      return Promise.reject(this.#closeError ?? new RouterOsDisconnectedError("Koneksi ke router belum siap"));
+      const reason =
+        this.#closeError ??
+        new RouterOsDisconnectedError(
+          this.#state === "closing" ? "Koneksi ke router sedang ditutup" : "Koneksi ke router belum siap",
+        );
+      return Promise.reject(reason);
     }
     const tag = this.#allocateTag();
     let bytes: Buffer;

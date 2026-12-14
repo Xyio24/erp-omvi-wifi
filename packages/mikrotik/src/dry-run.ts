@@ -6,6 +6,8 @@
  * - Perintah tulis (add/set/remove/enable/disable/...) TIDAK PERNAH dikirim ke mana pun.
  * - Perintah baca dijawab dengan data sintetis: filter `?name=X` menghasilkan satu item bernama X
  *   (asumsi "jalur sukses"), sehingga alur seperti isolir tetap lengkap terlihat di pratinjau.
+ *   Item sintetis itu tidak membuktikan item benar-benar ada: kode yang bercabang pada keberadaan
+ *   item (mis. PppSecretApi.upsert) harus memeriksa isSyntheticDryRunId.
  * - Opsional `reads`: perintah baca (daftar putih isReadOnlyCommand) diteruskan ke executor lain,
  *   mis. koneksi live, agar pratinjau memakai keadaan router yang sebenarnya. Perintah tulis tetap
  *   hanya dicatat.
@@ -42,6 +44,14 @@ export interface DryRunOptions {
 
 /** Awalan .id sintetis, mis. "*DRY1". Tidak pernah dikirim ke router. */
 export const DRY_RUN_ID_PREFIX = "*DRY";
+
+/**
+ * true bila `id` berasal dari data sintetis dry-run, bukan dari router. .id asli RouterOS selalu
+ * "*" + heksadesimal, jadi tidak pernah berawalan "*DRY".
+ */
+export function isSyntheticDryRunId(id: string): boolean {
+  return id.startsWith(DRY_RUN_ID_PREFIX);
+}
 
 const SINGLE_RECORD_MENUS = new Set(["/system/resource/print", "/system/identity/print"]);
 

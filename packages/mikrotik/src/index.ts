@@ -52,7 +52,7 @@ export {
   type RouterOsConnectOptions,
   type RouterOsTlsOptions,
 } from "./client";
-export { DRY_RUN_ID_PREFIX, DryRunExecutor, type DryRunOptions, type RecordedCommand } from "./dry-run";
+export { DRY_RUN_ID_PREFIX, DryRunExecutor, isSyntheticDryRunId, type DryRunOptions, type RecordedCommand } from "./dry-run";
 export * from "./ppp";
 export * from "./interfaces";
 export * from "./system";

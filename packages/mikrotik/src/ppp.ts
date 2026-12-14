@@ -6,6 +6,7 @@
  * nama berisi koma bisa mengenai beberapa secret sekaligus.
  */
 import type { RouterOsExecutor, RouterOsRecord } from "./command";
+import { isSyntheticDryRunId } from "./dry-run";
 import { RouterOsArgumentError, RouterOsTrapError } from "./errors";
 import { optionalText, parseBool, parseDuration, requireItemId, requireText, yesNo } from "./values";
 
@@ -191,9 +192,16 @@ export class PppSecretApi {
     return done.ret ?? "";
   }
 
-  /** Buat secret bila belum ada, atau perbarui yang sudah ada (mis. saat aktivasi ulang). */
+  /**
+   * Buat secret bila belum ada, atau perbarui yang sudah ada (mis. saat aktivasi ulang).
+   *
+   * Dry-run tanpa data router (tanpa `readFromRouter`) tidak tahu apakah secret sudah ada: lookup
+   * sintetisnya selalu "menemukan" secret. Karena itu pratinjau memakai jalur aktivasi baru
+   * (`/ppp/secret/add`, created: true). Pakai `readFromRouter: true` untuk pratinjau sesuai router.
+   */
   async upsert(input: PppSecretInput): Promise<{ id: string; created: boolean }> {
-    const existing = await this.get(input.name);
+    const found = await this.get(input.name);
+    const existing = found && !(this.executor.mode === "dry_run" && isSyntheticDryRunId(found.id)) ? found : null;
     if (!existing) return { id: await this.add(input), created: true };
     const { name: _name, ...patch } = input;
     await this.setById(existing.id, { ...patch, service: input.service ?? "pppoe" });

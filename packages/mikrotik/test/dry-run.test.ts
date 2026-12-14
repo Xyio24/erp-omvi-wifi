@@ -54,6 +54,14 @@ describe("DryRunExecutor (data sintetis)", () => {
     expect(JSON.stringify(dry.recorded)).not.toContain("sandi-rahasia-uji");
   });
 
+  it("upsert tanpa data router: pratinjau 'add', bukan 'set' pada .id sintetis", async () => {
+    const dry = new DryRunExecutor();
+    const result = await new MikrotikApi(dry).pppSecret.upsert({ name: "PLG-BARU", password: "sandi-uji", profile: "PAKET-10M" });
+    expect(result.created).toBe(true);
+    expect(result.id.startsWith(DRY_RUN_ID_PREFIX)).toBe(true);
+    expect(dry.preview()).toEqual(["/ppp/secret/add =name=PLG-BARU =password=*** =service=pppoe =profile=PAKET-10M"]);
+  });
+
   it("validasi sama dengan mode live: perintah tidak valid ditolak & tidak tercatat", async () => {
     const dry = new DryRunExecutor();
     const api = new MikrotikApi(dry);
@@ -133,6 +141,23 @@ describe("DryRunExecutor dengan baca dari router (pratinjau akurat)", () => {
     expect(sim.sessions()).toHaveLength(1);
     const sentPaths = sim.commands().map((w) => w[0]);
     expect(sentPaths.filter((p) => p !== "/login" && !p?.endsWith("/print"))).toEqual([]);
+  });
+
+  it("upsert memakai keadaan router: 'set' dengan .id asli bila ada, 'add' bila belum", async () => {
+    const { sim, client, secretId } = await setup();
+    const dry = new DryRunExecutor({ reads: client });
+    const api = new MikrotikApi(dry);
+    expect(await api.pppSecret.upsert({ name: "PLG-001", password: "sandi-uji", profile: "PAKET-10M" })).toEqual({
+      id: secretId,
+      created: false,
+    });
+    const created = await api.pppSecret.upsert({ name: "PLG-002", password: "sandi-uji", profile: "PAKET-10M" });
+    expect(created.created).toBe(true);
+    expect(dry.preview()).toEqual([
+      `/ppp/secret/set =.id=${secretId} =password=*** =service=pppoe =profile=PAKET-10M`,
+      "/ppp/secret/add =name=PLG-002 =password=*** =service=pppoe =profile=PAKET-10M",
+    ]);
+    expect(sim.items("/ppp/secret").map((s) => s.name)).toEqual(["PLG-001"]);
   });
 
   it("pratinjau mendeteksi secret yang tidak ada", async () => {

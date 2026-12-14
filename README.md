@@ -82,12 +82,20 @@ Download keempat spreadsheet lama sebagai `.xlsx` ke `data/sheets/` (folder ini 
 karena berisi data pribadi). Nama file bebas; workbook dikenali dari nama tab-nya.
 
 ```bash
-corepack pnpm migrate:sheets topology           # dry-run: periksa data + simulasi, tidak menyimpan
-corepack pnpm migrate:sheets topology --apply   # simpan area, RK, ODP, redaman & link foto
+corepack pnpm migrate:sheets topology            # dry-run: periksa data + simulasi, tidak menyimpan
+corepack pnpm migrate:sheets topology --apply    # simpan area, RK, ODP, redaman & link foto
+corepack pnpm migrate:sheets customers           # dry-run pelanggan, layanan & ONU (setelah topologi)
+corepack pnpm migrate:sheets customers --apply   # simpan pelanggan, layanan, ONU, redaman & link foto
 ```
 
 Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
 ditulis ke `data/reports/`. Migrasi aman diulang: data yang sudah ada dilewati, kecuali dengan `--update`.
+
+Migrasi pelanggan memakai ID pelanggan lama apa adanya (juga sebagai username PPPoE) dan menghitung
+ulang status dengan rumus sheet lama per hari ini (WIB): Expired `-`/kosong = FASUM, Expired sudah
+lewat = isolir. ODP & port harus sudah ada dari migrasi topologi; bentrok dengan isi database membatalkan
+seluruh penulisan. Password PPPoE lama ikut disimpan (terenkripsi) hanya bila `LEGACY_PPPOE_PASSWORD`
+diisi di `.env`.
 
 ### Perintah lain
 

@@ -1,9 +1,10 @@
 /** Profil pelanggan 360°: ringkasan, layanan, tagihan, perangkat, riwayat, lokasi. Tab aktif disimpan di URL. */
-import { distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, waMeLink } from "@omvi/core";
+import { attachmentKindLabel, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, waMeLink } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, FileText, Map as MapIcon, MapPin, MessageCircle, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
+import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Page } from "../../components/layout/app-shell";
 import {
   Button,
@@ -150,6 +151,8 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
   const c = data.customer;
   const main = data.subscriptions.find((s) => s.isMain) ?? null;
   const closing = [c.closingByStaffName, c.closingByLabel].filter(Boolean).join(" · ");
+  // Lampiran milik pelanggan tampil di galeri (upload/hapus lewat /api/attachments); sisanya per layanan
+  const serviceAttachments = data.attachments.filter((a) => a.ownerType !== "customer");
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -247,36 +250,45 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
 
       <Card className="lg:col-span-3">
         <CardHeader>
-          <CardTitle>Lampiran</CardTitle>
-          <span className="text-xs text-slate-500">{data.attachments.length} berkas</span>
+          <CardTitle>Foto & lampiran</CardTitle>
         </CardHeader>
-        <CardContent>
-          {data.attachments.length === 0 ? (
-            <p className="text-sm text-slate-500">Belum ada lampiran (foto rumah, KTP, hasil pemasangan).</p>
-          ) : (
-            <ul className="divide-y divide-slate-100">
-              {data.attachments.map((a) => {
-                const safeUrl = a.externalUrl && /^https?:\/\//i.test(a.externalUrl) ? a.externalUrl : null;
-                return (
-                  <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                    <FileText className="size-4 text-slate-400" />
-                    <span className="font-medium text-slate-800">{a.kind}</span>
-                    <span className="text-xs text-slate-500">
-                      {a.ownerType === "subscription" ? "layanan" : "pelanggan"}
-                      {a.mimeType ? ` · ${a.mimeType}` : ""}
-                      {a.sizeBytes ? ` · ${formatNumber(Math.ceil(a.sizeBytes / 1024))} KB` : ""} · {formatDateTime(a.createdAt)}
-                    </span>
-                    {safeUrl ? (
-                      <a href={safeUrl} target="_blank" rel="noreferrer noopener" className="ml-auto inline-flex items-center gap-1 text-xs text-brand-700 hover:underline">
-                        Buka <ExternalLink className="size-3" />
-                      </a>
-                    ) : (
-                      a.hasFile && <span className="ml-auto text-xs text-slate-500">File tersimpan di server</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+        <CardContent className="space-y-5">
+          <AttachmentGallery
+            ownerType="customer"
+            ownerId={data.customer.id}
+            editable
+            emptyText="Belum ada foto pelanggan (rumah, KTP, ONT, redaman)."
+          />
+          {/* Lampiran per layanan (mis. hasil migrasi spreadsheet: foto jalur kabel, modem, speedtest) */}
+          {serviceAttachments.length > 0 && (
+            <div className="border-t border-slate-100 pt-4">
+              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Lampiran layanan</p>
+              <ul className="divide-y divide-slate-100">
+                {serviceAttachments.map((a) => {
+                  const safeUrl = a.externalUrl && /^https?:\/\//i.test(a.externalUrl) ? a.externalUrl : null;
+                  const meta = [a.mimeType, a.sizeBytes ? `${formatNumber(Math.ceil(a.sizeBytes / 1024))} KB` : null, formatDateTime(a.createdAt)];
+                  return (
+                    <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                      <FileText className="size-4 text-slate-400" />
+                      <span className="font-medium text-slate-800">{attachmentKindLabel(a.kind)}</span>
+                      <span className="text-xs text-slate-500">{meta.filter(Boolean).join(" · ")}</span>
+                      {safeUrl ? (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="ml-auto inline-flex items-center gap-1 text-xs text-brand-700 hover:underline"
+                        >
+                          Buka <ExternalLink className="size-3" />
+                        </a>
+                      ) : (
+                        a.hasFile && <span className="ml-auto text-xs text-slate-500">File tersimpan di server</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
         </CardContent>
       </Card>

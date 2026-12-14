@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Ban, CalendarCheck, ClipboardPlus, CircleX, Handshake, History, Lock, Save, Trash2, type LucideIcon } from "lucide-react";
 import { useState } from "react";
+import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Page } from "../../components/layout/app-shell";
 import {
   Badge,
@@ -138,7 +139,7 @@ function DeleteDialog({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       open
       onClose={onClose}
       title="Hapus lead?"
-      description={`Lead "${lead.name}" dihapus permanen (tetap tercatat di audit log). Untuk calon pelanggan yang tidak jadi, lebih baik pakai Batalkan.`}
+      description={`Lead "${lead.name}" beserta fotonya dihapus permanen (tetap tercatat di audit log). Untuk calon pelanggan yang tidak jadi, lebih baik pakai Batalkan.`}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -241,39 +242,50 @@ function LeadDetail({ lead, scope }: { lead: Lead; scope: LeadScope }) {
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Data lead</CardTitle>
-            {!access.edit && (
-              <Badge tone="slate">
-                <Lock className="size-3" /> Hanya baca
-              </Badge>
-            )}
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {!access.edit && (
-              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                {final
-                  ? `Lead berstatus ${LEAD_STATUS_LABELS[lead.status]} sudah final, data tidak bisa diubah.`
-                  : "Lead ini sudah diproses admin, jadi tidak bisa diubah lagi dari akun sales. Hubungi admin/CS bila ada perubahan."}
-              </p>
-            )}
-            <LeadContactFields form={form} setForm={setForm} disabled={!access.edit} columns={2} />
-            <LeadDetailFields form={form} setForm={setForm} scope={scope} disabled={!access.edit} columns={2} />
-            {access.edit && (
-              <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
-                {dirty && (
-                  <Button variant="outline" onClick={() => setForm(leadFormFrom(lead))}>
-                    Batalkan perubahan
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Data lead</CardTitle>
+              {!access.edit && (
+                <Badge tone="slate">
+                  <Lock className="size-3" /> Hanya baca
+                </Badge>
+              )}
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!access.edit && (
+                <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                  {final
+                    ? `Lead berstatus ${LEAD_STATUS_LABELS[lead.status]} sudah final, data tidak bisa diubah.`
+                    : "Lead ini sudah diproses admin, jadi tidak bisa diubah lagi dari akun sales. Hubungi admin/CS bila ada perubahan."}
+                </p>
+              )}
+              <LeadContactFields form={form} setForm={setForm} disabled={!access.edit} columns={2} />
+              <LeadDetailFields form={form} setForm={setForm} scope={scope} disabled={!access.edit} columns={2} />
+              {access.edit && (
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                  {dirty && (
+                    <Button variant="outline" onClick={() => setForm(leadFormFrom(lead))}>
+                      Batalkan perubahan
+                    </Button>
+                  )}
+                  <Button disabled={!dirty || !canSubmitLead(form)} loading={save.isPending} onClick={() => save.mutate(undefined)}>
+                    <Save className="size-4" /> Simpan
                   </Button>
-                )}
-                <Button disabled={!dirty || !canSubmitLead(form)} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-                  <Save className="size-4" /> Simpan
-                </Button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Foto rumah & KTP</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <AttachmentGallery ownerType="lead" ownerId={lead.id} editable emptyText="Belum ada foto rumah / KTP calon pelanggan." />
+            </CardContent>
+          </Card>
+        </div>
 
         <div className="space-y-6">
           <Card>

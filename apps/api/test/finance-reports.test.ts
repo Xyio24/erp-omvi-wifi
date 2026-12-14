@@ -123,6 +123,11 @@ describe("arus kas", () => {
     expect(transfer).toMatchObject({ in: 200_000, out: 200_000, net: 0 });
     const bank = cf.byAccount.find((a: { accountId: string }) => a.accountId === bankId);
     expect(bank).toMatchObject({ opening: 1_000_000, in: 1_000_000, out: 200_000, closing: 1_800_000 });
+    // Total gabungan tidak menghitung transfer (200.000 masuk di satu akun, 200.000 keluar di akun lain)
+    const gross = (k: "in" | "out") => cf.byAccount.reduce((s: number, a: { in: number; out: number }) => s + a[k], 0);
+    expect(cf.totals.in).toBe(gross("in") - 200_000);
+    expect(cf.totals.out).toBe(gross("out") - 200_000);
+    expect(cf.totals.closing).toBe(cf.totals.opening + cf.totals.in - cf.totals.out);
   });
 });
 

@@ -66,7 +66,13 @@ export const reportRoutes = new Hono<AuthedEnv>()
         .groupBy(cashTransactions.categoryId, cashCategories.name, cashCategories.systemKey)
         .orderBy(asc(cashCategories.name)),
       db
-        .select({ accountId: cashTransactions.accountId, in: sumNum(effectiveIn), out: sumNum(effectiveOut) })
+        .select({
+          accountId: cashTransactions.accountId,
+          in: sumNum(effectiveIn),
+          out: sumNum(effectiveOut),
+          transferIn: sumNum(sql`case when ${cashTransactions.transferGroupId} is not null then ${effectiveIn} else 0 end`),
+          transferOut: sumNum(sql`case when ${cashTransactions.transferGroupId} is not null then ${effectiveOut} else 0 end`),
+        })
         .from(cashTransactions)
         .where(inPeriod)
         .groupBy(cashTransactions.accountId),
@@ -92,7 +98,14 @@ export const reportRoutes = new Hono<AuthedEnv>()
       period: { from, to },
       byCategory: byCategory.map((r) => ({ ...r, categoryName: r.categoryName ?? "Tanpa kategori", net: r.in - r.out })),
       byAccount,
-      totals: { opening: sum("opening"), in: sum("in"), out: sum("out"), closing: sum("closing") },
+      totals: {
+        opening: sum("opening"),
+        // Gabungan semua akun: transfer antar akun hanya memindahkan uang, jadi tidak dihitung sebagai
+        // masuk/keluar (sama seperti ringkasan). Pada filter satu akun, transfer adalah mutasi nyata akun itu.
+        in: sum("in") - (q.accountId ? 0 : perAccount.reduce((s, p) => s + p.transferIn, 0)),
+        out: sum("out") - (q.accountId ? 0 : perAccount.reduce((s, p) => s + p.transferOut, 0)),
+        closing: sum("closing"),
+      },
     });
   })
 

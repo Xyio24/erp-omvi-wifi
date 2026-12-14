@@ -15,12 +15,14 @@ import {
   leads,
   odps,
   olts,
+  packages,
   payments,
   ponPorts,
   rkPorts,
   rks,
   staff,
   staffRoles,
+  subscriptions,
   workOrders,
 } from "@omvi/db";
 import { randomUUID } from "node:crypto";
@@ -141,7 +143,7 @@ let kasir: Session;
 let noc: Session;
 let sales: Session;
 let noRole: Session;
-const ids = { rk: "", odp: "", customer: "", payment: "", workOrder: "", lead: "" };
+const ids = { rk: "", odp: "", customer: "", subscription: "", payment: "", workOrder: "", lead: "" };
 /** Lead tambahan yang dibuat di dalam tes (ikut dibersihkan di afterAll). */
 const extraLeadIds: string[] = [];
 
@@ -157,13 +159,18 @@ beforeAll(async () => {
   const [rkPort] = await db.insert(rkPorts).values({ rkId: rk!.id, portNo: 1 }).returning();
   const [odp] = await db.insert(odps).values({ rkPortId: rkPort!.id, code: "ABC 1.1.1.1.1" }).returning();
   const [customer] = await db.insert(customers).values({ code: "990001", name: "Pelanggan Contoh", phone: "081200000001" }).returning();
+  const [pkg] = await db.select({ id: packages.id }).from(packages).limit(1);
+  const [sub] = await db
+    .insert(subscriptions)
+    .values({ customerId: customer!.id, packageId: pkg!.id, status: "pending_install", pppoeUsername: "990001" })
+    .returning();
   const [payment] = await db
     .insert(payments)
     .values({ code: "KW-UJI-0001", customerId: customer!.id, amount: 150_000, method: "transfer", source: "cashier" })
     .returning();
   const [wo] = await db.insert(workOrders).values({ code: "WO-UJI-0001", type: "psb", title: "PSB Pelanggan Contoh" }).returning();
   const [lead] = await db.insert(leads).values({ source: "admin", name: "Calon Pelanggan Contoh", phone: "081200000002" }).returning();
-  Object.assign(ids, { rk: rk!.id, odp: odp!.id, customer: customer!.id, payment: payment!.id, workOrder: wo!.id, lead: lead!.id });
+  Object.assign(ids, { rk: rk!.id, odp: odp!.id, customer: customer!.id, subscription: sub!.id, payment: payment!.id, workOrder: wo!.id, lead: lead!.id });
 
   owner = await session("lampiran-owner@test.local", ["owner"]);
   admin = await session("lampiran-admin@test.local", ["admin"]);
@@ -181,8 +188,9 @@ afterAll(async () => {
   // Pelanggan, pembayaran, WO & lead uji dihapus lagi supaya tidak mengganggu file tes lain yang
   // memakai database yang sama (mis. jumlah lead di leads.test.ts, pencarian nomor di whatsapp.test.ts).
   const leadIds = [ids.lead, ...extraLeadIds];
-  await db.delete(attachments).where(inArray(attachments.ownerId, [ids.customer, ids.payment, ids.workOrder, ...leadIds]));
+  await db.delete(attachments).where(inArray(attachments.ownerId, [ids.customer, ids.subscription, ids.payment, ids.workOrder, ...leadIds]));
   await db.delete(payments).where(eq(payments.id, ids.payment));
+  await db.delete(subscriptions).where(eq(subscriptions.id, ids.subscription));
   await db.delete(workOrders).where(eq(workOrders.id, ids.workOrder));
   await db.delete(leads).where(inArray(leads.id, leadIds));
   await db.delete(customers).where(eq(customers.id, ids.customer));
@@ -499,6 +507,32 @@ describe("lampiran: hapus", () => {
       .values({ ownerType: "odp", ownerId: ids.odp, kind: "wo_location", externalUrl: "https://drive.google.com/open?id=CONTOH-456" })
       .returning();
     expect((await admin.del(`/api/attachments/${ext!.id}`)).status).toBe(204);
+  });
+});
+
+describe("lampiran layanan (foto hasil migrasi spreadsheet)", () => {
+  it("bisa didaftar, diunggah & dihapus admin; role mengikuti aturan lampiran pelanggan", async () => {
+    const [ext] = await db
+      .insert(attachments)
+      .values({ ownerType: "subscription", ownerId: ids.subscription, kind: "cable_route", externalUrl: "https://drive.google.com/open?id=CONTOH-789" })
+      .returning();
+    const list = await kasir.get(`/api/attachments?ownerType=subscription&ownerId=${ids.subscription}`);
+    expect(list.status).toBe(200);
+    expect(await j(list)).toEqual([
+      expect.objectContaining({ id: ext!.id, kind: "cable_route", source: "external", externalUrl: "https://drive.google.com/open?id=CONTOH-789" }),
+    ]);
+    expect((await sales.get(`/api/attachments?ownerType=subscription&ownerId=${ids.subscription}`)).status).toBe(403);
+
+    const file = { data: JPEG, name: "speedtest.jpg", type: "image/jpeg" };
+    expect((await teknisi.upload({ ownerType: "subscription", ownerId: ids.subscription, kind: "speedtest", file })).status).toBe(201);
+    expect((await teknisi.upload({ ownerType: "subscription", ownerId: ids.subscription, kind: "ktp", file })).status).toBe(400);
+    const missing = await teknisi.upload({ ownerType: "subscription", ownerId: ids.customer, kind: "speedtest", file });
+    expect(missing.status).toBe(404);
+    expect((await j(missing)).error).toBe("Layanan tidak ditemukan");
+
+    expect((await teknisi.del(`/api/attachments/${ext!.id}`)).status).toBe(403);
+    expect((await admin.del(`/api/attachments/${ext!.id}`)).status).toBe(204);
+    expect(await db.select().from(attachments).where(eq(attachments.id, ext!.id))).toEqual([]);
   });
 });
 

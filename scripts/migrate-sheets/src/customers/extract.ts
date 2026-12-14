@@ -30,6 +30,7 @@ import {
   parseCoordinate,
   parseTopologyCode,
   ponCodeToCli,
+  type AttachmentKind,
   type LatLng,
   type LocalDate,
 } from "@omvi/core";
@@ -103,8 +104,10 @@ export interface CustomerSource {
 }
 
 export interface PlannedAttachment {
+  /** Jenis pemilik lampiran (ATTACHMENT_OWNERS di @omvi/core). */
   owner: "customer" | "subscription";
-  kind: string;
+  /** Jenis lampiran yang sah untuk pemiliknya (isAttachmentKindAllowed). */
+  kind: AttachmentKind;
   url: string;
 }
 
@@ -223,12 +226,13 @@ const ACTIVE_COLS: Columns = {
   status: "AE",
   notes: "AI",
 };
+/** Foto: rumah, jalur kabel, modem (ONT / SN), speedtest, redaman di ODP. */
 const ACTIVE_PHOTOS: PhotoColumn[] = [
   ["house", "customer", "P"],
   ["cable_route", "subscription", "Q"],
-  ["modem", "subscription", "R"],
+  ["ont", "subscription", "R"],
   ["speedtest", "subscription", "S"],
-  ["odp_power", "subscription", "T"],
+  ["power_reading", "subscription", "T"],
 ];
 
 const WO_COLS: Columns = {
@@ -255,12 +259,12 @@ const WO_COLS: Columns = {
 const WO_PHOTOS: PhotoColumn[] = [
   ["house", "customer", "H"],
   ["cable_route", "subscription", "I"],
-  ["modem", "subscription", "V"],
+  ["ont", "subscription", "V"],
   ["speedtest", "subscription", "W"],
-  ["odp_power", "subscription", "X"],
+  ["power_reading", "subscription", "X"],
 ];
 
-type PhotoColumn = [kind: string, owner: PlannedAttachment["owner"], col: string];
+type PhotoColumn = [kind: AttachmentKind, owner: PlannedAttachment["owner"], col: string];
 
 interface StockOnt {
   assetCode: string | null;

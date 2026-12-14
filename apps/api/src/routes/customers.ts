@@ -20,6 +20,7 @@ import {
   escapeLikePattern,
   firstDueDate,
   getCustomerIdStrategy,
+  isAttachmentOwnerType,
   isValidManualCustomerId,
   isValidPppoeUsername,
   issueCustomerId,
@@ -764,11 +765,14 @@ export const customerRoutes = new Hono<AuthedEnv>()
       paymentSummary: paymentSummary ?? { count: 0, totalAmount: 0, lastPaidAt: null },
       isolationEvents: isolationRows,
       workOrders: woRows,
-      // Link isi lampiran sensitif (mis. KTP) hanya untuk role yang boleh membukanya (aturan @omvi/core);
-      // lampiran layanan mengikuti aturan lampiran pelanggan.
+      // Link isi lampiran sensitif (mis. KTP) hanya untuk role yang boleh membukanya (aturan @omvi/core
+      // per jenis pemilik: pelanggan atau layanan).
       attachments: attachmentRows.map((a) => ({
         ...a,
-        externalUrl: canViewAttachmentContent(c.get("user").roles, "customer", a.kind) ? safeExternalUrl(a.externalUrl) : null,
+        externalUrl:
+          isAttachmentOwnerType(a.ownerType) && canViewAttachmentContent(c.get("user").roles, a.ownerType, a.kind)
+            ? safeExternalUrl(a.externalUrl)
+            : null,
       })),
       audit: auditRows.map((r) => ({
         ...r,

@@ -1,4 +1,5 @@
 /** Bagian penulisan database yang dipakai bersama oleh semua perintah migrasi. */
+import type { AttachmentOwnerType } from "@omvi/core";
 import { and, eq, inArray, type DbOrTx } from "@omvi/db";
 import { attachments } from "@omvi/db/schema";
 
@@ -25,8 +26,11 @@ export interface PhotoLink {
   url: string;
 }
 
-/** Link foto Google Drive disimpan sebagai lampiran eksternal (tanpa duplikat). */
-export async function savePhotos(tx: DbOrTx, ownerType: string, ownerId: string, photos: PhotoLink[]): Promise<number> {
+/**
+ * Link foto Google Drive disimpan sebagai lampiran eksternal (tanpa duplikat). Jenis pemilik harus
+ * terdaftar di ATTACHMENT_OWNERS supaya lampirannya bisa dilihat & dihapus lewat menu lampiran.
+ */
+export async function savePhotos(tx: DbOrTx, ownerType: AttachmentOwnerType, ownerId: string, photos: PhotoLink[]): Promise<number> {
   if (!photos.length) return 0;
   const existing = await tx
     .select({ url: attachments.externalUrl })

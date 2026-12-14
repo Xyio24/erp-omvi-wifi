@@ -533,6 +533,8 @@ describe("pelanggan: profil 360°", () => {
       .values([
         { ownerType: "customer", ownerId: ids.c1!.customerId, kind: "ktp", externalUrl: KTP_URL },
         { ownerType: "customer", ownerId: ids.c1!.customerId, kind: "house", externalUrl: "javascript:alert(1)" },
+        // Foto layanan hasil migrasi spreadsheet: aturan lampiran layanan (bukan data sensitif)
+        { ownerType: "subscription", ownerId: ids.c1!.subscriptionId, kind: "cable_route", externalUrl: "https://example.com/jalur-uji.jpg" },
       ])
       .returning();
     try {
@@ -545,6 +547,7 @@ describe("pelanggan: profil 360°", () => {
         const text = await res.text();
         expect(text).not.toContain(KTP_URL);
         expect(find(JSON.parse(text), rows[0]!.id)).toMatchObject({ kind: "ktp", externalUrl: null });
+        expect(find(JSON.parse(text), rows[2]!.id)).toMatchObject({ ownerType: "subscription", externalUrl: "https://example.com/jalur-uji.jpg" });
       }
     } finally {
       await db.delete(attachments).where(inArray(attachments.id, rows.map((r) => r.id)));

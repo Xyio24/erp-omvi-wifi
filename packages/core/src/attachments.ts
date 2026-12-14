@@ -8,7 +8,10 @@ import { isUploadMimeType, UPLOAD_FILE_TYPES } from "./file-type";
 /** Role pegawai yang relevan untuk lampiran (subset role di tabel staff_roles). */
 export type AttachmentRole = "admin" | "kasir" | "noc" | "teknisi" | "sales";
 
-/** Jenis lampiran beserta label tampilan. Tiga yang pertama dipakai migrasi foto RK/ODP dari sheet. */
+/**
+ * Jenis lampiran beserta label tampilan. Tiga yang pertama dipakai migrasi foto RK/ODP dari sheet;
+ * foto layanan hasil migrasi pelanggan memakai ont, power_reading, cable_route & speedtest.
+ */
 export const ATTACHMENT_KINDS = {
   wo_location: "Lokasi",
   install_inside: "Tampak dalam",
@@ -17,6 +20,8 @@ export const ATTACHMENT_KINDS = {
   house: "Rumah",
   ont: "ONT / SN",
   power_reading: "Redaman",
+  cable_route: "Jalur kabel",
+  speedtest: "Speedtest",
   before: "Sebelum",
   after: "Sesudah",
   transfer_proof: "Bukti transfer",
@@ -40,6 +45,12 @@ export const ATTACHMENT_OWNERS = {
     label: "Pelanggan",
     roles: ["admin", "kasir", "teknisi", "noc"],
     kinds: ["house", "ktp", "ont", "power_reading", "other"],
+  },
+  /** Layanan (subscription) pelanggan: foto instalasi per layanan, mis. hasil migrasi spreadsheet. */
+  subscription: {
+    label: "Layanan",
+    roles: ["admin", "kasir", "teknisi", "noc"],
+    kinds: ["ont", "power_reading", "cable_route", "speedtest", "other"],
   },
   rk: { label: "RK", roles: ["admin", "teknisi", "noc"], kinds: NODE_KINDS },
   odp: { label: "ODP", roles: ["admin", "teknisi", "noc"], kinds: NODE_KINDS },

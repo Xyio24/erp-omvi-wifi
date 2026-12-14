@@ -1,8 +1,8 @@
 /** Profil pelanggan 360°: ringkasan, layanan, tagihan, perangkat, riwayat, lokasi. Tab aktif disimpan di URL. */
-import { attachmentKindLabel, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, waMeLink } from "@omvi/core";
+import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, waMeLink } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, FileText, Map as MapIcon, MapPin, MessageCircle, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, ExternalLink, FileText, Map as MapIcon, MapPin, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Page } from "../../components/layout/app-shell";
@@ -19,7 +19,8 @@ import {
   Tabs,
   type TabItem,
 } from "../../components/ui";
-import { customerQuery } from "../../lib/queries";
+import { api } from "../../lib/api";
+import { customerQuery, meQuery, useApiMutation } from "../../lib/queries";
 import type { CustomerProfile, SubscriptionDetail } from "../../lib/types";
 import { cn, formatDateTime, formatNumber, formatPhone } from "../../lib/utils";
 import {
@@ -153,6 +154,18 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
   const closing = [c.closingByStaffName, c.closingByLabel].filter(Boolean).join(" · ");
   // Lampiran milik pelanggan tampil di galeri (upload/hapus lewat /api/attachments); sisanya per layanan
   const serviceAttachments = data.attachments.filter((a) => a.ownerType !== "customer");
+  const me = useQuery(meQuery);
+  const canDeleteServiceAttachment = canDeleteAttachments(me.data?.roles ?? []);
+  const removeServiceAttachment = useApiMutation({
+    fn: (id: string) => api(`/attachments/${id}`, { method: "DELETE" }),
+    invalidate: [customerQuery(c.id).queryKey],
+    success: "Lampiran dihapus",
+  });
+  function confirmRemove(a: CustomerProfile["attachments"][number]) {
+    const what = a.hasFile ? "lampiran" : "link foto";
+    if (!window.confirm(`Hapus ${what} "${attachmentKindLabel(a.kind)}"? Lampiran yang dihapus tidak bisa dikembalikan.`)) return;
+    removeServiceAttachment.mutate(a.id);
+  }
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
@@ -272,18 +285,32 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
                       <FileText className="size-4 text-slate-400" />
                       <span className="font-medium text-slate-800">{attachmentKindLabel(a.kind)}</span>
                       <span className="text-xs text-slate-500">{meta.filter(Boolean).join(" · ")}</span>
-                      {safeUrl ? (
-                        <a
-                          href={safeUrl}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="ml-auto inline-flex items-center gap-1 text-xs text-brand-700 hover:underline"
-                        >
-                          Buka <ExternalLink className="size-3" />
-                        </a>
-                      ) : (
-                        a.hasFile && <span className="ml-auto text-xs text-slate-500">File tersimpan di server</span>
-                      )}
+                      <span className="ml-auto flex items-center gap-2">
+                        {safeUrl ? (
+                          <a
+                            href={safeUrl}
+                            target="_blank"
+                            rel="noreferrer noopener"
+                            className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline"
+                          >
+                            Buka <ExternalLink className="size-3" />
+                          </a>
+                        ) : (
+                          a.hasFile && <span className="text-xs text-slate-500">File tersimpan di server</span>
+                        )}
+                        {canDeleteServiceAttachment && (
+                          <button
+                            type="button"
+                            onClick={() => confirmRemove(a)}
+                            disabled={removeServiceAttachment.isPending}
+                            className="rounded-md p-1 text-slate-400 transition-colors hover:text-red-600 disabled:opacity-50"
+                            aria-label={`Hapus lampiran ${attachmentKindLabel(a.kind)}`}
+                            title="Hapus"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        )}
+                      </span>
                     </li>
                   );
                 })}

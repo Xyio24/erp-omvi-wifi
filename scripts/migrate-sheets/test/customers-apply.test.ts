@@ -191,7 +191,7 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
           .map((r) => r.kind)
           .sort();
       expect(await photoKinds("customer", a.customer.id)).toEqual(["house"]);
-      expect(await photoKinds("subscription", a.sub.id)).toEqual(["cable_route", "modem", "odp_power", "speedtest"]);
+      expect(await photoKinds("subscription", a.sub.id)).toEqual(["cable_route", "ont", "power_reading", "speedtest"]);
 
       // Isolir, FASUM, menunggu pemasangan
       const iso = await subscriptionOf(tx, "123112");

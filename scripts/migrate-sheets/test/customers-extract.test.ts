@@ -1,4 +1,4 @@
-import { distanceMeters } from "@omvi/core";
+import { attachmentKindLabel, distanceMeters, isAttachmentKindAllowed } from "@omvi/core";
 import { describe, expect, it } from "vitest";
 import { extractCustomers, legacyState, type PlannedCustomer } from "../src/customers/extract";
 import { Issues, type Issue } from "../src/issues";
@@ -57,9 +57,9 @@ describe("ekstraksi pelanggan dari export sheet", () => {
     expect(c.attachments).toEqual([
       { owner: "customer", kind: "house", url: "https://drive.example/123111-rumah" },
       { owner: "subscription", kind: "cable_route", url: "https://drive.example/123111-jalur" },
-      { owner: "subscription", kind: "modem", url: "https://drive.example/123111-modem" },
+      { owner: "subscription", kind: "ont", url: "https://drive.example/123111-modem" },
       { owner: "subscription", kind: "speedtest", url: "https://drive.example/123111-speedtest" },
-      { owner: "subscription", kind: "odp_power", url: "https://drive.example/123111-redaman" },
+      { owner: "subscription", kind: "power_reading", url: "https://drive.example/123111-redaman" },
     ]);
     expect(c.onu).toEqual({
       sn: "ZTEG00000001",
@@ -69,6 +69,17 @@ describe("ekstraksi pelanggan dari export sheet", () => {
       receivedAt: "2026-01-02",
       issuedAt: "2026-01-15",
     });
+  });
+
+  it("foto pelanggan aktif & WO memakai jenis pemilik dan jenis lampiran yang dikenal aturan lampiran", () => {
+    const { plan } = extract();
+    const photos = plan.customers.flatMap((c) => c.attachments);
+    expect(new Set(plan.customers.filter((c) => c.attachments.length).map((c) => c.origin))).toEqual(new Set(["active", "wo"]));
+    for (const a of photos) {
+      // Jenis tak dikenal tidak bisa dihapus admin dan labelnya tampil sebagai kunci Inggris mentah
+      expect(isAttachmentKindAllowed(a.owner, a.kind), `${a.owner}/${a.kind}`).toBe(true);
+      expect(attachmentKindLabel(a.kind)).not.toBe(a.kind);
+    }
   });
 
   describe("status layanan mengikuti rumus sheet lama", () => {

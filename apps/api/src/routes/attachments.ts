@@ -1,5 +1,5 @@
 /**
- * Lampiran: foto lapangan RK/ODP, KTP, foto rumah, bukti transfer, foto work order.
+ * Lampiran: foto lapangan RK/ODP, KTP, foto rumah, foto layanan, bukti transfer, foto work order.
  *
  * - File disimpan lewat StorageAdapter (disk lokal sekarang, S3-compatible nanti).
  * - Jenis file ditentukan dari MAGIC BYTES, bukan nama file / Content-Type kiriman klien.
@@ -37,6 +37,7 @@ import {
   odps,
   payments,
   rks,
+  subscriptions,
   user as userTable,
   workOrders,
   type DbOrTx,
@@ -65,6 +66,7 @@ const ANY_UPLOAD_ROLE = [...new Set(Object.values(ATTACHMENT_OWNERS).flatMap((o)
 /** Tabel pemilik: lampiran hanya boleh menempel ke baris yang benar-benar ada. */
 const OWNER_TABLES = {
   customer: customers,
+  subscription: subscriptions,
   rk: rks,
   odp: odps,
   payment: payments,

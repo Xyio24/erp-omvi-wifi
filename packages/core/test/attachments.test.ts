@@ -82,7 +82,7 @@ describe("perkecil foto sebelum upload", () => {
 
 describe("aturan lampiran", () => {
   it("jenis pemilik & jenis lampiran dari daftar tetap", () => {
-    expect(ATTACHMENT_OWNER_TYPES).toEqual(["customer", "rk", "odp", "payment", "work_order", "lead"]);
+    expect(ATTACHMENT_OWNER_TYPES).toEqual(["customer", "subscription", "rk", "odp", "payment", "work_order", "lead"]);
     expect(isAttachmentOwnerType("rk")).toBe(true);
     expect(isAttachmentOwnerType("user")).toBe(false);
     expect(isAttachmentOwnerType("__proto__")).toBe(false);
@@ -102,6 +102,19 @@ describe("aturan lampiran", () => {
     expect(isAttachmentKindAllowed("lead", "ktp")).toBe(true);
     expect(attachmentKindLabel("install_far")).toBe("Tampak jauh");
     expect(attachmentKindLabel("jenis_lama")).toBe("jenis_lama");
+  });
+
+  it("foto layanan hasil migrasi pelanggan: jenis sah dengan label Indonesia", () => {
+    for (const kind of ["ont", "power_reading", "cable_route", "speedtest"]) {
+      expect(isAttachmentKindAllowed("subscription", kind)).toBe(true);
+    }
+    expect(isAttachmentKindAllowed("subscription", "ktp")).toBe(false);
+    expect(attachmentKindLabel("cable_route")).toBe("Jalur kabel");
+    expect(attachmentKindLabel("speedtest")).toBe("Speedtest");
+    // Sama dengan lampiran pelanggan: admin, kasir, teknisi, noc
+    expect(canAccessAttachments(["kasir"], "subscription")).toBe(true);
+    expect(canAccessAttachments(["noc"], "subscription")).toBe(true);
+    expect(canAccessAttachments(["sales"], "subscription")).toBe(false);
   });
 
   it("role per jenis pemilik; owner & super admin selalu boleh", () => {

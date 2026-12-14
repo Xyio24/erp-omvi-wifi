@@ -53,6 +53,10 @@ x-app: &app
     # Peer langsung API = Caddy (jaringan Docker privat): hanya dari sana header IP klien dipercaya
     # (lihat apps/api/src/lib/client-ip.ts). Kata kunci: private, loopback, atau daftar IP/CIDR.
     API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-private}
+    # Halaman isolir publik: rentang PPPoE pelanggan yang dikenali lewat IP (kosong = selalu halaman
+    # generik) & peer yang boleh meneruskan alamat asli lewat header Caddy (Caddy di jaringan Docker).
+    PUBLIC_ISOLIR_TRUSTED_NETS: ${PUBLIC_ISOLIR_TRUSTED_NETS:-}
+    PUBLIC_ISOLIR_PROXIES: ${PUBLIC_ISOLIR_PROXIES:-private}
     # Rahasia khusus infrastruktur tidak perlu sampai ke app (prinsip hak minimum)
     CLOUDFLARE_TUNNEL_TOKEN: ""
     WAHA_DASHBOARD_PASSWORD: ""
@@ -304,12 +308,16 @@ services:
       # NPM menolak semua sambungan sampai diisi.
       TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
       CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Forwarded-For}
+      # Listener halaman isolir (:8082): hanya rentang PPPoE pelanggan ini (spasi bila lebih dari satu)
+      ISOLIR_ALLOWED_NETS: ${ISOLIR_ALLOWED_NETS:-127.0.0.1}
     ports:
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTP_PORT:-80}:80"
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443"
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443/udp"
       # Listener NPM (default ingress produksi). Isi NPM_BIND dengan IP LAN server.
       - "${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8081}:8081"
+      # Listener halaman isolir pelanggan (dst-nat dari MikroTik). Isi ISOLIR_BIND dengan IP LAN server.
+      - "${ISOLIR_BIND:-127.0.0.1}:${ISOLIR_PORT:-8082}:8082"
     volumes:
       - caddy_data:/data
       - caddy_config:/config

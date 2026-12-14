@@ -86,10 +86,16 @@ describe("docker-compose.prod.yml", () => {
     const ports = services.caddy!.ports!;
     expect(ports.length).toBeGreaterThan(0);
     // Port 80/443 mengikuti CADDY_BIND; listener NPM punya bind sendiri (IP LAN server), keduanya default loopback
-    const [web, npm] = [ports.filter((p) => !p.endsWith(":8081")), ports.filter((p) => p.endsWith(":8081"))];
+    const [web, npm, isolir] = [
+      ports.filter((p) => !p.endsWith(":8081") && !p.endsWith(":8082")),
+      ports.filter((p) => p.endsWith(":8081")),
+      ports.filter((p) => p.endsWith(":8082")),
+    ];
     for (const port of web) expect(port.startsWith("${CADDY_BIND:-127.0.0.1}:")).toBe(true);
     expect(web.map((p) => p.split(":").pop())).toEqual(["80", "443", "443/udp"]);
     expect(npm).toEqual(["${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8081}:8081"]);
+    // Listener halaman isolir: bind sendiri (IP LAN server), default loopback
+    expect(isolir).toEqual(["${ISOLIR_BIND:-127.0.0.1}:${ISOLIR_PORT:-8082}:8082"]);
   });
 
   it("ingress NPM: Caddy menerima TRUSTED_PROXY (default tidak ada yang dipercaya) & header IP klien", () => {
@@ -400,7 +406,8 @@ describe("Caddyfile: listener Nginx Proxy Manager (ingress default)", () => {
   it("semua listener memakai isi situs yang sama (header keamanan, proxy /api, SPA)", () => {
     expect(caddyfile.match(/^\t*import site_body$/gm)).toHaveLength(2);
     expect(caddyfile).toMatch(/^\(site_body\) \{$/m);
-    expect(caddyfile.match(/reverse_proxy api:3100/g)).toHaveLength(1);
+    // Satu di isi situs bersama, satu di listener halaman isolir (hanya /api/public/*)
+    expect(caddyfile.match(/reverse_proxy api:3100/g)).toHaveLength(2);
   });
 
   it("dokumen menyebut NPM sebagai default dan Cloudflare Tunnel sebagai alternatif", () => {
@@ -408,6 +415,37 @@ describe("Caddyfile: listener Nginx Proxy Manager (ingress default)", () => {
     expect(doc).toMatch(/Nginx Proxy Manager/);
     expect(doc).toMatch(/TRUSTED_PROXY/);
     expect(doc).toMatch(/Cloudflare Tunnel[^\n]*(opsional|alternatif)/i);
+  });
+});
+
+describe("Caddyfile: listener halaman isolir (:8082)", () => {
+  const caddyfile = read("infra/caddy/Caddyfile");
+  const site = /^http:\/\/:8082 \{\n([\s\S]*?)^\}/m.exec(caddyfile)?.[1] ?? "";
+  const global = /^\{\n([\s\S]*?)^\}/m.exec(caddyfile)?.[1] ?? "";
+
+  it("hanya rentang PPPoE pelanggan yang dilayani; default menolak semua sambungan", () => {
+    expect(site).toMatch(/@bukan_pelanggan not remote_ip \{\$ISOLIR_ALLOWED_NETS:127\.0\.0\.1\}/);
+    expect(site.indexOf("handle @bukan_pelanggan")).toBeGreaterThanOrEqual(0);
+    expect(site).toMatch(/handle @bukan_pelanggan \{\n\t\trespond "Forbidden" 403\n\t\}/);
+    expect(services.caddy!.environment!.ISOLIR_ALLOWED_NETS).toBe("${ISOLIR_ALLOWED_NETS:-127.0.0.1}");
+  });
+
+  it("tidak memercayai header IP klien apa pun dan hanya meneruskan /api/public/* ke API", () => {
+    expect(global).not.toMatch(/servers :8082/);
+    expect(site.match(/reverse_proxy/g)).toHaveLength(1);
+    const publicApi = site.indexOf("handle /api/public/* {");
+    expect(publicApi).toBeGreaterThanOrEqual(0);
+    expect(site.indexOf("reverse_proxy")).toBeGreaterThan(publicApi);
+    expect(site.indexOf("reverse_proxy")).toBeLessThan(site.indexOf("handle /assets/*"));
+    // Alamat TCP asli selalu ditimpa (di listener isolir & isi situs bersama) supaya tidak bisa disisipkan klien
+    expect(caddyfile.match(/header_up X-Omvi-Isolir-Peer \{remote_host\}/g)).toHaveLength(2);
+    expect(site).not.toMatch(/trusted_proxies/);
+  });
+
+  it("semua path lain dialihkan ke /isolir; port dipublikasikan hanya ke ISOLIR_BIND", () => {
+    expect(site).toMatch(/handle \{\n(\t\t.*\n)*\t\tredir \/isolir 302\n\t\}/);
+    expect(read("docs/halaman-isolir.md")).toContain("8082");
+    expect(read("docs/deploy.md")).toContain("halaman-isolir.md");
   });
 });
 

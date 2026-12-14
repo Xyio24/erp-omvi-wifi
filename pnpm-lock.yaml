@@ -359,6 +359,9 @@ importers:
       '@omvi/waha':
         specifier: workspace:*
         version: link:../../packages/waha
+      '@omvi/zte':
+        specifier: workspace:*
+        version: link:../../packages/zte
       bullmq:
         specifier: ^6.7.14
         version: 6.7.14(ioredis@6.1.1)(pg@8.23.1)

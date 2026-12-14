@@ -12,6 +12,8 @@ import { normalizeIp, parseTrustedProxies, resolveClientIp } from "../src/lib/cl
 import { requestForAuth, clientIp } from "../src/lib/request-ip";
 import { loginAs, peer, ORIGIN, type Client } from "./auth-helpers";
 
+const j = async (r: Response | Promise<Response>): Promise<any> => (await r).json();
+
 describe("normalizeIp", () => {
   it("menerima IPv4/IPv6 valid & memetakan ::ffff:", () => {
     expect(normalizeIp("203.0.113.9")).toBe("203.0.113.9");
@@ -177,7 +179,7 @@ describe("IP di audit log lewat API", () => {
       peer("127.0.0.1"),
     );
     expect(res.status).toBe(200);
-    expect((await res.json()).user.email).toBe("owner-ip@test.local");
+    expect((await j(res)).user.email).toBe("owner-ip@test.local");
     const bad = await app.request(
       "/api/auth/sign-in/email",
       { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ email: "owner-ip@test.local", password: "salah-salah-1" }) },

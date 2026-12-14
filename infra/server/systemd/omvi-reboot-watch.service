@@ -1,0 +1,18 @@
+# Pemantau reboot setelah update kernel/keamanan (menunggu persetujuan NOC di aplikasi).
+#   sudo cp infra/server/systemd/omvi-reboot-watch.* /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now omvi-reboot-watch.timer
+# Jalankan manual: sudo systemctl start omvi-reboot-watch  |  log: journalctl -u omvi-reboot-watch
+[Unit]
+Description=Pemantau reboot OMVI ERP (menunggu persetujuan NOC)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+Environment=HOST_ENV_FILE=/etc/omvi/host.env
+ExecStart=/opt/omvi/infra/server/reboot-watch.sh
+# /var/lib/omvi: menyimpan ID permintaan reboot yang sedang berjalan
+StateDirectory=omvi
+TimeoutStartSec=5min
+PrivateTmp=true
+ProtectSystem=full
+NoNewPrivileges=true

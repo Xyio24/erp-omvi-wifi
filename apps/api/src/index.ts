@@ -2,16 +2,21 @@ import { serve } from "@hono/node-server";
 import { app } from "./app";
 import { pool } from "./db";
 import { env } from "./env";
+import { startHostWatcher } from "./services/host-notify";
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
   console.log(`OMVI API berjalan di http://${info.address}:${info.port} (${env.NODE_ENV})`);
 });
+
+// Pemberitahuan reboot setelah update kernel ke grup NOC (hanya bila folder status host dipasang)
+const stopHostWatcher = env.HOST_STATUS_DIR ? startHostWatcher() : null;
 
 let closing = false;
 function shutdown(signal: string) {
   if (closing) return;
   closing = true;
   console.log(`${signal} diterima, menutup server...`);
+  stopHostWatcher?.();
   server.close(() => {
     void pool.end().then(() => process.exit(0));
   });

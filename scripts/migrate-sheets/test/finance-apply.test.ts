@@ -384,6 +384,22 @@ describe.skipIf(!reachable)("migrasi stok ke database", () => {
       expect(movs!.n).toBe(3); // 2 saldo awal + 1 barang keluar
       const [prs] = await tx.select({ n: count() }).from(purchaseRequests).where(eq(purchaseRequests.code, RAB_CODE));
       expect(prs!.n).toBe(1);
+
+      // Isi sel yang sama berubah (jumlah, lalu barang): tidak dicatat ganda, tetapi diberi peringatan
+      const line = p.stockPlan.issue!.lines[0]!;
+      line.qty = 25;
+      const changedQty = await applyStockTx(tx, p.stockPlan, p.stockIssues, { dryRun: false, encryptSecret });
+      expect(changedQty.issueMovements.created).toEqual([]);
+      expect(p.stockIssues.list).toContainEqual(
+        expect.objectContaining({ severity: "warning", at: line.where, message: expect.stringMatching(/isi berbeda.*jumlah 20 di database vs 25 di sheet/) }),
+      );
+      line.itemName = "Splitter 1:8";
+      const warningsBefore = p.stockIssues.list.length;
+      const changedItem = await applyStockTx(tx, p.stockPlan, p.stockIssues, { dryRun: false, encryptSecret });
+      expect(changedItem.issueMovements.created).toEqual([]);
+      expect(p.stockIssues.list.slice(warningsBefore)).toContainEqual(expect.objectContaining({ severity: "warning", at: line.where, message: expect.stringMatching(/barang juga berbeda/) }));
+      const [after] = await tx.select({ n: count() }).from(stockMovements).where(eq(stockMovements.refType, "migration"));
+      expect(after!.n).toBe(3);
     });
   });
 

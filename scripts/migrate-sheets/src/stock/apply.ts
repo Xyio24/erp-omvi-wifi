@@ -458,12 +458,19 @@ async function applyIssue(
       continue;
     }
     const note = `${ISSUE_NOTE} ${line.where}`;
+    // Kunci idempotensi = alamat sel (tanpa barang): form ini input aktif, isi sel yang sama bisa berganti barang/jumlah
     const [dup] = await tx
-      .select({ id: stockMovements.id })
+      .select({ id: stockMovements.id, itemId: stockMovements.itemId, qty: stockMovements.qty })
       .from(stockMovements)
-      .where(and(eq(stockMovements.itemId, item.id), eq(stockMovements.type, "out"), eq(stockMovements.refType, "migration"), eq(stockMovements.notes, note)))
+      .where(and(eq(stockMovements.type, "out"), eq(stockMovements.refType, "migration"), eq(stockMovements.notes, note)))
       .limit(1);
     if (dup) {
+      if (dup.itemId !== item.id || dup.qty !== line.qty) {
+        issues.warn(
+          line.where,
+          `Stok keluar dari sel ini sudah tercatat dengan isi berbeda (jumlah ${dup.qty} di database vs ${line.qty} di sheet${dup.itemId !== item.id ? ", barang juga berbeda" : ""}); tidak diubah. Koreksi lewat penyesuaian stok bila sheet yang benar`,
+        );
+      }
       result.issueMovements.skipped.push(line.where);
       continue;
     }

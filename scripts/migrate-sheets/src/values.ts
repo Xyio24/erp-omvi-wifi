@@ -152,3 +152,27 @@ export function yesNo(value: Cell): boolean | null {
   if (["tidak", "tdk", "no", "n", "false"].includes(s)) return false;
   return null;
 }
+
+export interface UrlList {
+  /** URL http(s) yang valid, tanpa duplikat, urutan sama dengan di sel. */
+  urls: string[];
+  /** Bagian sel yang bukan tautan yang valid. */
+  invalid: number;
+}
+
+/**
+ * Satu sel bisa berisi beberapa tautan (jawaban form dengan banyak file dipisah koma / spasi / baris baru).
+ * Sel kosong atau placeholder ("-") = daftar kosong tanpa masalah.
+ */
+export function urlList(value: Cell): UrlList {
+  const s = text(value);
+  if (!s) return { urls: [], invalid: 0 };
+  const urls: string[] = [];
+  let invalid = 0;
+  for (const part of s.split(/[\s,;]+/).filter(Boolean)) {
+    const u = url(part);
+    if (!u) invalid++;
+    else if (!urls.includes(u)) urls.push(u);
+  }
+  return { urls, invalid };
+}

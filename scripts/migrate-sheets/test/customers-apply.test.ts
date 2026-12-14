@@ -28,7 +28,7 @@ import { Issues } from "../src/issues";
 import { applyTopologyTx } from "../src/topology/apply";
 import { extractTopology } from "../src/topology/extract";
 import { customerWorkbooks, ODP1, ODP3, TODAY, type CustomerFixtureOptions } from "./customer-fixtures";
-import { TEST_REFERENCE } from "./fixtures";
+import { sheetTime, TEST_REFERENCE } from "./fixtures";
 
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
 if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
@@ -120,6 +120,27 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
     });
   });
 
+  it("WO belum divalidasi dengan PSB lampau disimpan sebagai layanan aktif; KTP jadi lampiran pelanggan", async () => {
+    await inRollback(async (tx) => {
+      const { topology, plan, issues } = plans({ wo: { "123132": { L: sheetTime("2026-06-01T00:00:00") } } });
+      await withTopology(tx, topology);
+      const result = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+      expect(result.blocked).toBe(false);
+      expect(result.statuses).toEqual({ active: 2, isolated: 1, fasum: 2, pending_install: 0 });
+      const wo = await subscriptionOf(tx, "123132");
+      expect(wo.sub).toMatchObject({ status: "active", isFasum: false, psbDate: "2026-06-01", nextDueDate: "2026-07-01", isolatedSince: null });
+      expect(wo.sub.activatedAt?.toISOString()).toBe("2026-05-31T17:00:00.000Z");
+
+      const ktp = await tx
+        .select({ ownerType: attachments.ownerType, ownerId: attachments.ownerId, kind: attachments.kind })
+        .from(attachments)
+        .where(eq(attachments.kind, "ktp"));
+      const owner = await subscriptionOf(tx, "123112");
+      expect(ktp).toEqual(expect.arrayContaining([{ ownerType: "customer", ownerId: owner.customer.id, kind: "ktp" }]));
+      expect(ktp.filter((k) => k.ownerType !== "customer")).toEqual([]);
+    });
+  });
+
   it("dry-run menjalankan semuanya lalu rollback", async () => {
     await inRollback(async (tx) => {
       const { topology, plan, issues } = plans();
@@ -144,11 +165,12 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
       expect(first.temporaryAssetCodes).toBe(2);
       expect(first.statuses).toEqual({ active: 1, isolated: 1, fasum: 2, pending_install: 1 });
       expect(first.pppoePasswords).toBe(5);
-      expect(first.photos).toBe(5 * 5); // 1 foto rumah + 4 foto layanan per pelanggan
+      expect(first.photos).toBe(5 * 5 + 2); // 1 foto rumah + 4 foto layanan per pelanggan, + 2 foto KTP dari form pemasangan
       expect(first.powerReadings).toBe(5 * 2); // TX & RX per layanan
       // Model modem WO tidak dikenal -> ONU tidak dibuat, dilaporkan
       expect(issues.list).toContainEqual(expect.objectContaining({ severity: "warning", at: "WO.Pasng Baru!R8", ref: "123132" }));
-      expect(issues.list).toContainEqual(expect.objectContaining({ severity: "info", at: "Bank Name!C6" }));
+      // Fiberhome tidak dipakai: pilihan modemnya tidak dilaporkan walau tidak ada di tabel model ONT
+      expect(issues.list.filter((i) => i.at === "Bank Name!C6")).toEqual([]);
 
       // Aktif: jatuh tempo = Expired, port ODP & PON dari topologi, ONU dengan kode aset MASTER
       const a = await subscriptionOf(tx, "123111");

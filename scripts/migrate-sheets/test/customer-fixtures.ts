@@ -256,12 +256,21 @@ export function customerWorkbooks(opts: CustomerFixtureOptions = {}): CustomerFi
     row({ C: "Fiberhome HG6145F" }),
   ]);
   das.sheets.set("F. Pem Baru", [
-    row({ A: "Timestamp", B: "Closing BY", C: "Nama Pelanggan", E: "Nomer Whatsapp Yang terdaftar", I: "MINAT PILIHAN PAKET LAYANAN", K: "APAKAH CUSTOMER IKUT PROGRAM CASHBACK" }),
-    row({ A: "contoh isian", C: "contoh isian", E: "contoh isian", K: "contoh isian" }),
+    row({
+      A: "Timestamp",
+      B: "Closing BY",
+      C: "Nama Pelanggan",
+      E: "Nomer Whatsapp Yang terdaftar",
+      H: "Foto KTP Customer\nAmbil gambar Miring",
+      I: "MINAT PILIHAN PAKET LAYANAN",
+      K: "APAKAH CUSTOMER IKUT PROGRAM CASHBACK",
+    }),
+    row({ A: "contoh isian", C: "contoh isian", E: "contoh isian", H: "contoh isian", K: "contoh isian" }),
     [],
-    row({ A: sheetTime("2026-01-10T10:00:00"), C: "Pelanggan Contoh 2", E: "0812-0000-0002", K: "Cashback 3 bulan" }),
-    row({ A: sheetTime("2026-01-11T10:00:00"), C: "Pelanggan Contoh 9", E: "0812-0000-0099", K: "Ya" }),
-    row({ A: sheetTime("2026-01-12T10:00:00"), C: "Pelanggan Contoh 3", E: "0812-0000-0003", K: "Tidak" }),
+    row({ A: sheetTime("2026-01-10T10:00:00"), C: "Pelanggan Contoh 2", E: "0812-0000-0002", H: "https://drive.google.com/open?id=ktp-contoh-2", K: "Cashback 3 bulan" }),
+    row({ A: sheetTime("2026-01-11T10:00:00"), C: "Pelanggan Contoh 9", E: "0812-0000-0099", H: "https://drive.google.com/open?id=ktp-contoh-9", K: "Ya" }),
+    row({ A: sheetTime("2026-01-12T10:00:00"), C: "Pelanggan Contoh 3", E: "0812-0000-0003", H: "https://drive.google.com/open?id=ktp-contoh-3", K: "Tidak" }),
+    row({ A: sheetTime("2026-01-13T10:00:00"), C: "Pelanggan Contoh 1", E: "0812-0000-0001", H: "foto menyusul", K: "Tidak" }),
   ]);
 
   const stock = opts.withoutStock

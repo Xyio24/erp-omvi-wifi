@@ -19,7 +19,7 @@ function setup() {
     statuses: { active: 1, isolated: 1, fasum: 2, pending_install: 1 },
     temporaryAssetCodes: 2,
     pppoePasswords: 0,
-    photos: 25,
+    photos: 27,
     powerReadings: 10,
   };
   return { issues, plan, result };
@@ -29,7 +29,7 @@ describe("laporan migrasi pelanggan", () => {
   it("ringkasan konsol: rencana, status & hasil simulasi", () => {
     const { issues, plan, result } = setup();
     const text = consoleSummary(plan, issues, result);
-    expect(text).toContain("Rencana: 5 pelanggan (1 aktif, 1 isolir, 2 FASUM, 1 menunggu pemasangan), 4 ONU, 25 link foto");
+    expect(text).toContain("Rencana: 5 pelanggan (1 aktif, 1 isolir, 2 FASUM, 1 menunggu pemasangan), 4 ONU, 27 link foto");
     expect(text).toContain(`Status dihitung per tanggal ${TODAY} (WIB)`);
     expect(text).toContain("Simulasi (dry-run, tidak disimpan)");
     expect(text).toContain("3 baru (2 kode aset sementara MIG-<SN>)");

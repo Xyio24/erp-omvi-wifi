@@ -16,7 +16,7 @@ import { and, eq, ne, sql, type DbOrTx } from "@omvi/db";
 import { areas, auditLogs, customers, odpPorts, odps, onuDevices, ontModels, packages, ponPorts, powerReadings, staff, subscriptions } from "@omvi/db/schema";
 import { DryRunRollback, emptyChanges, MIGRATION_ACTOR, savePhotos, type EntityChanges } from "../db-helpers";
 import type { Issues } from "../issues";
-import { matchOntModel, modelKey } from "../ont-models";
+import { isUnusedBrand, looksLikeSerialNumber, matchOntModel, modelKey } from "../ont-models";
 import { cellOf, type CustomerPlan, type PlannedCustomer } from "./extract";
 
 export interface CustomerApplyOptions {
@@ -426,6 +426,8 @@ function checkPackageList(plan: CustomerPlan, packageByKey: Map<string, PackageR
 /** Pilihan Versi Modem (Bank Name) yang belum punya pasangan di tabel model ONT. */
 function checkModemOptions(plan: CustomerPlan, models: ModelRow[], issues: Issues): void {
   for (const o of plan.modemOptions) {
+    // Fiberhome tidak dipakai (tidak perlu dilaporkan); isian mirip serial number sudah diperingatkan saat ekstraksi
+    if (isUnusedBrand(o.value) || looksLikeSerialNumber(o.value)) continue;
     if (!matchOntModel(o.value, models)) issues.info(o.where, `Pilihan Versi Modem "${o.value}" belum ada di tabel model ONT`);
   }
 }

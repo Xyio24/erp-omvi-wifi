@@ -5,12 +5,16 @@
  *                       → "LOG Payment"               → cek silang ID & tanggal pembayaran terakhir
  *                       → "Daftar paket"              → cek silang nama & harga paket
  *                       → "Form Instalasi Pelanggan"  → hanya dilaporkan bila berisi jawaban
- *   DAS INPUT PELANGGAN → "WO.Pasng Baru"             → PSB yang belum divalidasi → layanan menunggu pemasangan
+ *   DAS INPUT PELANGGAN → "WO.Pasng Baru"             → PSB yang belum divalidasi → dianggap AKTIF sejak tanggal PSB
  *                       → "Registrasi Customer PSB"   → cek silang port OLT & paket
  *                       → "Bank Name"                 → daftar pilihan Versi Modem
- *                       → "F. Pem Baru"               → program cashback (dicocokkan lewat nomor telepon)
+ *                       → "F. Pem Baru"               → program cashback & foto KTP (dicocokkan lewat nomor telepon)
  *   STOCK BARANG        → "MASTER DB ONT"             → kode aset & tanggal per SN
  *                       → "INPUT DATA ONT"            → model per SN (cadangan bila belum ada di MASTER)
+ *
+ * WO yang belum divalidasi (teknisi lupa mengirim form): aktif sejak Tanggal PSB, jatuh tempo = PSB + siklus
+ * tagihan; bila sudah lewat, aturan isolir biasa berlaku. WO tanpa Tanggal PSB (atau PSB di masa depan) tetap
+ * "menunggu pemasangan".
  *
  * Status layanan mengikuti rumus "Status Customer" sheet lama, dihitung ulang per hari ini (WIB):
  *   Expired "-" atau kosong  → FASUM (tidak ditagih, status aktif, tanpa jatuh tempo)
@@ -22,6 +26,8 @@
 import {
   compareDates,
   diffDays,
+  DEFAULT_CYCLE_DAYS,
+  firstDueDate,
   distanceMeters,
   isInIndonesia,
   isPastIsolationDeadline,
@@ -35,7 +41,7 @@ import {
   type LocalDate,
 } from "@omvi/core";
 import { at, type Issues } from "../issues";
-import { modelKey } from "../ont-models";
+import { looksLikeSerialNumber, modelKey } from "../ont-models";
 import { chooseReference, type Reference } from "../reference";
 import { ODP_CUSTOMER_COLS } from "../topology/extract";
 import { customerCode, dbm, gponSn, isBlank, length, localDate, msisdn, number, rupiah, text, url, wibInstant, yesNo } from "../values";
@@ -194,6 +200,8 @@ export interface CustomerExtractOptions {
   today: LocalDate;
   /** Titik referensi Plus Code pendek (mis. dari VITE_MAP_CENTER). */
   reference?: LatLng | null;
+  /** Siklus tagihan (pengaturan "billing".cycleDays); default 30 hari. */
+  cycleDays?: number;
 }
 
 /** Alamat sel sumber untuk satu kolom pelanggan (dipakai juga oleh apply untuk laporan). */
@@ -281,6 +289,8 @@ interface Context {
   today: LocalDate;
   reference: LatLng;
   stock: Map<string, StockOnt>;
+  /** Panjang siklus tagihan (hari) untuk jatuh tempo pertama. */
+  cycleDays: number;
 }
 
 export function extractCustomers(src: CustomerSources, issues: Issues, options: CustomerExtractOptions): CustomerPlan {
@@ -303,7 +313,7 @@ export function extractCustomers(src: CustomerSources, issues: Issues, options: 
 
   const reference = chooseReference(options.reference ?? null, [...columnValues(activeRows, ["D"]), ...columnValues(woRows, ["G"])]);
   const stock = readStock(masterRows, inputRows, issues);
-  const ctx: Context = { issues, today: options.today, reference: reference.point, stock };
+  const ctx: Context = { issues, today: options.today, reference: reference.point, stock, cycleDays: options.cycleDays ?? DEFAULT_CYCLE_DAYS };
 
   const cashbackActive = findHeaderColumn(activeRows, 7, "cashback");
   const cashbackWo = findHeaderColumn(woRows, 6, "cashback");
@@ -312,7 +322,7 @@ export function extractCustomers(src: CustomerSources, issues: Issues, options: 
   const active = readRows(activeRows, 8, { sheet: SHEET_ACTIVE, origin: "active", cols: { ...ACTIVE_COLS, ...(cashbackActive ? { cashback: cashbackActive } : {}) }, photos: ACTIVE_PHOTOS }, ctx);
   const workOrders = readRows(woRows, 8, { sheet: SHEET_WO, origin: "wo", cols: { ...WO_COLS, ...(cashbackWo ? { cashback: cashbackWo } : {}) }, photos: WO_PHOTOS }, ctx);
   const customers = mergeAndCheckDuplicates(active, workOrders, issues);
-  readCashbackForm(src.das.sheets.get(SHEET_PSB_FORM) ?? [], customers, issues);
+  readPsbForm(src.das.sheets.get(SHEET_PSB_FORM) ?? [], customers, issues);
 
   const odpPortIds = readOdpPortIds(odpRows, issues);
   crossCheckOdpPorts(customers, odpPortIds, issues);
@@ -324,7 +334,7 @@ export function extractCustomers(src: CustomerSources, issues: Issues, options: 
   return {
     customers,
     sheetPackages: readPackages(packageRows),
-    modemOptions: readModemOptions(bankRows),
+    modemOptions: readModemOptions(bankRows, issues),
     reference,
     today: options.today,
     counts: {
@@ -508,6 +518,7 @@ function readCustomer(row: Row, r: number, layout: Layout, ctx: Context): Planne
   if (psbDate && compareDates(psbDate, today) > 0 && !isWo) issues.warn(where("psb"), `Tanggal PSB ${psbDate} di masa depan`, code);
   if (psbDate && diffDays(psbDate, today) > MAX_PSB_AGE_DAYS) issues.warn(where("psb"), `Tanggal PSB ${psbDate} mencurigakan (terlalu lama)`, code);
 
+  const psbCell = localDate(get("psb"));
   let status: PlannedStatus = isWo ? "pending_install" : "active";
   let isFasum = false;
   let nextDueDate: LocalDate | null = null;
@@ -553,6 +564,29 @@ function readCustomer(row: Row, r: number, layout: Layout, ctx: Context): Planne
     }
   }
 
+  // WO yang tidak pernah divalidasi (teknisi lupa mengirim form) dianggap sudah AKTIF sejak tanggal PSB
+  let activeSincePsb = false;
+  if (isWo) {
+    if (!psbCell) {
+      issues.warn(where("psb"), "WO tanpa Tanggal PSB: tetap menunggu pemasangan (tidak bisa diaktifkan tanpa tanggal)", code);
+    } else if (compareDates(psbCell, today) > 0) {
+      issues.warn(where("psb"), `Tanggal PSB ${psbCell} di masa depan: WO tetap menunggu pemasangan`, code);
+    } else {
+      activeSincePsb = true;
+      status = "active";
+      nextDueDate = firstDueDate(psbCell, ctx.cycleDays);
+      if (compareDates(nextDueDate, today) <= 0) {
+        status = "isolated";
+        isolatedSince = nextDueDate;
+      }
+      issues.info(
+        where("psb"),
+        `WO belum divalidasi dimigrasi sebagai pelanggan ${status === "active" ? "AKTIF" : "ISOLIR (jatuh tempo sudah lewat)"} sejak PSB ${psbCell}; jatuh tempo ${nextDueDate} (PSB + ${ctx.cycleDays} hari)`,
+        code,
+      );
+    }
+  }
+
   // ----- ONU -----
   const onuRaw = get("onu");
   let onuIndex: number | null = null;
@@ -585,7 +619,7 @@ function readCustomer(row: Row, r: number, layout: Layout, ctx: Context): Planne
     nextDueDate,
     isolatedSince,
     psbDate,
-    activatedAt: !isWo && psbDate ? wibMidnight(psbDate) : null,
+    activatedAt: (!isWo || activeSincePsb) && psbDate ? wibMidnight(psbDate) : null,
     lastPaidOn,
     odpCode,
     odpPort: port,
@@ -756,39 +790,60 @@ function mergeAndCheckDuplicates(active: PlannedCustomer[], workOrders: PlannedC
 }
 
 // ---------------------------------------------------------------------------
-// Program cashback dari form pemasangan (tanpa ID pelanggan: dicocokkan lewat nomor telepon)
+// Form pemasangan baru ("F. Pem Baru"): program cashback & foto KTP.
+// Form tidak punya ID pelanggan, jadi baris dicocokkan lewat nomor telepon.
 
-function readCashbackForm(rows: Row[], customers: PlannedCustomer[], issues: Issues): void {
+function readPsbForm(rows: Row[], customers: PlannedCustomer[], issues: Issues): void {
   const cashCol = findHeaderColumn(rows, 1, "cashback");
+  const ktpCol = findHeaderColumn(rows, 1, "ktp");
   const phoneCol = findHeaderColumn(rows, 1, "whatsapp");
-  if (!cashCol || !phoneCol) return;
+  if (!phoneCol || (!cashCol && !ktpCol)) return;
   const byPhone = new Map<string, PlannedCustomer[]>();
   for (const c of customers) if (c.phone) byPhone.set(c.phone, [...(byPhone.get(c.phone) ?? []), c]);
 
   for (let i = 1; i < rows.length; i++) {
     // Jawaban form selalu punya Timestamp; baris contoh/catatan di bawah header dilewati
     if (!wibInstant(cell(rows[i], "A"))) continue;
-    const answer = text(cell(rows[i], cashCol));
-    if (!answer || yesNo(answer) === false) continue;
-    const where = at(SHEET_PSB_FORM, cashCol, i + 1);
     const phone = msisdn(cell(rows[i], phoneCol)).value;
     const matches = phone ? (byPhone.get(phone) ?? []) : [];
-    if (matches.length !== 1) {
-      issues.warn(
-        where,
-        matches.length
-          ? `Jawaban cashback cocok dengan ${matches.length} pelanggan (nomor telepon sama); tidak dipakai`
-          : "Jawaban cashback tidak bisa dicocokkan ke pelanggan lewat nomor telepon; tidak dipakai",
-      );
-      continue;
+    const matchProblem = (what: string) =>
+      matches.length ? `${what} cocok dengan ${matches.length} pelanggan (nomor telepon sama); tidak dipakai` : `${what} tidak bisa dicocokkan ke pelanggan lewat nomor telepon; tidak dipakai`;
+
+    // Program cashback
+    const answer = cashCol ? text(cell(rows[i], cashCol)) : null;
+    if (cashCol && answer && yesNo(answer) !== false) {
+      const where = at(SHEET_PSB_FORM, cashCol, i + 1);
+      if (matches.length !== 1) {
+        issues.warn(where, matchProblem("Jawaban cashback"));
+      } else {
+        const c = matches[0]!;
+        if (c.cashbackProgram && c.cashbackProgram !== answer) {
+          issues.warn(where, `Jawaban cashback berbeda dengan ${cellOf(c, "cashback")}; dipakai isian sheet pelanggan`, c.code);
+        } else {
+          if (!c.cashbackProgram) issues.info(where, "Program cashback diambil dari form pemasangan (cocok lewat nomor telepon)", c.code);
+          c.cashbackProgram = answer;
+        }
+      }
     }
-    const c = matches[0]!;
-    if (c.cashbackProgram && c.cashbackProgram !== answer) {
-      issues.warn(where, `Jawaban cashback berbeda dengan ${cellOf(c, "cashback")}; dipakai isian sheet pelanggan`, c.code);
-      continue;
+
+    // Foto KTP: lampiran pelanggan (isinya hanya bisa dibuka owner, super admin, admin & kasir)
+    if (ktpCol) {
+      const raw = text(cell(rows[i], ktpCol));
+      if (!raw) continue;
+      const where = at(SHEET_PSB_FORM, ktpCol, i + 1);
+      const link = url(cell(rows[i], ktpCol));
+      if (!link) {
+        issues.warn(where, "Foto KTP bukan tautan yang valid; tidak dimigrasi");
+      } else if (matches.length !== 1) {
+        issues.warn(where, matchProblem("Foto KTP"));
+      } else {
+        const c = matches[0]!;
+        if (!c.attachments.some((a) => a.owner === "customer" && a.kind === "ktp" && a.url === link)) {
+          c.attachments.push({ owner: "customer", kind: "ktp", url: link });
+          issues.info(where, "Foto KTP diambil dari form pemasangan (cocok lewat nomor telepon)", c.code);
+        }
+      }
     }
-    if (!c.cashbackProgram) issues.info(where, "Program cashback diambil dari form pemasangan (cocok lewat nomor telepon)", c.code);
-    c.cashbackProgram = answer;
   }
 }
 
@@ -1029,11 +1084,15 @@ function readPackages(rows: Row[]): SheetPackage[] {
   return out;
 }
 
-function readModemOptions(rows: Row[]): CustomerPlan["modemOptions"] {
+function readModemOptions(rows: Row[], issues: Issues): CustomerPlan["modemOptions"] {
   const out: CustomerPlan["modemOptions"] = [];
   for (let i = 3; i < rows.length; i++) {
     const value = text(cell(rows[i], "C"));
-    if (value) out.push({ value, where: at(SHEET_BANK, "C", i + 1) });
+    if (!value) continue;
+    const where = at(SHEET_BANK, "C", i + 1);
+    // Pilihan yang berisi serial number berarti salah isi (SN masuk ke daftar model)
+    if (looksLikeSerialNumber(value)) issues.warn(where, `Pilihan Versi Modem "${value}" tampak seperti serial number, bukan model; periksa isian Bank Name`);
+    out.push({ value, where });
   }
   return out;
 }

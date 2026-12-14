@@ -501,8 +501,9 @@ describe("work order: pembangunan RK", () => {
     expect(submitted.submission).toMatchObject({ cableLengthM: 85.5, inputPowerDbm: -3.5 });
     // hasil yang sudah dikirim tidak bisa diubah teknisi
     expect((await patch(techA, `/api/work-orders/${rk1}/submission`, { submission: { cableType: "x" } })).status).toBe(409);
-    // validasi tidak ada di paket ini
-    expect((await post(owner, `/api/work-orders/${rk1}/validate`)).status).toBe(404);
+    // validasi hanya untuk super admin/owner (admin & teknisi ditolak; alur lengkapnya diuji di work-order-validation.test.ts)
+    expect((await post(admin, `/api/work-orders/${rk1}/validate`)).status).toBe(403);
+    expect((await post(techA, `/api/work-orders/${rk1}/validate`)).status).toBe(403);
     expect(submitted.actions).toMatchObject({ return: false, validate: false });
     expect((await j(admin(`/api/work-orders/${rk1}`))).actions).toMatchObject({ return: true, cancel: true, validate: false });
   });

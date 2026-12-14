@@ -117,6 +117,16 @@ export class PollerService {
     void loop();
   }
 
+  /** Pengaturan NOC terkini (cache 30 detik); dipakai handler traffic live. */
+  async currentSettings(): Promise<NocSettings> {
+    return (await this.#getSettings(this.#now())).settings;
+  }
+
+  /** Daftar perangkat terkini (cache 60 detik); dipakai handler traffic live. */
+  currentInventory(): Promise<DeviceInventory> {
+    return this.#getInventory(this.#now());
+  }
+
   /** Hentikan penjadwalan lalu tunggu poll yang sedang berjalan selesai (maks. `timeoutMs`). */
   async stop(timeoutMs = 25_000): Promise<void> {
     this.#stopping = true;

@@ -12,16 +12,19 @@ import {
   trafficResolution,
   type OnuState,
 } from "@omvi/core";
-import { and, asc, eq, sql } from "@omvi/db";
+import { and, asc, eq, isNotNull, sql } from "@omvi/db";
 import { networkDevices, olts, subscriptions } from "@omvi/db/schema";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { db } from "../db";
+import { liveSourceFor, liveStreamLimiter, liveTrafficConfig } from "../lib/live-traffic";
 import { deviceKey, readNocLiveStatus, type DeviceRef } from "../lib/noc-status";
 import { uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
+import { findProblemOnus, loadOpticalThresholds } from "../services/noc-problems";
 import { getSettingOrDefault } from "./settings";
 
 const canViewNoc = requireRole("noc", "admin");
@@ -50,6 +53,8 @@ const RangeQuery = z
     return { from, to };
   });
 
+const ProblemQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
+
 const ChangesQuery = z.object({
   hours: z.coerce.number().int().min(1).max(72).default(24),
   limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -58,6 +63,16 @@ const ChangesQuery = z.object({
 async function requireSubscription(id: string): Promise<void> {
   const [row] = await db.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.id, id));
   if (!row) throw new HTTPException(404, { message: "Layanan tidak ditemukan" });
+}
+
+/** Baseline RX ONU saat instalasi (power_readings): pengukuran install, lalu teknisi, lalu migrasi; yang tertua. */
+export async function loadOnuBaseline(subscriptionId: string): Promise<number | null> {
+  const { rows } = await db.execute<{ v: number }>(sql`
+    select value_dbm::float8 as v from power_readings
+    where node_type = 'subscription' and node_id = ${subscriptionId} and kind = 'onu_rx' and source in ('install', 'technician', 'migration')
+    order by case source when 'install' then 0 when 'technician' then 1 else 2 end, measured_at asc
+    limit 1`);
+  return rows[0] ? Number(rows[0].v) : null;
 }
 
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
@@ -190,6 +205,13 @@ export const nocRoutes = new Hono<AuthedEnv>()
     );
   })
 
+  // ONU bermasalah: RX terakhir di luar ambang atau turun dari baseline instalasi
+  .get("/problem-onus", v("query", ProblemQuery), async (c) => {
+    const { limit } = c.req.valid("query");
+    const [result, thresholds] = await Promise.all([findProblemOnus({ limit }), loadOpticalThresholds()]);
+    return c.json({ thresholds, total: result.total, evaluated: result.evaluated, items: result.items });
+  })
+
   // -------------------------------------------------------------------------
   // Riwayat per layanan (untuk grafik)
   // -------------------------------------------------------------------------
@@ -198,6 +220,8 @@ export const nocRoutes = new Hono<AuthedEnv>()
     const { from, to } = c.req.valid("query");
     await requireSubscription(id);
     const resolution = opticalResolution(from.getTime(), to.getTime());
+    const [thresholds, baseline] = await Promise.all([loadOpticalThresholds(), loadOnuBaseline(id)]);
+    const extra = { thresholds, baselineOnuRxDbm: baseline };
     if (resolution === "raw") {
       const { rows } = await db.execute<{ time: string; onu_rx: number | null; onu_tx: number | null; olt_rx: number | null }>(sql`
         select time, onu_rx_dbm::float8 as onu_rx, onu_tx_dbm::float8 as onu_tx, olt_rx_dbm::float8 as olt_rx
@@ -209,6 +233,7 @@ export const nocRoutes = new Hono<AuthedEnv>()
         resolution,
         from: from.toISOString(),
         to: to.toISOString(),
+        ...extra,
         points: rows.map((r) => ({ time: iso(r.time), onuRxDbm: num(r.onu_rx), onuTxDbm: num(r.onu_tx), oltRxDbm: num(r.olt_rx) })),
       });
     }
@@ -239,6 +264,7 @@ export const nocRoutes = new Hono<AuthedEnv>()
       resolution,
       from: from.toISOString(),
       to: to.toISOString(),
+      ...extra,
       points: rows.map((r) => ({
         time: iso(r.bucket),
         onuRxDbm: num(r.onu_rx),
@@ -315,6 +341,67 @@ export const nocRoutes = new Hono<AuthedEnv>()
         onlineRatio: r.online_ratio === null ? null : Math.round(Number(r.online_ratio) * 1000) / 1000,
         samples: r.samples,
       })),
+    });
+  })
+
+  // Traffic live (SSE). API tidak menghubungi perangkat: sampel dari poller (pub/sub) atau tabel traffic_samples.
+  .get("/subscriptions/:id/traffic/live", v("param", uuidParam), async (c) => {
+    const { id } = c.req.valid("param");
+    await requireSubscription(id);
+    const user = c.get("user");
+    const cfg = liveTrafficConfig;
+    const slot = liveStreamLimiter.acquire(user.id, cfg.maxPerUser, cfg.maxTotal);
+    if ("error" in slot) {
+      throw new HTTPException(429, {
+        message:
+          slot.error === "user"
+            ? `Maksimal ${cfg.maxPerUser} grafik live sekaligus. Tutup salah satu dulu.`
+            : "Server sedang melayani terlalu banyak grafik live. Coba lagi sebentar.",
+      });
+    }
+    let live = false;
+    try {
+      const settings = await getSettingOrDefault("noc", { ...DEFAULT_NOC_SETTINGS });
+      if (settings.enabled) {
+        const [router] = await db
+          .select({ id: networkDevices.id })
+          .from(networkDevices)
+          .where(and(eq(networkDevices.active, true), eq(networkDevices.kind, "mikrotik"), isNotNull(networkDevices.passwordEnc)))
+          .limit(1);
+        live = Boolean(router);
+      }
+    } catch (error) {
+      slot.release();
+      throw error;
+    }
+
+    return streamSSE(c, async (stream) => {
+      let stop: () => void = () => {};
+      let finish: (reason: string) => void = () => {};
+      const ended = new Promise<string>((resolve) => {
+        finish = resolve;
+      });
+      stream.onAbort(() => finish("disconnect"));
+      const timeout = setTimeout(() => finish("max_duration"), cfg.maxDurationMs);
+      // Penulisan diserialkan supaya urutan event terjaga
+      let chain = Promise.resolve();
+      const send = (event: string, data: unknown) => {
+        chain = chain.then(() => (stream.aborted ? undefined : stream.writeSSE({ event, data: JSON.stringify(data) }))).catch(() => finish("disconnect"));
+      };
+      try {
+        send("ready", { mode: live ? "live" : "stored", intervalMs: cfg.intervalMs, maxDurationMs: cfg.maxDurationMs, subscriptionId: id });
+        stop = liveSourceFor(live).start(id, {
+          onSample: (sample) => send("sample", sample),
+          onNotice: (message) => send("notice", { message }),
+        });
+        const reason = await ended;
+        send("end", { reason });
+        await chain;
+      } finally {
+        clearTimeout(timeout);
+        stop();
+        slot.release();
+      }
     });
   })
 

@@ -17,7 +17,7 @@ const READ_TIMEOUT_MS = 1500;
 
 let client: Redis | undefined;
 
-function valkey(): Redis {
+export function valkey(): Redis {
   if (!client) {
     client = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1, connectTimeout: 2000 });
     // Error koneksi ditangani per permintaan (timeout); jangan sampai menjadi "unhandled error"
@@ -26,10 +26,23 @@ function valkey(): Redis {
   return client;
 }
 
+let subscriber: Redis | undefined;
+
+/** Koneksi khusus mode subscribe (pub/sub traffic live); dibuat malas, tidak dipakai untuk perintah lain. */
+export function valkeySubscriber(): Redis {
+  if (!subscriber) {
+    subscriber = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: null, connectTimeout: 2000 });
+    subscriber.on("error", () => {});
+  }
+  return subscriber;
+}
+
 /** Tutup koneksi Valkey (shutdown API & tes). */
 export function closeNocValkey(): void {
   client?.disconnect();
   client = undefined;
+  subscriber?.disconnect();
+  subscriber = undefined;
 }
 
 function withTimeout<T>(p: Promise<T>): Promise<T> {

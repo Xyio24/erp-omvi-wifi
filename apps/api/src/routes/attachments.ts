@@ -57,6 +57,7 @@ import { deleteStoredFiles, storage } from "../lib/attachments";
 import { audit } from "../lib/audit";
 import { uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
+import { idempotent } from "../middleware/idempotency";
 import type { AuthedEnv, CurrentUser } from "../types";
 
 const MAX_BYTES = Math.floor(env.MAX_UPLOAD_MB * 1024 * 1024);
@@ -255,6 +256,8 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
     // multipart/form-data tidak memicu preflight CORS: tolak kiriman dari origin lain
     csrf({ origin: webOrigins }),
     requireRole(...ANY_UPLOAD_ROLE),
+    // Unggahan yang diulang PWA (Idempotency-Key sama) mengembalikan lampiran pertama, tanpa file ganda
+    idempotent(),
     bodyLimit({ maxSize: MAX_BYTES + MULTIPART_OVERHEAD, onError: (c) => c.json({ error: TOO_LARGE }, 413) }),
     v("form", UploadForm),
     async (c) => {

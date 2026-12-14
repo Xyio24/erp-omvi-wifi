@@ -60,6 +60,7 @@ import { db } from "../db";
 import { audit } from "../lib/audit";
 import { LATLNG } from "../lib/geo-sql";
 import { uuidParam, v } from "../lib/validate";
+import { idempotent } from "../middleware/idempotency";
 import { toPublicMessage } from "../services/messages";
 import {
   cancelSideEffects,
@@ -261,6 +262,13 @@ const listColumns = {
   customerName: customers.name,
   areaId: workOrders.areaId,
   areaName: areas.name,
+  customerPhone: customers.phone,
+  /** Titik tujuan lapangan (tombol Navigasi di PWA): lokasi baru (pindah), rumah pelanggan, lalu rencana/lokasi di data WO. */
+  targetLocation: sql<{ lat: number; lng: number } | null>`coalesce(
+    case when ${workOrders.type} = 'relocate' then ${workOrders.payload}->'newLocation' end,
+    (${LATLNG("customers.location")})::jsonb,
+    ${workOrders.payload}->'plannedLocation',
+    ${workOrders.payload}->'location')`,
   assignees: assigneesJson,
 };
 
@@ -633,8 +641,8 @@ export const workOrderRoutes = new Hono<AuthedEnv>()
     return respond(c, a, id, { dispatch });
   })
 
-  /** Teknisi mulai mengerjakan (assigned -> in_progress). */
-  .post("/:id/start", v("param", uuidParam), async (c) => {
+  /** Teknisi mulai mengerjakan (assigned -> in_progress). Header Idempotency-Key opsional (PWA offline). */
+  .post("/:id/start", idempotent(), v("param", uuidParam), async (c) => {
     const a = actorOf(c);
     const { id } = c.req.valid("param");
     await db.transaction(async (tx) => {
@@ -650,7 +658,7 @@ export const workOrderRoutes = new Hono<AuthedEnv>()
   })
 
   /** Simpan hasil sebagian (PSB: tahap 1 & 2 dulu). Tidak mengubah status. */
-  .patch("/:id/submission", v("param", uuidParam), v("json", SubmissionInput), async (c) => {
+  .patch("/:id/submission", idempotent(), v("param", uuidParam), v("json", SubmissionInput), async (c) => {
     const a = actorOf(c);
     const { id } = c.req.valid("param");
     const { submission } = c.req.valid("json");
@@ -666,7 +674,7 @@ export const workOrderRoutes = new Hono<AuthedEnv>()
   })
 
   /** Kirim hasil (in_progress -> submitted). Semua isian wajib per jenis harus lengkap. */
-  .post("/:id/submit", v("param", uuidParam), v("json", SubmitInput), async (c) => {
+  .post("/:id/submit", idempotent(), v("param", uuidParam), v("json", SubmitInput), async (c) => {
     const a = actorOf(c);
     const { id } = c.req.valid("param");
     const { submission } = c.req.valid("json");

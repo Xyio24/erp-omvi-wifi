@@ -1,4 +1,4 @@
-import { bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigserial, boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_common";
 import { user } from "./auth";
 
@@ -76,4 +76,26 @@ export const attachments = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index().on(t.ownerType, t.ownerId)],
+);
+
+/**
+ * Kunci idempoten (header Idempotency-Key) untuk permintaan yang diulang klien yang kehilangan sinyal
+ * (PWA teknisi: mulai/simpan/kirim WO dan unggah foto). Kunci sama = hasil pertama dikembalikan, tidak ada duplikat.
+ * responseStatus kosong = permintaan pertama masih berjalan.
+ */
+export const idempotencyKeys = pgTable(
+  "idempotency_keys",
+  {
+    id: id(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text().notNull(),
+    /** "METHOD /path": kunci yang sama dipakai untuk permintaan lain ditolak. */
+    scope: text().notNull(),
+    responseStatus: integer(),
+    responseBody: jsonb(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex().on(t.userId, t.key), index().on(t.createdAt)],
 );

@@ -20,7 +20,7 @@ import {
 
 const today = "2026-12-14";
 const now = new Date("2026-12-14T03:00:00Z");
-const base = { today, now, isFasum: false };
+const base = { today, now, isFasum: false, nextDueDate: "2027-01-10" };
 
 describe("transisi status layanan", () => {
   it("tabel transisi yang diizinkan", () => {
@@ -93,6 +93,21 @@ describe("transisi status layanan", () => {
   it("ditangguhkan lalu aktif lagi tidak mengubah tanggal", () => {
     expect(planStatusChange({ ...base, from: "active", to: "suspended" }).changes).toEqual({});
     expect(planStatusChange({ ...base, from: "suspended", to: "active" }).changes).toEqual({});
+  });
+
+  it("aktif kembali tanpa jatuh tempo (non-fasum): jatuh tempo baru = hari ini + siklus atau tanggal manual", () => {
+    // mis. fasum dimatikan saat ditangguhkan: layanan ditagih wajib punya jatuh tempo
+    const noDue = { ...base, nextDueDate: null };
+    expect(planStatusChange({ ...noDue, from: "suspended", to: "active" }).changes).toEqual({ nextDueDate: "2027-01-13" });
+    expect(planStatusChange({ ...noDue, from: "suspended", to: "active", activation: { cycleDays: 7 } }).changes).toEqual({
+      nextDueDate: "2026-12-21",
+    });
+    expect(planStatusChange({ ...noDue, from: "suspended", to: "active", activation: { nextDueDate: "2026-12-24" } }).changes).toEqual({
+      nextDueDate: "2026-12-24",
+    });
+    expect(planStatusChange({ ...noDue, from: "isolated", to: "active" }).changes).toEqual({ isolatedSince: null, nextDueDate: "2027-01-13" });
+    // fasum tetap tanpa jatuh tempo
+    expect(planStatusChange({ ...noDue, isFasum: true, from: "suspended", to: "active" }).changes).toEqual({});
   });
 
   it("isLiveSubscription", () => {

@@ -651,6 +651,25 @@ describe("layanan: status, paket, password PPPoE", () => {
     expect(billed).toMatchObject({ isFasum: false, nextDueDate: addDays(today, 7) });
   });
 
+  it("fasum -> ditangguhkan -> bukan fasum -> aktif: jatuh tempo diisi (terpisah maupun sekaligus)", async () => {
+    const id = ids.c4!.subscriptionId;
+    expect(await j(patch(id, { status: "suspended" }))).toMatchObject({ status: "suspended", isFasum: true, nextDueDate: null });
+    // Status belum ditagih: jatuh tempo belum diisi saat fasum dimatikan
+    expect(await j(patch(id, { isFasum: false }))).toMatchObject({ status: "suspended", isFasum: false, nextDueDate: null });
+    expect(await j(patch(id, { status: "active" }))).toMatchObject({ status: "active", isFasum: false, nextDueDate: addDays(today, 30) });
+    const p = await j(admin(`/api/customers/${ids.c4!.customerId}`));
+    expect(p.subscriptions[0]).toMatchObject({ nextDueDate: addDays(today, 30), dueState: "ok" });
+
+    // Sekaligus dalam satu permintaan, dengan jatuh tempo manual
+    expect(await j(patch(id, { isFasum: true }))).toMatchObject({ isFasum: true, nextDueDate: null });
+    expect((await patch(id, { status: "suspended" })).status).toBe(200);
+    const both = await j(patch(id, { isFasum: false, status: "active", nextDueDate: addDays(today, 10) }));
+    expect(both).toMatchObject({ status: "active", isFasum: false, nextDueDate: addDays(today, 10) });
+
+    // Kembalikan fixture: fasum aktif tanpa jatuh tempo
+    expect(await j(patch(id, { isFasum: true }))).toMatchObject({ status: "active", isFasum: true, nextDueDate: null });
+  });
+
   it("password PPPoE: set, ganti, hapus; tidak pernah dikirim balik", async () => {
     const url = `/api/subscriptions/${ids.c1!.subscriptionId}/pppoe-password`;
     const res = await admin(url, { method: "PUT", body: { password: PPPOE_PASSWORD_2 } });

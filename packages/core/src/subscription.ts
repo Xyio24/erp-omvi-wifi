@@ -92,9 +92,14 @@ export interface StatusChangeInput {
   today: LocalDate;
   now: Date;
   isFasum: boolean;
+  /** Jatuh tempo layanan saat ini (sudah termasuk perubahan fasum di permintaan yang sama). */
+  nextDueDate: LocalDate | null;
   /** Wajib saat berhenti (terminated). */
   reason?: string | null;
-  /** Hanya untuk pending_install -> active. */
+  /**
+   * pending_install -> active: tanggal PSB & jatuh tempo pertama.
+   * Aktif kembali tanpa jatuh tempo (non-fasum): nextDueDate & cycleDays dipakai untuk jatuh tempo baru.
+   */
   activation?: { psbDate?: LocalDate | null; nextDueDate?: LocalDate | null; cycleDays?: number };
 }
 
@@ -156,6 +161,10 @@ export function planStatusChange(input: StatusChangeInput): StatusChangePlan {
           cycleDays: input.activation?.cycleDays,
         });
         Object.assign(plan.changes, { psbDate: a.psbDate, activatedAt: a.activatedAt, nextDueDate: a.nextDueDate });
+      } else if (!input.isFasum && !input.nextDueDate) {
+        // Layanan ditagih (non-fasum) wajib punya jatuh tempo, mis. fasum dimatikan saat ditangguhkan
+        const cycleDays = input.activation?.cycleDays ?? DEFAULT_CYCLE_DAYS;
+        plan.changes.nextDueDate = input.activation?.nextDueDate ?? firstDueDate(input.today, cycleDays);
       }
       break;
     case "suspended":

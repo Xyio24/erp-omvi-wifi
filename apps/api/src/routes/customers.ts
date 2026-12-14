@@ -181,7 +181,7 @@ const SubscriptionPatch = z
     status: z.enum(SUBSCRIPTION_STATUSES).optional(),
     /** Alasan perubahan status (wajib saat berhenti). */
     reason: optText(500),
-    /** Hanya dipakai saat aktivasi (menunggu pasang -> aktif) atau saat fasum dimatikan. */
+    /** Hanya dipakai saat aktivasi (menunggu pasang -> aktif), saat fasum dimatikan, atau aktif kembali tanpa jatuh tempo. */
     psbDate: z.iso.date().nullish(),
     nextDueDate: z.iso.date().nullish(),
   })
@@ -898,7 +898,7 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         if (input.isFasum) changes.nextDueDate = null; // fasum tidak punya jatuh tempo
         else if (BILLED_STATUSES.includes(before.status)) {
           changes.nextDueDate = input.nextDueDate ?? firstDueDate(today, cycleDays);
-        }
+        } // status belum ditagih (mis. ditangguhkan): jatuh tempo diisi saat aktif kembali (planStatusChange)
       }
 
       let isolationEvent: { action: "isolate" | "restore" } | null = null;
@@ -910,6 +910,8 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
             today,
             now,
             isFasum,
+            // Jatuh tempo setelah perubahan fasum di atas (fasum dimatikan saat ditangguhkan = masih kosong)
+            nextDueDate: changes.nextDueDate !== undefined ? changes.nextDueDate : before.nextDueDate,
             reason: input.reason,
             activation: { psbDate: input.psbDate, nextDueDate: input.nextDueDate, cycleDays },
           }),

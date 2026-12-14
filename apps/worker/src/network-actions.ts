@@ -71,6 +71,7 @@ import {
   type RouterOsConnectOptions,
 } from "@omvi/mikrotik";
 import { z } from "zod";
+import { finishRotationRouterStep, loadRotationForRouterStep } from "./pppoe-rotation";
 
 const JobSchema = z.object({
   action: z.enum(NETWORK_JOB_ACTIONS),
@@ -79,6 +80,7 @@ const JobSchema = z.object({
   actorUserId: z.string().min(1).max(100).nullish(),
   requestedAt: z.string().optional(),
   syncPassword: z.boolean().optional(),
+  rotationId: z.uuid().optional(),
 });
 
 /** Sama dengan skema "mikrotik" di apps/api/src/routes/settings.ts. */
@@ -268,6 +270,7 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
       actorUserId: parsed.data.actorUserId ?? null,
       requestedAt: parsed.data.requestedAt ?? new Date().toISOString(),
       syncPassword: parsed.data.syncPassword === true,
+      ...(parsed.data.rotationId ? { rotationId: parsed.data.rotationId } : {}),
     };
     const label = NETWORK_ACTION_LABELS[data.action];
 
@@ -280,7 +283,11 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
     const mode = resolved.mode;
 
     const finish = async (outcome: NetworkActionOutcome): Promise<NetworkActionOutcome> => {
-      if (!outcome.retry) await record(data, sub !== null, outcome, mode, attempt);
+      if (!outcome.retry) {
+        await record(data, sub !== null, outcome, mode, attempt);
+        // Rotasi PPPoE: password baru baru menjadi password aktif setelah router terverifikasi
+        if (data.rotationId) await finishRotationRouterStep(db, data.rotationId, outcome, mode);
+      }
       return outcome;
     };
     const stop = (result: NetworkActionResult, detail: string, routerName: string | null = null) =>
@@ -296,14 +303,23 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
       return stop("failed", `${label} gagal: paket layanan belum punya nama profil MikroTik`);
     }
 
+    // Rotasi PPPoE: yang dikirim ke router adalah password BARU dari baris rotasi (ONU sudah memakainya)
+    let passwordEnc = sub.pppoePasswordEnc;
+    if (data.rotationId) {
+      if (data.action !== "sync_secret") return stop("failed", `${label} gagal: rotationId hanya untuk sinkron secret`);
+      const rotation = await loadRotationForRouterStep(db, data.rotationId, sub.id);
+      if (!rotation.ok) return stop("failed", `${label} gagal: ${rotation.message}. Router tidak diubah.`);
+      passwordEnc = rotation.newPasswordEnc;
+    }
+
     // Password PPPoE hanya dibuka untuk sinkron secret live; dry-run memakai placeholder (disamarkan).
     let password: string | null = null;
-    if (data.action === "sync_secret" && sub.pppoePasswordEnc) {
+    if (data.action === "sync_secret" && passwordEnc) {
       if (mode === "dry_run") password = DRY_RUN_PASSWORD;
       else if (!box) return stop("failed", `${label} gagal: OMVI_ENCRYPTION_KEY belum diisi di worker; password PPPoE tidak bisa dibuka`);
       else {
         try {
-          password = box.decrypt(sub.pppoePasswordEnc);
+          password = box.decrypt(passwordEnc);
         } catch {
           return stop("failed", `${label} gagal: password PPPoE tidak bisa dibuka (kunci enkripsi berbeda?)`);
         }
@@ -314,7 +330,7 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
       customerCode: sub.customerCode,
       ...(profile ? { profile } : {}),
       password,
-      updatePassword: data.syncPassword === true,
+      updatePassword: data.syncPassword === true || Boolean(data.rotationId),
       disabled: data.action === "sync_secret" && sub.status === "suspended",
     };
 

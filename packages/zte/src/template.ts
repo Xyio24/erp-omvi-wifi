@@ -59,7 +59,7 @@ const MAX_TEMPLATE_LINES = 200;
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
 /** ONU yang sedang diprovisioning. Di template mentah berupa placeholder-nya ("{{pon}}", ...). */
-interface CommandTarget {
+export interface CommandTarget {
   pon: string;
   onuIndex: string;
   sn: string;
@@ -129,13 +129,13 @@ export const ALLOWED_TEMPLATE_COMMANDS: readonly TemplateCommandRule[] = [
   alone("write"),
 ];
 
-const COMMAND_RULES = new Map(ALLOWED_TEMPLATE_COMMANDS.map((rule) => [rule.command, rule]));
+export const COMMAND_RULES: ReadonlyMap<string, TemplateCommandRule> = new Map(ALLOWED_TEMPLATE_COMMANDS.map((rule) => [rule.command, rule]));
 
 /**
  * Masalah satu baris perintah terhadap daftar putih, atau null bila diizinkan. Dipakai untuk
  * template mentah (target = placeholder) DAN hasil render (target = nilai sebenarnya).
  */
-function templateCommandProblem(line: string, target: CommandTarget): string | null {
+export function templateCommandProblem(line: string, target: CommandTarget): string | null {
   const normalized = line.trim().replace(/ +/g, " ");
   const space = normalized.indexOf(" ");
   const word = space === -1 ? normalized : normalized.slice(0, space);

@@ -236,6 +236,11 @@ const nocRoute = createRoute({
   path: "/noc",
   component: lazyRouteComponent(() => import("./routes/noc"), "NocPage"),
 });
+const provisioningRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/noc/provisioning",
+  component: lazyRouteComponent(() => import("./routes/provisioning"), "ProvisioningPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const financeRoute = createRoute({
@@ -279,6 +284,7 @@ const routeTree = rootRoute.addChildren([
     paymentHistoryRoute,
     paymentRecapRoute,
     nocRoute,
+    provisioningRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,

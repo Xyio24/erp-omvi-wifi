@@ -20,6 +20,7 @@ import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
+import { oltRoutes } from "./routes/olt";
 import { onuAssetRoutes } from "./routes/onu-assets";
 import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
@@ -94,7 +95,8 @@ const api = new Hono<AuthedEnv>()
   .route("/payments", paymentRoutes)
   .route("/noc", nocRoutes)
   .route("/dashboard", dashboardRoutes)
-  .route("/tickets", ticketRoutes);
+  .route("/tickets", ticketRoutes)
+  .route("/olt", oltRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

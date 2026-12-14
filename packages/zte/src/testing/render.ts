@@ -35,6 +35,8 @@ export interface SimulatedOnu {
    * (termasuk password PPPoE fiktif dari tes). Hanya untuk asersi tes.
    */
   config: string[];
+  /** Berapa kali ONU di-reboot lewat perintah "reboot" di pon-onu-mng (untuk asersi tes). */
+  rebootCount?: number;
 }
 
 export interface SimulatedUncfgOnu {

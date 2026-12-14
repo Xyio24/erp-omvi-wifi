@@ -58,6 +58,7 @@ const JobRequest = z.object({
   reason: z.enum(NETWORK_ACTION_REASONS),
   actorUserId: z.string().min(1).max(100).nullish(),
   syncPassword: z.boolean().optional(),
+  rotationId: z.uuid().optional(),
 });
 
 export interface NetworkJobRequest {
@@ -71,6 +72,8 @@ export interface NetworkJobRequest {
    * menimpa password lama yang masih dipakai modem pelanggan.
    */
   syncPassword?: boolean;
+  /** Hanya sync_secret: langkah router rotasi password PPPoE (pppoe_rotations.id); lihat NetworkJobData.rotationId. */
+  rotationId?: string;
 }
 
 /**
@@ -90,6 +93,7 @@ export async function enqueueNetworkJob(req: NetworkJobRequest): Promise<boolean
     actorUserId: parsed.data.actorUserId ?? null,
     requestedAt: new Date().toISOString(),
     ...(parsed.data.syncPassword ? { syncPassword: true } : {}),
+    ...(parsed.data.rotationId ? { rotationId: parsed.data.rotationId } : {}),
   };
   try {
     await getTransport().add(data);

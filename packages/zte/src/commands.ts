@@ -41,3 +41,8 @@ export function buildOnuRemovalCommands(pon: string, onuIndex: number): string[]
   gponOnuInterface(pon, onuIndex);
   return ["conf t", `interface ${gponOltInterface(pon)}`, `no onu ${onuIndex}`, "end"];
 }
+
+/** Konfigurasi berjalan satu ONU (berisi wan-ip PPPoE, SSID, ...): dipakai untuk verifikasi setelah menulis. */
+export function showOnuRunningConfigCommand(pon: string, onuIndex: number): string {
+  return `show onu running config ${gponOnuInterface(pon, onuIndex)}`;
+}

@@ -108,6 +108,11 @@ const SETTINGS: Record<string, unknown> = {
    * defaultRouterId null = satu-satunya router PPPoE aktif.
    */
   mikrotik: { dryRun: true, defaultRouterId: null },
+  /**
+   * Aksi tulis ke OLT ZTE (provisioning ONU, reboot, WiFi, rotasi password): dry-run sampai pemilik mematikannya.
+   * Live butuh DUA saklar: pengaturan ini dimatikan DAN OLT yang bersangkutan diaktifkan live (dry-run menang).
+   */
+  zte: { dryRun: true },
   /** Cek coverage lead: radius maksimum ke ODP (meter) & jumlah kandidat ODP. */
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
   /** Fee PSB/AE & cashback: 0 sampai owner mengisinya (fee 0 tidak dicatat). */

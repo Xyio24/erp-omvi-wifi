@@ -31,26 +31,34 @@ const TOPOLOGY_KEYS = [["topology"]];
 // ---------------------------------------------------------------------------
 // Dialog: OLT
 // ---------------------------------------------------------------------------
-function OltDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function OltDialog({ open, onClose, olt }: { open: boolean; onClose: () => void; olt?: Olt | null }) {
+  const editing = Boolean(olt);
   const [form, setForm] = useState({
-    name: "",
-    model: "C320",
-    mgmtHost: "",
-    cliProtocol: "telnet" as "telnet" | "ssh",
-    cliUsername: "",
+    name: olt?.name ?? "",
+    model: olt?.model ?? "C320",
+    mgmtHost: olt?.mgmtHost ?? "",
+    cliProtocol: (olt?.cliProtocol ?? "telnet") as "telnet" | "ssh",
+    cliPort: olt?.cliPort ? String(olt.cliPort) : "",
+    cliUsername: olt?.cliUsername ?? "",
     cliPassword: "",
     snmpCommunity: "",
-    notes: "",
+    notes: olt?.notes ?? "",
   });
-  const [location, setLocation] = useState<LocationValue>({ raw: "", point: null });
+  const [location, setLocation] = useState<LocationValue>({ raw: "", point: olt?.location ?? null });
   const save = useApiMutation({
-    fn: () =>
-      api("/topology/olts", {
-        method: "POST",
-        body: { ...form, cliPassword: form.cliPassword || undefined, snmpCommunity: form.snmpCommunity || undefined, location: location.point },
-      }),
-    invalidate: TOPOLOGY_KEYS,
-    success: "OLT ditambahkan",
+    fn: () => {
+      // Kata sandi/komunitas kosong saat mengubah = tidak diubah (tidak dikirim)
+      const body = {
+        ...form,
+        cliPort: form.cliPort.trim() === "" ? null : Number(form.cliPort),
+        cliPassword: form.cliPassword || undefined,
+        snmpCommunity: form.snmpCommunity || undefined,
+        location: location.point,
+      };
+      return editing ? api(`/topology/olts/${olt!.id}`, { method: "PATCH", body }) : api("/topology/olts", { method: "POST", body });
+    },
+    invalidate: [...TOPOLOGY_KEYS, ["olt"]],
+    success: editing ? "OLT diperbarui" : "OLT ditambahkan",
     onSuccess: onClose,
   });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -60,8 +68,8 @@ function OltDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
       open={open}
       onClose={onClose}
       wide
-      title="Tambah OLT"
-      description="Kredensial disimpan terenkripsi dan tidak pernah ditampilkan kembali."
+      title={editing ? `Ubah OLT ${olt!.name}` : "Tambah OLT"}
+      description={editing ? "Kosongkan password/community bila tidak ingin diubah. Kredensial disimpan terenkripsi dan tidak pernah ditampilkan kembali." : "Kredensial disimpan terenkripsi dan tidak pernah ditampilkan kembali."}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -92,8 +100,11 @@ function OltDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
             </Select>
           )}
         </Field>
+        <Field label="Port CLI" hint="Kosong = bawaan (telnet 23, SSH 22)">
+          {(id) => <Input id={id} type="number" min={1} max={65535} value={form.cliPort} onChange={set("cliPort")} placeholder={form.cliProtocol === "ssh" ? "22" : "23"} />}
+        </Field>
         <Field label="Username CLI">{(id) => <Input id={id} value={form.cliUsername} onChange={set("cliUsername")} autoComplete="off" />}</Field>
-        <Field label="Password CLI">
+        <Field label="Password CLI" hint={editing && olt!.hasCliPassword ? "Sudah tersimpan; isi hanya untuk menggantinya" : undefined}>
           {(id) => <Input id={id} type="password" value={form.cliPassword} onChange={set("cliPassword")} autoComplete="new-password" />}
         </Field>
         <Field label="SNMP community (read)" hint="Untuk monitoring redaman & status ONU (Fase 5)">
@@ -246,6 +257,7 @@ export function TopologyPage() {
   const cables = useQuery(cableSummaryQuery);
   const [dialog, setDialog] = useState<"olt" | "area" | null>(null);
   const [ponFor, setPonFor] = useState<Olt | null>(null);
+  const [editOlt, setEditOlt] = useState<Olt | null>(null);
 
   return (
     <Page>
@@ -342,11 +354,13 @@ export function TopologyPage() {
                         </p>
                         <p className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
                           {o.mgmtHost ?? "IP belum diisi"} · {o.cliProtocol?.toUpperCase()}
+                          {o.cliPort ? `:${o.cliPort}` : ""}
                           {o.hasCliPassword && (
                             <Badge tone="green">
                               <KeyRound className="size-3" /> kredensial tersimpan
                             </Badge>
                           )}
+                          <Badge tone={o.liveMode ? "red" : "amber"}>{o.liveMode ? "live aktif" : "dry-run"}</Badge>
                         </p>
                         <div className="mt-2 flex flex-wrap gap-1">
                           {o.ponPorts.length === 0 ? (
@@ -360,9 +374,14 @@ export function TopologyPage() {
                           )}
                         </div>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => setPonFor(o)}>
-                        <Plus className="size-3.5" /> PON port
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setEditOlt(o)}>
+                          Akses CLI
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => setPonFor(o)}>
+                          <Plus className="size-3.5" /> PON port
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -379,6 +398,7 @@ export function TopologyPage() {
         onClose={() => setDialog(null)}
         olts={olts.data ?? []}
       />
+      <OltDialog key={editOlt?.id ?? "olt-edit"} open={editOlt !== null} olt={editOlt} onClose={() => setEditOlt(null)} />
       <PonDialog key={ponFor?.id ?? "pon"} olt={ponFor} onClose={() => setPonFor(null)} />
     </Page>
   );

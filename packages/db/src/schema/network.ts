@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  boolean,
   check,
   date,
   doublePrecision,
@@ -37,6 +38,11 @@ export const olts = pgTable("olts", {
   cliPort: integer(),
   cliUsername: text(),
   cliPasswordEnc: text(),
+  /**
+   * Izin mode LIVE untuk OLT ini (bawaan mati). Perintah tulis baru benar-benar dikirim bila pengaturan global
+   * zte.dryRun juga dimatikan; dry-run global selalu menang (kill switch). Hanya owner/super_admin yang boleh mengubahnya.
+   */
+  liveMode: boolean().notNull().default(false),
   location: point(),
   notes: text(),
   ...timestamps,

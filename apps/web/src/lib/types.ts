@@ -70,6 +70,8 @@ export interface Olt {
   notes: string | null;
   hasSnmpCommunity: boolean;
   hasCliPassword: boolean;
+  /** Izin mode live OLT (aksi tulis ke OLT); bawaan mati. */
+  liveMode: boolean;
   ponPorts: PonPort[];
 }
 

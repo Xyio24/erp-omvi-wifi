@@ -6,6 +6,8 @@
  *   secret, putus sesi), dry-run sampai pemilik mematikannya di Pengaturan MikroTik.
  * - job harian penagihan (antrean "billing-jobs", zona Asia/Jakarta): isolir jatuh tempo (hanya mode
  *   otomatis), reminder H-n, dan penghitungan kandidat cabut; riwayatnya di tabel job_runs.
+ * - antrean aksi OLT ZTE ("olt-actions": provisioning ONU, reboot/WiFi/hapus ONU, rotasi password PPPoE), dry-run
+ *   sampai pemilik mengaktifkan live (pengaturan zte + live per OLT).
  * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
@@ -17,10 +19,11 @@ import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
 import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
-import { createNetworkEnqueuer } from "./network-enqueue";
 import { createHeartbeat } from "./heartbeat";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
+import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
+import { createNetworkJobProducer, startOltActionRunner } from "./olt-queue";
 import { createOutboxProcessor, describeTick } from "./outbox";
 import { startOutboxRunner } from "./queue";
 import { redisConnection } from "./redis";
@@ -69,10 +72,11 @@ const networkRunner = await startNetworkActionRunner({
   onError: (e) => console.error("[jaringan] Aksi jaringan gagal:", e),
 });
 
-const networkEnqueuer = createNetworkEnqueuer({ connection: redisConnection(env.REDIS_URL), prefix: env.WORKER_QUEUE_PREFIX });
+// Satu produsen antrean "network-actions" dipakai bersama oleh job penagihan dan rantai rotasi PPPoE
+const networkProducer = createNetworkJobProducer({ connection: redisConnection(env.REDIS_URL), prefix: env.WORKER_QUEUE_PREFIX });
 const billingProcessor = createBillingJobsProcessor({
   db,
-  enqueueNetwork: networkEnqueuer.enqueue,
+  enqueueNetwork: (req) => networkProducer.add({ ...req, requestedAt: new Date().toISOString() }),
   waha: waha.configured ? { configured: true } : { configured: false, reason: waha.reason },
   log: (line) => console.warn(line),
 });
@@ -89,8 +93,25 @@ const billingRunner = await startBillingJobsRunner({
   onError: (e) => console.error("[penagihan] Job harian gagal:", e),
 });
 
+// Aksi OLT ZTE (provisioning, aksi jarak jauh ONU, rotasi PPPoE): dry-run sampai pemilik mengaktifkan live di Pengaturan + OLT
+const oltProcessor = createOltActionProcessor({
+  db,
+  encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null,
+  enqueueNetworkJob: (data) => networkProducer.add(data),
+});
+const oltRunner = await startOltActionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  process: async (data, attempt) => {
+    heartbeat.beat();
+    return oltProcessor.process(data, attempt);
+  },
+  onOutcome: (data, outcome) => console.log(describeOltOutcome(data, outcome)),
+  onError: (e) => console.error("[olt] Aksi OLT gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan dan job harian penagihan aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, dan aksi OLT aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -99,7 +120,8 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), networkEnqueuer.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close()]);
+    await networkProducer.close();
     await pool.end();
   } finally {
     process.exit(0);

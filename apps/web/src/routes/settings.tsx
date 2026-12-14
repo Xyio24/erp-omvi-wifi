@@ -227,6 +227,22 @@ const MIKROTIK_SECTION: Section = {
       : null,
 };
 
+/** Pengaturan "zte": kill switch aksi tulis ke OLT. Live juga butuh saklar per OLT (Topologi › OLT). */
+const ZTE_SECTION: Section = {
+  key: "zte",
+  title: "OLT ZTE (provisioning & aksi ONU)",
+  description:
+    "Dry-run = provisioning ONU, reboot, ganti WiFi, hapus ONU dan rotasi password PPPoE hanya dicatat (perintah ditampilkan), OLT tidak diubah. Scan ONU baru dan tes koneksi tetap membaca OLT. Perintah tulis baru dikirim bila dry-run dimatikan DAN mode live OLT diaktifkan (menu Topologi). Nyalakan kembali dry-run kapan saja untuk menghentikan semua perubahan ke OLT. Catatan: kartu Provisioning ONU di atas juga punya mode uji; keduanya harus dimatikan.",
+  defaults: { dryRun: true },
+  fields: [
+    { name: "dryRun", label: "Mode uji (dry-run): perintah hanya dicatat, OLT tidak diubah", type: "checkbox", hint: "Bawaan aktif. Matikan hanya setelah dry-run diuji dan perintah template diverifikasi di OLT sungguhan." },
+  ],
+  confirmSave: (before, next) =>
+    before.dryRun !== false && next.dryRun === false
+      ? "Matikan dry-run OLT ZTE? Aksi provisioning/reboot/WiFi/rotasi akan benar-benar mengubah OLT yang mode live-nya aktif."
+      : null,
+};
+
 function SectionCard({
   section,
   value,
@@ -375,6 +391,7 @@ export function SettingsPage() {
         },
       ],
     },
+    ZTE_SECTION,
   ];
 
   return (

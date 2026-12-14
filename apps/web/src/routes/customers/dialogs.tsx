@@ -179,7 +179,7 @@ export function ChangeStatusDialog({ sub, onClose }: { sub: SubscriptionDetail; 
           {(id) => <Textarea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>
 
-        {(to === "isolated" || (sub.status === "isolated" && to === "active")) && (
+        {(to === "isolated" || (sub.status === "isolated" && (to === "active" || to === "suspended"))) && (
           <p className="flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle className="size-4 shrink-0" />
             Perubahan status di sini belum mengubah MikroTik (integrasi isolir otomatis menyusul). Lakukan isolir/buka isolir di router secara manual.

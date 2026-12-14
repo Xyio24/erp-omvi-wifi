@@ -20,7 +20,7 @@ import {
 
 const today = "2026-12-14";
 const now = new Date("2026-12-14T03:00:00Z");
-const base = { today, now, isFasum: false, isolatedSince: null };
+const base = { today, now, isFasum: false };
 
 describe("transisi status layanan", () => {
   it("tabel transisi yang diizinkan", () => {
@@ -59,12 +59,29 @@ describe("transisi status layanan", () => {
     expect(iso.changes).toEqual({ isolatedSince: today });
     expect(iso.isolationEvent).toEqual({ action: "isolate" });
 
-    const keep = planStatusChange({ ...base, from: "active", to: "isolated", isolatedSince: "2026-12-01" });
-    expect(keep.changes.isolatedSince).toBe("2026-12-01");
-
-    const restore = planStatusChange({ ...base, from: "isolated", to: "active", isolatedSince: "2026-12-01" });
+    const restore = planStatusChange({ ...base, from: "isolated", to: "active" });
     expect(restore.changes).toEqual({ isolatedSince: null });
     expect(restore.isolationEvent).toEqual({ action: "restore" });
+  });
+
+  it("keluar dari isolir lewat ditangguhkan: tanggal isolir dihapus & riwayat ditutup; isolir berikutnya mulai hari ini", () => {
+    // isolir -> ditangguhkan: masa isolir selesai
+    const suspend = planStatusChange({ ...base, from: "isolated", to: "suspended" });
+    expect(suspend.changes).toEqual({ isolatedSince: null });
+    expect(suspend.isolationEvent).toEqual({ action: "restore" });
+
+    // ditangguhkan -> aktif -> isolir lagi: tanggal mulai isolir = hari isolir yang baru
+    expect(planStatusChange({ ...base, from: "suspended", to: "active" }).changes.isolatedSince).toBeUndefined();
+    const later = "2027-02-01";
+    const again = planStatusChange({ ...base, today: later, from: "active", to: "isolated" });
+    expect(again.changes).toEqual({ isolatedSince: later });
+    expect(again.isolationEvent).toEqual({ action: "isolate" });
+  });
+
+  it("berhenti saat isolir: tanggal isolir dihapus, tidak dicatat sebagai buka isolir", () => {
+    const plan = planStatusChange({ ...base, from: "isolated", to: "terminated", reason: "Tidak bayar" });
+    expect(plan.changes).toEqual({ isolatedSince: null, terminatedAt: now, terminationReason: "Tidak bayar" });
+    expect(plan.isolationEvent).toBeNull();
   });
 
   it("aktivasi dari menunggu pasang: tanggal PSB, waktu aktif & jatuh tempo pertama (+30 hari)", () => {

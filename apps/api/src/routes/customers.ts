@@ -910,7 +910,6 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
             today,
             now,
             isFasum,
-            isolatedSince: before.isolatedSince,
             reason: input.reason,
             activation: { psbDate: input.psbDate, nextDueDate: input.nextDueDate, cycleDays },
           }),

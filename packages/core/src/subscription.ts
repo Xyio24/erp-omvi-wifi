@@ -92,7 +92,6 @@ export interface StatusChangeInput {
   today: LocalDate;
   now: Date;
   isFasum: boolean;
-  isolatedSince: LocalDate | null;
   /** Wajib saat berhenti (terminated). */
   reason?: string | null;
   /** Hanya untuk pending_install -> active. */
@@ -126,15 +125,24 @@ export function planStatusChange(input: StatusChangeInput): StatusChangePlan {
   }
 
   const plan: StatusChangePlan = { status: to, changes: {}, isolationEvent: null };
+  // isolatedSince hanya terisi selama status Isolir. Keluar dari Isolir ke status apa pun selalu
+  // mengosongkannya, supaya tanggal lama tidak tampil di layanan aktif dan tidak terbawa ke isolir berikutnya.
+  if (from === "isolated") {
+    plan.changes.isolatedSince = null;
+    // Ke Aktif / Ditangguhkan = masa isolir selesai (riwayat isolir ditutup). Berhenti tidak dicatat
+    // sebagai buka isolir: layanan berakhir dalam keadaan terisolir.
+    if (to !== "terminated") plan.isolationEvent = { action: "restore" };
+  }
   switch (to) {
     case "terminated": {
       const reason = input.reason?.trim();
       if (!reason) throw new Error("Alasan berhenti wajib diisi");
-      plan.changes = { terminatedAt: input.now, terminationReason: reason };
+      Object.assign(plan.changes, { terminatedAt: input.now, terminationReason: reason });
       break;
     }
     case "isolated":
-      plan.changes = { isolatedSince: input.isolatedSince ?? input.today };
+      // Hanya bisa dari Aktif: tanggal mulai isolir selalu hari ini, bukan sisa tanggal isolir lama
+      plan.changes.isolatedSince = input.today;
       plan.isolationEvent = { action: "isolate" };
       break;
     case "active":
@@ -147,10 +155,7 @@ export function planStatusChange(input: StatusChangeInput): StatusChangePlan {
           nextDueDate: input.activation?.nextDueDate,
           cycleDays: input.activation?.cycleDays,
         });
-        plan.changes = { psbDate: a.psbDate, activatedAt: a.activatedAt, nextDueDate: a.nextDueDate };
-      } else if (from === "isolated") {
-        plan.changes = { isolatedSince: null };
-        plan.isolationEvent = { action: "restore" };
+        Object.assign(plan.changes, { psbDate: a.psbDate, activatedAt: a.activatedAt, nextDueDate: a.nextDueDate });
       }
       break;
     case "suspended":

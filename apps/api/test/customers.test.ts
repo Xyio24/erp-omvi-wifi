@@ -612,6 +612,20 @@ describe("layanan: status, paket, password PPPoE", () => {
     expect(p.isolationEvents[0].actorName).toBe("Uji Pelanggan admin");
   });
 
+  it("isolir -> ditangguhkan -> aktif: tanggal isolir dihapus & riwayat ditutup; isolir berikutnya mulai hari ini", async () => {
+    const id = ids.def!.subscriptionId;
+    expect(await j(patch(id, { status: "isolated" }))).toMatchObject({ status: "isolated", isolatedSince: today });
+    expect(await j(patch(id, { status: "suspended" }))).toMatchObject({ status: "suspended", isolatedSince: null });
+    expect(await j(patch(id, { status: "active" }))).toMatchObject({ status: "active", isolatedSince: null });
+    const events = await db.select().from(isolationEvents).where(eq(isolationEvents.subscriptionId, id));
+    expect(events.map((e) => e.action).sort()).toEqual(["isolate", "restore"]);
+
+    // Sisa tanggal isolir lama (mis. data lama) tidak dipakai ulang saat diisolir lagi
+    await db.update(subscriptions).set({ isolatedSince: addDays(today, -60) }).where(eq(subscriptions.id, id));
+    expect(await j(patch(id, { status: "isolated" }))).toMatchObject({ status: "isolated", isolatedSince: today });
+    expect(await j(patch(id, { status: "active" }))).toMatchObject({ status: "active", isolatedSince: null });
+  });
+
   it("transisi tidak sah ditolak; berhenti wajib alasan; teknisi tidak bisa mengubah", async () => {
     const back = await patch(ids.c1!.subscriptionId, { status: "pending_install" });
     expect(back.status).toBe(400);

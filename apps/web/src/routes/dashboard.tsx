@@ -5,6 +5,7 @@ import { Page } from "../components/layout/app-shell";
 import { Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
 import { areasQuery, meQuery, packagesQuery } from "../lib/queries";
 import { formatNumber } from "../lib/utils";
+import { LowStockWidget } from "./inventory/low-stock-widget";
 
 function Stat({ label, value, icon: Icon, hint }: { label: string; value: string; icon: typeof Users; hint?: string }) {
   return (
@@ -128,6 +129,9 @@ export function DashboardPage() {
                 <p className="mt-3 text-xs text-slate-400">Statistik billing, isolir & pendapatan menyusul di Fase 3.</p>
               </CardContent>
             </Card>
+          </div>
+          <div className="mt-6 grid gap-6 lg:grid-cols-3">
+            <LowStockWidget />
           </div>
         </>
       )}

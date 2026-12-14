@@ -8,6 +8,7 @@ import { CustomersPage, parseCustomerListSearch } from "./routes/customers/index
 import { NewCustomerPage } from "./routes/customers/new";
 import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/profile";
 import { DashboardPage } from "./routes/dashboard";
+import { parseInventorySearch } from "./routes/inventory/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
 import { LeadQuickPage } from "./routes/leads/quick";
@@ -124,6 +125,13 @@ const messagesRoute = createRoute({
   path: "/messages",
   component: lazyRouteComponent(() => import("./routes/messages"), "MessagesPage"),
 });
+// Inventaris (stok, aset ONT, RAB) dimuat terpisah saat dibuka
+const inventoryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/inventory",
+  validateSearch: parseInventorySearch,
+  component: lazyRouteComponent(() => import("./routes/inventory/index"), "InventoryPage"),
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
@@ -142,6 +150,7 @@ const routeTree = rootRoute.addChildren([
     leadQuickRoute,
     leadDetailRoute,
     messagesRoute,
+    inventoryRoute,
     templatesRoute,
     staffRoute,
     settingsRoute,

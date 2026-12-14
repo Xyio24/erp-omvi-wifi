@@ -565,7 +565,7 @@ export const paymentRoutes = new Hono<AuthedEnv>()
         payment,
         replayed: result.replayed,
         wasIsolated: result.wasIsolated,
-        networkAction: !result.replayed && result.wasIsolated ? ("restore" as const) : null,
+        networkAction: result.wasIsolated && result.subscription.status === "active" ? ("restore" as const) : null,
         whatsapp,
       },
       result.replayed ? 200 : 201,

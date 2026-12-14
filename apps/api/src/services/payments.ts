@@ -297,9 +297,14 @@ export async function recordPayment(tx: DbOrTx, input: RecordPaymentInput): Prom
 /**
  * Panggil SETELAH transaksi recordPayment commit: layanan yang dibuka dari isolir diantrekan untuk
  * dibuka juga di MikroTik. Tidak pernah melempar error (pembayaran sudah tersimpan).
+ *
+ * Pada replay (Idempotency-Key sama) aksi buka isolir diantrekan ulang selama layanan masih aktif:
+ * bila proses mati setelah commit tetapi sebelum antrean terisi, percobaan ulang klien memulihkannya.
+ * Aksi restore idempoten dan worker melewati job yang sudah tidak sesuai status layanan.
  */
 export async function afterPaymentCommitted(result: RecordPaymentResult, actorUserId: string | null): Promise<void> {
-  if (result.replayed || !result.wasIsolated) return;
+  if (!result.wasIsolated) return;
+  if (result.replayed && result.subscription.status !== "active") return;
   try {
     await enqueueNetworkAction({ action: "restore", subscriptionId: result.subscription.id, reason: "payment", actorUserId });
   } catch (e) {

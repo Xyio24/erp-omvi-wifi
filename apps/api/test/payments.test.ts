@@ -487,6 +487,27 @@ describe("kasir: idempoten & bersamaan", () => {
     expect((await loadSub(other.subscriptionId)).nextDueDate).toBe(addDays(today, 5));
   });
 
+  it("replay pembayaran yang membuka isolir mengantrekan ulang buka isolir (antrean hilang setelah commit)", async () => {
+    const s = await makeSubscription({ status: "isolated", nextDueDate: addDays(today, -10), isolatedSince: addDays(today, -9) });
+    const key = randomUUID();
+    const first = await j(pay(kasir, { subscriptionId: s.subscriptionId, method: "cash" }, key));
+    expect(first).toMatchObject({ replayed: false, networkAction: "restore" });
+    const before = net.calls.filter((c) => c.subscriptionId === s.subscriptionId && c.action === "restore").length;
+    expect(before).toBe(1);
+
+    const again = await j(pay(kasir, { subscriptionId: s.subscriptionId, method: "cash" }, key));
+    expect(again).toMatchObject({ replayed: true, wasIsolated: true, networkAction: "restore" });
+    expect(net.calls.filter((c) => c.subscriptionId === s.subscriptionId && c.action === "restore")).toHaveLength(2);
+    expect(await db.select().from(payments).where(eq(payments.subscriptionId, s.subscriptionId))).toHaveLength(1);
+
+    // Replay pembayaran biasa (bukan buka isolir) tidak mengantrekan apa pun
+    const plain = await makeSubscription({ nextDueDate: addDays(today, 3) });
+    const k2 = randomUUID();
+    await pay(kasir, { subscriptionId: plain.subscriptionId, method: "cash" }, k2);
+    expect(await j(pay(kasir, { subscriptionId: plain.subscriptionId, method: "cash" }, k2))).toMatchObject({ replayed: true, networkAction: null });
+    expect(net.calls.filter((c) => c.subscriptionId === plain.subscriptionId)).toHaveLength(0);
+  });
+
   it("pembayaran terakhir mengikuti urutan pencatatan, bukan awal transaksi atau tanggal bayar", async () => {
     const s = await makeSubscription({ nextDueDate: addDays(today, 5) });
     const actor: Parameters<typeof recordPayment>[1]["actor"] = { userId: null, label: "Uji", staffId: null };

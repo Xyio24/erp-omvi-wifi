@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   backoffMs,
   BACKOFF_BASE_MS,
@@ -11,6 +11,7 @@ import {
   Outbox,
   pendingLabel,
   resolveLocalRefs,
+  SENDING_STALE_MS,
   summarizeOutbox,
   type OutboxItem,
   type OutboxOp,
@@ -242,6 +243,59 @@ describe("antrean: konflik & penolakan", () => {
     await enq(outbox, WO_A, { type: "save", submission: { v: 2 } });
     const ops = (await store.list()).map((i) => i.op);
     expect(ops).toEqual([{ type: "start" }, { type: "save", submission: { v: 2 } }]);
+  });
+
+  it("item yang sedang dikirim tidak dihapus oleh kiriman baru; yang baru menyusul sesudahnya", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { outbox, store, calls } = setup(async (_i, op) => {
+      if (op.type === "submit") await gate;
+      return { kind: "ok" };
+    });
+    await enq(outbox, WO_A, { type: "submit", submission: { v: 1 } });
+    const flushing = outbox.flush();
+    // beri kesempatan pengirim mulai (item sudah ditandai "sedang dikirim")
+    await vi.waitFor(async () => expect((await store.list())[0]?.sendingSince).toBeTruthy());
+    const later = await enq(outbox, WO_A, { type: "save", submission: { v: 2 } });
+    const items = await store.list();
+    expect(items.map((i) => i.op.type)).toEqual(["submit", "save"]);
+    expect(later.seq).toBeGreaterThan(items[0]!.seq);
+    release();
+    await flushing;
+    // submit terkirim sekali dan dihapus oleh dirinya sendiri; save baru tetap utuh di antrean
+    expect(calls.filter((c) => c.op.type === "submit")).toHaveLength(1);
+    expect((await store.list()).map((i) => i.op.type)).toEqual(["save"]);
+  });
+
+  it("item 'sedang dikirim' yang macet (proses mati) tidak menahan selamanya dan boleh digantikan", async () => {
+    const { outbox, store, clock, calls } = setup();
+    const it1 = await enq(outbox, WO_A, { type: "submit", submission: { v: 1 } });
+    await store.put({ ...it1, sendingSince: clock.t });
+    await outbox.flush();
+    expect(calls).toHaveLength(0); // masih dianggap berjalan
+    clock.t += SENDING_STALE_MS + 1;
+    await enq(outbox, WO_A, { type: "submit", submission: { v: 2 } });
+    const items = await store.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]!.op).toEqual({ type: "submit", submission: { v: 2 } });
+  });
+
+  it("enqueue bersamaan (dua tab) menghasilkan seq yang unik meski penyimpanan lambat", async () => {
+    const { outbox, store } = setup();
+    const slowList = store.list.bind(store);
+    store.list = async () => {
+      const r = await slowList();
+      await new Promise((res) => setTimeout(res, 5));
+      return r;
+    };
+    await Promise.all([
+      enq(outbox, WO_A, { type: "upload", kind: "house", localId: "p1", fileName: "a.jpg" }),
+      enq(outbox, WO_A, { type: "upload", kind: "house", localId: "p2", fileName: "b.jpg" }),
+      enq(outbox, WO_B, { type: "start" }),
+    ]);
+    store.list = slowList;
+    const seqs = (await store.list()).map((i) => i.seq);
+    expect(new Set(seqs).size).toBe(3);
   });
 
   it("onDone dipanggil per item yang terkirim dan onChange hanya saat ada perubahan", async () => {

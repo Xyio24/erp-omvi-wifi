@@ -9,6 +9,13 @@ import { sendItem } from "./sender";
 export const OUTBOX_SYNC_TAG = "omvi-outbox";
 const CHANNEL = "omvi-outbox";
 const LOCK = "omvi-outbox-flush";
+/** Bagian singkat (enqueue, penandaan "sedang dikirim"): eksklusif lintas tab & service worker. */
+const QUEUE_LOCK = "omvi-outbox-queue";
+
+function exclusive<T>(fn: () => Promise<T>): Promise<T> {
+  if (typeof navigator !== "undefined" && navigator.locks) return navigator.locks.request(QUEUE_LOCK, fn);
+  return fn();
+}
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -33,6 +40,7 @@ export function subscribeOutbox(l: Listener): () => void {
 }
 
 export const outbox = new Outbox(idbOutboxStore, sendItem, {
+  exclusive,
   onChange: () => {
     emitLocal();
     getChannel()?.postMessage("change");

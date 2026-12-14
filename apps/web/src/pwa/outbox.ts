@@ -38,7 +38,15 @@ export interface OutboxItem {
   nextAttemptAt: number;
   lastError: string | null;
   createdAt: number;
+  /**
+   * Waktu (ms epoch) item ini mulai dikirim dan belum ada jawaban. Item yang sedang dikirim tidak boleh
+   * dihapus/diganti oleh enqueue (permintaannya sudah di jalan). Dianggap macet bila lebih tua dari SENDING_STALE_MS.
+   */
+  sendingSince?: number | null;
 }
+
+/** Lebih lama dari batas waktu permintaan (90 dtk): item "sedang dikirim" selewat ini dianggap macet (tab/proses mati). */
+export const SENDING_STALE_MS = 150_000;
 
 export interface OutboxStore {
   /** Semua item, urut seq naik. */
@@ -178,6 +186,11 @@ export interface OutboxOptions {
   onDone?: (item: OutboxItem) => void | Promise<void>;
   /** Dipanggil setiap isi antrean berubah (untuk menyegarkan tampilan). */
   onChange?: () => void;
+  /**
+   * Jalankan fungsi secara eksklusif lintas tab/service worker (Web Lock). Dipakai untuk enqueue dan penandaan
+   * "sedang dikirim" (bagian singkat, BUKAN pengiriman jaringan). Bawaan: antrean dalam satu proses saja.
+   */
+  exclusive?: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
 export interface FlushResult {
@@ -198,6 +211,8 @@ export class Outbox {
   private flushing: Promise<FlushResult> | null = null;
   private readonly now: () => number;
   private readonly newId: () => string;
+  private readonly exclusive: <T>(fn: () => Promise<T>) => Promise<T>;
+  private mutex: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly store: OutboxStore,
@@ -206,6 +221,17 @@ export class Outbox {
   ) {
     this.now = opts.now ?? Date.now;
     this.newId = opts.newId ?? (() => globalThis.crypto.randomUUID());
+    this.exclusive =
+      opts.exclusive ??
+      (<T>(fn: () => Promise<T>): Promise<T> => {
+        const next = this.mutex.then(fn, fn);
+        this.mutex = next.catch(() => undefined);
+        return next;
+      });
+  }
+
+  private isSending(item: OutboxItem): boolean {
+    return item.sendingSince != null && this.now() - item.sendingSince < SENDING_STALE_MS;
   }
 
   list(): Promise<OutboxItem[]> {
@@ -217,34 +243,41 @@ export class Outbox {
    * yang lebih baru menggantikan "save"/"submit" lama milik WO yang sama (termasuk yang gagal/bentrok).
    */
   async enqueue(input: EnqueueInput): Promise<OutboxItem> {
-    const all = await this.store.list();
-    const mine = all.filter((i) => i.woId === input.woId);
-    if (input.op.type === "start") {
-      const existing = mine.find((i) => i.op.type === "start" && i.status === "pending");
-      if (existing) return existing;
-    }
-    if (input.op.type === "save" || input.op.type === "submit") {
-      // Snapshot baru menggantikan semua simpanan/kiriman sebelumnya untuk WO ini, termasuk yang gagal/bentrok
-      for (const old of mine.filter((i) => i.op.type === "save" || i.op.type === "submit")) await this.store.delete(old.id);
-    }
-    const seq = (all.at(-1)?.seq ?? 0) + 1;
-    const now = this.now();
-    const item: OutboxItem = {
-      id: this.newId(),
-      seq,
-      woId: input.woId,
-      woCode: input.woCode,
-      op: input.op,
-      idempotencyKey: this.newId(),
-      status: "pending",
-      attempts: 0,
-      nextAttemptAt: now,
-      lastError: null,
-      createdAt: now,
-    };
-    await this.store.put(item);
-    this.opts.onChange?.();
-    return item;
+    // Eksklusif: seq tidak bertabrakan antar tab dan item yang sedang dikirim tidak terhapus di tengah jalan
+    const item = await this.exclusive(async () => {
+      const all = await this.store.list();
+      const mine = all.filter((i) => i.woId === input.woId);
+      if (input.op.type === "start") {
+        const existing = mine.find((i) => i.op.type === "start" && i.status === "pending");
+        if (existing) return { item: existing, created: false };
+      }
+      if (input.op.type === "save" || input.op.type === "submit") {
+        // Snapshot baru menggantikan simpanan/kiriman sebelumnya untuk WO ini (termasuk yang gagal/bentrok),
+        // KECUALI yang sedang dikirim: permintaannya sudah di jalan; item baru menyusul sesudahnya.
+        for (const old of mine.filter((i) => (i.op.type === "save" || i.op.type === "submit") && !this.isSending(i))) {
+          await this.store.delete(old.id);
+        }
+      }
+      const seq = all.reduce((m, i) => Math.max(m, i.seq), 0) + 1;
+      const now = this.now();
+      const created: OutboxItem = {
+        id: this.newId(),
+        seq,
+        woId: input.woId,
+        woCode: input.woCode,
+        op: input.op,
+        idempotencyKey: this.newId(),
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+        createdAt: now,
+      };
+      await this.store.put(created);
+      return { item: created, created: true };
+    });
+    if (item.created) this.opts.onChange?.();
+    return item.item;
   }
 
   /** Kirim semua yang sudah waktunya. Aman dipanggil berulang/bersamaan: satu putaran saja yang berjalan. */
@@ -264,11 +297,17 @@ export class Outbox {
     for (const item of items) {
       if (blocked.has(item.woId)) continue;
       // Item gagal/bentrok menahan item berikutnya di WO yang sama (urutan harus terjaga)
-      if (item.status !== "pending" || item.nextAttemptAt > this.now()) {
+      if (item.status !== "pending" || item.nextAttemptAt > this.now() || this.isSending(item)) {
         blocked.add(item.woId);
         continue;
       }
-      const result = await this.attempt(item);
+      // Tandai "sedang dikirim" (eksklusif); item yang sudah dihapus/diganti/diambil proses lain dilewati
+      const claimed = await this.claim(item.id);
+      if (!claimed) {
+        blocked.add(item.woId);
+        continue;
+      }
+      const result = await this.attempt(claimed);
       changed = true;
       if (result.kind === "ok") {
         sent += 1;
@@ -276,7 +315,7 @@ export class Outbox {
       }
       if (result.kind === "auth") {
         stopped = "auth";
-        await this.store.put({ ...item, lastError: result.error });
+        await this.store.put({ ...item, lastError: result.error, sendingSince: null });
         break;
       }
       blocked.add(item.woId);
@@ -284,6 +323,16 @@ export class Outbox {
     // Hanya beri tahu bila ada yang berubah (hindari pantulan tak berujung antar tab / service worker)
     if (changed) this.opts.onChange?.();
     return { sent, remaining: (await this.store.list()).length, stopped };
+  }
+
+  private claim(id: string): Promise<OutboxItem | null> {
+    return this.exclusive(async () => {
+      const fresh = (await this.store.list()).find((i) => i.id === id);
+      if (!fresh || fresh.status !== "pending" || this.isSending(fresh)) return null;
+      const marked = { ...fresh, sendingSince: this.now() };
+      await this.store.put(marked);
+      return marked;
+    });
   }
 
   private async attempt(item: OutboxItem): Promise<SendResult> {
@@ -311,26 +360,30 @@ export class Outbox {
     if (result.kind === "auth") return result;
     const attempts = item.attempts + 1;
     if (result.kind === "retry") {
-      await this.store.put({ ...item, attempts, status: "pending", lastError: result.error, nextAttemptAt: this.now() + backoffMs(attempts) });
+      await this.store.put({ ...item, attempts, status: "pending", lastError: result.error, nextAttemptAt: this.now() + backoffMs(attempts), sendingSince: null });
     } else {
-      await this.store.put({ ...item, attempts, status: result.kind === "conflict" ? "conflict" : "failed", lastError: result.error });
+      await this.store.put({ ...item, attempts, status: result.kind === "conflict" ? "conflict" : "failed", lastError: result.error, sendingSince: null });
     }
     return result;
   }
 
   /** Coba lagi item yang gagal/bentrok (mis. setelah teknisi memperbaiki isiannya). */
   async retry(id: string): Promise<void> {
-    const item = (await this.store.list()).find((i) => i.id === id);
-    if (!item) return;
-    await this.store.put({ ...item, status: "pending", attempts: 0, nextAttemptAt: this.now(), lastError: null });
+    await this.exclusive(async () => {
+      const item = (await this.store.list()).find((i) => i.id === id);
+      if (!item || this.isSending(item)) return;
+      await this.store.put({ ...item, status: "pending", attempts: 0, nextAttemptAt: this.now(), lastError: null, sendingSince: null });
+    });
     this.opts.onChange?.();
   }
 
   /** Percobaan ulang SEKARANG untuk semua yang menunggu backoff (mis. tombol "Kirim sekarang"). */
   async retryAllNow(): Promise<void> {
-    for (const item of await this.store.list()) {
-      if (item.status === "pending" && item.nextAttemptAt > this.now()) await this.store.put({ ...item, nextAttemptAt: this.now() });
-    }
+    await this.exclusive(async () => {
+      for (const item of await this.store.list()) {
+        if (item.status === "pending" && item.nextAttemptAt > this.now() && !this.isSending(item)) await this.store.put({ ...item, nextAttemptAt: this.now() });
+      }
+    });
     this.opts.onChange?.();
   }
 

@@ -36,6 +36,13 @@
       "when": 1797232293999,
       "tag": "0004_router_tls_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797247680699,
+      "tag": "0005_router_live_mode",
+      "breakpoints": true
     }
   ]
 }

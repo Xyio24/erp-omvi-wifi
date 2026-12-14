@@ -1,0 +1,1 @@
+ALTER TABLE "network_devices" ADD COLUMN "live_mode" boolean DEFAULT false NOT NULL;

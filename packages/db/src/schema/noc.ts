@@ -21,6 +21,12 @@ export const networkDevices = pgTable("network_devices", {
   passwordEnc: text(),
   snmpCommunityEnc: text(),
   active: boolean().notNull().default(true),
+  /**
+   * Izin mode LIVE untuk router ini (bawaan mati). Perintah tulis baru benar-benar dikirim bila
+   * pengaturan global mikrotik.dryRun juga dimatikan; dry-run global selalu menang (kill switch).
+   * Hanya owner/super_admin yang boleh mengubahnya.
+   */
+  liveMode: boolean().notNull().default(false),
   notes: text(),
   ...timestamps,
 });

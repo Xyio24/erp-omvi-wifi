@@ -36,30 +36,40 @@ interface NavItem {
   visible?: (roles: readonly StaffRole[]) => boolean;
 }
 
+/** Filter visibilitas menu: owner & super admin selalu boleh (sama dengan requireRole di API). */
+const anyOf =
+  (...allowed: StaffRole[]) =>
+  (roles: readonly StaffRole[]) =>
+    roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
+
+// Urutan menu aktif: Dashboard, Pelanggan, Lead, Topologi, Peta, Pesan WhatsApp, Template Pesan, Pegawai, Pengaturan.
 const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Utama",
-    items: [
-      { to: "/", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/map", label: "Peta Jaringan", icon: MapIcon },
-      { to: "/topology", label: "Topologi FTTH", icon: Network },
-    ],
+    items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }],
   },
   {
     section: "Operasional",
     items: [
-      { to: "/customers", label: "Pelanggan", icon: Users },
+      { to: "/customers", label: "Pelanggan", icon: Users, visible: anyOf("admin", "kasir", "noc", "teknisi") },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
       { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },
+    ],
+  },
+  {
+    section: "Jaringan",
+    items: [
+      { to: "/topology", label: "Topologi FTTH", icon: Network },
+      { to: "/map", label: "Peta Jaringan", icon: MapIcon },
       { to: "/noc", label: "NOC", icon: RadioTower, soon: "Fase 5" },
     ],
   },
   {
     section: "Sistem",
     items: [
-      { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle },
+      { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
       { to: "/settings", label: "Pengaturan", icon: Settings },

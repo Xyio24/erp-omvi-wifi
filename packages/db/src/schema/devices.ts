@@ -1,4 +1,4 @@
-import { date, integer, pgEnum, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { date, integer, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { id, timestamps } from "./_common";
 import { staff } from "./system";
 
@@ -32,7 +32,9 @@ export const onuDevices = pgTable("onu_devices", {
   status: onuStatus().notNull().default("stock"),
   receivedAt: date({ mode: "string" }),
   issuedAt: date({ mode: "string" }),
+  /** QC terakhir: pegawai, waktu, label hasil (mis. "OK") & catatan. */
   qcStaffId: uuid().references(() => staff.id, { onDelete: "set null" }),
+  qcAt: timestamp({ withTimezone: true }),
   qcLabel: text(),
   qcNote: text(),
   notes: text(),

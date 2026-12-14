@@ -10,6 +10,7 @@ export * from "./phone";
 export * from "./assets";
 export * from "./coordinates";
 export * from "./geo";
+export * from "./cables";
 export * from "./template";
 export * from "./message-templates";
 export * from "./file-type";

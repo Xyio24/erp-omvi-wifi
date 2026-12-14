@@ -82,6 +82,6 @@ export const pppoeRotations = pgTable(
     index().on(t.subscriptionId, t.createdAt),
     uniqueIndex("pppoe_rotations_open_per_subscription")
       .on(t.subscriptionId)
-      .where(sql`${t.status} in ('pending', 'onu_done', 'failed')`),
+      .where(sql`${t.status} in ('pending', 'onu_done', 'failed', 'onu_unsure')`),
   ],
 );

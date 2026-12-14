@@ -1,0 +1,2 @@
+DROP INDEX "pppoe_rotations_open_per_subscription";--> statement-breakpoint
+CREATE UNIQUE INDEX "pppoe_rotations_open_per_subscription" ON "pppoe_rotations" USING btree ("subscription_id") WHERE "pppoe_rotations"."status" in ('pending', 'onu_done', 'failed', 'onu_unsure');

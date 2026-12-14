@@ -105,8 +105,14 @@ export const PPPOE_ROTATION_STATUSES = [
   "onu_done",
   /** ONU dan router sudah; password baru menjadi password aktif. */
   "completed",
-  /** Gagal di langkah ONU: ONU dan router masih memakai password lama. Bisa diulang. */
+  /** Gagal di langkah ONU SEBELUM ada perintah terkirim: ONU dan router masih memakai password lama. Bisa diulang atau dibatalkan. */
   "failed",
+  /**
+   * Perintah ke ONU sudah (sebagian) terkirim tetapi hasilnya tidak terverifikasi (verifikasi gagal, koneksi putus,
+   * atau proses terhenti): ONU MUNGKIN sudah memakai password baru. Password baru harus tetap tersimpan; hanya bisa
+   * diulang dengan password yang sama, tidak boleh dibatalkan.
+   */
+  "onu_unsure",
   /** Dry-run: rantai hanya disimulasikan dan dicatat, tidak ada perangkat yang diubah. */
   "simulated",
   /** Dibatalkan sebelum ONU diubah. */
@@ -119,18 +125,19 @@ export const PPPOE_ROTATION_STATUS_LABELS: Record<PppoeRotationStatus, string> =
   onu_done: "ONU sudah, router belum",
   completed: "Selesai",
   failed: "Gagal di ONU (router belum diubah, bisa diulang)",
+  onu_unsure: "Hasil di ONU tidak pasti (router belum diubah; periksa lalu ulangi)",
   simulated: "Simulasi (dry-run)",
   cancelled: "Dibatalkan",
 };
 
 /** Rotasi yang masih terbuka: hanya satu per layanan. */
-export const OPEN_ROTATION_STATUSES: readonly PppoeRotationStatus[] = ["pending", "onu_done", "failed"];
+export const OPEN_ROTATION_STATUSES: readonly PppoeRotationStatus[] = ["pending", "onu_done", "failed", "onu_unsure"];
 
 export type RotationRetryStep = "onu" | "router" | null;
 
-/** Langkah yang diulang saat tombol "Ulangi": ONU (pending/failed) atau router (onu_done). */
+/** Langkah yang diulang saat tombol "Ulangi": ONU (pending/failed/onu_unsure) atau router (onu_done). */
 export function rotationRetryStep(status: PppoeRotationStatus): RotationRetryStep {
-  if (status === "pending" || status === "failed") return "onu";
+  if (status === "pending" || status === "failed" || status === "onu_unsure") return "onu";
   if (status === "onu_done") return "router";
   return null;
 }
@@ -160,4 +167,18 @@ export function rotationEligibility(sub: {
 /** Teks konfirmasi yang harus diketik untuk menghapus ONU dari OLT (kode pelanggan, tanpa beda huruf besar/kecil). */
 export function removalConfirmationMatches(typed: string, customerCode: string): boolean {
   return typed.trim().toUpperCase() === customerCode.trim().toUpperCase() && customerCode.trim() !== "";
+}
+
+/**
+ * Rotasi boleh dibatalkan hanya bila JELAS belum ada perintah yang sampai ke ONU. "onu_unsure" dan "onu_done"
+ * tidak boleh: ONU mungkin/sudah memakai password baru, jadi password baru harus tetap tersimpan.
+ */
+export function canCancelRotation(status: PppoeRotationStatus): boolean {
+  return status === "pending" || status === "failed";
+}
+
+/** Bandingkan SN ONU (tanpa beda huruf besar/kecil dan spasi). */
+export function sameOnuSn(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  return a.trim().toUpperCase() === b.trim().toUpperCase();
 }

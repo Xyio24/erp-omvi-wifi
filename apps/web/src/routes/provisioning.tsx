@@ -154,8 +154,8 @@ function RotationTab({ canReveal }: { canReveal: boolean }) {
                       {r.rotationError && <p className="mt-0.5 max-w-xs truncate text-xs text-red-600" title={r.rotationError}>{r.rotationError}</p>}
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <Button size="sm" variant={r.rotationStatus === "onu_done" || r.rotationStatus === "failed" ? "danger" : "outline"} disabled={!r.onuIndex} onClick={() => setTarget(r)}>
-                        {r.rotationStatus === "onu_done" || r.rotationStatus === "failed" ? <><RefreshCw className="size-3.5" /> Tangani</> : <><KeyRound className="size-3.5" /> Rotasi</>}
+                      <Button size="sm" variant={["onu_done", "failed", "onu_unsure"].includes(r.rotationStatus ?? "") ? "danger" : "outline"} disabled={!r.onuIndex} onClick={() => setTarget(r)}>
+                        {["onu_done", "failed", "onu_unsure"].includes(r.rotationStatus ?? "") ? <><RefreshCw className="size-3.5" /> Tangani</> : <><KeyRound className="size-3.5" /> Rotasi</>}
                       </Button>
                     </td>
                   </tr>

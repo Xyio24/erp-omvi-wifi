@@ -16,7 +16,7 @@ import { ModeBanner, ProvisionFlow } from "./provision-flow";
 import { ModeBadge, RunDialog, RunStatusBadge } from "./run-view";
 
 export function RotationBadge({ rotation }: { rotation: Pick<Rotation, "status"> }) {
-  const tone = rotation.status === "completed" ? "green" : rotation.status === "onu_done" ? "red" : rotation.status === "failed" ? "red" : rotation.status === "simulated" ? "amber" : "slate";
+  const tone = rotation.status === "completed" ? "green" : rotation.status === "onu_done" ? "red" : rotation.status === "onu_unsure" ? "red" : rotation.status === "failed" ? "red" : rotation.status === "simulated" ? "amber" : "slate";
   return <Badge tone={tone}>{PPPOE_ROTATION_STATUS_LABELS[rotation.status]}</Badge>;
 }
 
@@ -88,6 +88,7 @@ export function OnuRemotePanel({
             <b>Rotasi password PPPoE</b> <RotationBadge rotation={rotation} />
           </div>
           {rotation.status === "onu_done" && <p className="mt-1">ONU sudah memakai password baru, router belum. Pelanggan bisa offline sampai langkah router selesai.</p>}
+          {rotation.status === "onu_unsure" && <p className="mt-1">Perintah sudah terkirim ke ONU tetapi hasilnya tidak terverifikasi, jadi ONU mungkin sudah memakai password baru. Periksa ONU, lalu ulangi langkah ONU (password yang sama). Rotasi ini tidak bisa dibatalkan.</p>}
           {rotation.error && <p className="mt-1 text-xs">{rotation.error}</p>}
           <div className="mt-2 flex flex-wrap gap-2">
             {step && (

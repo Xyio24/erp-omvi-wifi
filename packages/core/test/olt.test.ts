@@ -10,6 +10,9 @@ import {
   resolveRotationMode,
   rotationEligibility,
   rotationRetryStep,
+  canCancelRotation,
+  sameOnuSn,
+  OPEN_ROTATION_STATUSES,
 } from "../src";
 
 describe("resolveOltMode (kill switch menang atas saklar per OLT)", () => {
@@ -59,8 +62,21 @@ describe("rotasi password PPPoE", () => {
   it("langkah ulang: ONU untuk pending/failed, router untuk onu_done, tidak ada untuk status akhir", () => {
     expect(rotationRetryStep("pending")).toBe("onu");
     expect(rotationRetryStep("failed")).toBe("onu");
+    expect(rotationRetryStep("onu_unsure")).toBe("onu");
     expect(rotationRetryStep("onu_done")).toBe("router");
     for (const s of ["completed", "simulated", "cancelled"] as const) expect(rotationRetryStep(s)).toBeNull();
+  });
+  it("pembatalan hanya bila pasti belum ada yang terkirim ke ONU; onu_unsure/onu_done tetap terbuka", () => {
+    expect(canCancelRotation("pending")).toBe(true);
+    expect(canCancelRotation("failed")).toBe(true);
+    for (const s of ["onu_unsure", "onu_done", "completed", "simulated", "cancelled"] as const) expect(canCancelRotation(s), s).toBe(false);
+    expect(OPEN_ROTATION_STATUSES).toContain("onu_unsure");
+  });
+  it("SN ONU dibandingkan tanpa beda huruf besar/kecil; kosong tidak pernah cocok", () => {
+    expect(sameOnuSn("zteg00000001", " ZTEG00000001 ")).toBe(true);
+    expect(sameOnuSn("ZTEG00000001", "ZTEG00000002")).toBe(false);
+    expect(sameOnuSn(null, null)).toBe(false);
+    expect(sameOnuSn("", "")).toBe(false);
   });
   it("rotasi nyata hanya bila OLT dan router sama-sama live", () => {
     expect(resolveRotationMode("live", "live").mode).toBe("live");

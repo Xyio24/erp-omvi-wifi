@@ -28,7 +28,7 @@ services:
 
   valkey:
     # Antrean job BullMQ (billing harian, isolir, outbox WA, poller NOC)
-    image: valkey/valkey:8-alpine
+    image: valkey/valkey:9-alpine
     restart: unless-stopped
     # BullMQ mensyaratkan noeviction
     command: ["valkey-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]

@@ -64,6 +64,20 @@
       "when": 1797249697913,
       "tag": "0008_payments_cashier",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797249985771,
+      "tag": "0009_keputusan_owner",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797249987828,
+      "tag": "0010_settings_keputusan_owner",
+      "breakpoints": true
     }
   ]
 }

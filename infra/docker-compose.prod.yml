@@ -253,6 +253,13 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: ${CADDY_MEM_LIMIT:-256m}
+    healthcheck:
+      # Situs internal :2080 di Caddyfile (hanya 127.0.0.1 di dalam container)
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     depends_on:
       api:
         condition: service_started

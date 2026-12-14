@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  networkActionForStatusChange,
   DEFAULT_MIKROTIK_SETTINGS,
   desiredSecretState,
   NETWORK_ACTION_KINDS,
@@ -53,6 +54,25 @@ describe("networkActionApplicability (saat job dijalankan)", () => {
     expect(allowed("sync_secret")).toEqual(["active", "isolated", "suspended"]);
     expect(allowed("disable_secret")).toEqual(["suspended", "terminated"]);
     expect(allowed("kick_session")).toEqual([...SUBSCRIPTION_STATUSES]);
+  });
+});
+
+describe("networkActionForStatusChange (ubah status manual di ERP)", () => {
+  it("isolir & buka isolir menjalankan aksi router", () => {
+    expect(networkActionForStatusChange("active", "isolated")).toBe("isolate");
+    expect(networkActionForStatusChange("isolated", "active")).toBe("restore");
+  });
+  it("aktif kembali dari ditangguhkan / menunggu pasang menyinkronkan secret", () => {
+    expect(networkActionForStatusChange("suspended", "active")).toBe("sync_secret");
+    expect(networkActionForStatusChange("pending_install", "active")).toBe("sync_secret");
+  });
+  it("ditangguhkan / berhenti menonaktifkan secret, kecuali belum pernah dipasang", () => {
+    expect(networkActionForStatusChange("active", "suspended")).toBe("disable_secret");
+    expect(networkActionForStatusChange("isolated", "terminated")).toBe("disable_secret");
+    expect(networkActionForStatusChange("pending_install", "terminated")).toBeNull();
+  });
+  it("status sama tidak memicu aksi", () => {
+    expect(networkActionForStatusChange("active", "active")).toBeNull();
   });
 });
 

@@ -132,6 +132,24 @@ export function networkActionApplicability(action: NetworkJobAction, status: Sub
   }
 }
 
+/**
+ * Aksi router setelah status layanan diubah manual di ERP (PATCH /api/subscriptions/:id), dipanggil
+ * SETELAH commit lewat enqueueNetworkAction (keputusan owner 14 Des 2026: isolir/buka isolir manual
+ * ikut menjalankan aksi di router; dry-run sampai mode live diaktifkan):
+ * - menjadi isolir                       -> isolate
+ * - isolir -> aktif                      -> restore
+ * - ditangguhkan / menunggu pasang -> aktif -> sync_secret (secret dibuat/diaktifkan lagi)
+ * - menjadi ditangguhkan / berhenti      -> disable_secret
+ * Selain itu (status tidak berubah, dsb.) null.
+ */
+export function networkActionForStatusChange(from: SubscriptionStatus, to: SubscriptionStatus): NetworkActionKind | null {
+  if (from === to) return null;
+  if (to === "isolated") return "isolate";
+  if (to === "active") return from === "isolated" ? "restore" : "sync_secret";
+  if (to === "suspended" || to === "terminated") return from === "pending_install" ? null : "disable_secret";
+  return null;
+}
+
 export interface ManualActionPlan {
   /** Status ERP yang ikut diubah sebelum aksi diantrekan (isolir sekarang / buka isolir). */
   statusChangeTo: "isolated" | "active" | null;

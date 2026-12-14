@@ -1,0 +1,3 @@
+# Temuan gitleaks yang sudah diperiksa: nilai uji fiktif, bukan rahasia (format: commit:file:rule:line).
+# Password PPPoE contoh di tes API aksi jaringan (gelombang 2).
+9c9a8b4212706252b8377d0ea79322c12d2f874f273a89ef956084402ee36d72:apps/api/test/network.test.ts:generic-api-key:497

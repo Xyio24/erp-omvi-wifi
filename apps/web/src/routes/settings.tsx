@@ -97,6 +97,17 @@ const SECTIONS: Section[] = [
     ],
   },
   {
+    key: "commissions",
+    title: "Fee & cashback",
+    description: "Nominal bawaan (rupiah). 0 = belum diisi: fee belum dicatat otomatis. Fee PSB dibagi rata ke teknisi yang bertugas.",
+    defaults: { psbFeePerInstall: 0, aeFeePerClosing: 0, defaultCashback: 0 },
+    fields: [
+      { name: "psbFeePerInstall", label: "Fee PSB per pemasangan (total)", type: "number" },
+      { name: "aeFeePerClosing", label: "Fee AE/sales per closing", type: "number" },
+      { name: "defaultCashback", label: "Cashback pelanggan bawaan", type: "number" },
+    ],
+  },
+  {
     key: "whatsapp",
     title: "WhatsApp (WAHA)",
     fields: [

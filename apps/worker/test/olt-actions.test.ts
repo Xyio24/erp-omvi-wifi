@@ -350,7 +350,7 @@ describe("provisioning", () => {
     expect(sub).toMatchObject({ onuIndex: 5, ponPortId: f.pon.id });
     const [wo] = await db.select().from(workOrders).where(eq(workOrders.id, f.wo.id));
     const submission = wo!.submission as { stage1: Record<string, unknown>; stage2: Record<string, unknown> };
-    expect(submission.stage1).toMatchObject({ note: "teknisi", oltPonCode: "1.1.1", ontSn: NEW_SN, onuIndex: 5 });
+    expect(submission.stage1).toMatchObject({ note: "teknisi", oltPonCode: "1.1.1", ontSn: NEW_SN, onuIndex: 5, oltProvisioned: true });
     expect(typeof submission.stage2.onuRxDbm).toBe("number");
     const readings = await db.select().from(powerReadings).where(eq(powerReadings.nodeId, f.sub.id));
     expect(readings.map((r) => r.kind).sort()).toEqual(["olt_rx", "onu_rx", "onu_tx"]);

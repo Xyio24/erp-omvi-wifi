@@ -33,6 +33,8 @@ import {
   resolveNetworkMode,
   resolveOltMode,
   resolveRotationMode,
+  WO_DBM_MAX,
+  WO_DBM_MIN,
   type NetworkJobData,
   type OltAction,
   type OltMode,
@@ -434,14 +436,17 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
           const submission = (wo.submission ?? {}) as Record<string, unknown>;
           const stage1 = (submission.stage1 ?? {}) as Record<string, unknown>;
           const stage2 = (submission.stage2 ?? {}) as Record<string, unknown>;
+          // Hanya nilai yang lolos skema isian WO (rentang dBm wajar) supaya checklist validasi tetap sah
+          const woDbm = (v: number | null) => (v !== null && v >= WO_DBM_MIN && v <= WO_DBM_MAX ? v : null);
           const next = {
             ...submission,
-            stage1: { ...stage1, oltPonCode: params.ponCode, ontSn: params.sn, onuIndex: params.onuIndex },
+            // oltProvisioned mengunci isian ini dari simpanan teknisi (mergeWoSubmission di @omvi/core)
+            stage1: { ...stage1, oltPonCode: params.ponCode, ontSn: params.sn, onuIndex: params.onuIndex, oltProvisioned: true },
             // Redaman dari OLT mengisi tahap 2 hanya bila teknisi belum mengisinya
             stage2: {
               ...stage2,
-              ...(stage2.onuRxDbm == null && onuRx !== null ? { onuRxDbm: onuRx } : {}),
-              ...(stage2.onuTxDbm == null && onuTx !== null ? { onuTxDbm: onuTx } : {}),
+              ...(stage2.onuRxDbm == null && woDbm(onuRx) !== null ? { onuRxDbm: woDbm(onuRx) } : {}),
+              ...(stage2.onuTxDbm == null && woDbm(onuTx) !== null ? { onuTxDbm: woDbm(onuTx) } : {}),
             },
           };
           await tx.update(workOrders).set({ submission: next }).where(eq(workOrders.id, run.workOrderId));

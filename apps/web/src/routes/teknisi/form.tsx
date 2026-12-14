@@ -2,7 +2,7 @@
  * Form hasil kerja teknisi, bertahap per jenis WO (langkah dari pwa/steps.ts, isian dari SPECS di submission-form).
  * Draf disimpan terus-menerus ke IndexedDB; "Simpan ke server" dan "Kirim hasil" masuk antrean (jalan juga tanpa sinyal).
  */
-import { WO_SUBMISSION_SCHEMAS, woChecklist } from "@omvi/core";
+import { isOltProvisioned, WO_OLT_PROVISIONED_KEYS, WO_SUBMISSION_SCHEMAS, woChecklist } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, CircleDashed, Save, Send, Play, TriangleAlert } from "lucide-react";
@@ -35,6 +35,9 @@ import { BIG_INPUT, BIG_OUTLINE, BIG_PRIMARY, Notice, Section } from "./ui";
 
 /** ID sementara agar foto lokal lolos validasi UUID saat memeriksa isian di layar. */
 const PLACEHOLDER_UUID = "00000000-0000-4000-8000-000000000000";
+
+/** Isian tahap 1 yang diisi provisioning OLT (hanya tampil, server juga menolak penimpaannya). */
+const PROVISIONED_PATHS: readonly string[] = WO_OLT_PROVISIONED_KEYS.map((k) => `stage1.${k}`);
 
 export function WoFormPage({ woId }: { woId: string }) {
   const q = useQuery(tekWoQuery(woId));
@@ -71,8 +74,14 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   );
   const initial = useMemo(() => initialDraft(wo.type, wo.submission), [wo.type, wo.submission]);
   const pick = pickDraftSource(record ?? undefined, wo.updatedAt);
+  // PSB yang sudah diprovisioning lewat OLT: PON, SN & nomor ONU selalu dari server (draf lama tidak menimpanya)
+  const provisioned = isOltProvisioned(wo.submission);
+  const lockedFromServer = useMemo(
+    () => (provisioned ? Object.fromEntries(Object.entries(initial).filter(([p]) => PROVISIONED_PATHS.includes(p))) : {}),
+    [provisioned, initial],
+  );
 
-  const [draft, setDraft] = useState<Draft>(() => (record ? { ...initial, ...(record.values as Draft) } : initial));
+  const [draft, setDraft] = useState<Draft>(() => (record ? { ...initial, ...(record.values as Draft), ...lockedFromServer } : initial));
   const [step, setStep] = useState(() => Math.min(record?.step ?? 0, steps.length));
   const [serverChanged, setServerChanged] = useState(pick.serverChanged);
   const reviewIndex = steps.length;
@@ -162,6 +171,15 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   function renderField(s: Spec) {
     const v = draft[s.path]!;
     const err = errorFor(s.path);
+    if (provisioned && PROVISIONED_PATHS.includes(s.path)) {
+      return (
+        <div key={s.path} className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+          <div className="text-sm font-semibold text-slate-800">{s.label}</div>
+          <div className="mt-0.5 font-mono text-base text-slate-900">{typeof v === "string" && v ? v : "—"}</div>
+          <p className="mt-1 text-xs text-emerald-800">Diisi otomatis dari provisioning OLT; tidak bisa diubah di sini.</p>
+        </div>
+      );
+    }
     if (s.kind === "bool") {
       return (
         <div key={s.path} className="rounded-xl border border-slate-200 p-3">

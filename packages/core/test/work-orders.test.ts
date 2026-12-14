@@ -11,6 +11,7 @@ import {
   isFinalWoStatus,
   isWoEditable,
   isWoSubmissionComplete,
+  isOltProvisioned,
   locationVariables,
   mergeWoSubmission,
   parseWoCode,
@@ -240,6 +241,23 @@ describe("skema submission", () => {
       actionTaken: "a",
     });
     expect(mergeWoSubmission("gangguan", null, undefined)).toEqual({});
+  });
+
+  it("hasil provisioning OLT di tahap 1 dikunci dari simpanan teknisi; penandanya tidak bisa dikirim teknisi", () => {
+    const provisioned = { stage1: { oltPonCode: "1.1.2", ontSn: "ZTEG00000002", onuIndex: 5, oltProvisioned: true }, stage2: { onuRxDbm: -19 } };
+    expect(isOltProvisioned(provisioned)).toBe(true);
+    expect(isOltProvisioned({ stage1: { ontSn: "ZTEG00000002" } })).toBe(false);
+    expect(isOltProvisioned(null)).toBe(false);
+    const merged = mergeWoSubmission("psb", provisioned, {
+      stage1: { oltPonCode: null, ontSn: "ZTEG00000009", onuIndex: 9, ontModelId: U(3), oltProvisioned: false },
+      stage2: { onuRxDbm: -21 },
+    });
+    expect(merged.stage1).toEqual({ oltPonCode: "1.1.2", ontSn: "ZTEG00000002", onuIndex: 5, oltProvisioned: true, ontModelId: U(3) });
+    expect(merged.stage2).toEqual({ onuRxDbm: -21 });
+    // Belum diprovisioning: teknisi bebas mengisi, tapi tidak bisa memasang penanda sendiri
+    const manual = mergeWoSubmission("psb", {}, { stage1: { ontSn: "ZTEG00000003", oltProvisioned: true } });
+    expect(manual.stage1).toEqual({ ontSn: "ZTEG00000003" });
+    expect(isOltProvisioned(manual)).toBe(false);
   });
 
   it("rujukan submission untuk dicek API", () => {

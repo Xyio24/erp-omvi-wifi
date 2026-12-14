@@ -179,6 +179,8 @@ const installStage1 = z.object({
   ontSn: gponSnSchema.nullish(),
   ontModelId: z.uuid("ID model ONT tidak valid").nullish(),
   onuIndex: z.number().int().min(1, "Nomor ONU 1–128").max(128, "Nomor ONU 1–128").nullish(),
+  /** true = PON, SN & nomor ONU diisi otomatis oleh provisioning OLT (apps/worker olt-actions); isian itu dikunci. */
+  oltProvisioned: z.boolean().nullish(),
 });
 
 const installStage2 = z.object({
@@ -302,6 +304,16 @@ const SECTION_KEYS = ["stage1", "stage2", "final"] as const;
 type AnyRecord = Record<string, unknown>;
 const isRecord = (v: unknown): v is AnyRecord => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Isian tahap 1 yang dikunci setelah provisioning OLT berhasil (teknisi tidak bisa menimpanya). */
+export const WO_OLT_PROVISIONED_KEYS = ["oltPonCode", "ontSn", "onuIndex", "oltProvisioned"] as const;
+
+/** true bila tahap 1 PSB/pindah alamat sudah diisi oleh provisioning OLT. */
+export function isOltProvisioned(submission: unknown): boolean {
+  if (!isRecord(submission)) return false;
+  const stage1 = submission.stage1;
+  return isRecord(stage1) && stage1.oltProvisioned === true;
+}
+
 /**
  * Gabungkan simpanan sebagian ke submission yang sudah ada. Kunci yang tidak dikirim tetap;
  * untuk PSB/pindah alamat, isian di dalam stage1/stage2/final digabung per kunci juga.
@@ -313,7 +325,10 @@ export function mergeWoSubmission(type: WoType, base: unknown, patch: unknown): 
     if (v === undefined) continue;
     if (WO_STAGED_TYPES.includes(type) && (SECTION_KEYS as readonly string[]).includes(k) && isRecord(v)) {
       const cur = out[k];
-      out[k] = { ...(isRecord(cur) ? cur : {}), ...Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) };
+      // Hasil provisioning OLT tidak bisa ditimpa simpanan teknisi (mis. draf offline yang lebih lama);
+      // penanda oltProvisioned hanya ditulis worker provisioning, tidak pernah dari simpanan.
+      const locked: readonly string[] = k !== "stage1" ? [] : isOltProvisioned(base) ? WO_OLT_PROVISIONED_KEYS : ["oltProvisioned"];
+      out[k] = { ...(isRecord(cur) ? cur : {}), ...Object.fromEntries(Object.entries(v).filter(([key, x]) => x !== undefined && !locked.includes(key))) };
     } else {
       out[k] = v;
     }

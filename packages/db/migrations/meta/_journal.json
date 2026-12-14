@@ -57,6 +57,13 @@
       "when": 1797249626742,
       "tag": "0007_router_mikrotik",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797249697913,
+      "tag": "0008_payments_cashier",
+      "breakpoints": true
     }
   ]
 }

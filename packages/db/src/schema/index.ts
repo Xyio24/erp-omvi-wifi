@@ -9,3 +9,4 @@ export * from "./billing";
 export * from "./inventory";
 export * from "./messaging";
 export * from "./noc";
+export * from "./helpdesk";

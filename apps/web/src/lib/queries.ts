@@ -46,6 +46,11 @@ import type {
   Settings,
   StaffMember,
   SystemStatus,
+  TicketBoard,
+  TicketDetail,
+  TicketList,
+  TicketOptions,
+  TicketSummary,
   TemplateVariable,
   WaTarget,
   WhatsappStatus,
@@ -425,3 +430,61 @@ function rangeQuery(hours: number): string {
   const from = new Date(to.getTime() - hours * 3_600_000);
   return `from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`;
 }
+
+// ---------------------------------------------------------------------------
+// Helpdesk / tiket
+// ---------------------------------------------------------------------------
+
+/** Filter daftar/papan tiket (sama dengan query string GET /api/tickets). */
+export interface TicketQueryFilters {
+  status?: string;
+  priority?: string;
+  category?: string;
+  assigneeId?: string;
+  customerId?: string;
+  workOrderId?: string;
+  mine?: "1";
+  unassigned?: "1";
+  breached?: "1";
+  q?: string;
+  sort?: "newest" | "sla";
+  page?: number;
+  pageSize?: number;
+}
+
+export const ticketListQuery = (filters: TicketQueryFilters, enabled = true) =>
+  queryOptions({
+    queryKey: ["tickets", "list", filters],
+    queryFn: () => api<TicketList>(`/tickets${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+export const ticketBoardQuery = (filters: Omit<TicketQueryFilters, "page" | "pageSize" | "sort">) =>
+  queryOptions({
+    queryKey: ["tickets", "board", filters],
+    queryFn: () => api<TicketBoard>(`/tickets/board${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+  });
+export const ticketDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["tickets", "detail", id],
+    queryFn: () => api<TicketDetail>(`/tickets/${id}`),
+    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) && count < 2,
+  });
+export const ticketOptionsQuery = queryOptions({
+  queryKey: ["tickets", "options"],
+  queryFn: () => api<TicketOptions>("/tickets/options"),
+  staleTime: 60_000,
+});
+/** Lencana menu Tiket & dashboard: tiket berjalan / terlambat; disegarkan berkala. */
+export const ticketSummaryQuery = (enabled = true) =>
+  queryOptions({
+    queryKey: ["tickets", "summary"],
+    queryFn: () => api<TicketSummary>("/tickets/summary"),
+    refetchInterval: 60_000,
+    enabled,
+    retry: false,
+  });
+
+/** Setelah tiket berubah: tiket, WO (tiket bisa membuat WO), pelanggan & pesan WA. */
+export const TICKET_KEYS: QueryKey[] = [["tickets"], ["work-orders"], ["customers"], ["messages"]];

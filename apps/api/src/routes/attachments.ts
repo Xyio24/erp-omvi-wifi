@@ -43,6 +43,7 @@ import {
   subscriptions,
   user as userTable,
   workOrderAssignees,
+  tickets,
   workOrders,
   type DbOrTx,
 } from "@omvi/db";
@@ -77,6 +78,7 @@ const OWNER_TABLES = {
   work_order: workOrders,
   lead: leads,
   cash_transaction: cashTransactions,
+  ticket: tickets,
 } as const satisfies Record<AttachmentOwnerType, unknown>;
 
 /** Status WO yang masih boleh menerima unggahan lampiran dari teknisi. */

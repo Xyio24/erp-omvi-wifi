@@ -1,5 +1,20 @@
 /** Bentuk respons API (dicerminkan dari apps/api). */
-import type { LeadAccess, LeadSource, LeadStatus, WoAvailableActions, WoChecklistItem, WoPriority, WoStatus, WoType } from "@omvi/core";
+import type {
+  LeadAccess,
+  LeadSource,
+  LeadStatus,
+  TicketCategory,
+  TicketChannel,
+  TicketEventKind,
+  TicketPriority,
+  TicketStatus,
+  TicketVisibility,
+  WoAvailableActions,
+  WoChecklistItem,
+  WoPriority,
+  WoStatus,
+  WoType,
+} from "@omvi/core";
 
 export type { LeadAccess, LeadSource, LeadStatus };
 
@@ -1377,4 +1392,125 @@ export interface LiveTrafficPoint {
   online: boolean;
   ipAddress: string | null;
   source: "live" | "stored";
+}
+
+// ---------------------------------------------------------------------------
+// Helpdesk / tiket
+// ---------------------------------------------------------------------------
+
+export interface TicketSlaInfo {
+  slaBreached: boolean;
+  sla: { tone: "ok" | "warn" | "breach" | "none"; label: string };
+}
+
+export interface TicketListItem extends TicketSlaInfo {
+  id: string;
+  code: string;
+  channel: TicketChannel;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  subject: string;
+  customerId: string | null;
+  customerCode: string | null;
+  customerName: string | null;
+  subscriptionId: string | null;
+  assigneeStaffId: string | null;
+  assigneeName: string | null;
+  workOrderId: string | null;
+  slaDueAt: string;
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TicketList {
+  items: TicketListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  counts: Record<TicketStatus, number>;
+}
+
+export interface TicketBoard {
+  limit: number;
+  columns: { status: TicketStatus; total: number; items: TicketListItem[] }[];
+}
+
+export interface TicketSummary {
+  open: number;
+  breached: number;
+  unassigned: number;
+  mine: number;
+}
+
+export interface TicketOptions {
+  handlers: { id: string; name: string }[];
+  slaHours: Record<TicketPriority, number>;
+}
+
+export interface TicketEvent {
+  id: number;
+  kind: TicketEventKind;
+  visibility: TicketVisibility;
+  body: string | null;
+  fromStatus: TicketStatus | null;
+  toStatus: TicketStatus | null;
+  workOrderId: string | null;
+  workOrderCode: string | null;
+  meta: Record<string, unknown> | null;
+  actorName: string | null;
+  at: string;
+}
+
+export interface TicketNotify {
+  ticketId: string;
+  ok: boolean;
+  text?: string;
+  waMeLink?: string | null;
+  error?: string;
+}
+
+export interface TicketDetail extends TicketSlaInfo {
+  id: string;
+  code: string;
+  channel: TicketChannel;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  subject: string;
+  description: string | null;
+  customerId: string | null;
+  subscriptionId: string | null;
+  assigneeStaffId: string | null;
+  workOrderId: string | null;
+  slaStartedAt: string;
+  slaDueAt: string;
+  firstResponseAt: string | null;
+  resolvedAt: string | null;
+  closedAt: string | null;
+  resolution: string | null;
+  cancelReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdByName: string | null;
+  customer: { id: string; code: string; name: string; phone: string | null; address: string | null } | null;
+  subscription: { id: string; status: string; pppoeUsername: string; packageName: string | null; odpCode: string | null; portNo: number | null } | null;
+  workOrder: { id: string; code: string; status: WoStatus; type: WoType; title: string } | null;
+  assignee: { id: string; name: string } | null;
+  events: TicketEvent[];
+  messages: OutboxMessage[];
+  actions: {
+    update: boolean;
+    assign: boolean;
+    comment: boolean;
+    transitions: TicketStatus[];
+    reopen: boolean;
+    createWorkOrder: boolean;
+  };
+  canViewAttachments: boolean;
+  /** Hanya pada respons POST (buat tiket / ubah status). */
+  notify?: TicketNotify | null;
+  dispatch?: WoDispatch | null;
 }

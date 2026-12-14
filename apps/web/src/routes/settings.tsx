@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
+import { HelpdeskSettingsCard } from "./tickets/settings-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
@@ -371,6 +372,7 @@ export function SettingsPage() {
             const value = settings.data[s.key] ?? s.defaults;
             return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null;
           })}
+          <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />
         </div>

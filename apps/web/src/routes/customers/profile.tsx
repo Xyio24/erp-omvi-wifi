@@ -1,5 +1,5 @@
 /** Profil pelanggan 360°: ringkasan, layanan, tagihan, perangkat, riwayat, lokasi. Tab aktif disimpan di URL. */
-import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, waMeLink } from "@omvi/core";
+import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, ticketPermissions, waMeLink } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ExternalLink, FileText, Map as MapIcon, MapPin, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
@@ -36,8 +36,9 @@ import { NetworkActionDialog } from "../network/action-dialog";
 import { BillingTab, DevicesTab, HistoryTab, ServicesTab, topologyPath, type SubscriptionAction } from "./profile-sections";
 import { NetworkTab } from "./network-tab";
 import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
+import { CustomerTicketsTab } from "../tickets/customer-tab";
 
-export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "riwayat", "lokasi"] as const;
+export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "tiket", "riwayat", "lokasi"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
 
 /** validateSearch untuk /customers/$customerId: hanya ?tab= yang dikenal. */
@@ -56,6 +57,7 @@ type DialogState =
 export function CustomerProfilePage({ customerId, tab: requestedTab }: { customerId: string; tab: ProfileTab }) {
   let tab = requestedTab;
   const perms = useCustomerPermissions();
+  const me = useQuery(meQuery);
   const navigate = useNavigate({ from: "/customers/$customerId" });
   const profile = useQuery({ ...customerQuery(customerId), enabled: perms.canRead });
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -89,6 +91,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   const data = profile.data;
   const c = data.customer;
   const main = data.subscriptions.find((s) => s.isMain) ?? null;
+  const canTickets = ticketPermissions(me.data?.roles ?? []).manage;
   const liveCount = data.subscriptions.filter((s) => s.status !== "terminated").length;
 
   // Sales membaca profil tanpa tagihan dan riwayat (server mengosongkan datanya: data.restricted)
@@ -99,6 +102,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
     { key: "perangkat", label: "Perangkat" },
     // Grafik NOC (redaman, traffic, status ONU): hanya untuk NOC, admin, super admin & owner
     ...(perms.canNetwork ? [{ key: "jaringan" as const, label: "Jaringan" }] : []),
+    ...(canTickets ? [{ key: "tiket" as const, label: "Tiket" }] : []),
     ...(data.restricted ? [] : [{ key: "riwayat" as const, label: "Riwayat" }]),
     { key: "lokasi", label: "Lokasi" },
   ];
@@ -147,6 +151,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
       {tab === "tagihan" && <BillingTab data={data} />}
       {tab === "perangkat" && <DevicesTab data={data} />}
       {tab === "jaringan" && <NetworkTab data={data} />}
+      {tab === "tiket" && <CustomerTicketsTab customerId={customerId} customerLabel={`${c.code} · ${c.name}`} />}
       {tab === "riwayat" && <HistoryTab data={data} />}
       {tab === "lokasi" && <LocationTab data={data} canWrite={perms.canWrite} onEdit={() => setDialog({ kind: "edit" })} />}
 

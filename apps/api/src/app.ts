@@ -27,6 +27,7 @@ import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
 import { systemRoutes } from "./routes/system";
+import { ticketRoutes } from "./routes/tickets";
 import { meRoutes, staffRoutes } from "./routes/staff";
 import { topologyRoutes } from "./routes/topology";
 import { waTargetRoutes } from "./routes/wa-targets";
@@ -87,7 +88,8 @@ const api = new Hono<AuthedEnv>()
   .route("/cashier", cashierRoutes)
   .route("/payments", paymentRoutes)
   .route("/noc", nocRoutes)
-  .route("/dashboard", dashboardRoutes);
+  .route("/dashboard", dashboardRoutes)
+  .route("/tickets", ticketRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

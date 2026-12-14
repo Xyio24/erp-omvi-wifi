@@ -28,3 +28,4 @@ export * from "./hotspot-ssid";
 export * from "./noc";
 export * from "./optical";
 export * from "./dashboard";
+export * from "./tickets";

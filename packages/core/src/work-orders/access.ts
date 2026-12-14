@@ -7,7 +7,7 @@
  * - teknisi: hanya WO yang ditugaskan ke data pegawainya; boleh mulai, simpan & kirim hasil.
  * - sales: hanya WO yang terhubung ke lead miliknya (baca saja).
  * - kasir: tidak punya akses.
- * Validasi (gelombang 3) belum tersedia di paket ini.
+ * Validasi (efek samping aktivasi, stok, kas): owner dan role di pengaturan work_orders.validatorRoles (lihat validation.ts).
  */
 import { isOpenWoStatus, isWoEditable, WO_TYPES, type WoStatus, type WoType } from "./status";
 
@@ -66,15 +66,15 @@ export interface WoAvailableActions {
   return: boolean;
   cancel: boolean;
   dispatch: boolean;
-  /** Validasi super admin dibangun di gelombang 3: selalu false di sini. */
-  validate: false;
+  /** Validasi super admin: hanya bila pengguna boleh memvalidasi (pengaturan work_orders.validatorRoles) dan WO menunggu validasi. */
+  validate: boolean;
 }
 
 /** Aksi yang boleh dilakukan pengguna pada WO ini (tombol di UI = hanya transisi yang sah). */
 export function woAvailableActions(
   p: WoPermissions,
   wo: { type: WoType; status: WoStatus },
-  ctx: { isAssignee: boolean },
+  ctx: { isAssignee: boolean; canValidate?: boolean },
 ): WoAvailableActions {
   const manage = p.manageTypes.includes(wo.type);
   const work = p.workAll || (p.workAssigned && ctx.isAssignee);
@@ -87,6 +87,6 @@ export function woAvailableActions(
     return: manage && wo.status === "submitted",
     cancel: manage && isOpenWoStatus(wo.status),
     dispatch: manage && (wo.status === "assigned" || wo.status === "in_progress"),
-    validate: false,
+    validate: Boolean(ctx.canValidate) && wo.status === "submitted",
   };
 }

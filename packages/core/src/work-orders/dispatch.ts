@@ -5,15 +5,18 @@
  */
 import { formatCoordinate, googleMapsLink, type LatLng } from "../coordinates";
 import type { WoType } from "./status";
+import type { WoValidatorRole } from "./validation";
 
 export interface WorkOrderSettings {
   /** Kunci grup tujuan (wa_targets.key) untuk grup teknisi. */
   technicianGroupKey: string;
   /** Kirim otomatis ke grup saat WO berstatus "Ditugaskan". */
   dispatchOnAssign: boolean;
+  /** Role (selain owner) yang boleh memvalidasi WO; bawaan hanya super admin. */
+  validatorRoles: WoValidatorRole[];
 }
 
-export const DEFAULT_WORK_ORDER_SETTINGS: WorkOrderSettings = { technicianGroupKey: "technician_group", dispatchOnAssign: true };
+export const DEFAULT_WORK_ORDER_SETTINGS: WorkOrderSettings = { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin"] };
 
 /** Template pesan per jenis WO; jenis lain memakai teks umum. */
 export function woDispatchTemplateKey(type: WoType): string {

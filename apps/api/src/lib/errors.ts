@@ -108,3 +108,17 @@ export function errorHandler(err: Error, c: Context) {
   console.error(err);
   return c.json({ error: "Terjadi kesalahan pada server" }, 500);
 }
+
+/** Pesan singkat untuk sebuah error (dipakai pencatatan riwayat, mis. validasi work order yang gagal). */
+export function describeError(err: unknown): string {
+  if (err instanceof HTTPException) return err.message || "Permintaan ditolak";
+  const pg = pgError(err);
+  if (pg?.code) {
+    const friendly = pg.constraint ? CONSTRAINT_MESSAGES[pg.constraint] : undefined;
+    if (friendly) return friendly;
+    if (pg.code === "23505") return "Data sudah ada (duplikat)";
+    if (pg.code === "23503" || pg.code === "23001") return "Data masih dipakai atau referensi tidak ditemukan";
+    if (pg.code === "23514") return "Nilai di luar batas yang diizinkan";
+  }
+  return "Terjadi kesalahan pada server";
+}

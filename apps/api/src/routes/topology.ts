@@ -25,6 +25,7 @@ import { findNearestOdps, listAvailableOdps } from "../lib/odp-queries";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, optionalText, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
+import { createOdpNode, createRkNode } from "../services/topology";
 import type { AuthedEnv } from "../types";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
@@ -273,23 +274,7 @@ export const topologyRoutes = new Hono<AuthedEnv>()
   // ----- RK -----
   .post("/rks", canEditTopology, v("json", RkInput), async (c) => {
     const input = c.req.valid("json");
-    const row = await db.transaction(async (tx) => {
-      const [area] = await tx
-        .select({ shortCode: areas.shortCode, ponCode: ponPorts.code })
-        .from(areas)
-        .leftJoin(ponPorts, eq(ponPorts.id, areas.ponPortId))
-        .where(eq(areas.id, input.areaId));
-      if (!area) throw new HTTPException(404, { message: "Area tidak ditemukan" });
-      if (!area.ponCode) throw new HTTPException(400, { message: "Area belum dihubungkan ke PON port OLT" });
-      const code = rule(() => buildRkCode(area.shortCode, area.ponCode!, input.rkNo));
-
-      const [created] = await tx.insert(rks).values({ ...input, code }).returning();
-      await tx
-        .insert(rkPorts)
-        .values(Array.from({ length: RK_PORT_COUNT }, (_, i) => ({ rkId: created!.id, portNo: i + 1 })));
-      await audit(c, tx, { action: "rk.create", entityType: "rk", entityId: created!.id, after: created });
-      return created!;
-    });
+    const row = await db.transaction(async (tx) => (await createRkNode(c, tx, input)).rk);
     return c.json(row, 201);
   })
   .patch("/rks/:id", canEditTopology, v("param", uuidParam), v("json", RkPatch), async (c) => {
@@ -319,24 +304,8 @@ export const topologyRoutes = new Hono<AuthedEnv>()
 
   // ----- ODP -----
   .post("/odps", canEditTopology, v("json", OdpInput), async (c) => {
-    const { rkId, rkPort, ...input } = c.req.valid("json");
-    const row = await db.transaction(async (tx) => {
-      const [rk] = await tx.select({ code: rks.code }).from(rks).where(eq(rks.id, rkId));
-      if (!rk) throw new HTTPException(404, { message: "RK tidak ditemukan" });
-      const [port] = await tx
-        .select({ id: rkPorts.id })
-        .from(rkPorts)
-        .where(and(eq(rkPorts.rkId, rkId), eq(rkPorts.portNo, rkPort)));
-      if (!port) throw new HTTPException(400, { message: `Port RK ${rkPort} tidak ada` });
-      const code = rule(() => buildOdpCode(rk.code, rkPort));
-
-      const [created] = await tx.insert(odps).values({ ...input, rkPortId: port.id, code }).returning();
-      await tx
-        .insert(odpPorts)
-        .values(Array.from({ length: ODP_PORT_COUNT }, (_, i) => ({ odpId: created!.id, portNo: i + 1 })));
-      await audit(c, tx, { action: "odp.create", entityType: "odp", entityId: created!.id, after: created });
-      return created!;
-    });
+    const input = c.req.valid("json");
+    const row = await db.transaction(async (tx) => (await createOdpNode(c, tx, input)).odp);
     return c.json(row, 201);
   })
   .patch("/odps/:id", canEditTopology, v("param", uuidParam), v("json", OdpPatch), async (c) => {

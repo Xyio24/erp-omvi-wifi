@@ -197,6 +197,8 @@ const firstPayment = z.object({
 });
 
 const installFinal = z.object({
+  /** Tanggal pemasangan (YYYY-MM-DD); kosong = tanggal validasi. Dipakai sebagai tanggal PSB & awal siklus tagihan. */
+  installDate: isoDate.nullish(),
   photoHouseIds: photoIds.optional(),
   photoModemIds: photoIds.optional(),
   photoSpeedtestIds: photoIds.optional(),

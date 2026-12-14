@@ -28,9 +28,10 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { authClient } from "../../lib/auth";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
+import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { RebootBanner } from "../system/reboot";
@@ -42,9 +43,11 @@ interface NavItem {
   icon: LucideIcon;
   soon?: string;
   /** Lencana jumlah di samping label ("tickets" = tiket berjalan, merah bila ada yang terlambat). */
-  badge?: "tickets";
+  counter?: "tickets";
   /** Tampilkan hanya bila role pengguna memenuhi syarat (bawaan: semua). */
   visible?: (roles: readonly StaffRole[]) => boolean;
+  /** Penanda kecil di ujung kanan menu (mis. jumlah yang menunggu). */
+  badge?: ReactNode;
 }
 
 /** Filter visibilitas menu: owner & super admin selalu boleh (sama dengan requireRole di API). */
@@ -67,7 +70,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/customers", label: "Pelanggan", icon: Users, visible: (roles) => canReadCustomers(roles) },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
-      { to: "/tickets", label: "Tiket", icon: LifeBuoy, badge: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
+      { to: "/work-orders/validation", label: "Menunggu Validasi", icon: ClipboardCheck, visible: anyOf("admin"), badge: <ValidationNavBadge /> },
+      { to: "/tickets", label: "Tiket", icon: LifeBuoy, counter: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
@@ -129,7 +133,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   >
                     <item.icon className="size-4" />
                     <span className="flex-1">{item.label}</span>
-                    {item.badge === "tickets" && tickets.data && tickets.data.open > 0 && (
+                    {item.counter === "tickets" && tickets.data && tickets.data.open > 0 && (
                       <span
                         className={cn(
                           "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
@@ -140,6 +144,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                         {tickets.data.open}
                       </span>
                     )}
+                    {item.badge}
                   </Link>
                 )}
               </li>

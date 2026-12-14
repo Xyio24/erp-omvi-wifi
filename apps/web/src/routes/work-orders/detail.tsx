@@ -15,11 +15,12 @@ import { WhatsAppBubble } from "../../components/whatsapp-text";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { WO_KEYS, woDetailQuery, useApiMutation } from "../../lib/queries";
-import type { OutboxMessage, WoDetail, WoDispatch } from "../../lib/types";
+import type { OutboxMessage, WoDetail, WoDispatch, WoValidationResult } from "../../lib/types";
 import { formatDate, formatDateTime, formatPhone } from "../../lib/utils";
 import { TechnicianPicker } from "./new";
 import { displayValue, WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
 import { SubmissionForm, SubmissionView } from "./submission-form";
+import { ValidationPanel, ValidationResultDialog } from "./validation-panel";
 
 /** Peringatan dispatch ke grup (grup belum diatur, template nonaktif, kirim otomatis mati). */
 function toastDispatch(d: WoDispatch | null | undefined) {
@@ -376,7 +377,7 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
 // Halaman
 // ---------------------------------------------------------------------------
 
-function WoDetailView({ wo }: { wo: WoDetail }) {
+function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoValidationResult) => void }) {
   const [dialog, setDialog] = useState<"assign" | "edit" | "return" | "cancel" | null>(null);
   const { actions } = wo;
 
@@ -436,13 +437,6 @@ function WoDetailView({ wo }: { wo: WoDetail }) {
               <RotateCcw className="size-4" /> Kembalikan untuk revisi
             </Button>
           )}
-          {wo.status === "submitted" && actions.return && (
-            <span title="Validasi super admin (aktivasi layanan, stok, kas) dibangun di gelombang 3">
-              <Button variant="primary" disabled>
-                <CheckCircle2 className="size-4" /> Validasi (segera)
-              </Button>
-            </span>
-          )}
           {actions.cancel && (
             <Button variant="outline" onClick={() => setDialog("cancel")}>
               <Ban className="size-4 text-red-600" /> Batalkan
@@ -463,6 +457,8 @@ function WoDetailView({ wo }: { wo: WoDetail }) {
               </CardContent>
             </Card>
           )}
+
+          {actions.validate && <ValidationPanel wo={wo} onValidated={onValidated} />}
 
           <Card>
             <CardHeader>
@@ -534,6 +530,8 @@ function WoDetailView({ wo }: { wo: WoDetail }) {
 
 export function WorkOrderDetailPage({ woId }: { woId: string }) {
   const wo = useQuery(woDetailQuery(woId));
+  // Hasil validasi dipegang di sini: WoDetailView dipasang ulang (key) saat status berubah
+  const [validation, setValidation] = useState<WoValidationResult | null>(null);
   if (wo.isPending) {
     return (
       <Page>
@@ -558,5 +556,10 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
     );
   }
   // key: isian form diisi ulang dari data terbaru setelah status/hasil berubah
-  return <WoDetailView key={`${wo.data.id}:${wo.data.updatedAt}:${wo.data.status}`} wo={wo.data} />;
+  return (
+    <>
+      <WoDetailView key={`${wo.data.id}:${wo.data.updatedAt}:${wo.data.status}`} wo={wo.data} onValidated={setValidation} />
+      {validation && <ValidationResultDialog result={validation} onClose={() => setValidation(null)} />}
+    </>
+  );
 }

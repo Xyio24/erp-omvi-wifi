@@ -2,6 +2,7 @@
  * Pengaturan sistem. Setiap kartu = satu kunci di tabel settings (divalidasi ulang di API).
  * Untuk menambah pengaturan baru: tambah skema di apps/api/src/routes/settings.ts + definisi SECTIONS di sini.
  */
+import { DEFAULT_COVERAGE_SETTINGS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Save } from "lucide-react";
 import { useState } from "react";
@@ -22,6 +23,8 @@ interface Section {
   title: string;
   description?: string;
   fields: FieldDef[];
+  /** Nilai bawaan bila kunci belum ada di database (pengaturan baru setelah update). */
+  defaults?: Record<string, unknown>;
 }
 
 const SECTIONS: Section[] = [
@@ -80,6 +83,16 @@ const SECTIONS: Section[] = [
       { name: "vlanProfile", label: "VLAN profile", type: "text" },
       { name: "tcontProfile", label: "T-CONT profile", type: "text" },
       { name: "ssidPrefix", label: "Awalan SSID", type: "text" },
+    ],
+  },
+  {
+    key: "coverage",
+    title: "Cek coverage lead",
+    description: "Rumah calon pelanggan dianggap ter-cover bila ada ODP aktif berport kosong dalam radius ini (jarak garis lurus).",
+    defaults: { ...DEFAULT_COVERAGE_SETTINGS },
+    fields: [
+      { name: "maxDistanceM", label: "Radius maksimum ke ODP (meter)", type: "number", hint: "10–5000 m. Bawaan 250 m." },
+      { name: "maxResults", label: "Jumlah ODP kandidat yang ditampilkan", type: "number", hint: "1–20. Bawaan 5." },
     ],
   },
   {
@@ -222,7 +235,7 @@ export function SettingsPage() {
       ) : (
         <div className="space-y-6">
           {sections.map((s) => {
-            const value = settings.data[s.key];
+            const value = settings.data[s.key] ?? s.defaults;
             return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} /> : null;
           })}
         </div>

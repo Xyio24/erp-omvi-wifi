@@ -123,6 +123,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 33 | Cloudflare Access tidak perlu | 14 Des 2026 |
 | 34 | Login SSH dengan password belum dimatikan | 14 Des 2026 |
 | 36 | Backup harian di jam malam | 14 Des 2026 |
+| 70 | WAHA: 1 container per server, digabung dengan ERP masing-masing (tanpa WAHA bersama/multi-sesi) | 14 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
@@ -258,3 +259,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 Des 2026 | Gelombang 2 — Deploy on-prem: Nginx Proxy Manager, backup harian ke NAS, notifikasi reboot ke NOC |
 | 14 Des 2026 | Gelombang 2 — Skrip migrasi pembayaran, buku kas & stok (dry-run; apply menunggu persetujuan) |
 | 14 Des 2026 | Gelombang 2 — Review & perbaikan, semua tes lulus (core 293, api 497, mikrotik 196, zte 102, worker 48, poller 30, migrasi 164) |
+| 14 Des 2026 | Migrasi ulang pelanggan (`--apply --update`) ke database lokal: 3 WO pasang baru menjadi aktif sejak tanggal PSB; kini 24 layanan aktif (2 FASUM), 0 error |

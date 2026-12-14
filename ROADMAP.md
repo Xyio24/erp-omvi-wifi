@@ -49,7 +49,6 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 
 | # | Pertanyaan | Sementara dipakai |
 |---|---|---|
-| 2 | Boleh menjalankan `migrate:sheets customers --apply` ke database lokal `omvi`? | Belum dijalankan; baru dry-run (dan uji di database terpisah milik agen) |
 | 3 | Password PPPoE lama dipakai bersama semua pelanggan. Simpan apa adanya (terenkripsi, isi `LEGACY_PPPOE_PASSWORD` di `.env`) sebelum migrasi, atau jadwalkan penggantian ke password unik per pelanggan? | Kosong: password PPPoE hasil migrasi tidak diisi; bisa diisi belakangan dengan `--update` |
 | 4 | Baris WO pasang baru yang belum divalidasi (saat ini 3) dimigrasi sebagai layanan "menunggu pemasangan" (tidak ditagih). Atau langsung aktif sejak tanggal PSB? | Menunggu pemasangan; diaktifkan lewat alur PSB di ERP |
 | 5 | Kolom Expired kosong dianggap FASUM (aturan migrasi), padahal rumus sheet lama menganggapnya ISOLIR. Tetap begitu? (Saat ini tidak ada baris seperti ini.) | FASUM, dengan peringatan per sel di laporan |
@@ -90,6 +89,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | # | Keputusan | Tanggal |
 |---|---|---|
 | 1 | Pakai Valkey 9 (dev, produksi & CI); PR #1 Dependabot digantikan commit langsung | 14 Des 2026 |
+| 2 | Migrasi pelanggan dijalankan (`--apply`) ke database lokal `omvi` | 14 Des 2026 |
 
 ---
 
@@ -196,3 +196,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 Des 2026 | Gelombang 1 — Skrip migrasi pelanggan, layanan & ONU (`migrate:sheets customers`) dengan dry-run & laporan per sel; apply menunggu persetujuan |
 | 14 Des 2026 | Gelombang 1 — Review & perbaikan: 18 temuan diperbaiki; semua tes lulus (core 125, waha 16, mikrotik 148, zte 98, db 10, migrasi 70, worker 21, API 187) dan CI hijau |
 | 14 Des 2026 | Valkey 9.2 dipakai di dev, produksi & CI; tes worker & API lulus terhadap Valkey 9 |
+| 14 Des 2026 | Data pelanggan asli dimigrasikan ke database lokal: 24 pelanggan (19 aktif, 2 FASUM, 3 menunggu pemasangan), 23 ONU, 117 foto, 46 titik redaman; 0 error, 5 peringatan data sheet |

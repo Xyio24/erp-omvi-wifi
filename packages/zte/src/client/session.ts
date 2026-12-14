@@ -1,7 +1,8 @@
 /**
  * Sesi CLI ZTE C320/C300 di atas transport telnet/SSH:
  * - login (Username:/Password:, opsional "enable" bila prompt ">"),
- * - deteksi prompt: ZXAN#, ZXAN(config)#, ZXAN(config-if)#, ZXAN(gpon-onu-mng)#, ...
+ * - deteksi prompt: ZXAN#, ZXAN(config)#, ZXAN(config-if)#, ZXAN(gpon-onu-mng)#,
+ *   ZXAN(gpon-onu-mng 1/1/1:1)#, ...
  * - paging: kirim "terminal length 0" setelah login, dan tetap menjawab "--More--" dengan spasi,
  * - batas waktu per perintah, sinkronisasi echo (prompt sisa perintah lama tidak dianggap selesai),
  * - deteksi error ZTE (%Error, %Code, Invalid input) yang menghentikan skrip & melaporkan barisnya,
@@ -92,7 +93,13 @@ export interface ScriptResult {
   failed: ScriptFailure | null;
 }
 
-const GENERIC_PROMPT = /^([A-Za-z0-9][\w.-]*)(\([\w./:-]*\))?([#>])$/;
+/**
+ * Konteks mode di dalam kurung boleh berisi spasi dan karakter cetak lain: sebagian firmware
+ * C320/C300 menampilkan port, mis. "ZXAN(gpon-onu-mng 1/1/1:1)#". Kurung bersarang, "#", ">"
+ * dan baris baru tidak boleh.
+ */
+const PROMPT_CONTEXT = String.raw`\([^()#>\r\n]*\)`;
+const GENERIC_PROMPT = new RegExp(String.raw`^([A-Za-z0-9][\w.-]*)(${PROMPT_CONTEXT})?([#>])$`);
 const USER_PROMPT = /(user\s*name|login)\s*:$/i;
 const PASSWORD_PROMPT = /pass\s*word\s*:$/i;
 const CONFIRM_PROMPT = /[[(](yes\/no|y\/n)[\])]\s*[:?]?$/i;
@@ -107,9 +114,11 @@ function modeOf(prompt: string): CliMode {
   if (!m) return "other";
   const ctx = m[2]?.slice(1, -1);
   if (ctx === undefined) return m[3] === ">" ? "user" : "exec";
-  if (ctx === "config") return "config";
-  if (ctx.startsWith("config-if")) return "config-if";
-  if (ctx === "gpon-onu-mng" || ctx.endsWith("onu-mng")) return "gpon-onu-mng";
+  // Kata pertama konteks menentukan mode ("gpon-onu-mng 1/1/1:1" -> "gpon-onu-mng").
+  const head = ctx.trim().split(/\s+/)[0] ?? "";
+  if (head === "config") return "config";
+  if (head.startsWith("config-if")) return "config-if";
+  if (head.endsWith("onu-mng")) return "gpon-onu-mng";
   return "other";
 }
 
@@ -383,7 +392,7 @@ export class ZteCliSession {
       }
 
       this._hostname = m[1]!;
-      this.promptRe = new RegExp(`^${escapeRegExp(m[1]!)}(\\([\\w./:-]*\\))?[#>]$`);
+      this.promptRe = new RegExp(`^${escapeRegExp(m[1]!)}(${PROMPT_CONTEXT})?[#>]$`);
       this._prompt = event.last;
       this.log("info", `Login berhasil (${event.last})`);
       return;

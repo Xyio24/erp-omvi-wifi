@@ -380,6 +380,30 @@ describe("provisioning ONU", () => {
     expect(sim.getOnu("1/1/1", 1)?.sn).toBe("ZTEG00000001");
   });
 
+  it("prompt pon-onu-mng berisi spasi + port (sebagian firmware) tetap dikenali", async () => {
+    const sim = await startSim({ onuMngPromptWithPort: true });
+    const session = await openOltSession(connOf(sim, { commandTimeoutMs: 1000 }));
+    try {
+      await session.exec("conf t");
+      expect(session.mode).toBe("config");
+      await session.exec("pon-onu-mng gpon-onu_1/1/1:1");
+      expect(session.prompt).toBe("ZXAN(gpon-onu-mng 1/1/1:1)#");
+      expect(session.mode).toBe("gpon-onu-mng");
+      await session.exec("service pppoe gemport 1 vlan 666");
+      await session.exec("end");
+      expect(session.mode).toBe("exec");
+    } finally {
+      await session.close();
+    }
+
+    // Provisioning penuh tidak berhenti (TIMEOUT) di baris pon-onu-mng.
+    const rendered = renderProvisioningTemplate(provisioningInput());
+    const result = await provisionOnu(connOf(sim, { commandTimeoutMs: 1000 }), rendered, { dryRun: false });
+    expect(result.failed).toBeNull();
+    expect(result.steps).toHaveLength(21);
+    expect(sim.getOnu("1/1/1", 3)!.config).toContain("ssid ctrl wifi_0/4 name OMVI-TSTM-0003");
+  });
+
   it("runScript yang gagal di mode konfigurasi mengembalikan sesi ke mode exec", async () => {
     const sim = await startSim();
     const session = await openOltSession(connOf(sim));

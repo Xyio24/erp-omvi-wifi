@@ -3,7 +3,8 @@
  * menjawab prompt dan perintah driver dari state di memori. Tidak pernah terhubung ke luar.
  *
  * Yang ditiru: banner + Username:/Password:, mode ">" + enable (opsional), prompt
- * ZXAN#, ZXAN(config)#, ZXAN(config-if)#, ZXAN(gpon-onu-mng)#, echo karakter, paging "--More--"
+ * ZXAN#, ZXAN(config)#, ZXAN(config-if)#, ZXAN(gpon-onu-mng)# (atau "ZXAN(gpon-onu-mng 1/1/1:5)#"
+ * dengan onuMngPromptWithPort), echo karakter, paging "--More--"
  * (dimatikan dengan "terminal length 0"), pesan error "%Error"/"%Code", konfirmasi [yes/no],
  * registrasi ONU ("onu N type T sn SN", "no onu N"), dan perintah scan/monitoring.
  * Gangguan bisa disuntikkan lewat `faults` (error, tidak membalas, putus koneksi).
@@ -67,6 +68,11 @@ export interface ZteSimulatorOptions {
   honorTerminalLength?: boolean;
   /** Gagal login maksimal sebelum koneksi diputus (default 3). */
   maxLoginAttempts?: number;
+  /**
+   * true = prompt pon-onu-mng memuat port ONU, mis. "ZXAN(gpon-onu-mng 1/1/1:5)#" (sebagian
+   * firmware C320/C300). Default false: "ZXAN(gpon-onu-mng)#".
+   */
+  onuMngPromptWithPort?: boolean;
   onus?: SimulatedOnuInit[];
   uncfg?: SimulatedUncfgOnu[];
   faults?: SimulatorFault[];
@@ -116,6 +122,7 @@ export class ZteOltSimulator {
   readonly pageSize: number;
   readonly honorTerminalLength: boolean;
   readonly maxLoginAttempts: number;
+  readonly onuMngPromptWithPort: boolean;
   /** ONU terdaftar, kunci "1/1/1:5". */
   readonly onus = new Map<string, SimulatedOnu>();
   uncfg: SimulatedUncfgOnu[];
@@ -139,6 +146,7 @@ export class ZteOltSimulator {
     this.pageSize = options.pageSize ?? 24;
     this.honorTerminalLength = options.honorTerminalLength ?? true;
     this.maxLoginAttempts = options.maxLoginAttempts ?? 3;
+    this.onuMngPromptWithPort = options.onuMngPromptWithPort ?? false;
     this.uncfg = [...(options.uncfg ?? [])];
     this.faults = [...(options.faults ?? [])];
     for (const init of options.onus ?? []) this.putOnu(init);
@@ -453,7 +461,9 @@ class SimConnection {
       case "if-onu":
         return `${h}(config-if)#`;
       case "onu-mng":
-        return `${h}(gpon-onu-mng)#`;
+        return this.sim.onuMngPromptWithPort && this.ctxOnu
+          ? `${h}(gpon-onu-mng ${this.ctxOnu.pon}:${this.ctxOnu.onuIndex})#`
+          : `${h}(gpon-onu-mng)#`;
     }
   }
 

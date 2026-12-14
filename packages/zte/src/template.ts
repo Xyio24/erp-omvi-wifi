@@ -3,7 +3,8 @@
  *
  * - Parameter ditulis {{nama_parameter}}; daftar lengkap di PROVISIONING_PARAMS.
  * - Per model ONT bisa memakai template sendiri (kolom ont_models.provisioningTemplate);
- *   null/kosong = DEFAULT_PROVISIONING_TEMPLATE.
+ *   null/kosong = DEFAULT_PROVISIONING_TEMPLATE. Setiap baris (mentah DAN hasil render) wajib
+ *   lolos daftar putih ALLOWED_TEMPLATE_COMMANDS.
  * - Semua nilai divalidasi ketat (lihat validation.ts) sehingga nilai berisi baris baru, "?",
  *   spasi, atau karakter kontrol tidak bisa menyisipkan perintah CLI lain.
  * - Password PPPoE disamarkan di `preview`; `commands` berisi nilai asli dan hanya boleh
@@ -54,20 +55,94 @@ const MAX_TEMPLATE_LINES = 200;
 
 const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
 
+/** ONU yang sedang diprovisioning. Di template mentah berupa placeholder-nya ("{{pon}}", ...). */
+interface CommandTarget {
+  pon: string;
+  onuIndex: string;
+  sn: string;
+}
+
+const TEMPLATE_TARGET: CommandTarget = { pon: "{{pon}}", onuIndex: "{{onu_index}}", sn: "{{sn}}" };
+
+export interface TemplateCommandRule {
+  /** Kata perintah, ditulis LENGKAP dalam huruf kecil dan dicocokkan persis. */
+  command: string;
+  /** Bentuk yang diizinkan (untuk pesan error dan bantuan editor template). */
+  usage: string;
+  /** Cek sisa baris setelah kata perintah (spasi sudah dirapikan; "" bila tanpa argumen). */
+  args: (rest: string, target: CommandTarget) => boolean;
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const noArgs = (rest: string) => rest === "";
+const someArgs = (rest: string) => rest !== "";
+const terminalArg = (rest: string) => rest === "t" || rest === "terminal";
+const withArgs = (command: string): TemplateCommandRule => ({ command, usage: `${command} ...`, args: someArgs });
+const alone = (command: string): TemplateCommandRule => ({ command, usage: command, args: noArgs });
+
 /**
- * Perintah yang tidak boleh ada di template provisioning (template override bisa diedit dari
- * aplikasi): restart/hapus konfigurasi, ubah akun & akses OLT, koneksi keluar dari OLT, dan
- * penghapusan ONU/interface. Dicocokkan dengan KATA pertama (mis. "ip" tidak mengenai "ip-host"),
- * tanpa membedakan huruf besar/kecil.
+ * DAFTAR PUTIH perintah template provisioning (template override per model ONT bisa diedit dari
+ * aplikasi). Baris yang kata pertamanya tidak ada di sini ditolak. Daftar hitam tidak cukup karena
+ * CLI ZTE menerima singkatan unik ("relo" = reload, "no on 5" = no onu 5). Kata pertama tidak boleh
+ * berupa variabel, dan interface/pon-onu-mng/onu hanya boleh menunjuk ONU yang sedang
+ * diprovisioning lewat {{pon}}, {{onu_index}}, {{sn}}. Menambah perintah = ubah kode (direview).
  */
-export const FORBIDDEN_TEMPLATE_COMMANDS: readonly RegExp[] = [
-  /^(reboot|reload|erase|delete|format|copy|rename|mkdir|rmdir|move|clear)(\s|$)/i,
-  /^write\s+erase(\s|$)/i,
-  /^(telnet|ssh|ping|traceroute|tftp|ftp|sftp)(\s|$)/i,
-  /^(username|password|enable|aaa|snmp-server|line|ip|ipv6|card|system-name)(\s|$)/i,
-  /^no\s+(onu|interface|username|aaa|snmp-server|ip|card|vlan)(\s|$)/i,
-  /^(shutdown|debug)(\s|$)/i,
+export const ALLOWED_TEMPLATE_COMMANDS: readonly TemplateCommandRule[] = [
+  { command: "conf", usage: "conf t", args: terminalArg },
+  { command: "configure", usage: "configure terminal", args: terminalArg },
+  {
+    command: "interface",
+    usage: "interface gpon-olt_{{pon}} atau interface gpon-onu_{{pon}}:{{onu_index}}",
+    args: (rest, t) => rest === `gpon-olt_${t.pon}` || rest === `gpon-onu_${t.pon}:${t.onuIndex}`,
+  },
+  {
+    command: "pon-onu-mng",
+    usage: "pon-onu-mng gpon-onu_{{pon}}:{{onu_index}}",
+    args: (rest, t) => rest === `gpon-onu_${t.pon}:${t.onuIndex}`,
+  },
+  {
+    command: "onu",
+    usage: "onu {{onu_index}} type <tipe> sn {{sn}}",
+    args: (rest, t) => new RegExp(`^${escapeRegExp(t.onuIndex)} type \\S+ sn ${escapeRegExp(t.sn)}( \\S+)*$`).test(rest),
+  },
+  // Mode interface ONU (gpon-onu_...).
+  withArgs("name"),
+  withArgs("description"),
+  withArgs("tcont"),
+  withArgs("gemport"),
+  withArgs("service-port"),
+  withArgs("vport-mode"),
+  // Mode pon-onu-mng.
+  withArgs("service"),
+  withArgs("wan-ip"),
+  { command: "vlan", usage: "vlan port ...", args: (rest) => /^port \S/.test(rest) },
+  withArgs("ssid"),
+  withArgs("security-mgmt"),
+  withArgs("ip-host"),
+  withArgs("dhcp-ip"),
+  // Navigasi mode & simpan konfigurasi.
+  alone("exit"),
+  alone("end"),
+  alone("write"),
 ];
+
+const COMMAND_RULES = new Map(ALLOWED_TEMPLATE_COMMANDS.map((rule) => [rule.command, rule]));
+
+/**
+ * Masalah satu baris perintah terhadap daftar putih, atau null bila diizinkan. Dipakai untuk
+ * template mentah (target = placeholder) DAN hasil render (target = nilai sebenarnya).
+ */
+function templateCommandProblem(line: string, target: CommandTarget): string | null {
+  const normalized = line.trim().replace(/ +/g, " ");
+  const space = normalized.indexOf(" ");
+  const word = space === -1 ? normalized : normalized.slice(0, space);
+  const rest = space === -1 ? "" : normalized.slice(space + 1);
+  if (word.includes("{{") || word.includes("}}")) return "kata pertama (perintah) tidak boleh berisi variabel";
+  const rule = COMMAND_RULES.get(word);
+  if (!rule) return `perintah "${word.slice(0, 32)}" tidak diizinkan di template provisioning`;
+  if (!rule.args(rest, target)) return `bentuk perintah "${word}" tidak diizinkan (yang boleh: ${rule.usage})`;
+  return null;
+}
 
 export interface ProvisioningInput {
   /** Port PON: "1/1/1" atau kode PON ERP "1.1.1". */
@@ -133,13 +208,12 @@ export function validateProvisioningTemplate(template: string): TemplateInspecti
     const no = i + 1;
     const bad = findUnsafeCliChar(line);
     if (bad !== null) errors.push(`Baris ${no}: mengandung ${describeChar(bad)} yang tidak diizinkan`);
-    for (const re of FORBIDDEN_TEMPLATE_COMMANDS) {
-      const forbidden = re.exec(line);
-      if (forbidden) {
-        errors.push(`Baris ${no}: perintah "${forbidden[0].trim().replace(/\s+/g, " ")}" tidak diizinkan di template provisioning`);
-        break;
-      }
-    }
+    // Placeholder dirapikan dulu ("{{ pon }}" -> "{{pon}}") supaya cocok dengan bentuk di daftar putih.
+    const problem = templateCommandProblem(
+      line.replace(PLACEHOLDER, (_m, key: string) => `{{${key}}}`),
+      TEMPLATE_TARGET,
+    );
+    if (problem !== null) errors.push(`Baris ${no}: ${problem}`);
     if (line.length > MAX_CLI_LINE_LENGTH) errors.push(`Baris ${no}: terlalu panjang (maksimal ${MAX_CLI_LINE_LENGTH} karakter)`);
     for (const m of line.matchAll(PLACEHOLDER)) {
       const key = m[1]!;
@@ -207,11 +281,19 @@ export function renderProvisioningTemplate(input: ProvisioningInput, options: Re
   const commands = inspection.lines.map(fill(false));
   const preview = inspection.lines.map(fill(true));
 
-  // Lapisan kedua: hasil akhir tetap harus satu baris aman per perintah.
+  // Lapisan kedua: hasil akhir tetap harus satu baris aman per perintah dan tetap lolos daftar
+  // putih (dengan target = ONU yang sedang diprovisioning).
+  const target: CommandTarget = {
+    pon: values.pon ?? TEMPLATE_TARGET.pon,
+    onuIndex: values.onu_index ?? TEMPLATE_TARGET.onuIndex,
+    sn: values.sn ?? TEMPLATE_TARGET.sn,
+  };
   commands.forEach((cmd, i) => {
     if (findUnsafeCliChar(cmd) !== null || cmd.length > MAX_CLI_LINE_LENGTH) {
       throw new ZteValidationError([{ param: "template", message: `Perintah ke-${i + 1} tidak aman atau terlalu panjang` }]);
     }
+    const problem = templateCommandProblem(cmd, target);
+    if (problem !== null) throw new ZteValidationError([{ param: "template", message: `Perintah ke-${i + 1}: ${problem}` }]);
   });
 
   const secrets: string[] = [];

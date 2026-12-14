@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALLOWED_TEMPLATE_COMMANDS,
   DEFAULT_PROVISIONING_TEMPLATE,
   MASK,
   ZteValidationError,
@@ -209,17 +210,88 @@ describe("template override per model ONT", () => {
     expect(bad.errors).toEqual([
       "Baris 2: variabel tidak dikenal {{nama_salah}}",
       "Baris 3: mengandung tanda tanya (?) yang tidak diizinkan",
+      'Baris 3: perintah "show" tidak diizinkan di template provisioning',
       "Baris 4: penulisan variabel tidak lengkap (format {{nama}})",
       'Baris 5: perintah "reboot" tidak diizinkan di template provisioning',
-      'Baris 6: perintah "write erase" tidak diizinkan di template provisioning',
-      'Baris 7: perintah "no onu" tidak diizinkan di template provisioning',
+      'Baris 6: bentuk perintah "write" tidak diizinkan (yang boleh: write)',
+      'Baris 7: perintah "no" tidak diizinkan di template provisioning',
     ]);
   });
 
-  it("perintah berbahaya dicocokkan per kata pertama (ip-host tetap boleh)", () => {
+  it("hanya perintah di daftar yang diizinkan, ditulis lengkap (ip-host & write boleh)", () => {
     expect(validateProvisioningTemplate("ip-host 1 dhcp-enable true\nwrite").ok).toBe(true);
+    expect(validateProvisioningTemplate("configure terminal\nconf t\nexit\nend").ok).toBe(true);
     expect(validateProvisioningTemplate("ip address 192.0.2.1 255.255.255.0").ok).toBe(false);
     expect(validateProvisioningTemplate("telnet 192.0.2.10").ok).toBe(false);
+    expect(ALLOWED_TEMPLATE_COMMANDS.map((c) => c.command)).toContain("pon-onu-mng");
+  });
+
+  it("singkatan perintah berbahaya ditolak (CLI ZTE menerima awalan unik, mis. 'conf t')", () => {
+    const abbreviated = [
+      "relo",
+      "reboo",
+      "eras startup",
+      "dele flash",
+      "no on 5",
+      "no int gpon-onu_1/1/1:1",
+      "userna x",
+      "snmp-se community x",
+      "writ eras",
+      "con t",
+      "configur t",
+      "conf t x",
+      "int gpon-onu_{{pon}}:{{onu_index}}",
+      "pon-onu gpon-onu_{{pon}}:{{onu_index}}",
+      "Reboot",
+    ];
+    for (const line of abbreviated) {
+      const r = validateProvisioningTemplate(line);
+      expect(r.ok, line).toBe(false);
+      expect(r.errors[0], line).toMatch(/^Baris 1: (bentuk )?perintah "[^"]+" tidak diizinkan/);
+    }
+  });
+
+  it("kata pertama berupa variabel ditolak, juga saat render", () => {
+    expect(validateProvisioningTemplate("{{onu_type}}").errors).toEqual([
+      "Baris 1: kata pertama (perintah) tidak boleh berisi variabel",
+    ]);
+    expect(validateProvisioningTemplate("conf t\n{{ name }} x").errors).toEqual([
+      "Baris 2: kata pertama (perintah) tidak boleh berisi variabel",
+    ]);
+    expect(validateProvisioningTemplate("name{{name}}").ok).toBe(false);
+    const issues = issuesOf(() => renderProvisioningTemplate(input({ onuType: "reboot" }), { template: "{{onu_type}}" }));
+    expect(issues).toEqual([{ param: "template", message: "Baris 1: kata pertama (perintah) tidak boleh berisi variabel" }]);
+  });
+
+  it("interface/pon-onu-mng/onu hanya untuk ONU yang sedang diprovisioning", () => {
+    const rejected = [
+      "interface gpon-onu_1/1/1:1",
+      "interface gpon-olt_1/1/2",
+      "interface gpon-onu_{{pon}}:1",
+      "interface vlan 10",
+      "interface gpon-olt_{{pon}} x",
+      "pon-onu-mng gpon-onu_1/1/1:{{onu_index}}",
+      "onu 1 type ALL sn {{sn}}",
+      "onu {{onu_index}} type ALL sn ZTEG00000009",
+      "vlan 10",
+      "exit now",
+    ];
+    for (const line of rejected) {
+      const r = validateProvisioningTemplate(line);
+      expect(r.ok, line).toBe(false);
+      expect(r.errors[0], line).toMatch(/^Baris 1: bentuk perintah "[^"]+" tidak diizinkan \(yang boleh: .+\)$/);
+    }
+    expect(
+      validateProvisioningTemplate(
+        [
+          "interface  gpon-olt_{{ pon }}",
+          "onu {{onu_index}} type ZTE-F609 sn {{sn}}",
+          "interface gpon-onu_{{pon}}:{{onu_index}}",
+          "pon-onu-mng gpon-onu_{{pon}}:{{onu_index}}",
+          "vlan port wifi_0/4 mode tag vlan {{hotspot_vlan}}",
+        ].join("\n"),
+      ).ok,
+    ).toBe(true);
   });
 
   it("template rusak melempar ZteValidationError param template", () => {

@@ -6,7 +6,7 @@
 #   ./infra/prod.sh up -d                 # migrasi DB lalu jalankan semua service
 #   ./infra/prod.sh ps
 #   ./infra/prod.sh logs -f --tail 100 api
-#   ./infra/prod.sh exec api node dist/create-admin.mjs --email owner@contoh.id --name "Nama Owner"
+#   ./infra/prod.sh exec api node dist/create-admin.mjs --email pemilik@example.com --name "Nama Pemilik"
 #
 # Env file default: <repo>/.env.production. Ganti dengan OMVI_ENV_FILE=/path/ke/file.
 set -Eeuo pipefail

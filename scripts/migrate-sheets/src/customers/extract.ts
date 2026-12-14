@@ -37,7 +37,7 @@ import { at, type Issues } from "../issues";
 import { modelKey } from "../ont-models";
 import { chooseReference, type Reference } from "../reference";
 import { ODP_CUSTOMER_COLS } from "../topology/extract";
-import { customerCode, dbm, gponSn, isBlank, length, localDate, msisdn, number, rupiah, text, url, yesNo } from "../values";
+import { customerCode, dbm, gponSn, isBlank, length, localDate, msisdn, number, rupiah, text, url, wibInstant, yesNo } from "../values";
 import {
   assertHeaders,
   cell,
@@ -762,6 +762,8 @@ function readCashbackForm(rows: Row[], customers: PlannedCustomer[], issues: Iss
   for (const c of customers) if (c.phone) byPhone.set(c.phone, [...(byPhone.get(c.phone) ?? []), c]);
 
   for (let i = 1; i < rows.length; i++) {
+    // Jawaban form selalu punya Timestamp; baris contoh/catatan di bawah header dilewati
+    if (!wibInstant(cell(rows[i], "A"))) continue;
     const answer = text(cell(rows[i], cashCol));
     if (!answer || yesNo(answer) === false) continue;
     const where = at(SHEET_PSB_FORM, cashCol, i + 1);

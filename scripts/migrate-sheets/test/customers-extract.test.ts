@@ -222,8 +222,10 @@ describe("ekstraksi pelanggan dari export sheet", () => {
     const { byCode, issueAt } = extract();
     expect(byCode("123112").cashbackProgram).toBe("Cashback 3 bulan");
     expect(byCode("123121").cashbackProgram).toBeNull();
-    expect(issueAt("F. Pem Baru!K2", "info")).toHaveLength(1);
-    expect(issueAt("F. Pem Baru!K3", "warning")[0]?.message).toMatch(/tidak bisa dicocokkan/);
+    expect(issueAt("F. Pem Baru!K2")).toEqual([]); // baris contoh tanpa Timestamp dilewati
+    expect(issueAt("F. Pem Baru!K4", "info")).toHaveLength(1);
+    expect(issueAt("F. Pem Baru!K5", "warning")[0]?.message).toMatch(/tidak bisa dicocokkan/);
+    expect(issueAt("F. Pem Baru!K6")).toEqual([]);
   });
 
   describe("error yang menghentikan migrasi", () => {

@@ -14,12 +14,18 @@ import { uuidParam, v } from "../../lib/validate";
 import type { AuthedEnv } from "../../types";
 import { canManageFinance, canReadFinance, reqText } from "./shared";
 
-const CategoryInput = z.object({
+// Skema dasar TANPA default: PATCH memakai .partial() dan default tidak boleh menimpa nilai yang tidak dikirim.
+const CategoryBase = z.object({
   name: reqText(60, "Nama kategori wajib diisi"),
   direction: z.enum(CATEGORY_DIRECTIONS, "Arah kategori tidak dikenal"),
-  excludeFromPnl: z.boolean().default(false),
-  active: z.boolean().default(true),
+  excludeFromPnl: z.boolean(),
+  active: z.boolean(),
 });
+const CategoryCreate = CategoryBase.extend({
+  excludeFromPnl: CategoryBase.shape.excludeFromPnl.default(false),
+  active: CategoryBase.shape.active.default(true),
+});
+const CategoryPatch = CategoryBase.partial();
 
 export async function listCategories() {
   const rows = await db
@@ -41,7 +47,7 @@ export async function listCategories() {
 export const categoryRoutes = new Hono<AuthedEnv>()
   .get("/", canReadFinance, async (c) => c.json(await listCategories()))
 
-  .post("/", canManageFinance, v("json", CategoryInput), async (c) => {
+  .post("/", canManageFinance, v("json", CategoryCreate), async (c) => {
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       const [created] = await tx.insert(cashCategories).values({ ...input, system: false }).returning();
@@ -51,7 +57,7 @@ export const categoryRoutes = new Hono<AuthedEnv>()
     return c.json(row, 201);
   })
 
-  .patch("/:id", canManageFinance, v("param", uuidParam), v("json", CategoryInput.partial()), async (c) => {
+  .patch("/:id", canManageFinance, v("param", uuidParam), v("json", CategoryPatch), async (c) => {
     const { id } = c.req.valid("param");
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {

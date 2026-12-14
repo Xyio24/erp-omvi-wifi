@@ -117,6 +117,22 @@ describe("akun kas", () => {
   });
 });
 
+describe("PATCH tidak menimpa field yang tidak dikirim", () => {
+  it("ganti nama akun/kategori tidak mereset saldo awal, status aktif, excludeFromPnl", async () => {
+    const acc = await j(
+      admin("/api/finance/accounts", { method: "POST", body: { name: "Akun Patch Keu", type: "bank", openingBalance: 5_000_000, active: false } }),
+    );
+    const renamedAcc = await j(admin(`/api/finance/accounts/${acc.id}`, { method: "PATCH", body: { name: "Akun Patch Keu 2" } }));
+    expect(renamedAcc).toMatchObject({ name: "Akun Patch Keu 2", openingBalance: 5_000_000, active: false });
+
+    const cat = await j(
+      admin("/api/finance/categories", { method: "POST", body: { name: "Kategori Patch Keu", direction: "in", excludeFromPnl: true, active: false } }),
+    );
+    const renamedCat = await j(admin(`/api/finance/categories/${cat.id}`, { method: "PATCH", body: { name: "Kategori Patch Keu 2" } }));
+    expect(renamedCat).toMatchObject({ name: "Kategori Patch Keu 2", excludeFromPnl: true, active: false });
+  });
+});
+
 describe("kategori", () => {
   it("kategori sistem ter-seed dan dilindungi", async () => {
     const list = await j(kasir("/api/finance/categories"));

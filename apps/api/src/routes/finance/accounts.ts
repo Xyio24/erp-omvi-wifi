@@ -11,14 +11,20 @@ import { uuidParam, v } from "../../lib/validate";
 import type { AuthedEnv } from "../../types";
 import { canManageFinance, canReadFinance, optText, reqText } from "./shared";
 
-const AccountInput = z.object({
+// Skema dasar TANPA default: PATCH memakai .partial() dan default tidak boleh menimpa nilai yang tidak dikirim.
+const AccountBase = z.object({
   name: reqText(60, "Nama akun wajib diisi"),
   type: z.enum(CASH_ACCOUNT_TYPES, "Jenis akun tidak dikenal"),
   accountNumber: optText(40),
   holderName: optText(80),
-  openingBalance: z.number().int("Saldo awal harus bilangan bulat").min(-MAX_CASH_AMOUNT).max(MAX_CASH_AMOUNT).default(0),
-  active: z.boolean().default(true),
+  openingBalance: z.number().int("Saldo awal harus bilangan bulat").min(-MAX_CASH_AMOUNT).max(MAX_CASH_AMOUNT),
+  active: z.boolean(),
 });
+const AccountCreate = AccountBase.extend({
+  openingBalance: AccountBase.shape.openingBalance.default(0),
+  active: AccountBase.shape.active.default(true),
+});
+const AccountPatch = AccountBase.partial();
 
 /** Daftar akun + saldo (view) + jumlah transaksi. */
 export async function listAccounts() {
@@ -43,7 +49,7 @@ export async function listAccounts() {
 export const accountRoutes = new Hono<AuthedEnv>()
   .get("/", canReadFinance, async (c) => c.json(await listAccounts()))
 
-  .post("/", canManageFinance, v("json", AccountInput), async (c) => {
+  .post("/", canManageFinance, v("json", AccountCreate), async (c) => {
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {
       const [created] = await tx.insert(cashAccounts).values(input).returning();
@@ -53,7 +59,7 @@ export const accountRoutes = new Hono<AuthedEnv>()
     return c.json(row, 201);
   })
 
-  .patch("/:id", canManageFinance, v("param", uuidParam), v("json", AccountInput.partial()), async (c) => {
+  .patch("/:id", canManageFinance, v("param", uuidParam), v("json", AccountPatch), async (c) => {
     const { id } = c.req.valid("param");
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {

@@ -273,7 +273,7 @@ export function DevicesTab({ data }: { data: CustomerProfile }) {
               </InfoRow>
               <InfoRow label="PON / OLT">{s.topology.ponCode ? `${s.topology.ponCode}${s.topology.oltName ? ` · ${s.topology.oltName}` : ""}` : "–"}</InfoRow>
               <InfoRow label="Nomor ONU">{s.topology.onuIndex ?? "–"}</InfoRow>
-              {s.onu ? (
+              {s.onu && (
                 <>
                   <InfoRow label="Kode aset" mono>
                     {s.onu.assetCode}
@@ -287,12 +287,13 @@ export function DevicesTab({ data }: { data: CustomerProfile }) {
                     {s.onu.hasSuperadminCredentials ? <Badge tone="green">Tersimpan (terenkripsi)</Badge> : <Badge tone="slate">Belum ada</Badge>}
                   </InfoRow>
                 </>
-              ) : (
-                <div className="py-2">
-                  <SectionEmpty>Belum ada ONU yang tercatat untuk layanan ini.</SectionEmpty>
-                </div>
               )}
             </dl>
+            {!s.onu && (
+              <div className="mt-2 border-t border-slate-100 pt-2">
+                <SectionEmpty>Belum ada ONU yang tercatat untuk layanan ini.</SectionEmpty>
+              </div>
+            )}
           </CardContent>
         </Card>
       ))}

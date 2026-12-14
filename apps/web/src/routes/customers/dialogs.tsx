@@ -104,7 +104,8 @@ const STATUS_HINTS: Partial<Record<SubscriptionStatus, string>> = {
 };
 
 export function ChangeStatusDialog({ sub, onClose }: { sub: SubscriptionDetail; onClose: () => void }) {
-  const [to, setTo] = useState<SubscriptionStatus | "">(sub.allowedTransitions[0] ?? "");
+  // Tidak ada pilihan awal: status baru harus dipilih sadar (hindari isolir/berhenti tidak sengaja)
+  const [to, setTo] = useState<SubscriptionStatus | "">("");
   const [reason, setReason] = useState("");
   const [psbDate, setPsbDate] = useState(todayLocal());
   const [nextDueDate, setNextDueDate] = useState("");

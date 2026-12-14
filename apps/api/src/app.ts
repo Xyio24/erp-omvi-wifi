@@ -15,6 +15,7 @@ import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
 import { packageRoutes } from "./routes/packages";
+import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
 import { meRoutes, staffRoutes } from "./routes/staff";
 import { topologyRoutes } from "./routes/topology";
@@ -34,7 +35,7 @@ base
       origin: webOrigins,
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
       maxAge: 600,
     }),
   )
@@ -63,7 +64,9 @@ const api = new Hono<AuthedEnv>()
   .route("/leads", leadRoutes)
   .route("/messages", messageRoutes)
   .route("/wa-targets", waTargetRoutes)
-  .route("/whatsapp", whatsappRoutes);
+  .route("/whatsapp", whatsappRoutes)
+  .route("/cashier", cashierRoutes)
+  .route("/payments", paymentRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

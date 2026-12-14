@@ -10,6 +10,7 @@ import type {
   FeatureCollection,
   Lead,
   LeadBoard,
+  LeadDetail,
   LeadHistoryEntry,
   LeadList,
   LeadSource,
@@ -26,6 +27,10 @@ import type {
   TemplateVariable,
   WaTarget,
   WhatsappStatus,
+  WoBoard,
+  WoDetail,
+  WoList,
+  WoOptions,
 } from "./types";
 
 export const meQuery = queryOptions({
@@ -144,7 +149,7 @@ export const leadBoardQuery = (filters: Omit<LeadQueryFilters, "status" | "page"
 export const leadQuery = (id: string) =>
   queryOptions({
     queryKey: ["leads", "detail", id],
-    queryFn: () => api<Lead>(`/leads/${id}`),
+    queryFn: () => api<LeadDetail>(`/leads/${id}`),
     // 404 (lead dihapus / milik sales lain) tidak perlu dicoba ulang
     retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 404)) && count < 2,
   });
@@ -196,3 +201,49 @@ export const whatsappStatusQuery = queryOptions({
   refetchInterval: 30_000,
   retry: false,
 });
+
+// ---------------------------------------------------------------------------
+// Work order
+// ---------------------------------------------------------------------------
+
+/** Filter daftar/papan WO (sama dengan query string GET /api/work-orders). */
+export interface WoQueryFilters {
+  type?: string;
+  status?: string;
+  assigneeId?: string;
+  areaId?: string;
+  dateField?: "created" | "scheduled";
+  from?: string;
+  to?: string;
+  q?: string;
+  mine?: "1";
+  page?: number;
+  pageSize?: number;
+}
+
+export const woListQuery = (filters: WoQueryFilters) =>
+  queryOptions({
+    queryKey: ["work-orders", "list", filters],
+    queryFn: () => api<WoList>(`/work-orders${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+  });
+export const woBoardQuery = (filters: Omit<WoQueryFilters, "page" | "pageSize">) =>
+  queryOptions({
+    queryKey: ["work-orders", "board", filters],
+    queryFn: () => api<WoBoard>(`/work-orders/board${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+  });
+export const woDetailQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["work-orders", "detail", id],
+    queryFn: () => api<WoDetail>(`/work-orders/${id}`),
+    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 404)) && count < 2,
+  });
+export const woOptionsQuery = queryOptions({
+  queryKey: ["work-orders", "options"],
+  queryFn: () => api<WoOptions>("/work-orders/options"),
+  staleTime: 60_000,
+});
+
+/** Setelah WO berubah: WO, lead, pelanggan, topologi (port ODP terpakai/bebas) & pesan WA. */
+export const WO_KEYS: QueryKey[] = [["work-orders"], ["leads"], ["customers"], ["topology"], ["messages"]];

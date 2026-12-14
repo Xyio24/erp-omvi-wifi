@@ -87,9 +87,9 @@ export function stockLevel(balance: number, minStock: number): StockLevel {
   return "ok";
 }
 
-/** Barang perlu perhatian (habis/menipis) bila punya stok minimum, atau saldo minus. */
+/** Barang perlu perhatian: habis (saldo <= 0) atau menipis (<= stok minimum). Sama dengan stockLevel() != "ok". */
 export function isLowStock(balance: number, minStock: number): boolean {
-  return balance < 0 || (minStock > 0 && balance <= minStock);
+  return stockLevel(balance, minStock) !== "ok";
 }
 
 export interface MaterialLine {

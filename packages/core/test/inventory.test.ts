@@ -69,7 +69,8 @@ describe("mutasi stok", () => {
     expect(stockLevel(6, 5)).toBe("ok");
     expect(stockLevel(1, 0)).toBe("ok");
     expect(isLowStock(5, 5)).toBe(true);
-    expect(isLowStock(0, 0)).toBe(false);
+    expect(isLowStock(0, 0)).toBe(true);
+    expect(isLowStock(1, 0)).toBe(false);
     expect(isLowStock(-1, 0)).toBe(true);
   });
 

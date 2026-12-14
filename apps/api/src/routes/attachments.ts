@@ -30,6 +30,7 @@ import {
   and,
   asc,
   attachments,
+  cashTransactions,
   customers,
   eq,
   getTableColumns,
@@ -72,6 +73,7 @@ const OWNER_TABLES = {
   payment: payments,
   work_order: workOrders,
   lead: leads,
+  cash_transaction: cashTransactions,
 } as const satisfies Record<AttachmentOwnerType, unknown>;
 
 /** CSP untuk gambar yang dibuka langsung di tab: tanpa skrip, tanpa konten lain. */

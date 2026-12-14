@@ -44,7 +44,8 @@ Nginx Proxy Manager (NPM, di LAN) ── TLS berakhir di sini
 │                                     │      └──► valkey (antrean BullMQ)       │
 │                                     └──► waha (WhatsApp)  [profile wa]        │
 │  migrate (sekali jalan setiap start: migrasi database)                        │
-│  worker (antrean WhatsApp, BullMQ) ──► postgres, valkey, waha                 │
+│  worker (antrean WhatsApp & aksi MikroTik, BullMQ) ──► postgres, valkey, waha  │
+│  poller (NOC: SNMP OLT & traffic MikroTik, hanya baca) ──► postgres, valkey    │
 │  cloudflared  [profile tunnel: alternatif opsional tanpa NPM, bagian 6]       │
 └────────────────────────────────────────────────────────────────────────────────┘
    /srv/omvi/storage        file upload (foto) di disk lokal server
@@ -59,7 +60,7 @@ Nginx Proxy Manager (NPM, di LAN) ── TLS berakhir di sini
 |---|---|
 | `infra/docker-compose.prod.yml` | Definisi stack produksi |
 | `infra/prod.sh` | Pembungkus `docker compose` (selalu pakai ini) |
-| `infra/docker/Dockerfile` | Image `omvi/api` (API, migrasi, worker) & `omvi/web` (Caddy + web) |
+| `infra/docker/Dockerfile` | Image `omvi/api` (API, migrasi, worker, poller) & `omvi/web` (Caddy + web) |
 | `infra/caddy/Caddyfile` | Web, reverse proxy `/api`, header keamanan, listener NPM & tunnel |
 | `.env.production.example` | Contoh konfigurasi; salinannya `.env.production` berisi rahasia |
 | `infra/cloudflared/config.example.yml` | Contoh aturan Cloudflare Tunnel (alternatif) |
@@ -413,6 +414,29 @@ Health check worker memakai file heartbeat: worker memperbarui file `$HEALTHCHEC
 (`/tmp/worker.alive`) tiap ±30 detik selama loop antrean hidup; bila lebih dari 2 menit tidak
 diperbarui, container ditandai *unhealthy*. Log: `./infra/prod.sh logs -f worker`.
 
+Worker yang sama juga menjalankan antrean `network-actions` (isolir, buka isolir, sinkron secret
+PPPoE di MikroTik). Bawaannya dry-run: perintah tulis hanya dicatat sampai owner mematikan dry-run
+dan mengaktifkan mode live per router (lihat `docs/mikrotik.md`).
+
+### Poller NOC
+
+Service `poller` (apps/poller, image yang sama dengan api, command
+`node /app/apps/poller/dist/index.mjs`) ikut berjalan tanpa profile, tetapi **tidak menghubungi
+perangkat apa pun** sampai diaktifkan di **Pengaturan → Poller NOC**. Saat aktif, poller membaca
+status & redaman ONU lewat SNMP v2c ke OLT (UDP 161) dan sesi/traffic PPPoE lewat API MikroTik
+(8728/8729), hanya perintah baca, lalu menyimpannya ke TimescaleDB dan status perangkat ke Valkey
+(prefix `NOC_KEY_PREFIX`, bawaan `noc`; harus sama dengan API).
+
+- Server harus bisa menjangkau OLT & router di LAN; poller memakai jaringan `edge` (bukan internal).
+- Jalankan **satu** instance saja (patokan counter traffic & backoff disimpan per proses).
+- Health check memakai heartbeat `/tmp/poller.alive` seperti worker. Batas memori:
+  `POLLER_MEM_LIMIT` (bawaan 256m). Log: `./infra/prod.sh logs -f poller`.
+- Sebelum mengaktifkan, verifikasi OID SNMP OLT (panduan `docs/noc-verifikasi-snmp.md`):
+
+```bash
+./infra/prod.sh run --rm --no-deps poller node /app/apps/poller/dist/verify-snmp.mjs --olt <nama>
+```
+
 ## 8. Upgrade
 
 ```bash
@@ -601,7 +625,7 @@ sudo rm -rf /root/restore
 ```
 
 Restore ke server yang **sama** (mis. data terhapus tidak sengaja): hentikan aplikasi dulu
-(`./infra/prod.sh stop api worker caddy`), kosongkan database, lalu langkah 4-6:
+(`./infra/prod.sh stop api worker poller caddy`), kosongkan database, lalu langkah 4-6:
 
 ```bash
 ./infra/prod.sh exec -T postgres sh -c 'dropdb -U "$POSTGRES_USER" --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
@@ -706,7 +730,7 @@ transaksi: berhasil semua atau tidak ada yang berubah. Default hanya simulasi.
 openssl rand -base64 32          # kunci BARU: simpan di password manager sekarang
 read -rs OMVI_ENCRYPTION_KEY_NEW && export OMVI_ENCRYPTION_KEY_NEW   # tempel kunci baru, Enter
 
-./infra/prod.sh stop api worker
+./infra/prod.sh stop api worker poller
 ./infra/prod.sh run --rm --no-deps -e OMVI_ENCRYPTION_KEY_NEW api node dist/rotate-encryption-key.mjs          # simulasi
 ./infra/prod.sh run --rm --no-deps -e OMVI_ENCRYPTION_KEY_NEW api node dist/rotate-encryption-key.mjs --apply  # terapkan
 
@@ -765,7 +789,7 @@ corepack pnpm --filter @omvi/api build    # -> apps/api/dist/{index,migrate,seed
 corepack pnpm --filter @omvi/api start    # node dist/index.mjs
 ```
 
-**Menambah app server baru** (mis. poller NOC; `apps/worker` sudah memakai pola ini):
+**Menambah app server baru** (`apps/worker` dan `apps/poller` sudah memakai pola ini):
 
 1. Di `apps/<nama>/package.json`:
    ```json
@@ -774,8 +798,9 @@ corepack pnpm --filter @omvi/api start    # node dist/index.mjs
    ```
 2. Tidak perlu mengubah Dockerfile: semua `apps/*/dist` (selain web) otomatis disalin ke image
    `omvi/api` di `/app/apps/<nama>/dist`.
-3. Di `infra/docker-compose.prod.yml`, salin service `worker` dan ganti `command`, mis.
-   `["node", "/app/apps/poller/dist/index.mjs"]`.
+3. Di `infra/docker-compose.prod.yml`, salin service `worker` dan ganti `command` (contoh: service
+   `poller` dengan `["node", "/app/apps/poller/dist/index.mjs"]`). Tambahkan juga ke daftar service
+   di `apps/api/test/deploy-config.test.ts`.
 4. Proses tanpa HTTP memakai health check heartbeat: set `HEALTHCHECK_FILE` dan perbarui file itu
    berkala dari proses (contoh: `apps/worker/src/heartbeat.ts`, logika cek di
    `apps/api/src/lib/healthcheck.ts`).

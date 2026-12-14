@@ -2,7 +2,7 @@
 #
 # Selalu jalankan lewat pembungkus supaya env file & nama project konsisten:
 #   ./infra/prod.sh build          # build image api & web dari kode di repo ini
-#   ./infra/prod.sh up -d          # migrasi DB (sekali jalan) -> api + worker -> caddy
+#   ./infra/prod.sh up -d          # migrasi DB (sekali jalan) -> api + worker + poller -> caddy
 #   ./infra/prod.sh ps | logs -f api | exec api node dist/create-admin.mjs ...
 #
 # Konfigurasi & rahasia HANYA dari .env.production (salin dari .env.production.example, chmod 600).
@@ -11,11 +11,12 @@
 # Profile opsional (isi COMPOSE_PROFILES di .env.production, dipisah koma):
 #   tunnel  cloudflared (Cloudflare Tunnel): alternatif tanpa NPM & tanpa membuka port
 #   wa      WAHA (WhatsApp HTTP API)
-# Service inti (tanpa profile): postgres, valkey, migrate, api, worker (antrean BullMQ), caddy.
+# Service inti (tanpa profile): postgres, valkey, migrate, api, worker (antrean BullMQ),
+# poller (NOC, nonaktif sampai diaktifkan di Pengaturan), caddy.
 #
 # Jaringan:
 #   data  internal (tanpa akses internet): postgres, valkey + app yang memakainya
-#   edge  caddy, api, worker, waha, cloudflared (api/worker butuh keluar ke perangkat & WAHA)
+#   edge  caddy, api, worker, poller, waha, cloudflared (api/worker/poller butuh keluar ke perangkat & WAHA)
 # Hanya caddy yang mempublikasikan port. Default semuanya di-bind ke 127.0.0.1 (tidak terbuka);
 # untuk NPM isi NPM_BIND=<IP LAN server> + TRUSTED_PROXY=<IP NPM>. Isi CADDY_BIND=0.0.0.0 hanya bila
 # Caddy melayani HTTPS langsung dari internet/LAN.
@@ -225,8 +226,6 @@ services:
     # Worker latar (apps/worker, BullMQ di Valkey): antrean WhatsApp dikirim lewat WAHA. Image sama
     # dengan api. Aman jalan tanpa WAHA: pesan otomatis ditahan sampai WAHA siap & pengiriman
     # otomatis diaktifkan di Pengaturan. Jalankan SATU instance saja (jeda antar pesan per proses).
-    # Poller NOC nanti cukup menyalin service ini dengan command lain, mis.
-    #   command: ["node", "/app/apps/poller/dist/index.mjs"]
     <<: *app
     command: ["node", "/app/apps/worker/dist/index.mjs"]
     working_dir: /app/apps/worker
@@ -238,6 +237,36 @@ services:
     volumes:
       - *storage
     mem_limit: ${WORKER_MEM_LIMIT:-512m}
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "/app/apps/api/dist/healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+
+  poller:
+    # Poller NOC (apps/poller): status & redaman ONU lewat SNMP OLT (UDP 161) dan traffic PPPoE lewat
+    # API MikroTik (8728/8729), HANYA perintah baca. Image sama dengan api. Nonaktif sampai diaktifkan
+    # di Pengaturan > Poller NOC. Jalankan SATU instance saja (patokan counter & backoff per proses).
+    # Butuh jaringan edge (bukan internal) supaya bisa menjangkau OLT & router di LAN.
+    # Verifikasi OID SNMP: ./infra/prod.sh run --rm poller node /app/apps/poller/dist/verify-snmp.mjs --olt <nama>
+    <<: *app
+    command: ["node", "/app/apps/poller/dist/index.mjs"]
+    working_dir: /app/apps/poller
+    environment:
+      <<: *app-environment
+      # Health check mode heartbeat: poller memperbarui file ini selama loop polling hidup
+      HEALTHCHECK_FILE: /tmp/poller.alive
+      HEALTHCHECK_MAX_AGE_SEC: "120"
+    mem_limit: ${POLLER_MEM_LIMIT:-256m}
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "node", "/app/apps/api/dist/healthcheck.mjs"]

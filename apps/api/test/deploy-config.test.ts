@@ -44,7 +44,7 @@ const compose = parse(composeText, { merge: true }) as {
   networks: Record<string, { internal?: boolean } | null>;
 };
 const services = compose.services;
-const APP_SERVICES = ["migrate", "api", "worker"];
+const APP_SERVICES = ["migrate", "api", "worker", "poller"];
 
 /** KEY=nilai dari env file contoh; baris komentar "# KEY=..." dicatat sebagai terdokumentasi. */
 function parseEnvExample(text: string) {
@@ -74,7 +74,7 @@ describe("docker-compose.prod.yml", () => {
 
   it("berisi semua service yang dibutuhkan", () => {
     expect(Object.keys(services).sort()).toEqual(
-      ["api", "caddy", "cloudflared", "migrate", "postgres", "valkey", "waha", "worker"].sort(),
+      ["api", "caddy", "cloudflared", "migrate", "poller", "postgres", "valkey", "waha", "worker"].sort(),
     );
   });
 
@@ -100,7 +100,7 @@ describe("docker-compose.prod.yml", () => {
 
   it("API hanya memercayai header IP klien dari peer privat (Caddy di jaringan Docker)", () => {
     expect(services.api!.environment?.API_TRUSTED_PROXIES).toBe("${API_TRUSTED_PROXIES:-private}");
-    for (const name of ["migrate", "worker"]) expect(services[name]!.environment?.API_TRUSTED_PROXIES, name).toBeDefined();
+    for (const name of ["migrate", "worker", "poller"]) expect(services[name]!.environment?.API_TRUSTED_PROXIES, name).toBeDefined();
   });
 
   it("pertukaran status dengan host: status read-only, hanya folder persetujuan yang bisa ditulis container", () => {
@@ -116,7 +116,7 @@ describe("docker-compose.prod.yml", () => {
     expect(api.environment.HOST_APPROVAL_DIR).toBe("/app/host-approval");
     // Tidak ada mount lain ke host selain storage (tidak ada docker.sock, /etc, dll.)
     expect(api.volumes.map((m) => m.target).sort()).toEqual(["/app/host-approval", "/app/host-status", "/app/storage"]);
-    for (const name of ["worker", "migrate", "caddy", "postgres", "valkey"]) {
+    for (const name of ["worker", "poller", "migrate", "caddy", "postgres", "valkey"]) {
       const targets = ((services[name] as unknown as { volumes?: Mount[] | string[] }).volumes ?? []).map((m) => (typeof m === "string" ? m : m.target));
       expect(targets.join(), name).not.toMatch(/host-(status|approval)/);
     }
@@ -143,7 +143,7 @@ describe("docker-compose.prod.yml", () => {
   it("migrasi DB berjalan sekali sebelum api & worker start", () => {
     expect(services.migrate!.command).toEqual(["node", "dist/migrate.mjs"]);
     expect(services.migrate!.depends_on?.postgres?.condition).toBe("service_healthy");
-    for (const name of ["api", "worker"]) {
+    for (const name of ["api", "worker", "poller"]) {
       expect(services[name]!.depends_on?.migrate?.condition, name).toBe("service_completed_successfully");
       expect(services[name]!.depends_on?.postgres?.condition, name).toBe("service_healthy");
       expect(services[name]!.depends_on?.valkey?.condition, name).toBe("service_healthy");
@@ -168,10 +168,22 @@ describe("docker-compose.prod.yml", () => {
     expect(worker.environment?.REDIS_URL).toBe("redis://valkey:6379");
   });
 
+  it("poller NOC: service inti dengan health check heartbeat, satu image dengan api", () => {
+    const poller = services.poller!;
+    expect(poller.profiles).toBeUndefined();
+    expect(poller.command).toEqual(["node", "/app/apps/poller/dist/index.mjs"]);
+    expect(poller.environment?.HEALTHCHECK_FILE).toBe("/tmp/poller.alive");
+    expect(poller.environment?.REDIS_URL).toBe("redis://valkey:6379");
+    // Tidak butuh storage maupun folder host
+    expect((poller as unknown as { volumes?: unknown[] }).volumes).toBeUndefined();
+    // Harus bisa menjangkau OLT & router di LAN (jaringan edge, bukan hanya data internal)
+    expect(poller.networks).toContain("edge");
+  });
+
   it("layanan opsional di profile: waha (wa) & cloudflared (tunnel); inti tanpa profile", () => {
     expect(services.waha!.profiles).toEqual(["wa"]);
     expect(services.cloudflared!.profiles).toEqual(["tunnel"]);
-    for (const name of ["postgres", "valkey", "migrate", "api", "worker", "caddy"]) {
+    for (const name of ["postgres", "valkey", "migrate", "api", "worker", "poller", "caddy"]) {
       expect(services[name]!.profiles, name).toBeUndefined();
     }
   });

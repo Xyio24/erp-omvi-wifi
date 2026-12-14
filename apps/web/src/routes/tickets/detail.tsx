@@ -138,9 +138,14 @@ const STATUS_ACTION_LABELS: Record<TicketStatus, string> = {
 function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: TicketStatus; onClose: () => void }) {
   const needsNote = to === "resolved" || to === "cancelled";
   const [note, setNote] = useState("");
+  const [customerNote, setCustomerNote] = useState("");
   const [notify, setNotify] = useState(true);
   const run = useApiMutation({
-    fn: () => api<TicketDetail>(`/tickets/${ticket.id}/status`, { method: "POST", body: { status: to, note: note || undefined, notifyCustomer: notify } }),
+    fn: () =>
+      api<TicketDetail>(`/tickets/${ticket.id}/status`, {
+        method: "POST",
+        body: { status: to, note: note || undefined, customerNote: to === "resolved" && notify ? customerNote || undefined : undefined, notifyCustomer: notify },
+      }),
     invalidate: TICKET_KEYS,
     success: `Status tiket: ${TICKET_STATUS_LABELS[to]}`,
     onSuccess: (r) => {
@@ -166,10 +171,15 @@ function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: Ticke
       }
     >
       <div className="space-y-4">
-        <Field label={to === "resolved" ? "Hasil penanganan (wajib)" : to === "cancelled" ? "Alasan pembatalan (wajib)" : "Catatan (opsional)"}>
+        <Field label={to === "resolved" ? "Catatan penyelesaian internal (wajib, tidak dikirim ke pelanggan)" : to === "cancelled" ? "Alasan pembatalan (wajib)" : "Catatan (opsional)"}>
           {(id) => <Textarea id={id} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
         {to === "resolved" && ticket.customer && <Checkbox checked={notify} onChange={(e) => setNotify(e.target.checked)} label="Antrekan pesan tiket selesai ke pelanggan (WhatsApp)" />}
+        {to === "resolved" && ticket.customer && notify && (
+          <Field label="Hasil penanganan untuk pelanggan (opsional)" hint='Isi pesan WhatsApp ke pelanggan. Kosong = "Sudah ditangani".'>
+            {(id) => <Textarea id={id} rows={2} maxLength={500} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} />}
+          </Field>
+        )}
       </div>
     </Dialog>
   );
@@ -486,7 +496,7 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
               {t.description ? <p className="whitespace-pre-line text-sm text-slate-800">{t.description}</p> : <p className="text-sm text-slate-500">Tidak ada keterangan tambahan.</p>}
               {t.resolution && (
                 <div className="mt-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
-                  <p className="text-xs font-semibold uppercase tracking-wide">Hasil penanganan</p>
+                  <p className="text-xs font-semibold uppercase tracking-wide">Catatan penyelesaian (internal)</p>
                   <p className="whitespace-pre-line">{t.resolution}</p>
                 </div>
               )}

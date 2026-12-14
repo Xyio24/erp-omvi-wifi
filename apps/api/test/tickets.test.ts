@@ -317,12 +317,14 @@ describe("tiket: pesan WhatsApp setelah commit", () => {
   it("TIKET_SELESAI saat selesai; ganda dicegah; selesai lagi setelah dibuka ulang membuat pesan baru", async () => {
     const c = await makeCustomer(6);
     const t = await createTicket(admin, { customerId: c.customerId, notifyCustomer: false });
-    const done = await j(post(admin, `/api/tickets/${t.id}/status`, { status: "resolved", note: "Kabel dropcore diganti" }));
+    const done = await j(post(admin, `/api/tickets/${t.id}/status`, { status: "resolved", note: "Catatan internal rahasia", customerNote: "Kabel dropcore diganti" }));
     expect(done.status).toBe("resolved");
+    expect(done.resolution).toBe("Catatan internal rahasia");
     expect(done.notify.ok).toBe(true);
     const msgs = await messagesOf(t.id, "TIKET_SELESAI");
     expect(msgs).toHaveLength(1);
     expect(msgs[0]!.body).toContain("Kabel dropcore diganti");
+    expect(msgs[0]!.body).not.toContain("Catatan internal rahasia");
     expect(msgs[0]!.body).toContain(t.code);
 
     // panggilan ulang dengan data yang sama tidak menggandakan pesan
@@ -660,6 +662,27 @@ describe("tiket: WO gangguan", () => {
       expect((await techA(path, { method, body })).status, path).toBe(403);
     }
   });
+
+  it("teknisi tidak menerima komentar internal, catatan status, pesan WhatsApp, maupun hasil internal", async () => {
+    const c = await makeCustomer(15);
+    const t = await createTicket(admin, { customerId: c.customerId, subject: "Uji data teknisi" });
+    await post(admin, `/api/tickets/${t.id}/work-order`, { technicianIds: [techAStaff] });
+    await post(admin, `/api/tickets/${t.id}/comments`, { body: "Pelanggan menunggak, rahasia internal", visibility: "internal" });
+    await post(admin, `/api/tickets/${t.id}/comments`, { body: "Silakan hubungi pelanggan", visibility: "customer" });
+    await post(admin, `/api/tickets/${t.id}/status`, { status: "resolved", note: "Diganti gratis atas izin owner", notifyCustomer: false });
+
+    const adminView = await j(admin(`/api/tickets/${t.id}`));
+    expect(adminView.messages.length).toBeGreaterThan(0);
+    expect(JSON.stringify(adminView.events)).toContain("rahasia internal");
+
+    const seen = await j(techA(`/api/tickets/${t.id}`));
+    expect(seen.messages).toEqual([]);
+    expect(seen.resolution).toBeNull();
+    const dump = JSON.stringify(seen);
+    expect(dump).not.toContain("rahasia internal");
+    expect(dump).not.toContain("izin owner");
+    expect(dump).toContain("Silakan hubungi pelanggan");
+  });
 });
 
 describe("tiket: resolveTicketForWorkOrder", () => {
@@ -723,7 +746,9 @@ describe("tiket: resolveTicketForWorkOrder", () => {
     expect(sent.ok).toBe(true);
     const msgs = await messagesOf(t.id, "TIKET_SELESAI");
     expect(msgs).toHaveLength(1);
-    expect(msgs[0]!.body).toContain("Kabel diganti");
+    // catatan internal tidak bocor ke pelanggan
+    expect(msgs[0]!.body).not.toContain("Kabel diganti");
+    expect(msgs[0]!.body).toContain("Sudah ditangani");
   });
 });
 

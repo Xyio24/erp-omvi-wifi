@@ -155,7 +155,8 @@ export interface StatusChange {
 
 /**
  * Ubah status tiket yang sudah dikunci pemanggil. Mengisi resolvedAt/closedAt/firstResponseAt,
- * mencatat event & audit. Catatan wajib untuk "Selesai" dan "Dibatalkan".
+ * mencatat event & audit. Catatan wajib untuk "Selesai" dan "Dibatalkan". Catatan itu INTERNAL;
+ * teks untuk pelanggan (TIKET_SELESAI) hanya berasal dari customerNote yang terpisah.
  */
 export async function applyTicketStatus(
   tx: DbOrTx,
@@ -164,6 +165,7 @@ export async function applyTicketStatus(
   to: TicketStatus,
   note: string | null,
   now = new Date(),
+  customerNote: string | null = null,
 ): Promise<StatusChange> {
   ticketRule(() => assertTicketTransition(ticket.status, to, { note }));
   const changes: Partial<typeof tickets.$inferInsert> = { status: to };
@@ -181,13 +183,14 @@ export async function applyTicketStatus(
     fromStatus: ticket.status,
     toStatus: to,
     body: note,
+    meta: customerNote ? { customerNote } : null,
   });
   await writeAudit(tx, actor, {
     action: "ticket.status",
     entityType: "ticket",
     entityId: ticket.id,
     before: { status: ticket.status },
-    after: { status: to, note },
+    after: { status: to, note, ...(customerNote ? { customerNote } : {}) },
   });
   return { ticket: after!, resolvedNow: to === "resolved" };
 }
@@ -314,9 +317,15 @@ async function ticketMessageMode(templateKey: string): Promise<"auto" | "manual"
 
 /**
  * Antrekan TIKET_DIBUAT / TIKET_SELESAI untuk pelanggan tiket. Dipanggil SETELAH transaksi commit;
- * tidak pernah melempar error (hasilnya dikembalikan ke UI sebagai peringatan).
+ * tidak pernah melempar error (hasilnya dikembalikan ke UI sebagai peringatan). Catatan penyelesaian
+ * internal tidak pernah dikirim ke pelanggan: "hasil penanganan" hanya customerNote (bawaan "Sudah ditangani").
  */
-export async function notifyTicket(kind: "created" | "resolved", ticketId: string, actor: AuditActor): Promise<TicketNotifyResult> {
+export async function notifyTicket(
+  kind: "created" | "resolved",
+  ticketId: string,
+  actor: AuditActor,
+  customerNote?: string | null,
+): Promise<TicketNotifyResult> {
   try {
     const [ticket] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
     if (!ticket) return { ticketId, ok: false, error: "Tiket tidak ditemukan" };
@@ -329,7 +338,7 @@ export async function notifyTicket(kind: "created" | "resolved", ticketId: strin
       kategori_tiket: TICKET_CATEGORY_LABELS[ticket.category],
       ...(kind === "created"
         ? { target_selesai: fmtDateTime(ticket.slaDueAt) }
-        : { hasil_tiket: ticket.resolution?.trim() || "Sudah ditangani" }),
+        : { hasil_tiket: customerNote?.trim() || "Sudah ditangani" }),
     };
     const dedupeKey = kind === "created" ? `ticket:${ticket.id}:dibuat` : `ticket:${ticket.id}:selesai:${ticket.resolvedAt?.getTime() ?? 0}`;
     const templateKey = kind === "created" ? "TIKET_DIBUAT" : "TIKET_SELESAI";

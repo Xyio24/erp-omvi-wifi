@@ -108,7 +108,10 @@ const CommentInput = z.object({
 });
 const StatusInput = z.object({
   status: z.enum(TICKET_STATUSES, "Status tidak dikenal"),
+  /** Catatan internal staf; TIDAK dikirim ke pelanggan. */
   note: z.string().trim().max(2000, "Catatan maksimal 2000 karakter").optional(),
+  /** Teks "hasil penanganan" untuk pelanggan di pesan TIKET_SELESAI (opsional; bawaan "Sudah ditangani"). */
+  customerNote: z.string().trim().max(500, "Teks untuk pelanggan maksimal 500 karakter").optional(),
   /** Hanya berlaku saat status menjadi "Selesai". */
   notifyCustomer: z.boolean().default(true),
 });
@@ -353,15 +356,24 @@ async function detail(a: TicketActor, id: string) {
   });
   // Pembuatan WO mengikuti hak work order (admin & NOC), bukan hak tiket
   const canCreateWo = woPermissions(a.user.roles).createTypes.includes("gangguan");
+  // Teknisi hanya perlu memperbaiki gangguan: tanpa komentar internal, catatan status, pesan WhatsApp
+  // pelanggan, hasil/alasan penyelesaian internal.
+  const manage = a.perms.manage;
+  const visibleEvents = manage
+    ? events
+    : events
+        .filter((e) => !(e.kind === "comment" && e.visibility === "internal"))
+        .map((e) => (e.kind === "status" || e.kind === "update" ? { ...e, body: null, meta: null } : { ...e, meta: null }));
+  const visibleTicket = manage ? ticket : { ...ticket, resolution: null, cancelReason: null };
   return {
-    ...withSla(ticket, sla.slaHours),
+    ...withSla(visibleTicket, sla.slaHours),
     createdByName: creator[0]?.name ?? null,
     customer: rel.customer,
     subscription: rel.subscription,
     workOrder: rel.workOrder,
     assignee: rel.assignee,
-    events,
-    messages: messages.map(toPublicMessage),
+    events: visibleEvents,
+    messages: manage ? messages.map(toPublicMessage) : [],
     actions: { ...actions, createWorkOrder: actions.createWorkOrder && canCreateWo },
     canViewAttachments: canAccessAttachments(a.user.roles, "ticket"),
   };
@@ -614,9 +626,12 @@ export const ticketRoutes = new Hono<AuthedEnv>()
     const actor = auditActor(c);
     const change = await db.transaction(async (tx) => {
       const t = await loadVisible(tx, id, a, true);
-      return applyTicketStatus(tx, actor, t, input.status, input.note?.trim() || null);
+      return applyTicketStatus(tx, actor, t, input.status, input.note?.trim() || null, new Date(), input.status === "resolved" ? input.customerNote || null : null);
     });
-    const notify = change.resolvedNow && input.notifyCustomer && change.ticket.customerId ? await notifyTicket("resolved", id, actor) : null;
+    const notify =
+      change.resolvedNow && input.notifyCustomer && change.ticket.customerId
+        ? await notifyTicket("resolved", id, actor, input.customerNote || null)
+        : null;
     return c.json({ ...(await detail(a, id)), notify });
   })
 

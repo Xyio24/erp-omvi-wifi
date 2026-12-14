@@ -15,6 +15,7 @@ import {
   MessageCircle,
   MessageSquareText,
   Network,
+  PlugZap,
   RadioTower,
   Server,
   Router as RouterIcon,
@@ -74,6 +75,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/topology", label: "Topologi FTTH", icon: Network },
       { to: "/map", label: "Peta Jaringan", icon: MapIcon },
       { to: "/noc", label: "NOC", icon: RadioTower, visible: anyOf("admin", "noc") },
+      { to: "/noc/provisioning", label: "Provisioning ONU", icon: PlugZap, visible: anyOf("admin", "noc") },
       { to: "/network/routers", label: "Router MikroTik", icon: RouterIcon, visible: anyOf("admin", "noc") },
       { to: "/network/reconciliation", label: "Rekonsiliasi MikroTik", icon: Scale, visible: anyOf("admin", "noc") },
     ],
@@ -114,7 +116,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   <Link
                     to={item.to}
                     onClick={onNavigate}
-                    activeOptions={{ exact: item.to === "/" }}
+                    activeOptions={{ exact: item.to === "/" || item.to === "/noc" }}
                     className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-brand-50/85 transition-colors hover:bg-white/10 hover:text-white"
                     activeProps={{ className: "bg-white/15 font-medium text-white" }}
                   >

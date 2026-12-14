@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, BadgeCheck, Banknote, CalendarClock, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
+import { OnuRemotePanel } from "../../components/olt/onu-remote-panel";
 import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
@@ -364,6 +365,11 @@ const ONU_STATUS_LABELS: Record<string, string> = {
 };
 
 export function DevicesTab({ data }: { data: CustomerProfile }) {
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles ?? [];
+  // Aksi OLT: noc & admin (owner/super admin selalu); membuka password di pratinjau: noc/owner/super admin
+  const canOlt = roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
+  const canReveal = roles.some((r) => r === "owner" || r === "super_admin" || r === "noc");
   if (data.subscriptions.length === 0) return <EmptyState icon={<Router className="size-8" />} title="Belum ada layanan" />;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -401,6 +407,11 @@ export function DevicesTab({ data }: { data: CustomerProfile }) {
             {!s.onu && (
               <div className="mt-2 border-t border-slate-100 pt-2">
                 <SectionEmpty>Belum ada ONU yang tercatat untuk layanan ini.</SectionEmpty>
+              </div>
+            )}
+            {canOlt && s.status !== "terminated" && (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <OnuRemotePanel subscriptionId={s.id} customerCode={data.customer.code} canReveal={canReveal} />
               </div>
             )}
           </CardContent>

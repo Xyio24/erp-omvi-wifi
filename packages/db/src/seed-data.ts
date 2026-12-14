@@ -39,7 +39,7 @@ const CASH_ACCOUNTS = [
 
 /**
  * Kategori sistem (systemKey) + beberapa kategori bawaan yang bisa diubah/dihapus pengguna.
- * Database lama di-upgrade oleh migrasi 0005_finance_system_categories (ganti nama & tandai sistem).
+ * Database lama di-upgrade oleh migrasi 0006_finance_system_categories (ganti nama & tandai sistem).
  */
 const CASH_CATEGORIES = [
   ...Object.entries(SYSTEM_CASH_CATEGORIES).map(([systemKey, c]) => ({

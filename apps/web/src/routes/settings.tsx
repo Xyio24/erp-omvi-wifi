@@ -8,6 +8,7 @@ import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
+import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
@@ -318,6 +319,8 @@ export function SettingsPage() {
   });
   const routers = useQuery({ ...routersQuery, retry: false });
   const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin"));
+  // Cara pembayaran (halaman publik) juga boleh diubah admin
+  const canEditPayment = canEdit || Boolean(me.data?.roles.includes("admin"));
 
   const sections: Section[] = [
     ...SECTIONS.slice(0, 1),
@@ -359,7 +362,7 @@ export function SettingsPage() {
     <Page className="max-w-4xl">
       <PageHeader
         title="Pengaturan"
-        description={canEdit ? "Perubahan tercatat di audit log." : "Hanya Owner / Super Admin yang dapat mengubah pengaturan."}
+        description={canEdit ? "Perubahan tercatat di audit log." : "Hanya Owner / Super Admin yang dapat mengubah pengaturan (admin: hanya cara pembayaran)."}
       />
       {settings.isPending || strategies.isPending ? (
         <LoadingBlock />
@@ -367,9 +370,14 @@ export function SettingsPage() {
         <ErrorBlock error={settings.error} onRetry={() => void settings.refetch()} />
       ) : (
         <div className="space-y-6">
-          {sections.map((s) => {
+          {sections.map((s, i) => {
             const value = settings.data[s.key] ?? s.defaults;
-            return value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null;
+            return (
+              <div key={s.key} className="space-y-6">
+                {value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null}
+                {i === 0 && <PaymentInstructionsCard key={JSON.stringify(settings.data.payment_instructions)} value={settings.data.payment_instructions} canEdit={canEditPayment} />}
+              </div>
+            );
           })}
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />

@@ -10,6 +10,7 @@ import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/prof
 import { DashboardPage } from "./routes/dashboard";
 import { parseInventorySearch } from "./routes/inventory/search";
 import { parseFinanceSearch } from "./routes/finance/search";
+import { parseBillingSearch } from "./routes/billing/search";
 import { parseCashierSearch, parsePaymentHistorySearch, parseReceiptSearch, parseRecapSearch } from "./routes/kasir/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
@@ -185,6 +186,13 @@ const cashierRoute = createRoute({
   validateSearch: parseCashierSearch,
   component: lazyRouteComponent(() => import("./routes/kasir/index"), "CashierPage"),
 });
+// Penagihan (kandidat isolir, reminder, kandidat cabut, riwayat job) dimuat terpisah saat dibuka
+const billingRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/penagihan",
+  validateSearch: parseBillingSearch,
+  component: lazyRouteComponent(() => import("./routes/billing/index"), "BillingPage"),
+});
 const paymentHistoryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/kasir/riwayat",
@@ -246,6 +254,7 @@ const routeTree = rootRoute.addChildren([
     messagesRoute,
     inventoryRoute,
     cashierRoute,
+    billingRoute,
     paymentHistoryRoute,
     paymentRecapRoute,
     nocRoute,

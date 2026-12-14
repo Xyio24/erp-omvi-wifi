@@ -1,7 +1,7 @@
 /** Bagian penulisan database yang dipakai bersama oleh semua perintah migrasi. */
-import type { AttachmentOwnerType } from "@omvi/core";
+import { DEFAULT_CYCLE_DAYS, type AttachmentOwnerType } from "@omvi/core";
 import { and, eq, inArray, type DbOrTx } from "@omvi/db";
-import { attachments } from "@omvi/db/schema";
+import { attachments, settings } from "@omvi/db/schema";
 
 /** actorLabel di audit log untuk semua perubahan oleh skrip migrasi. */
 export const MIGRATION_ACTOR = "migrasi-spreadsheet";
@@ -42,4 +42,11 @@ export async function savePhotos(tx: DbOrTx, ownerType: AttachmentOwnerType, own
     await tx.insert(attachments).values(fresh.map((p) => ({ ownerType, ownerId, kind: p.kind, externalUrl: p.url })));
   }
   return fresh.length;
+}
+
+/** Siklus tagihan (hari) dari pengaturan "billing"; 30 bila belum diatur. */
+export async function readBillingCycleDays(db: DbOrTx): Promise<number> {
+  const [row] = await db.select({ value: settings.value }).from(settings).where(eq(settings.key, "billing"));
+  const days = (row?.value as { cycleDays?: unknown } | undefined)?.cycleDays;
+  return typeof days === "number" && Number.isInteger(days) && days > 0 ? days : DEFAULT_CYCLE_DAYS;
 }

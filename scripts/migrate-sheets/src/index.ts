@@ -5,15 +5,21 @@
  *   corepack pnpm migrate:sheets topology --apply     # simpan ke database
  *   corepack pnpm migrate:sheets customers            # pelanggan, layanan & ONU (butuh topologi)
  *   corepack pnpm migrate:sheets customers --apply
+ *   corepack pnpm migrate:sheets payments             # riwayat pembayaran LOG Payment (butuh pelanggan)
+ *   corepack pnpm migrate:sheets cash                 # buku kas CASH & TRANSFER (setelah payments)
+ *   corepack pnpm migrate:sheets stock                # model ONT, ONT, barang, saldo awal, barang keluar, RAB
+ *
+ * Urutan: topology -> customers -> payments -> cash -> stock. Semua perintah dry-run kecuali --apply.
  *
  * Opsi:
  *   --dir <folder>    folder berisi export .xlsx (default: data/sheets)
  *   --update          timpa data yang sudah ada di database dengan nilai dari sheet
  *   --olt "<nama>"    (topology) OLT tujuan (default: satu-satunya OLT, atau dibuat "OLT Utama")
  *
- * Environment (customers):
- *   LEGACY_PPPOE_PASSWORD   password PPPoE lama untuk semua layanan (disimpan terenkripsi
+ * Environment:
+ *   LEGACY_PPPOE_PASSWORD   (customers) password PPPoE lama untuk semua layanan (disimpan terenkripsi
  *                           dengan OMVI_ENCRYPTION_KEY). Kosong = password tidak diisi.
+ *   OMVI_ENCRYPTION_KEY     (stock) kunci enkripsi kredensial superadmin ONT. Kosong = kredensial tidak disimpan.
  *
  * Export .xlsx berisi data pribadi: simpan hanya di data/ (di-ignore git).
  */
@@ -24,10 +30,20 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { parseCoordinate, todayLocal, type LatLng } from "@omvi/core";
 import { createDb, createSecretBox } from "@omvi/db";
+import { applyCash, type CashApplyResult } from "./cash/apply";
+import { extractCash } from "./cash/extract";
+import * as cashReport from "./cash/report";
 import { applyCustomers, type CustomerApplyResult } from "./customers/apply";
 import { extractCustomers } from "./customers/extract";
 import * as customerReport from "./customers/report";
+import { readBillingCycleDays } from "./db-helpers";
 import { Issues } from "./issues";
+import { applyPayments, type PaymentApplyResult } from "./payments/apply";
+import { extractPayments } from "./payments/extract";
+import * as paymentReport from "./payments/report";
+import { applyStock, type StockApplyResult } from "./stock/apply";
+import { extractStock } from "./stock/extract";
+import * as stockReport from "./stock/report";
 import { applyTopology, type ApplyResult } from "./topology/apply";
 import { extractTopology } from "./topology/extract";
 import * as topologyReport from "./topology/report";
@@ -41,8 +57,11 @@ const USAGE = [
   "Pemakaian:",
   '  corepack pnpm migrate:sheets topology  [--apply] [--update] [--dir data/sheets] [--olt "Nama OLT"]',
   "  corepack pnpm migrate:sheets customers [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets payments  [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets cash      [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets stock     [--apply] [--update] [--dir data/sheets]",
   "",
-  "Tanpa --apply hanya simulasi (dry-run). Jalankan topology lebih dulu, baru customers.",
+  "Tanpa --apply hanya simulasi (dry-run). Urutan: topology -> customers -> payments -> cash -> stock.",
 ].join("\n");
 
 interface Args {
@@ -65,7 +84,8 @@ async function main(): Promise<number> {
     },
   });
   const command = positionals[0];
-  if (values.help || (command !== "topology" && command !== "customers")) {
+  const commands = ["topology", "customers", "payments", "cash", "stock"];
+  if (values.help || !command || !commands.includes(command)) {
     console.log(USAGE);
     return values.help ? 0 : 1;
   }
@@ -78,7 +98,18 @@ async function main(): Promise<number> {
     return 1;
   }
   const args: Args = { apply: values.apply, update: values.update, olt: values.olt ?? null, dir, baseDir };
-  return command === "topology" ? runTopology(args) : runCustomers(args);
+  switch (command) {
+    case "topology":
+      return runTopology(args);
+    case "customers":
+      return runCustomers(args);
+    case "payments":
+      return runPayments(args);
+    case "cash":
+      return runCash(args);
+    default:
+      return runStock(args);
+  }
 }
 
 async function runTopology(args: Args): Promise<number> {
@@ -137,8 +168,17 @@ async function runCustomers(args: Args): Promise<number> {
     encryptPppoePassword = () => box.encrypt(legacyPassword);
   }
 
+  // Siklus tagihan dari pengaturan di database (WO belum divalidasi: jatuh tempo = PSB + siklus)
+  const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+  let cycleDays: number | undefined;
+  try {
+    cycleDays = await readBillingCycleDays(db);
+  } catch {
+    cycleDays = undefined; // database belum bisa dibaca: pakai 30 hari; kegagalan sebenarnya dilaporkan saat menulis
+  }
+
   const issues = new Issues();
-  const plan = extractCustomers({ dbAll, das, stock }, issues, { today: todayLocal(), reference: mapCenterFromEnv() });
+  const plan = extractCustomers({ dbAll, das, stock }, issues, { today: todayLocal(), reference: mapCenterFromEnv(), ...(cycleDays ? { cycleDays } : {}) });
   if (!legacyPassword) {
     issues.info("", "LEGACY_PPPOE_PASSWORD kosong: password PPPoE layanan baru dikosongkan (bisa diisi nanti, atau jalankan ulang dengan --update)");
   }
@@ -148,7 +188,6 @@ async function runCustomers(args: Args): Promise<number> {
   if (issues.hasErrors) {
     failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
   } else {
-    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
     try {
       result = await applyCustomers(db, plan, issues, { dryRun: !args.apply, update: args.update, encryptPppoePassword });
       if (result.blocked) {
@@ -156,10 +195,9 @@ async function runCustomers(args: Args): Promise<number> {
       }
     } catch (e) {
       failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
-    } finally {
-      await pool.end();
     }
   }
+  await pool.end();
 
   const files = [dbAll.file, das.file, ...(stock ? [stock.file] : [])];
   const reportPath = await writeReport(
@@ -167,6 +205,102 @@ async function runCustomers(args: Args): Promise<number> {
     customerReport.markdownReport(plan, issues, result, { files, generatedAt: new Date(), pppoePassword: Boolean(legacyPassword) }),
   );
   console.log(customerReport.consoleSummary(plan, issues, result));
+  return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+async function runPayments(args: Args): Promise<number> {
+  const books = await loadWorkbooks(args.dir);
+  const dbAll = findWorkbook(books, ["LOG Payment", "DB Pelanggan Active"], "DATABASE ALL");
+  const issues = new Issues();
+  const plan = extractPayments(dbAll, issues, { today: todayLocal() });
+
+  let result: PaymentApplyResult | null = null;
+  let failure: string | null = null;
+  if (issues.hasErrors) {
+    failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+  } else {
+    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+    try {
+      result = await applyPayments(db, plan, issues, { dryRun: !args.apply, update: args.update });
+      if (result.blocked) failure = "Ada error terhadap isi database (mis. pelanggan belum dimigrasi). Lihat laporan. Tidak ada yang disimpan.";
+    } catch (e) {
+      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+    } finally {
+      await pool.end();
+    }
+  }
+  const reportPath = await writeReport("migrasi-pembayaran", paymentReport.markdownReport(plan, issues, result, { generatedAt: new Date() }));
+  console.log(paymentReport.consoleSummary(plan, issues, result));
+  return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+async function runCash(args: Args): Promise<number> {
+  const books = await loadWorkbooks(args.dir);
+  const book = findWorkbook(books, ["CASH", "TRANSFER"], "LOG UANG WIFI");
+  const issues = new Issues();
+  const plan = extractCash(book, issues, { today: todayLocal() });
+
+  let result: CashApplyResult | null = null;
+  let failure: string | null = null;
+  if (issues.hasErrors) {
+    failure = "Ada error di data sumber (mis. total sheet tidak cocok). Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+  } else {
+    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+    try {
+      result = await applyCash(db, plan, issues, { dryRun: !args.apply, update: args.update });
+      if (result.blocked) failure = "Ada error terhadap isi database (mis. total impor tidak sama dengan total sheet). Lihat laporan. Tidak ada yang disimpan.";
+    } catch (e) {
+      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+    } finally {
+      await pool.end();
+    }
+  }
+  const reportPath = await writeReport("migrasi-buku-kas", cashReport.markdownReport(plan, issues, result, { generatedAt: new Date() }));
+  console.log(cashReport.consoleSummary(plan, issues, result));
+  return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+async function runStock(args: Args): Promise<number> {
+  const books = await loadWorkbooks(args.dir);
+  const book = findWorkbook(books, ["MASTER DB ONT", "Bank", "Stock Barang"], "STOCK BARANG");
+
+  // Kredensial superadmin ONT hanya disimpan terenkripsi; tanpa kunci, kredensial tidak disimpan
+  let encryptSecret: ((plain: string) => string) | null = null;
+  const key = process.env.OMVI_ENCRYPTION_KEY;
+  if (key) {
+    try {
+      const box = createSecretBox(key);
+      encryptSecret = (plain) => box.encrypt(plain);
+    } catch (e) {
+      console.error(`OMVI_ENCRYPTION_KEY tidak valid: ${(e as Error).message}`);
+      return 1;
+    }
+  }
+
+  const issues = new Issues();
+  const plan = extractStock(book, issues);
+  if (!encryptSecret) issues.warn("", "OMVI_ENCRYPTION_KEY kosong: kredensial superadmin ONT tidak disimpan (bisa diisi nanti dengan --update)");
+
+  let result: StockApplyResult | null = null;
+  let failure: string | null = null;
+  if (issues.hasErrors) {
+    failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+  } else {
+    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+    try {
+      result = await applyStock(db, plan, issues, { dryRun: !args.apply, update: args.update, encryptSecret });
+      if (result.blocked) failure = "Ada error terhadap isi database. Lihat laporan. Tidak ada yang disimpan.";
+    } catch (e) {
+      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+    } finally {
+      await pool.end();
+    }
+  }
+  const reportPath = await writeReport(
+    "migrasi-stok",
+    stockReport.markdownReport(plan, issues, result, { generatedAt: new Date(), encryption: encryptSecret !== null }),
+  );
+  console.log(stockReport.consoleSummary(plan, issues, result));
   return finish(args, reportPath, failure, result?.dryRun ?? false);
 }
 

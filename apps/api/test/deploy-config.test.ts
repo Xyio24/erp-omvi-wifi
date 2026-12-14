@@ -1,0 +1,397 @@
+/**
+ * Uji artefak deploy produksi (infra/): kebijakan docker-compose.prod.yml, kelengkapan
+ * .env.production.example, Caddyfile, Dockerfile, dan fungsi bersama skrip backup (lib.sh).
+ * Validasi yang butuh Docker (build image, compose config, smoke test, shellcheck) dijalankan
+ * job "docker" di CI.
+ */
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createDb } from "@omvi/db";
+import { afterAll, describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { EnvSchema } from "../src/env";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+
+interface Service {
+  image?: string;
+  build?: { target?: string };
+  command?: string[];
+  ports?: string[];
+  restart?: string;
+  logging?: { driver?: string; options?: Record<string, string> };
+  mem_limit?: string;
+  healthcheck?: { test?: string[]; disable?: boolean };
+  profiles?: string[];
+  networks?: string[];
+  environment?: Record<string, string>;
+  env_file?: { path: string; required: boolean }[];
+  depends_on?: Record<string, { condition: string }>;
+  pull_policy?: string;
+  read_only?: boolean;
+  cap_drop?: string[];
+  security_opt?: string[];
+}
+
+const composeText = read("infra/docker-compose.prod.yml");
+const compose = parse(composeText, { merge: true }) as {
+  name: string;
+  services: Record<string, Service>;
+  networks: Record<string, { internal?: boolean } | null>;
+};
+const services = compose.services;
+const APP_SERVICES = ["migrate", "api", "worker"];
+
+/** KEY=nilai dari env file contoh; baris komentar "# KEY=..." dicatat sebagai terdokumentasi. */
+function parseEnvExample(text: string) {
+  const values = new Map<string, string>();
+  const documented = new Set<string>();
+  for (const line of text.split(/\r?\n/)) {
+    const active = /^([A-Z_][A-Z0-9_]*)=(.*)$/.exec(line);
+    if (active) {
+      values.set(active[1]!, active[2]!);
+      documented.add(active[1]!);
+      continue;
+    }
+    const commented = /^#\s*([A-Z_][A-Z0-9_]*)=/.exec(line);
+    if (commented) documented.add(commented[1]!);
+  }
+  return { values, documented };
+}
+
+const envExample = parseEnvExample(read(".env.production.example"));
+
+describe("docker-compose.prod.yml", () => {
+  it("nama project terpisah dari stack development", () => {
+    const dev = parse(read("infra/docker-compose.yml")) as { name: string };
+    expect(compose.name).toBe("omvi-prod");
+    expect(compose.name).not.toBe(dev.name);
+  });
+
+  it("berisi semua service yang dibutuhkan", () => {
+    expect(Object.keys(services).sort()).toEqual(
+      ["api", "caddy", "cloudflared", "migrate", "postgres", "valkey", "waha", "worker"].sort(),
+    );
+  });
+
+  it("hanya caddy yang mempublikasikan port, default hanya di 127.0.0.1", () => {
+    for (const [name, svc] of Object.entries(services)) {
+      if (name === "caddy") continue;
+      expect(svc.ports, name).toBeUndefined();
+    }
+    const ports = services.caddy!.ports!;
+    expect(ports.length).toBeGreaterThan(0);
+    for (const port of ports) expect(port.startsWith("${CADDY_BIND:-127.0.0.1}:")).toBe(true);
+    expect(ports.map((p) => p.split(":").pop())).toEqual(["80", "443", "443/udp"]);
+  });
+
+  it("setiap service punya restart, rotasi log, batas memori & health check", () => {
+    for (const [name, svc] of Object.entries(services)) {
+      expect(svc.logging?.driver, name).toBe("json-file");
+      expect(svc.logging?.options?.["max-size"], name).toBeTruthy();
+      expect(svc.logging?.options?.["max-file"], name).toBeTruthy();
+      expect(svc.mem_limit, name).toBeTruthy();
+      expect(svc.security_opt, name).toContain("no-new-privileges:true");
+      if (name === "migrate") {
+        expect(svc.restart).toBe("no");
+        expect(svc.healthcheck?.disable).toBe(true);
+      } else {
+        expect(svc.restart, name).toBe("unless-stopped");
+        expect(svc.healthcheck?.test?.length, name).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("migrasi DB berjalan sekali sebelum api & worker start", () => {
+    expect(services.migrate!.command).toEqual(["node", "dist/migrate.mjs"]);
+    expect(services.migrate!.depends_on?.postgres?.condition).toBe("service_healthy");
+    for (const name of ["api", "worker"]) {
+      expect(services[name]!.depends_on?.migrate?.condition, name).toBe("service_completed_successfully");
+      expect(services[name]!.depends_on?.postgres?.condition, name).toBe("service_healthy");
+      expect(services[name]!.depends_on?.valkey?.condition, name).toBe("service_healthy");
+    }
+  });
+
+  it("api, migrasi & worker memakai satu image lokal yang tidak pernah ditarik dari registry", () => {
+    const image = services.api!.image;
+    expect(image).toMatch(/^omvi\/api:/);
+    expect(services.api!.build?.target).toBe("api");
+    expect(services.caddy!.build?.target).toBe("web");
+    for (const name of [...APP_SERVICES, "caddy"]) expect(services[name]!.pull_policy, name).toBe("never");
+    for (const name of APP_SERVICES) expect(services[name]!.image, name).toBe(image);
+  });
+
+  it("worker: placeholder di profile 'worker' dengan health check heartbeat", () => {
+    const worker = services.worker!;
+    expect(worker.profiles).toEqual(["worker"]);
+    expect(worker.command).toEqual(["node", "/app/apps/worker/dist/index.mjs"]);
+    expect(worker.environment?.HEALTHCHECK_FILE).toBe("/tmp/worker.alive");
+    // Variabel app lain tetap terwarisi dari anchor
+    expect(worker.environment?.REDIS_URL).toBe("redis://valkey:6379");
+  });
+
+  it("layanan opsional di profile: waha (wa) & cloudflared (tunnel); inti tanpa profile", () => {
+    expect(services.waha!.profiles).toEqual(["wa"]);
+    expect(services.cloudflared!.profiles).toEqual(["tunnel"]);
+    for (const name of ["postgres", "valkey", "migrate", "api", "caddy"]) {
+      expect(services[name]!.profiles, name).toBeUndefined();
+    }
+  });
+
+  it("postgres & valkey hanya di jaringan internal tanpa akses internet", () => {
+    expect(compose.networks.data?.internal).toBe(true);
+    expect(services.postgres!.networks).toEqual(["data"]);
+    expect(services.valkey!.networks).toEqual(["data"]);
+    expect(services.caddy!.networks).toEqual(["edge"]);
+    expect(services.api!.networks).toEqual(["data", "edge"]);
+  });
+
+  it("valkey: noeviction & AOF (syarat BullMQ)", () => {
+    const cmd = services.valkey!.command!.join(" ");
+    expect(cmd).toContain("--maxmemory-policy noeviction");
+    expect(cmd).toContain("--appendonly yes");
+  });
+
+  it("container app & caddy read-only tanpa capability Linux", () => {
+    for (const name of [...APP_SERVICES, "caddy", "cloudflared"]) {
+      expect(services[name]!.read_only, name).toBe(true);
+      expect(services[name]!.cap_drop, name).toEqual(["ALL"]);
+    }
+  });
+
+  it("tidak ada rahasia tertulis langsung: hanya dari env file", () => {
+    const secretKey = /PASSWORD|SECRET|TOKEN|API_KEY|ENCRYPTION_KEY|DATABASE_URL/;
+    for (const [name, svc] of Object.entries(services)) {
+      for (const [key, value] of Object.entries(svc.environment ?? {})) {
+        if (!secretKey.test(key)) continue;
+        expect(value === "" || String(value).includes("${"), `${name}.${key}`).toBe(true);
+      }
+    }
+    expect(services.api!.environment?.DATABASE_URL).toContain("${POSTGRES_PASSWORD");
+    for (const name of APP_SERVICES) {
+      expect(services[name]!.env_file, name).toEqual([{ path: "${OMVI_ENV_FILE:-../.env.production}", required: true }]);
+    }
+  });
+
+  it("rahasia khusus infrastruktur tidak diteruskan ke container app", () => {
+    for (const name of APP_SERVICES) {
+      expect(services[name]!.environment?.CLOUDFLARE_TUNNEL_TOKEN, name).toBe("");
+      expect(services[name]!.environment?.WAHA_DASHBOARD_PASSWORD, name).toBe("");
+    }
+  });
+
+  it("semua variabel wajib API tersedia di produksi (compose atau .env.production.example)", () => {
+    const provided = new Set([...Object.keys(services.api!.environment ?? {}), ...envExample.values.keys()]);
+    const required = Object.entries(EnvSchema.shape)
+      .filter(([, schema]) => !schema.safeParse(undefined).success)
+      .map(([key]) => key);
+    expect(required.length).toBeGreaterThan(0);
+    for (const key of required) expect(provided.has(key), key).toBe(true);
+  });
+
+  it("semua variabel interpolasi compose terdokumentasi di .env.production.example", () => {
+    const texts = composeText + read("infra/docker-compose.waha-dashboard.yml");
+    const vars = new Set([...texts.matchAll(/\$\{([A-Z_][A-Z0-9_]*)/g)].map((m) => m[1]!));
+    vars.delete("OMVI_ENV_FILE"); // diisi infra/prod.sh
+    vars.delete("WAHA_DASHBOARD_PORT"); // khusus override dashboard, dijelaskan di file itu
+    for (const key of vars) expect(envExample.documented.has(key), key).toBe(true);
+  });
+});
+
+describe(".env.production.example", () => {
+  it("semua rahasia masih kosong (placeholder)", () => {
+    for (const key of [
+      "POSTGRES_PASSWORD",
+      "BETTER_AUTH_SECRET",
+      "OMVI_ENCRYPTION_KEY",
+      "CLOUDFLARE_TUNNEL_TOKEN",
+      "WAHA_API_KEY",
+      "WAHA_DASHBOARD_PASSWORD",
+    ]) {
+      expect(envExample.values.get(key), key).toBe("");
+    }
+  });
+
+  it("default aman: Caddy hanya di 127.0.0.1, HTTP polos untuk tunnel, tanpa profile", () => {
+    expect(envExample.values.get("CADDY_BIND")).toBe("127.0.0.1");
+    expect(envExample.values.get("SITE_ADDRESS")).toBe(":80");
+    expect(envExample.values.get("COMPOSE_PROFILES")).toBe("");
+  });
+
+  const git = spawnSync("git", ["--version"], { cwd: root });
+  it.skipIf(git.status !== 0)("file contoh ikut repo, file berisi rahasia di-gitignore", () => {
+    const ignored = (path: string) => spawnSync("git", ["check-ignore", "-q", path], { cwd: root }).status === 0;
+    expect(ignored(".env.production.example")).toBe(false);
+    expect(ignored("infra/backup/backup.env.example")).toBe(false);
+    expect(ignored("infra/cloudflared/config.example.yml")).toBe(false);
+    expect(ignored(".env.production")).toBe(true);
+    expect(ignored("infra/backup/backup.env")).toBe(true);
+    expect(ignored("infra/cloudflared/config.yml")).toBe(true);
+  });
+});
+
+describe("Caddyfile", () => {
+  const caddyfile = read("infra/caddy/Caddyfile");
+
+  it("SPA fallback, cache aset ber-hash, kompresi, proxy /api", () => {
+    expect(caddyfile).toContain("try_files {path} /index.html");
+    expect(caddyfile).toMatch(/handle \/assets\/\*[\s\S]*?max-age=31536000, immutable/);
+    expect(caddyfile).toMatch(/encode zstd gzip/);
+    expect(caddyfile).toContain("reverse_proxy api:3100");
+    expect(caddyfile).toMatch(/max_size \{\$CADDY_MAX_BODY:\d+MB\}/);
+  });
+
+  it("header keamanan & CSP yang tetap mengizinkan MapLibre", () => {
+    const csp = /Content-Security-Policy "([^"]+)"/.exec(caddyfile)?.[1] ?? "";
+    expect(csp).toContain("worker-src 'self' blob:");
+    expect(csp).toContain("https://tile.openstreetmap.org");
+    expect(csp).toContain("{$CSP_MAP_SOURCES}");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("script-src 'self';");
+    expect(caddyfile).toContain('X-Frame-Options "DENY"');
+    expect(caddyfile).toContain("Referrer-Policy");
+    expect(caddyfile).toMatch(/Permissions-Policy "[^"]*geolocation=\(self\), camera=\(self\)/);
+  });
+
+  it("HSTS hanya dikirim saat HTTPS", () => {
+    const hstsLines = caddyfile.split("\n").filter((l) => l.includes("Strict-Transport-Security"));
+    expect(hstsLines).toHaveLength(1);
+    expect(hstsLines[0]).toMatch(/header @https /);
+    expect(caddyfile).toMatch(/@https expression .*https/);
+  });
+
+  it("IP klien untuk rate limit API tidak bisa dipalsukan lewat header", () => {
+    expect(caddyfile).toContain("header_up Cf-Connecting-Ip {client_ip}");
+    expect(caddyfile).toContain("trusted_proxies static private_ranges");
+  });
+});
+
+describe("Dockerfile & .dockerignore", () => {
+  const dockerfile = read("infra/docker/Dockerfile");
+
+  it("multi-stage Node 24 slim, lockfile beku, non-root, tini, health check", () => {
+    expect(dockerfile).toContain("ARG NODE_IMAGE=node:24-slim");
+    expect(dockerfile).toContain("pnpm install --frozen-lockfile");
+    expect(dockerfile).toContain("corepack install");
+    expect(dockerfile).toContain("USER omvi");
+    expect(dockerfile).toContain("USER caddy");
+    expect(dockerfile).toContain('ENTRYPOINT ["/usr/bin/tini", "--"]');
+    expect(dockerfile.match(/^HEALTHCHECK /gm)).toHaveLength(2);
+    expect(dockerfile).toMatch(/^FROM \$\{NODE_IMAGE\} AS api$/m);
+    expect(dockerfile).toMatch(/^FROM \$\{CADDY_IMAGE\} AS web$/m);
+  });
+
+  it("konteks build tidak membawa rahasia, data pelanggan, atau riwayat git", () => {
+    const ignore = read(".dockerignore").split(/\r?\n/);
+    for (const entry of ["**/.env", "**/.env.*", "**/*.env", "data", "storage", "backups", ".git", "**/node_modules"]) {
+      expect(ignore, entry).toContain(entry);
+    }
+  });
+});
+
+describe("skrip shell infra", () => {
+  it.each(["infra/prod.sh", "infra/server/setup.sh", "infra/backup/backup.sh", "infra/backup/restore-test.sh"])(
+    "%s memakai bash strict mode",
+    (path) => {
+      const text = read(path);
+      expect(text.startsWith("#!/usr/bin/env bash\n")).toBe(true);
+      expect(text).toContain("set -Eeuo pipefail");
+    },
+  );
+});
+
+/** Bash untuk menguji lib.sh: di Windows pakai Git Bash (bash di PATH bisa jadi milik WSL). */
+function findBash(): string | undefined {
+  if (process.platform === "win32") {
+    const gitBash = join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "bin", "bash.exe");
+    return existsSync(gitBash) ? gitBash : undefined;
+  }
+  return spawnSync("bash", ["--version"]).status === 0 ? "bash" : undefined;
+}
+
+describe("infra/backup/lib.sh", () => {
+  const bash = findBash();
+  const lib = join(root, "infra/backup/lib.sh").replaceAll("\\", "/");
+  const dir = mkdtempSync(join(tmpdir(), "omvi-backup-lib-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  function runBash(script: string, ...args: string[]) {
+    const r = spawnSync(bash!, ["-c", `set -euo pipefail; source "${lib}"; ${script}`, "uji", ...args], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, MSYS_NO_PATHCONV: "1" },
+    });
+    return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+  }
+
+  it.skipIf(!bash)("load_env_file: tidak mengeksekusi isi, buang kutip, tidak menimpa environment", () => {
+    const file = join(dir, "backup.env").replaceAll("\\", "/");
+    writeFileSync(
+      file,
+      [
+        "# komentar",
+        "",
+        "RESTIC_REPOSITORY=/srv/restic-uji",
+        'DIKUTIP="nilai dengan spasi"',
+        "TUNGGAL='a$b'",
+        "BERBAHAYA=$(touch tereksekusi)",
+        "export DIEKSPOR=ya",
+        "BUKAN BARIS VALID",
+        "SUDAH_ADA=dari-file",
+        "WINDOWS=crlf\r",
+      ].join("\n"),
+    );
+    const r = runBash(
+      'SUDAH_ADA=dari-env; export SUDAH_ADA; load_env_file "$1"; printf "%s|" "$RESTIC_REPOSITORY" "$DIKUTIP" "$TUNGGAL" "$BERBAHAYA" "$DIEKSPOR" "$SUDAH_ADA" "$WINDOWS"',
+      file,
+    );
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe("/srv/restic-uji|nilai dengan spasi|a$b|$(touch tereksekusi)|ya|dari-env|crlf|");
+    expect(existsSync(join(dir, "tereksekusi"))).toBe(false);
+    // Baris tidak valid dilaporkan nomornya saja, isinya tidak (bisa berisi rahasia)
+    expect(r.stderr).toContain("baris 8");
+    expect(r.stderr).not.toContain("BUKAN BARIS VALID");
+  });
+
+  it.skipIf(!bash)("env_value: nilai terakhir menang, kosong bila tidak ada", () => {
+    const file = join(dir, "prod.env").replaceAll("\\", "/");
+    writeFileSync(file, "POSTGRES_USER=lama\nPOSTGRES_USER=omvi\nLAIN=x\n");
+    const r = runBash('printf "[%s][%s]" "$(env_value "$1" POSTGRES_USER)" "$(env_value "$1" TIDAK_ADA)"', file);
+    expect(r.stdout).toBe("[omvi][]");
+  });
+
+  it.skipIf(!bash)("counts_to_tsv: 'tabel=jumlah' menjadi baris TSV", () => {
+    const r = runBash('counts_to_tsv "areas=3 user=1"');
+    expect(r.stdout).toBe("areas\t3\nuser\t1\n");
+  });
+
+  it.skipIf(!bash)("load_config gagal jelas bila repo/password restic belum diisi", () => {
+    const file = join(dir, "kosong.env").replaceAll("\\", "/");
+    const prod = join(dir, "env.production").replaceAll("\\", "/");
+    writeFileSync(file, `OMVI_ENV_FILE=${prod}\n`);
+    writeFileSync(prod, "POSTGRES_USER=omvi\n");
+    const r = runBash('BACKUP_ENV_FILE="$1" load_config', file);
+    expect(r.status).toBe(1);
+    expect(r.stdout + r.stderr).toContain("RESTIC_REPOSITORY belum diisi");
+  });
+
+  it.skipIf(!bash)("ROW_COUNT_SQL menghasilkan 'tabel=jumlah' untuk semua tabel (database uji)", async () => {
+    const sqlText = runBash('printf "%s" "$ROW_COUNT_SQL"').stdout;
+    expect(sqlText).toMatch(/^SELECT /);
+    const { pool } = createDb({ url: process.env.DATABASE_URL, max: 1, applicationName: "omvi-test-backup" });
+    try {
+      const { rows } = await pool.query<Record<string, string>>(sqlText);
+      const line = Object.values(rows[0]!)[0]!;
+      expect(line).toMatch(/^[a-z_]+=\d+( [a-z_]+=\d+)*$/);
+      const tables = new Map(line.split(" ").map((p) => p.split("=") as [string, string]));
+      for (const t of ["user", "staff", "settings", "customers", "traffic_samples"]) expect(tables.has(t), t).toBe(true);
+      expect(Number(tables.get("settings"))).toBeGreaterThan(0);
+    } finally {
+      await pool.end();
+    }
+  });
+});

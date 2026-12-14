@@ -9,7 +9,7 @@ const base64Key32 = z
   .string()
   .refine((v) => Buffer.from(v, "base64").length === 32, "harus 32 byte dalam base64 (openssl rand -base64 32)");
 
-const EnvSchema = z.object({
+export const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
   API_PORT: z.coerce.number().int().positive().default(3100),
   /** Alamat bind server. Default hanya lokal; di container diisi 0.0.0.0 agar terjangkau Caddy. */

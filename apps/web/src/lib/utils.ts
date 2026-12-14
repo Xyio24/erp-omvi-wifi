@@ -35,6 +35,14 @@ export function formatNumber(n: number): string {
   return new Intl.NumberFormat("id-ID").format(n);
 }
 
+const KM = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+/** Panjang/jarak: "850 m", "1,25 km". */
+export function formatMeters(m: number | null | undefined): string {
+  if (m === null || m === undefined || !Number.isFinite(m)) return "–";
+  return m < 1000 ? `${formatNumber(Math.round(m))} m` : `${KM.format(m / 1000)} km`;
+}
+
 /** Warna & label status layanan (sama dengan legenda peta). */
 export const STATUS_META: Record<string, { label: string; color: string }> = {
   active: { label: "Aktif", color: "#16a34a" },

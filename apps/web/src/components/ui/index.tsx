@@ -278,6 +278,8 @@ export function Dialog({
   children,
   footer,
   wide,
+  size,
+  bodyClassName,
 }: {
   open: boolean;
   onClose: () => void;
@@ -286,6 +288,10 @@ export function Dialog({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Lebar dialog; "xl" untuk konten besar seperti peta. `wide` = "lg". */
+  size?: "md" | "lg" | "xl";
+  /** Kelas tambahan untuk badan dialog (mis. tanpa padding untuk peta). */
+  bodyClassName?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -298,13 +304,17 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={(e) => {
+        // Event "close" milik <dialog> lain di dalamnya (mis. pemilih peta di dalam form) ikut diteruskan
+        // React ke handler dialog induk: hanya tanggapi close milik dialog ini sendiri.
+        if (e.target === ref.current) onClose();
+      }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
       className={cn(
         "m-auto w-[calc(100%-2rem)] rounded-xl border border-slate-200 bg-white p-0 shadow-xl backdrop:bg-slate-900/40",
-        wide ? "max-w-2xl" : "max-w-lg",
+        { md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" }[size ?? (wide ? "lg" : "md")],
       )}
     >
       {open && (
@@ -318,7 +328,7 @@ export function Dialog({
               <X className="size-4" />
             </Button>
           </div>
-          <div className="overflow-y-auto px-5 py-4">{children}</div>
+          <div className={cn("overflow-y-auto px-5 py-4", bodyClassName)}>{children}</div>
           {footer && <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</div>}
         </div>
       )}

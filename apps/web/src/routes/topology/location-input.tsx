@@ -1,10 +1,14 @@
 import { formatCoordinate, googleMapsLink, parseCoordinate } from "@omvi/core";
-import { Crosshair, ExternalLink } from "lucide-react";
-import { useState } from "react";
+import { Crosshair, ExternalLink, MapPinned } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
-import { Button, Field, Input } from "../../components/ui";
+import { Button, Field, Input, Spinner } from "../../components/ui";
 import { MAP_CENTER } from "../../lib/config";
 import type { LatLng } from "../../lib/types";
+
+// Pemilih di peta memakai MapLibre (~1 MB): dimuat terpisah hanya saat tombol "Pilih di peta" ditekan.
+const loadMapPicker = () => import("../../components/map/map-picker");
+const MapPickerDialog = lazy(() => loadMapPicker().then((m) => ({ default: m.MapPickerDialog })));
 
 export interface LocationValue {
   raw: string;
@@ -15,6 +19,7 @@ export interface LocationValue {
  * Input koordinat yang toleran format lapangan: "-6.175392,106.827153", "-6.1753920. 106.8271530",
  * koma desimal, urutan terbalik, atau Plus Code pendek Google Maps ("RRFG+RV Gambir").
  * Plus Code pendek dipulihkan relatif terhadap MAP_CENTER (VITE_MAP_CENTER).
+ * Titik juga bisa diambil dari GPS atau dipilih langsung di peta ("Pilih di peta").
  */
 export function LocationInput({
   label = "Koordinat",
@@ -22,6 +27,7 @@ export function LocationInput({
   onChange,
   className,
   bigGpsButton = false,
+  mapPicker = true,
 }: {
   label?: string;
   value: LocationValue;
@@ -29,8 +35,11 @@ export function LocationInput({
   className?: string;
   /** Tombol GPS lebar di bawah input (form HP di lapangan). */
   bigGpsButton?: boolean;
+  /** Tampilkan tombol "Pilih di peta" (bawaan: ya). */
+  mapPicker?: boolean;
 }) {
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
   const parsed = value.raw ? parseCoordinate(value.raw, MAP_CENTER) : null;
   const invalid = Boolean(value.raw) && !parsed;
   const outside = parsed && !parsed.inIndonesia;
@@ -60,6 +69,9 @@ export function LocationInput({
     );
   }
 
+  // Titik awal pemilih: koordinat yang sudah terbaca (termasuk dari Plus Code), kalau ada
+  const initialPoint = parsed && !outside ? { lat: parsed.lat, lng: parsed.lng } : null;
+
   return (
     <Field
       label={label}
@@ -74,12 +86,26 @@ export function LocationInput({
               Maps <ExternalLink className="size-3" />
             </a>
           </span>
+        ) : mapPicker ? (
+          "Tempel koordinat / Plus Code dari Google Maps, pakai GPS, atau pilih di peta"
         ) : (
           "Tempel koordinat / Plus Code dari Google Maps, atau pakai GPS"
         )
       }
     >
       {(id) => {
+        const pickerButton = (wide: boolean) => (
+          <Button
+            variant="outline"
+            className={wide ? "h-11 w-full justify-center" : "h-9 shrink-0 px-2.5 sm:px-3"}
+            onClick={() => setPicking(true)}
+            onPointerEnter={() => void loadMapPicker()}
+            title="Pilih titik langsung di peta"
+            aria-label="Pilih di peta"
+          >
+            <MapPinned className="size-4" /> <span className={wide ? undefined : "hidden sm:inline"}>Pilih di peta</span>
+          </Button>
+        );
         const row = (
           <div className="flex gap-2">
             <Input
@@ -94,15 +120,46 @@ export function LocationInput({
                 {!locating && <Crosshair className="size-4" />}
               </Button>
             )}
+            {!bigGpsButton && mapPicker && pickerButton(false)}
           </div>
         );
-        if (!bigGpsButton) return row;
+        const picker = picking && (
+          <Suspense
+            fallback={
+              <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                <Spinner className="size-3.5" /> Memuat peta…
+              </p>
+            }
+          >
+            <MapPickerDialog
+              initial={initialPoint}
+              title={`${label} — pilih di peta`}
+              onClose={() => setPicking(false)}
+              onPick={(p) => {
+                update(formatCoordinate(p));
+                setPicking(false);
+              }}
+            />
+          </Suspense>
+        );
+        if (!bigGpsButton) {
+          return (
+            <>
+              {row}
+              {picker}
+            </>
+          );
+        }
         return (
           <div className="space-y-2">
             {row}
-            <Button variant="outline" className="h-11 w-full justify-center" onClick={useGps} loading={locating}>
-              {!locating && <Crosshair className="size-4" />} Ambil lokasi saya (GPS)
-            </Button>
+            <div className={mapPicker ? "grid gap-2 sm:grid-cols-2" : undefined}>
+              <Button variant="outline" className="h-11 w-full justify-center" onClick={useGps} loading={locating}>
+                {!locating && <Crosshair className="size-4" />} Ambil lokasi saya (GPS)
+              </Button>
+              {mapPicker && pickerButton(true)}
+            </div>
+            {picker}
           </div>
         );
       }}

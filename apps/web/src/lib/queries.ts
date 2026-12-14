@@ -48,6 +48,13 @@ export const mapFeaturesQuery = queryOptions({
   queryFn: () => api<FeatureCollection>("/map/features"),
 });
 
+/** Titik OLT/RK/ODP saja (orientasi di pemilih koordinat). */
+export const mapNodesQuery = queryOptions({
+  queryKey: ["topology", "map", "nodes"],
+  queryFn: () => api<FeatureCollection>("/map/features?layers=olts,rks,odps"),
+  staleTime: 60_000,
+});
+
 export const packagesQuery = queryOptions({ queryKey: ["packages"], queryFn: () => api<Package[]>("/packages") });
 export const templatesQuery = queryOptions({
   queryKey: ["message-templates"],

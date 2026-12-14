@@ -1,0 +1,20 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
+
+/** URL database development dari .env (dipakai untuk membuat database uji). */
+export function baseDatabaseUrl(): string {
+  if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
+  const url = process.env.OMVI_BASE_DATABASE_URL ?? process.env.DATABASE_URL;
+  if (!url) throw new Error("DATABASE_URL belum diisi di .env");
+  return url;
+}
+
+/** Database terpisah untuk tes migrasi: <nama>_test (sama dengan tes API), supaya data asli tidak tersentuh. */
+export function testDatabaseUrl(): string {
+  const u = new URL(baseDatabaseUrl());
+  const name = u.pathname.replace(/^\//, "") || "omvi";
+  u.pathname = `/${name.endsWith("_test") ? name : `${name}_test`}`;
+  return u.toString();
+}

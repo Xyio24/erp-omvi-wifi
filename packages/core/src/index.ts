@@ -4,6 +4,7 @@ export * from "./customer-id";
 export * from "./customer";
 export * from "./subscription";
 export * from "./billing";
+export * from "./payments";
 export * from "./isolation";
 export * from "./money";
 export * from "./phone";

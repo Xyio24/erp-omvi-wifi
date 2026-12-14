@@ -24,6 +24,7 @@ import { SystemPage } from "./routes/system";
 import { WorkOrderDetailPage } from "./routes/work-orders/detail";
 import { WorkOrdersPage } from "./routes/work-orders/index";
 import { MyTasksPage } from "./routes/work-orders/my-tasks";
+import { ValidationQueuePage } from "./routes/work-orders/validation-queue";
 import { NewWorkOrderPage } from "./routes/work-orders/new";
 import { parseNewWoSearch, parseWoSearch } from "./routes/work-orders/shared";
 import { TemplatesPage } from "./routes/templates";
@@ -156,6 +157,7 @@ const newWorkOrderRoute = createRoute({
     return <NewWorkOrderPage initialType={newWorkOrderRoute.useSearch().type} />;
   },
 });
+const validationQueueRoute = createRoute({ getParentRoute: () => appRoute, path: "/work-orders/validation", component: ValidationQueuePage });
 const workOrderRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/work-orders/$woId",
@@ -241,6 +243,7 @@ const routeTree = rootRoute.addChildren([
     financeRoute,
     workOrdersRoute,
     newWorkOrderRoute,
+    validationQueueRoute,
     workOrderRoute,
     myTasksRoute,
     messagesRoute,

@@ -1159,6 +1159,83 @@ export interface WoDetail {
   /** Hanya pada respons mutasi. */
   dispatch?: WoDispatch | null;
   effects?: string[];
+  /** Hasil validasi (hanya pada respons POST /validate). */
+  validation?: WoValidationResult | null;
+}
+
+/** Efek validasi WO (pratinjau & hasil), lihat apps/api/src/services/work-order-validation.ts. */
+export interface WoValidationEffects {
+  installDate: string | null;
+  customer: { id: string; code: string; name: string } | null;
+  activation: { psbDate: string; nextDueDate: string | null; isFasum: boolean; packageName: string | null } | null;
+  payment: {
+    amount: number;
+    normalAmount: number;
+    overridden: boolean;
+    method: "cash" | "transfer" | "gateway";
+    accountName: string;
+    periodStart: string | null;
+    periodEnd: string | null;
+    code: string | null;
+  } | null;
+  paymentNote: string | null;
+  onu: string[];
+  topology: string[];
+  powerReadings: number;
+  stock: {
+    mode: "consume" | "return";
+    lines: { itemId: string; name: string; unit: string | null; qty: number; balance: number | null; shortage: number }[];
+    shortages: { itemId: string; name: string; unit: string | null; qty: number; balance: number; shortage: number }[];
+    skipped: boolean;
+    reason: string | null;
+  } | null;
+  fees: { type: string; staffName: string | null; amount: number }[];
+  photos: number;
+  network: { action: "sync_secret" | "disable_secret"; mode: "dry_run" | "live"; description: string } | null;
+  review: string[];
+  notes: string[];
+}
+
+export interface WoValidationPreview {
+  workOrderId: string;
+  code: string;
+  type: WoType;
+  status: WoStatus;
+  checklist: WoChecklistItem[];
+  ready: boolean;
+  blockers: string[];
+  effects: WoValidationEffects | null;
+}
+
+export interface WoValidationResult {
+  workOrderId: string;
+  effects: WoValidationEffects;
+  afterCommit: {
+    network: { action: "sync_secret" | "disable_secret"; subscriptionId: string; mode: "dry_run" | "live"; queued: boolean }[];
+    activationMessage:
+      | { ok: true; mode: "auto" | "manual"; status: string; text: string; waMeLink: string | null; messageId: string }
+      | { ok: false; error: string }
+      | null;
+    hooks: { ok: boolean; error?: string }[];
+  };
+}
+
+export interface WoPendingValidationItem {
+  id: string;
+  code: string;
+  type: WoType;
+  typeLabel: string;
+  title: string;
+  priority: WoPriority;
+  submittedAt: string | null;
+  scheduledDate: string | null;
+  areaId: string | null;
+  areaName: string | null;
+  customerCode: string | null;
+  customerName: string | null;
+  assignees: { staffId: string; name: string }[];
+  /** Jumlah isian wajib yang belum lengkap (validasi tertahan bila > 0). */
+  missing: number;
 }
 
 export interface WoOptions {

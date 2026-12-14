@@ -25,9 +25,10 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { authClient } from "../../lib/auth";
 import { meQuery } from "../../lib/queries";
+import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { RebootBanner } from "../system/reboot";
@@ -40,6 +41,8 @@ interface NavItem {
   soon?: string;
   /** Tampilkan hanya bila role pengguna memenuhi syarat (bawaan: semua). */
   visible?: (roles: readonly StaffRole[]) => boolean;
+  /** Penanda kecil di ujung kanan menu (mis. jumlah yang menunggu). */
+  badge?: ReactNode;
 }
 
 /** Filter visibilitas menu: owner & super admin selalu boleh (sama dengan requireRole di API). */
@@ -62,6 +65,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/customers", label: "Pelanggan", icon: Users, visible: (roles) => canReadCustomers(roles) },
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
+      { to: "/work-orders/validation", label: "Menunggu Validasi", icon: ClipboardCheck, visible: anyOf("admin"), badge: <ValidationNavBadge /> },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
@@ -120,6 +124,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                   >
                     <item.icon className="size-4" />
                     {item.label}
+                    {item.badge}
                   </Link>
                 )}
               </li>

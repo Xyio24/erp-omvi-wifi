@@ -18,6 +18,8 @@ type FieldDef =
   | { name: string; label: string; type: "number"; step?: number; hint?: string }
   | { name: string; label: string; type: "checkbox"; hint?: string }
   | { name: string; label: string; type: "numberList"; hint?: string }
+  /** Kotak centang yang memasukkan/mengeluarkan `value` dari isian berupa daftar (mis. role). */
+  | { name: string; label: string; type: "listItem"; value: string; hint?: string }
   | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string; nullable?: boolean };
 
 interface Section {
@@ -162,6 +164,13 @@ const SECTIONS: Section[] = [
     fields: [
       { name: "technicianGroupKey", label: "Kunci grup teknisi", type: "text", hint: "Sama dengan kunci di Pesan WhatsApp › Grup tujuan, mis. technician_group" },
       { name: "dispatchOnAssign", label: "Kirim otomatis ke grup saat WO ditugaskan", type: "checkbox" },
+      {
+        name: "validatorRoles",
+        label: "Izinkan Admin ikut memvalidasi work order",
+        type: "listItem",
+        value: "admin",
+        hint: "Owner dan Super Admin selalu boleh. Validasi mengaktifkan layanan, memotong stok, mencatat pembayaran & fee.",
+      },
     ],
   },
   {
@@ -244,6 +253,20 @@ function SectionCard({
       <CardContent className="grid gap-4 sm:grid-cols-2">
         {section.fields.map((f) => {
           const v = draft[f.name];
+          if (f.type === "listItem") {
+            const list = Array.isArray(v) ? (v as string[]) : [];
+            return (
+              <div key={f.name} className="sm:col-span-2">
+                <Checkbox
+                  label={f.label}
+                  checked={list.includes(f.value)}
+                  disabled={!canEdit}
+                  onChange={(e) => set(f.name, e.target.checked ? [...list.filter((x) => x !== f.value), f.value] : list.filter((x) => x !== f.value))}
+                />
+                {f.hint && <p className="ml-6 mt-0.5 text-xs text-slate-500">{f.hint}</p>}
+              </div>
+            );
+          }
           if (f.type === "checkbox") {
             return (
               <div key={f.name} className="sm:col-span-2">

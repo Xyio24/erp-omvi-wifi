@@ -5,11 +5,14 @@
  *   corepack pnpm migrate:sheets topology --apply     # simpan ke database
  *   corepack pnpm migrate:sheets customers            # pelanggan, layanan & ONU (butuh topologi)
  *   corepack pnpm migrate:sheets customers --apply
+ *   corepack pnpm migrate:sheets leads                # lead dari form F. Pem Baru (setelah pelanggan, untuk menautkan)
+ *   corepack pnpm migrate:sheets work-orders          # WO RK/ODP yang masih terbuka (butuh topologi)
  *   corepack pnpm migrate:sheets payments             # riwayat pembayaran LOG Payment (butuh pelanggan)
  *   corepack pnpm migrate:sheets cash                 # buku kas CASH & TRANSFER (setelah payments)
  *   corepack pnpm migrate:sheets stock                # model ONT, ONT, barang, saldo awal, barang keluar, RAB
  *
- * Urutan: topology -> customers -> payments -> cash -> stock. Semua perintah dry-run kecuali --apply.
+ * Urutan: topology -> customers -> leads -> work-orders -> payments -> cash -> stock (lihat docs/migrasi.md).
+ * Semua perintah dry-run kecuali --apply.
  *
  * Opsi:
  *   --dir <folder>    folder berisi export .xlsx (default: data/sheets)
@@ -38,6 +41,9 @@ import { extractCustomers } from "./customers/extract";
 import * as customerReport from "./customers/report";
 import { readBillingCycleDays } from "./db-helpers";
 import { Issues } from "./issues";
+import { applyLeads, type LeadApplyResult } from "./leads/apply";
+import { extractLeads } from "./leads/extract";
+import * as leadReport from "./leads/report";
 import { applyPayments, type PaymentApplyResult } from "./payments/apply";
 import { extractPayments } from "./payments/extract";
 import * as paymentReport from "./payments/report";
@@ -48,6 +54,9 @@ import { applyTopology, type ApplyResult } from "./topology/apply";
 import { extractTopology } from "./topology/extract";
 import * as topologyReport from "./topology/report";
 import { findOptionalWorkbook, findWorkbook, loadWorkbooks } from "./workbook";
+import { applyNodeWorkOrders, type NodeWoApplyResult } from "./work-orders/apply";
+import { extractNodeWorkOrders } from "./work-orders/extract";
+import * as nodeWoReport from "./work-orders/report";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ROOT_ENV = join(REPO_ROOT, ".env");
@@ -57,11 +66,13 @@ const USAGE = [
   "Pemakaian:",
   '  corepack pnpm migrate:sheets topology  [--apply] [--update] [--dir data/sheets] [--olt "Nama OLT"]',
   "  corepack pnpm migrate:sheets customers [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets leads     [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets work-orders [--apply] [--dir data/sheets]",
   "  corepack pnpm migrate:sheets payments  [--apply] [--update] [--dir data/sheets]",
   "  corepack pnpm migrate:sheets cash      [--apply] [--update] [--dir data/sheets]",
   "  corepack pnpm migrate:sheets stock     [--apply] [--update] [--dir data/sheets]",
   "",
-  "Tanpa --apply hanya simulasi (dry-run). Urutan: topology -> customers -> payments -> cash -> stock.",
+  "Tanpa --apply hanya simulasi (dry-run). Urutan: topology -> customers -> leads -> work-orders -> payments -> cash -> stock.",
 ].join("\n");
 
 interface Args {
@@ -84,7 +95,7 @@ async function main(): Promise<number> {
     },
   });
   const command = positionals[0];
-  const commands = ["topology", "customers", "payments", "cash", "stock"];
+  const commands = ["topology", "customers", "leads", "work-orders", "payments", "cash", "stock"];
   if (values.help || !command || !commands.includes(command)) {
     console.log(USAGE);
     return values.help ? 0 : 1;
@@ -103,6 +114,10 @@ async function main(): Promise<number> {
       return runTopology(args);
     case "customers":
       return runCustomers(args);
+    case "leads":
+      return runLeads(args);
+    case "work-orders":
+      return runNodeWorkOrders(args);
     case "payments":
       return runPayments(args);
     case "cash":
@@ -205,6 +220,58 @@ async function runCustomers(args: Args): Promise<number> {
     customerReport.markdownReport(plan, issues, result, { files, generatedAt: new Date(), pppoePassword: Boolean(legacyPassword) }),
   );
   console.log(customerReport.consoleSummary(plan, issues, result));
+  return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+async function runLeads(args: Args): Promise<number> {
+  const books = await loadWorkbooks(args.dir);
+  const das = findWorkbook(books, ["F. Pem Baru"], "DAS INPUT PELANGGAN");
+  const issues = new Issues();
+  const plan = extractLeads(das, issues, { today: todayLocal(), reference: mapCenterFromEnv() });
+
+  let result: LeadApplyResult | null = null;
+  let failure: string | null = null;
+  if (issues.hasErrors) {
+    failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+  } else {
+    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+    try {
+      result = await applyLeads(db, plan, issues, { dryRun: !args.apply, update: args.update });
+      if (result.blocked) failure = "Ada error terhadap isi database. Lihat laporan. Tidak ada yang disimpan.";
+    } catch (e) {
+      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+    } finally {
+      await pool.end();
+    }
+  }
+  const reportPath = await writeReport("migrasi-lead", leadReport.markdownReport(plan, issues, result, { generatedAt: new Date() }));
+  console.log(leadReport.consoleSummary(plan, issues, result));
+  return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+async function runNodeWorkOrders(args: Args): Promise<number> {
+  const books = await loadWorkbooks(args.dir);
+  const das = findWorkbook(books, ["Shet Wo RK", "Shet Wo ODP"], "DAS INPUT PELANGGAN");
+  const issues = new Issues();
+  const plan = extractNodeWorkOrders(das, issues, { reference: mapCenterFromEnv() });
+
+  let result: NodeWoApplyResult | null = null;
+  let failure: string | null = null;
+  if (issues.hasErrors) {
+    failure = "Ada error di data sumber. Perbaiki di spreadsheet (atau laporkan), lalu jalankan ulang. Tidak ada yang disimpan.";
+  } else {
+    const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets" });
+    try {
+      result = await applyNodeWorkOrders(db, plan, issues, { dryRun: !args.apply });
+      if (result.blocked) failure = "Ada error terhadap isi database (mis. area belum dimigrasi). Lihat laporan. Tidak ada yang disimpan.";
+    } catch (e) {
+      failure = `Gagal menulis ke database: ${(e as Error).message}. Tidak ada yang disimpan.`;
+    } finally {
+      await pool.end();
+    }
+  }
+  const reportPath = await writeReport("migrasi-wo-rk-odp", nodeWoReport.markdownReport(plan, issues, result, { generatedAt: new Date() }));
+  console.log(nodeWoReport.consoleSummary(plan, issues, result));
   return finish(args, reportPath, failure, result?.dryRun ?? false);
 }
 

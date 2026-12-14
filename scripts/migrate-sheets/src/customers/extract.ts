@@ -656,17 +656,26 @@ function wibMidnight(d: LocalDate): Date {
   return new Date(`${d}T00:00:00+07:00`);
 }
 
-/** Koordinat rumah; lintang tanpa tanda minus diperbaiki bila hasilnya dekat area layanan. */
-function customerLocation(raw: Cell, ctx: Context, where: string, ref: string): { location: LatLng | null; locationRaw: string | null } {
+/**
+ * Koordinat rumah (atau titik lain, lewat `label`); lintang tanpa tanda minus diperbaiki bila hasilnya dekat
+ * area layanan. Dipakai juga oleh migrasi lead & work order.
+ */
+export function customerLocation(
+  raw: Cell,
+  ctx: { issues: Issues; reference: LatLng },
+  where: string,
+  ref: string,
+  label = "rumah",
+): { location: LatLng | null; locationRaw: string | null } {
   const { issues, reference } = ctx;
   const s = text(raw);
   if (!s) {
-    issues.warn(where, "Koordinat rumah kosong", ref);
+    issues.warn(where, `Koordinat ${label} kosong`, ref);
     return { location: null, locationRaw: null };
   }
   const p = parseCoordinate(s, reference);
   if (!p) {
-    issues.warn(where, "Koordinat rumah tidak bisa dibaca, dikosongkan", ref);
+    issues.warn(where, `Koordinat ${label} tidak bisa dibaca, dikosongkan`, ref);
     return { location: null, locationRaw: s };
   }
   let point: LatLng = { lat: p.lat, lng: p.lng };
@@ -678,15 +687,15 @@ function customerLocation(raw: Cell, ctx: Context, where: string, ref: string): 
     isInIndonesia(flipped) &&
     distanceMeters(flipped, reference) <= FAR_FROM_REFERENCE_M
   ) {
-    issues.warn(where, "Lintang koordinat rumah tanpa tanda minus; dibaca sebagai lintang selatan (dekat area layanan)", ref);
+    issues.warn(where, `Lintang koordinat ${label} tanpa tanda minus; dibaca sebagai lintang selatan (dekat area layanan)`, ref);
     point = flipped;
   } else if (!p.inIndonesia) {
-    issues.warn(where, "Koordinat rumah di luar Indonesia, dikosongkan", ref);
+    issues.warn(where, `Koordinat ${label} di luar Indonesia, dikosongkan`, ref);
     return { location: null, locationRaw: s };
   }
   const d = distanceMeters(point, reference);
-  if (d > FAR_FROM_REFERENCE_M) issues.warn(where, `Koordinat rumah berjarak ${Math.round(d / 1000)} km dari titik referensi; periksa`, ref);
-  if (p.source === "pluscode") issues.info(where, "Plus Code rumah dibaca memakai titik referensi", ref);
+  if (d > FAR_FROM_REFERENCE_M) issues.warn(where, `Koordinat ${label} berjarak ${Math.round(d / 1000)} km dari titik referensi; periksa`, ref);
+  if (p.source === "pluscode") issues.info(where, `Plus Code ${label} dibaca memakai titik referensi`, ref);
   return { location: point, locationRaw: s };
 }
 

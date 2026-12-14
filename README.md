@@ -135,10 +135,16 @@ corepack pnpm migrate:sheets topology            # dry-run: periksa data + simul
 corepack pnpm migrate:sheets topology --apply    # simpan area, RK, ODP, redaman & link foto
 corepack pnpm migrate:sheets customers           # dry-run pelanggan, layanan & ONU (setelah topologi)
 corepack pnpm migrate:sheets customers --apply   # simpan pelanggan, layanan, ONU, redaman & link foto
+corepack pnpm migrate:sheets leads               # dry-run lead dari form F. Pem Baru (setelah customers, untuk menautkan pelanggan)
+corepack pnpm migrate:sheets leads --apply       # simpan lead + foto rumah/KTP
+corepack pnpm migrate:sheets work-orders         # dry-run WO RK/ODP yang masih terbuka (setelah topology)
+corepack pnpm migrate:sheets work-orders --apply # simpan WO bangun RK/ODP
 corepack pnpm migrate:sheets payments            # dry-run LOG Payment (setelah customers; --apply menunggu persetujuan)
 corepack pnpm migrate:sheets cash                # dry-run buku kas CASH & TRANSFER (setelah payments)
 corepack pnpm migrate:sheets stock               # dry-run model ONT, barang, saldo awal, RAB (--apply menunggu persetujuan)
 ```
+
+Urutan lengkap, status tiap langkah, dan aturan lead, WO terbuka serta verifikasi total kas ada di [docs/migrasi.md](docs/migrasi.md).
 
 Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
 ditulis ke `data/reports/`. Migrasi aman diulang: data yang sudah ada dilewati, kecuali dengan `--update`.

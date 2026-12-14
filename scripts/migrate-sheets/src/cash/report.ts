@@ -8,10 +8,14 @@ import type { Issues } from "../issues";
 import { changes, escapeCell, issuesSection } from "../report";
 import type { CashApplyResult, CashRowOutcome } from "./apply";
 import { CATEGORY_NAMES } from "./categories";
-import { totalsByAccount, type CashPlan } from "./extract";
+import { totalsByAccount, type CashPlan, type TabTotals } from "./extract";
 import { DATE_TOLERANCE_DAYS } from "./link";
 
 const rp = (n: number | null) => (n === null ? "-" : formatRupiah(n));
+
+/** Total yang diharapkan diimpor: total sheet (SUM angka) + nominal teks. Tanpa sel total, dipakai SUM baris. */
+const tabExpected = (t: TabTotals) => (t.sheetTotal ?? t.sumIn - t.sumOut) + (t.textIn - t.textOut);
+const tabImportOk = (t: TabTotals) => tabExpected(t) === t.importedIn - t.importedOut;
 
 const MATCH_LABEL: Record<NonNullable<CashRowOutcome["customerMatch"]>, string> = {
   code: "ID di keterangan",
@@ -31,8 +35,10 @@ export function consoleSummary(plan: CashPlan, issues: Issues, result: CashApply
     `Kategori: ${[...byCategory].map(([k, n]) => `${k} ${n}`).join(", ")}`,
     ...plan.tabs.map(
       (t) =>
-        `Total tab ${t.tab}: sheet ${rp(t.sheetTotal)} (${t.totalCell}), baris ${rp(t.sumIn - t.sumOut)} ` +
-        `(masuk ${rp(t.sumIn)}, keluar ${rp(t.sumOut)})${t.sheetTotal === t.sumIn - t.sumOut ? " cocok" : " TIDAK COCOK"}`,
+        `Total tab ${t.tab}: sheet ${rp(t.sheetTotal)} (${t.totalCell}), baris angka (SUM) ${rp(t.sumIn - t.sumOut)} ` +
+        `(masuk ${rp(t.sumIn)}, keluar ${rp(t.sumOut)})${t.sheetTotal === t.sumIn - t.sumOut ? " cocok" : " TIDAK COCOK"}; ` +
+        `total sheet + teks = total impor: ${rp(t.sheetTotal ?? t.sumIn - t.sumOut)} + ${rp(t.textIn - t.textOut)} (${t.textCells.length} sel teks) ` +
+        `= ${rp(tabExpected(t))}, impor ${rp(t.importedIn - t.importedOut)}${tabImportOk(t) ? " cocok" : " TIDAK COCOK"}`,
     ),
     ...(plan.grand ? [`Tab TOTAL UANG: total ${rp(plan.grand.net)}, masuk ${rp(plan.grand.totalIn)}, keluar ${rp(plan.grand.totalOut)}`] : []),
     `Masalah data: ${issues.count("error")} error, ${issues.count("warning")} peringatan, ${issues.count("info")} info`,
@@ -99,6 +105,32 @@ export function markdownReport(plan: CashPlan, issues: Issues, result: CashApply
         `${plan.grand.net === sumIn - sumOut && plan.grand.totalIn === sumIn && plan.grand.totalOut === sumOut ? "cocok" : "**TIDAK COCOK**"} |`,
     );
   }
+
+  // Nominal teks: SUM sheet mengabaikannya, tetapi tetap diimpor
+  out.push("", "### Total sheet + nominal teks = total impor", "");
+  out.push(
+    "SUM di spreadsheet hanya menjumlah sel angka. Nominal yang diketik sebagai teks tetap diimpor, jadi total impor = total sheet + teks.",
+    "",
+    "| Tab | Total sheet (SUM angka) | + Nominal teks | = Diharapkan | Total impor | Status |",
+    "|---|---|---|---|---|---|",
+  );
+  for (const t of plan.tabs) {
+    out.push(
+      `| ${t.tab} | ${rp(t.sheetTotal ?? t.sumIn - t.sumOut)} | ${rp(t.textIn - t.textOut)} (${t.textCells.length} sel) | ${rp(tabExpected(t))} | ` +
+        `${rp(t.importedIn - t.importedOut)} | ${tabImportOk(t) ? "cocok" : "**TIDAK COCOK**"} |`,
+    );
+  }
+  out.push("", "### Nominal teks (diimpor, tidak ikut SUM sheet)", "");
+  const textCells = plan.tabs.flatMap((t) => t.textCells);
+  if (!textCells.length) out.push("Tidak ada.");
+  else {
+    out.push("| Sel | Kolom sheet | Nilai terbaca | Dicatat sebagai |", "|---|---|---|---|");
+    for (const c of textCells) {
+      out.push(`| ${c.at} | ${c.side === "in" ? "uang masuk" : "uang keluar"} | ${rp(c.value)} | ${c.recordedAs === "in" ? "masuk" : "keluar"} |`);
+    }
+  }
+  const unreadable = plan.tabs.flatMap((t) => t.unreadable);
+  if (unreadable.length) out.push("", `Teks yang tidak terbaca sebagai nominal (tidak diimpor; SUM sheet juga mengabaikannya): ${unreadable.join(", ")}`);
   if (result) {
     out.push("", "Saldo akun di database (view cash_account_balances, termasuk saldo awal & transaksi lain):", "");
     for (const a of result.accounts) out.push(`- ${a.account}: ${rp(a.balance)}${a.otherRows ? ` (${a.otherRows} transaksi di luar sheet)` : ""}`);

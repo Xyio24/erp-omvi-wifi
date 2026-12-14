@@ -85,8 +85,42 @@ describe("docker-compose.prod.yml", () => {
     }
     const ports = services.caddy!.ports!;
     expect(ports.length).toBeGreaterThan(0);
-    for (const port of ports) expect(port.startsWith("${CADDY_BIND:-127.0.0.1}:")).toBe(true);
-    expect(ports.map((p) => p.split(":").pop())).toEqual(["80", "443", "443/udp"]);
+    // Port 80/443 mengikuti CADDY_BIND; listener NPM punya bind sendiri (IP LAN server), keduanya default loopback
+    const [web, npm] = [ports.filter((p) => !p.endsWith(":8081")), ports.filter((p) => p.endsWith(":8081"))];
+    for (const port of web) expect(port.startsWith("${CADDY_BIND:-127.0.0.1}:")).toBe(true);
+    expect(web.map((p) => p.split(":").pop())).toEqual(["80", "443", "443/udp"]);
+    expect(npm).toEqual(["${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8081}:8081"]);
+  });
+
+  it("ingress NPM: Caddy menerima TRUSTED_PROXY (default tidak ada yang dipercaya) & header IP klien", () => {
+    const env = services.caddy!.environment!;
+    expect(env.TRUSTED_PROXY).toBe("${TRUSTED_PROXY:-127.0.0.1}");
+    expect(env.CLIENT_IP_HEADER).toBe("${CLIENT_IP_HEADER:-X-Forwarded-For}");
+  });
+
+  it("API hanya memercayai header IP klien dari peer privat (Caddy di jaringan Docker)", () => {
+    expect(services.api!.environment?.API_TRUSTED_PROXIES).toBe("${API_TRUSTED_PROXIES:-private}");
+    for (const name of ["migrate", "worker"]) expect(services[name]!.environment?.API_TRUSTED_PROXIES, name).toBeDefined();
+  });
+
+  it("pertukaran status dengan host: status read-only, hanya folder persetujuan yang bisa ditulis container", () => {
+    type Mount = { type: string; source: string; target: string; read_only?: boolean };
+    const api = services.api as unknown as { volumes: Mount[]; environment: Record<string, string> };
+    const status = api.volumes.find((m) => m.target === "/app/host-status")!;
+    const approval = api.volumes.find((m) => m.target === "/app/host-approval")!;
+    expect(status).toMatchObject({ type: "bind", source: "${OMVI_HOST_STATUS_DIR:-/srv/omvi/host-status}", read_only: true });
+    expect(approval.type).toBe("bind");
+    expect(approval.source).toBe("${OMVI_HOST_APPROVAL_DIR:-/srv/omvi/host-approval}");
+    expect(approval.read_only).toBeUndefined();
+    expect(api.environment.HOST_STATUS_DIR).toBe("/app/host-status");
+    expect(api.environment.HOST_APPROVAL_DIR).toBe("/app/host-approval");
+    // Tidak ada mount lain ke host selain storage (tidak ada docker.sock, /etc, dll.)
+    expect(api.volumes.map((m) => m.target).sort()).toEqual(["/app/host-approval", "/app/host-status", "/app/storage"]);
+    for (const name of ["worker", "migrate", "caddy", "postgres", "valkey"]) {
+      const targets = ((services[name] as unknown as { volumes?: Mount[] | string[] }).volumes ?? []).map((m) => (typeof m === "string" ? m : m.target));
+      expect(targets.join(), name).not.toMatch(/host-(status|approval)/);
+    }
+    expect(composeText).not.toContain("docker.sock");
   });
 
   it("setiap service punya restart, rotasi log, batas memori & health check", () => {
@@ -223,6 +257,24 @@ describe(".env.production.example", () => {
     expect(envExample.values.get("COMPOSE_PROFILES")).toBe("");
   });
 
+  it("NPM: listener tertutup sampai IP LAN server & IP NPM diisi (tidak ada nilai yang membuka ke semua)", () => {
+    expect(envExample.values.get("NPM_BIND")).toBe("127.0.0.1");
+    expect(envExample.values.get("NPM_PORT")).toBe("8081");
+    expect(envExample.values.get("TRUSTED_PROXY")).toBe("127.0.0.1");
+    for (const key of ["NPM_BIND", "TRUSTED_PROXY"]) expect(envExample.values.get(key), key).not.toMatch(/0\.0\.0\.0|\/0$/);
+    for (const key of ["CLIENT_IP_HEADER", "API_TRUSTED_PROXIES", "OMVI_HOST_STATUS_DIR", "OMVI_HOST_APPROVAL_DIR"]) {
+      expect(envExample.documented.has(key), key).toBe(true);
+    }
+  });
+
+  it("variabel baru terdokumentasi juga di .env.example (development) & dikenal skema env API", () => {
+    const dev = parseEnvExample(read(".env.example"));
+    for (const key of ["API_TRUSTED_PROXIES", "HOST_STATUS_DIR", "HOST_APPROVAL_DIR"]) {
+      expect(dev.documented.has(key), key).toBe(true);
+      expect(Object.keys(EnvSchema.shape), key).toContain(key);
+    }
+  });
+
   it("origin web yang dicontohkan selalu https (cookie sesi Secure ditolak di halaman http)", () => {
     // BETTER_AUTH_URL https => better-auth memberi cookie sesi atribut Secure & awalan __Secure-,
     // yang tidak disimpan browser di halaman http:// (mis. http://IP-LAN): login tidak bertahan
@@ -296,9 +348,10 @@ describe("Caddyfile", () => {
     const trusting = serverBlocks.filter((b) => /trusted_proxies|client_ip_headers/.test(b.body));
     // Tanpa listener = berlaku untuk SEMUA server, termasuk port publik/LAN: klien LAN (IP privat)
     // bisa memalsukan Cf-Connecting-Ip dan lolos dari rate limit login
-    expect(trusting.map((b) => b.listener)).toEqual([":8880"]);
-    expect(caddyfile.match(/^\s*trusted_proxies\b/gm)).toHaveLength(1);
-    // Situs yang sama dilayani di listener publik & listener tunnel
+    // Hanya dua pintu yang memercayai header IP klien: tunnel (:8880, tak dipublikasikan) & NPM (:8081, hanya TRUSTED_PROXY)
+    expect(trusting.map((b) => b.listener)).toEqual([":8880", ":8081"]);
+    expect(caddyfile.match(/^\s*trusted_proxies\b/gm)).toHaveLength(2);
+    // Situs yang sama dilayani di listener publik & listener tunnel; NPM punya blok sendiri
     expect(caddyfile).toMatch(/^\{\$SITE_ADDRESS::80\}, http:\/\/:8880 \{$/m);
     // Port tunnel tidak boleh dipublikasikan ke host
     for (const port of services.caddy!.ports!) expect(port, port).not.toMatch(/:8880(\/|$)/);
@@ -306,6 +359,63 @@ describe("Caddyfile", () => {
     // cloudflared diarahkan ke listener tunnel, bukan port 80
     expect(read("infra/cloudflared/config.example.yml")).toMatch(/^ {4}service: http:\/\/caddy:8880$/m);
     expect(read("docs/deploy.md")).toContain("URL `caddy:8880`");
+  });
+});
+
+describe("Caddyfile: listener Nginx Proxy Manager (ingress default)", () => {
+  const caddyfile = read("infra/caddy/Caddyfile");
+  const global = /^\{\n([\s\S]*?)^\}/m.exec(caddyfile)?.[1] ?? "";
+  const npmServer = /^\tservers :8081 \{\n([\s\S]*?)^\t\}/m.exec(global)?.[1] ?? "";
+  const npmSite = /^http:\/\/:8081 \{\n([\s\S]*?)^\}/m.exec(caddyfile)?.[1] ?? "";
+
+  it("hanya alamat TRUSTED_PROXY yang dipercaya; default tidak mempercayai siapa pun", () => {
+    expect(npmServer).toContain("trusted_proxies static {$TRUSTED_PROXY:127.0.0.1}");
+    // Mode strict: rantai X-Forwarded-For dibaca dari kanan, entri palsu di kiri tidak dipakai
+    expect(npmServer).toContain("trusted_proxies_strict");
+    expect(npmServer).toContain("client_ip_headers {$CLIENT_IP_HEADER:X-Forwarded-For}");
+    expect(npmServer).not.toMatch(/private_ranges|0\.0\.0\.0/);
+  });
+
+  it("sambungan dari selain TRUSTED_PROXY dijawab 403 sebelum route lain", () => {
+    expect(npmSite).toMatch(/@bukan_npm not remote_ip \{\$TRUSTED_PROXY:127\.0\.0\.1\}/);
+    const guard = npmSite.indexOf("handle @bukan_npm");
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(npmSite).toMatch(/handle @bukan_npm \{\n\t\trespond "Forbidden" 403\n\t\}/);
+    // Isi situs baru diimpor SETELAH penjaga (handle yang cocok pertama menang)
+    expect(npmSite.indexOf("import site_body")).toBeGreaterThan(guard);
+  });
+
+  it("semua listener memakai isi situs yang sama (header keamanan, proxy /api, SPA)", () => {
+    expect(caddyfile.match(/^\t*import site_body$/gm)).toHaveLength(2);
+    expect(caddyfile).toMatch(/^\(site_body\) \{$/m);
+    expect(caddyfile.match(/reverse_proxy api:3100/g)).toHaveLength(1);
+  });
+
+  it("dokumen menyebut NPM sebagai default dan Cloudflare Tunnel sebagai alternatif", () => {
+    const doc = read("docs/deploy.md");
+    expect(doc).toMatch(/Nginx Proxy Manager/);
+    expect(doc).toMatch(/TRUSTED_PROXY/);
+    expect(doc).toMatch(/Cloudflare Tunnel[^\n]*(opsional|alternatif)/i);
+  });
+});
+
+describe("setup.sh: firewall NPM & reboot", () => {
+  const setup = read("infra/server/setup.sh");
+
+  it("aturan ufw port NPM hanya dari NPM_IP (bukan terbuka untuk semua)", () => {
+    expect(setup).toMatch(/ufw allow from "\$NPM_IP" to any port "\$NPM_PORT" proto tcp/);
+    expect(setup).toMatch(/NPM_IP="\$\{NPM_IP:-\}"/);
+    // NPM_IP kosong = tidak ada aturan; nilai terlalu luas ditolak
+    expect(setup).toMatch(/if \[\[ -n \$NPM_IP \]\]; then/);
+    expect(setup).toContain("NPM_IP != */0");
+    expect(setup).not.toMatch(/ufw allow \$NPM_PORT/);
+  });
+
+  it("unattended-upgrades tidak pernah reboot otomatis; folder pertukaran host dibuat", () => {
+    expect(setup).toContain('Unattended-Upgrade::Automatic-Reboot "false";');
+    expect(setup).not.toMatch(/Automatic-Reboot "true"|AUTO_REBOOT/);
+    expect(setup).toMatch(/install -d -m 0755 "\$OMVI_DATA_DIR\/host-status"/);
+    expect(setup).toMatch(/install -d -m 0750 -o "\$APP_UID" -g "\$APP_UID" "\$OMVI_DATA_DIR\/host-approval"/);
   });
 });
 
@@ -333,7 +443,13 @@ describe("Dockerfile & .dockerignore", () => {
 });
 
 describe("skrip shell infra", () => {
-  it.each(["infra/prod.sh", "infra/server/setup.sh", "infra/backup/backup.sh", "infra/backup/restore-test.sh"])(
+  it.each([
+    "infra/prod.sh",
+    "infra/server/setup.sh",
+    "infra/server/reboot-watch.sh",
+    "infra/backup/backup.sh",
+    "infra/backup/restore-test.sh",
+  ])(
     "%s memakai bash strict mode",
     (path) => {
       const text = read(path);

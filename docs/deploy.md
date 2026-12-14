@@ -1,8 +1,9 @@
 # Deploy produksi OMVI ERP
 
 Panduan memasang OMVI ERP di server sendiri (Ubuntu Server 26.04 LTS di NOC), langkah demi
-langkah: menyiapkan server, menjalankan aplikasi, akses lewat Cloudflare Tunnel, upgrade,
-backup & restore, rotasi kunci, dan pemecahan masalah.
+langkah: menyiapkan server, menjalankan aplikasi, akses lewat Nginx Proxy Manager + Cloudflare,
+upgrade, backup ke NAS kantor & restore, reboot setelah update kernel (persetujuan NOC), rotasi
+kunci, dan pemecahan masalah.
 
 > Semua contoh memakai nilai fiktif: domain `erp.example.com`, IP `192.0.2.x`. Ganti dengan milik
 > Anda. **Jangan pernah** menyalin password, token, atau kunci ke repo ini (repo publik).
@@ -14,13 +15,14 @@ backup & restore, rotasi kunci, dan pemecahan masalah.
 3. [Menyiapkan server](#3-menyiapkan-server)
 4. [Clone repo & mengisi konfigurasi](#4-clone-repo--mengisi-konfigurasi)
 5. [Menjalankan pertama kali](#5-menjalankan-pertama-kali)
-6. [Akses dari luar: Cloudflare Tunnel](#6-akses-dari-luar-cloudflare-tunnel)
+6. [Akses dari luar: Nginx Proxy Manager (NPM) + Cloudflare](#6-akses-dari-luar-nginx-proxy-manager-npm--cloudflare)
 7. [WhatsApp (WAHA) & worker](#7-whatsapp-waha--worker)
 8. [Upgrade](#8-upgrade)
-9. [Backup & restore](#9-backup--restore)
-10. [Rotasi kunci & password](#10-rotasi-kunci--password)
-11. [Pemecahan masalah](#11-pemecahan-masalah)
-12. [Catatan untuk pengembang](#12-catatan-untuk-pengembang)
+9. [Backup ke NAS & restore](#9-backup-ke-nas--restore)
+10. [Update kernel & reboot (persetujuan NOC)](#10-update-kernel--reboot-persetujuan-noc)
+11. [Rotasi kunci & password](#11-rotasi-kunci--password)
+12. [Pemecahan masalah](#12-pemecahan-masalah)
+13. [Catatan untuk pengembang](#13-catatan-untuk-pengembang)
 
 ---
 
@@ -30,18 +32,27 @@ backup & restore, rotasi kunci, dan pemecahan masalah.
 Pengguna (HP/laptop)
       │ HTTPS
       ▼
-Cloudflare ── Tunnel (koneksi KELUAR dari server, tanpa port masuk) ──┐
-                                                                     ▼
+Cloudflare (DNS + proxy)
+      │ HTTPS ke IP publik kantor (router: 80/443 hanya diteruskan ke NPM)
+      ▼
+Nginx Proxy Manager (NPM, di LAN) ── TLS berakhir di sini
+      │ HTTP di LAN ke <IP server>:8081 (hanya boleh dari IP NPM)
+      ▼
 ┌─ server NOC (Docker Compose, project "omvi-prod") ─────────────────────────────┐
-│  cloudflared ──► caddy :8880 ── web (file statis SPA)                          │
+│  caddy :8081 (listener NPM) ── web (file statis SPA)                           │
 │                    └── /api/* ──► api :3100 ──► postgres (PostGIS+TimescaleDB)│
 │                                     │      └──► valkey (antrean BullMQ)       │
 │                                     └──► waha (WhatsApp)  [profile wa]        │
 │  migrate (sekali jalan setiap start: migrasi database)                        │
 │  worker (antrean WhatsApp, BullMQ) ──► postgres, valkey, waha                 │
+│  cloudflared  [profile tunnel: alternatif opsional tanpa NPM, bagian 6]       │
 └────────────────────────────────────────────────────────────────────────────────┘
-   /srv/omvi/storage  file upload (foto)        /srv/omvi/backups  dump terakhir
-   /opt/omvi          clone repo + .env.production
+   /srv/omvi/storage        file upload (foto) di disk lokal server
+   /srv/omvi/host-status    status backup & reboot (ditulis host, dibaca aplikasi)
+   /srv/omvi/host-approval  persetujuan reboot dari NOC (ditulis aplikasi)
+   /srv/omvi/backups        dump terakhir (staging) sebelum dikirim ke NAS
+   /opt/omvi                clone repo + .env.production
+   NAS kantor               backup malam 02:00 WIB (restic): dump DB + storage + .env.production
 ```
 
 | File | Fungsi |
@@ -49,18 +60,23 @@ Cloudflare ── Tunnel (koneksi KELUAR dari server, tanpa port masuk) ──�
 | `infra/docker-compose.prod.yml` | Definisi stack produksi |
 | `infra/prod.sh` | Pembungkus `docker compose` (selalu pakai ini) |
 | `infra/docker/Dockerfile` | Image `omvi/api` (API, migrasi, worker) & `omvi/web` (Caddy + web) |
-| `infra/caddy/Caddyfile` | Web, reverse proxy `/api`, header keamanan |
+| `infra/caddy/Caddyfile` | Web, reverse proxy `/api`, header keamanan, listener NPM & tunnel |
 | `.env.production.example` | Contoh konfigurasi; salinannya `.env.production` berisi rahasia |
-| `infra/cloudflared/config.example.yml` | Contoh aturan Cloudflare Tunnel |
-| `infra/server/setup.sh` | Persiapan server (firewall, Docker, dll.) |
-| `infra/backup/` | Backup restic, uji restore, unit systemd |
+| `infra/cloudflared/config.example.yml` | Contoh aturan Cloudflare Tunnel (alternatif) |
+| `infra/server/setup.sh` | Persiapan server (firewall, Docker, folder, dll.) |
+| `infra/server/reboot-watch.sh` + `systemd/` | Pemantau reboot setelah update kernel (bagian 10) |
+| `infra/backup/` | Backup restic ke NAS, uji restore, unit systemd |
 
 Prinsip keamanan:
 
 - **Tidak ada port database/antrean yang terbuka.** Postgres & Valkey ada di jaringan Docker
   internal tanpa akses internet. Hanya Caddy yang mempublikasikan port, dan default-nya hanya di
-  `127.0.0.1` (cukup untuk Cloudflare Tunnel).
+  `127.0.0.1`; listener NPM baru terbuka setelah `NPM_BIND` diisi, dan hanya melayani alamat NPM.
+- IP pengunjung (audit log, rate limit login) hanya dipercaya dari header yang dikirim NPM
+  (`TRUSTED_PROXY`), dan API hanya mempercayai header dari Caddy: klien tidak bisa memalsukannya.
 - Container aplikasi berjalan sebagai user non-root, filesystem read-only, tanpa capability Linux.
+  Container **tidak bisa menjalankan perintah di host**: pertukaran dengan host hanya berkas
+  status/persetujuan berformat ketat (bagian 10).
 - Rahasia hanya ada di `.env.production` (mode 600) dan `/etc/omvi/` di server.
 
 ## 2. Kebutuhan
@@ -68,9 +84,11 @@ Prinsip keamanan:
 - Server dengan **Ubuntu Server 26.04 LTS** (instalasi minimal + OpenSSH). Saran awal: 4 core,
   8 GB RAM, SSD 100 GB+. Data NOC (time-series) adalah yang paling cepat bertambah.
 - Akses SSH dengan **SSH key** (bukan password).
-- Domain yang DNS-nya dikelola Cloudflare (untuk Cloudflare Tunnel), akun Cloudflare gratis cukup.
-- Tempat backup off-site untuk restic: Google Drive/OneDrive (lewat rclone), S3/R2/B2, atau server
-  lain lewat SFTP.
+- Domain yang DNS-nya dikelola Cloudflare, akun Cloudflare gratis cukup.
+- Nginx Proxy Manager (NPM) yang sudah berjalan di LAN kantor dan IP publik yang meneruskan
+  80/443 ke NPM (alternatif tanpa NPM: Cloudflare Tunnel, bagian 6).
+- NAS kantor untuk backup malam (NFS, SMB, atau SFTP/SSH). NAS dikelola pemilik dan menyimpan
+  salinan seluruh backup.
 - Password manager untuk menyimpan kunci-kunci penting (lihat [bagian 4](#4-clone-repo--mengisi-konfigurasi)).
 
 ## 3. Menyiapkan server
@@ -82,7 +100,7 @@ sudo apt update && sudo apt install -y git
 git clone https://github.com/Xyio24/erp-omvi-wifi.git ~/omvi-setup
 
 # Ganti dengan public key SSH laptop Anda (isi file ~/.ssh/id_ed25519.pub di laptop)
-sudo DEPLOY_SSH_KEY="ssh-ed25519 AAAA...contoh admin@laptop" SWAP_SIZE=2G \
+sudo DEPLOY_SSH_KEY="ssh-ed25519 AAAA...contoh admin@laptop" SWAP_SIZE=2G NPM_IP=192.0.2.5 \
   bash ~/omvi-setup/infra/server/setup.sh
 ```
 
@@ -91,16 +109,18 @@ sudo DEPLOY_SSH_KEY="ssh-ed25519 AAAA...contoh admin@laptop" SWAP_SIZE=2G \
 | Langkah | Detail |
 |---|---|
 | Waktu | Zona waktu `Asia/Jakarta`, sinkron jam dengan chrony |
-| Update | `unattended-upgrades` untuk update keamanan Ubuntu. Docker **tidak** ikut diupgrade otomatis. Tidak reboot otomatis (set `AUTO_REBOOT=1` bila mau, jam 03:30) |
-| Firewall | ufw: tolak semua koneksi masuk kecuali SSH (dibatasi laju). `OPEN_HTTP=1` membuka 80/443 |
+| Update | `unattended-upgrades` untuk update keamanan Ubuntu. Docker **tidak** ikut diupgrade otomatis. **Tidak pernah reboot otomatis**: reboot menunggu persetujuan NOC (bagian 10) |
+| Firewall | ufw: tolak semua koneksi masuk kecuali SSH (dibatasi laju). `NPM_IP=<IP NPM>` mengizinkan **hanya IP itu** ke port NPM (`NPM_PORT`, default 8081). `OPEN_HTTP=1` membuka 80/443 (tidak perlu untuk NPM/tunnel) |
 | fail2ban | Blokir IP yang gagal login SSH 5x dalam 10 menit |
 | Docker | Docker Engine + compose plugin dari repo resmi Docker; rotasi log & `live-restore` |
 | User | User `omvi` (ganti dengan `DEPLOY_USER=`) anggota grup `docker` |
-| Folder | `/opt/omvi` (aplikasi), `/srv/omvi/storage` (upload, milik uid 10001 = user di container), `/srv/omvi/backups`, `/etc/omvi` |
+| Folder | `/opt/omvi` (aplikasi), `/srv/omvi/storage` (upload, milik uid 10001 = user di container), `/srv/omvi/backups`, `/srv/omvi/host-status` (status dari host), `/srv/omvi/host-approval` (persetujuan reboot, milik uid 10001), `/etc/omvi` |
+| Paket | `restic`, `rclone`, `nfs-common`, `cifs-utils` (backup ke NAS lewat NFS/SMB) |
 | Lainnya | Swap opsional (`SWAP_SIZE`), sysctl dasar, batas journal 1 GB |
 
-Opsi tambahan: `SSH_PORT=2222` (bila sshd memakai port lain), `SSH_HARDEN=1` (matikan login SSH
-dengan password & login root; **pastikan login dengan key sudah berhasil dulu**).
+Opsi tambahan: `SSH_PORT=2222` (bila sshd memakai port lain), `NPM_PORT=8081` (port listener NPM),
+`SSH_HARDEN=1` (matikan login SSH dengan password & login root; **pastikan login dengan key sudah
+berhasil dulu**).
 
 > Bila muncul "repo Docker belum menyediakan 'resolute'", Docker belum merilis paket untuk Ubuntu
 > 26.04. Jalankan ulang dengan `DOCKER_APT_SUITE=noble` (paket Ubuntu 24.04).
@@ -129,6 +149,7 @@ Isi minimal:
 | `BETTER_AUTH_SECRET` | kunci sesi login | `openssl rand -base64 32` |
 | `OMVI_ENCRYPTION_KEY` | kunci enkripsi password perangkat/PPPoE | `openssl rand -base64 32` |
 | `BETTER_AUTH_URL`, `WEB_ORIGIN` | URL publik ERP, mis. `https://erp.example.com` | |
+| `NPM_BIND`, `TRUSTED_PROXY` | IP LAN server ini & IP host NPM (bagian 6) | `ip -4 addr` di server; IP NPM dari router |
 | `VITE_MAP_CENTER` | titik tengah peta `lat,lng` area layanan | |
 | `COMPANY_NAME`, `COMPANY_PHONE`, `COMPANY_BANK_INFO` | data perusahaan untuk seed awal | |
 
@@ -138,7 +159,8 @@ Variabel lain sudah punya default yang aman; penjelasannya ada di komentar file.
 
 - `OMVI_ENCRYPTION_KEY`: tanpa kunci ini password perangkat & PPPoE di database (termasuk di
   backup) **tidak bisa dibaca lagi**.
-- Seluruh isi `.env.production`, password restic (bagian 9), dan token Cloudflare Tunnel.
+- Seluruh isi `.env.production`, password restic (bagian 9), dan token Cloudflare Tunnel (bila dipakai).
+  `.env.production` ikut dibackup ke NAS (bagian 9), tetapi simpan juga salinan terpisah.
 
 ## 5. Menjalankan pertama kali
 
@@ -147,7 +169,7 @@ cd /opt/omvi
 ./infra/prod.sh build          # build image api & web (beberapa menit pertama kali)
 ./infra/prod.sh up -d --wait   # postgres, valkey -> migrasi -> api -> caddy
 ./infra/prod.sh ps             # semua harus "healthy"; migrate "Exited (0)"
-curl -fsS http://127.0.0.1/api/health
+curl -fsS http://127.0.0.1/api/health      # port 80 hanya di server ini (CADDY_BIND=127.0.0.1)
 ```
 
 Data awal (sekali saja) & akun owner pertama:
@@ -171,10 +193,109 @@ Perintah harian:
 
 Container otomatis menyala lagi setelah server reboot (`restart: unless-stopped`).
 
-## 6. Akses dari luar: Cloudflare Tunnel
+## 6. Akses dari luar: Nginx Proxy Manager (NPM) + Cloudflare
 
-Cloudflare Tunnel membuat koneksi **keluar** dari server ke Cloudflare, jadi tidak perlu IP
-publik, port forwarding, atau membuka port di firewall. HTTPS diurus Cloudflare.
+Alur default: **Cloudflare → IP publik kantor → NPM (di LAN) → server ini**. Port 80/443 hanya
+dibuka di NPM; server ERP tidak terbuka ke internet. TLS berakhir di NPM, lalu NPM meneruskan HTTP
+biasa lewat LAN ke listener khusus Caddy (`:8081`). Listener itu hanya melayani alamat NPM; sambungan
+dari alamat lain dijawab `403` oleh Caddy sendiri (ufw saja tidak cukup: port yang dipublikasikan
+Docker melewati ufw).
+
+### 6.1 Di server ERP
+
+1. Di `.env.production` (ganti dengan IP milik Anda):
+   ```ini
+   NPM_BIND=192.0.2.10          # IP LAN server ini (BUKAN 0.0.0.0)
+   NPM_PORT=8081
+   TRUSTED_PROXY=192.0.2.5      # IP host NPM (beberapa dipisah spasi; CIDR boleh)
+   BETTER_AUTH_URL=https://erp.example.com
+   WEB_ORIGIN=https://erp.example.com
+   ```
+   Biarkan `CADDY_BIND=127.0.0.1` dan `COMPOSE_PROFILES` tanpa `tunnel`. Selama `TRUSTED_PROXY`
+   masih `127.0.0.1` (default), listener NPM menolak semua sambungan.
+2. Firewall: izinkan hanya NPM ke port itu (aman dijalankan ulang):
+   ```bash
+   sudo NPM_IP=192.0.2.5 NPM_PORT=8081 bash /opt/omvi/infra/server/setup.sh
+   # hasilnya: ufw allow from 192.0.2.5 to any port 8081 proto tcp
+   ```
+3. `./infra/prod.sh up -d --wait`
+4. Uji dari host NPM: `curl -i http://192.0.2.10:8081/api/health` harus `200`. Dari komputer lain
+   di LAN, perintah yang sama harus `403 Forbidden`.
+
+### 6.2 Di NPM (Proxy Host)
+
+**Tab Details**
+
+| Isian | Nilai |
+|---|---|
+| Domain Names | `erp.example.com` |
+| Scheme | `http` |
+| Forward Hostname / IP | `192.0.2.10` (IP LAN server ERP) |
+| Forward Port | `8081` |
+| Cache Assets | mati (Caddy sudah mengatur cache aset ber-hash) |
+| Block Common Exploits | hidup |
+| **Websockets Support** | **hidup** (untuk WebSocket/SSE; dipakai fitur realtime NOC berikutnya) |
+
+**Tab SSL**: pilih/ minta sertifikat (Let's Encrypt dengan DNS challenge Cloudflare, atau Cloudflare
+Origin Certificate), lalu aktifkan **Force SSL** dan **HTTP/2 Support**. HSTS boleh diaktifkan
+setelah semuanya berjalan baik.
+
+**Tab Advanced** (Custom Nginx Configuration):
+
+```nginx
+# Upload foto: minimal sama dengan CADDY_MAX_BODY (default 25MB)
+client_max_body_size 25m;
+# Request panjang & SSE: jangan putus/ditahan di NPM
+proxy_read_timeout 300s;
+proxy_send_timeout 300s;
+proxy_buffering off;
+# Header yang dipakai server ERP (NPM biasanya sudah mengirimnya; ditulis agar eksplisit)
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+```
+
+Header penting yang harus sampai ke server: `Host`, `X-Forwarded-For`, dan `X-Forwarded-Proto`
+(`https`). Caddy membaca rantai `X-Forwarded-For` dari **kanan** dan melewati alamat `TRUSTED_PROXY`,
+jadi entri palsu yang ditulis klien di kiri rantai tidak pernah dipakai.
+
+### 6.3 IP pengunjung yang benar (Cloudflare di depan NPM)
+
+NPM hanya melihat alamat sambungan; bila sambungan datang dari Cloudflare, yang terlihat adalah
+alamat server Cloudflare, bukan pengunjung. Supaya audit log & rate limit login memakai IP
+pengunjung asli, buat file `/data/nginx/custom/http_top.conf` di volume data NPM (restart NPM
+sesudahnya):
+
+```nginx
+# Daftar lengkap & terbaru: https://www.cloudflare.com/ips-v4 dan https://www.cloudflare.com/ips-v6
+set_real_ip_from 173.245.48.0/20;
+set_real_ip_from 103.21.244.0/22;
+# ... (semua rentang IPv4 & IPv6 dari daftar Cloudflare)
+real_ip_header CF-Connecting-IP;
+```
+
+Dengan begitu `$remote_addr` di NPM = IP pengunjung, dan NPM menaruhnya di ujung kanan
+`X-Forwarded-For`. **Batasi juga 80/443 di router/firewall kantor hanya dari rentang IP Cloudflare**
+(atau Access List NPM): tanpa itu, siapa pun yang menembak IP publik langsung bisa memalsukan
+`CF-Connecting-IP`.
+
+Alternatif: bila NPM hanya bisa dijangkau dari Cloudflare, isi `CLIENT_IP_HEADER=Cf-Connecting-Ip`
+di `.env.production` dan `./infra/prod.sh up -d caddy`.
+
+Cek hasilnya: login ke ERP, buka **Pengaturan** lalu simpan salah satu nilai, dan lihat IP di audit
+log (`select ip from audit_logs order by id desc limit 1` via
+`./infra/prod.sh exec postgres psql -U omvi -d omvi`). Harus IP Anda, bukan IP NPM atau Cloudflare.
+
+### 6.4 Cloudflare
+
+- DNS: record `erp` (A) ke IP publik kantor, **Proxied** (awan oranye).
+- SSL/TLS: mode **Full (strict)** (sertifikat di NPM valid); aktifkan **Always Use HTTPS**.
+- Lapisan login tambahan dengan **Cloudflare Access** (Zero Trust → Access → Applications), mis.
+  hanya email karyawan yang boleh membuka halaman login.
+
+### 6.5 Alternatif opsional: Cloudflare Tunnel
+
+Tanpa NPM dan tanpa membuka port di router: cloudflared membuat koneksi **keluar** dari server ke
+Cloudflare. Pilih salah satu per hostname (NPM **atau** tunnel), jangan keduanya.
 
 1. Cloudflare dashboard → **Zero Trust** → **Networks** → **Tunnels** → **Create a tunnel** →
    pilih **Cloudflared**, beri nama mis. `omvi-erp`.
@@ -196,16 +317,15 @@ publik, port forwarding, atau membuka port di firewall. HTTPS diurus Cloudflare.
    ```
 5. `./infra/prod.sh up -d --wait` lalu buka `https://erp.example.com`.
 
-Disarankan:
-
-- Cloudflare → SSL/TLS: mode **Full**; aktifkan **Always Use HTTPS**.
-- Lapisan login tambahan dengan **Cloudflare Access** (Zero Trust → Access → Applications), mis.
-  hanya email karyawan yang boleh membuka halaman login.
-
+Disarankan: Cloudflare SSL/TLS mode **Full**, **Always Use HTTPS**, dan Cloudflare Access.
 Alternatif tanpa dashboard (aturan di file, *locally-managed*): lihat
 `infra/cloudflared/config.example.yml`. Salinannya `infra/cloudflared/config.yml` di-gitignore.
 
 ### Akses dari LAN kantor (tanpa internet)
+
+Cara termudah: DNS lokal (router/Pi-hole) mengarahkan `erp.example.com` ke IP LAN **NPM**; staf di
+kantor tetap memakai alamat dan sertifikat yang sama, tanpa keluar ke internet. Bila NPM tidak
+tersedia di LAN, pakai CA internal Caddy di bawah.
 
 Login **hanya bisa lewat HTTPS**. Karena `BETTER_AUTH_URL` memakai `https://`, cookie sesi diberi
 atribut `Secure` (nama berawalan `__Secure-`) dan browser menolak menyimpannya di halaman
@@ -237,7 +357,8 @@ jalan lewat `caddy:8880`, tidak terpengaruh):
      Certificate Trust Settings*
 5. Buka `https://erp.internal`.
 
-Karena `CADDY_BIND` kini IP LAN, cek kesehatan dari server memakai listener internal:
+Karena `CADDY_BIND` kini IP LAN, cek kesehatan dari server memakai listener internal (listener tunnel
+8880, hanya di dalam container):
 `./infra/prod.sh exec caddy wget -qO- http://127.0.0.1:8880/api/health`.
 
 > Root CA ini tersimpan di volume `caddy_data`. Bila volume itu terhapus, Caddy membuat root CA
@@ -296,10 +417,10 @@ diperbarui, container ditandai *unhealthy*. Log: `./infra/prod.sh logs -f worker
 
 ```bash
 cd /opt/omvi
-sudo systemctl start omvi-backup     # backup dulu (lihat bagian 9); cek: journalctl -u omvi-backup
+sudo systemctl start omvi-backup     # backup dulu ke NAS (lihat bagian 9); cek: journalctl -u omvi-backup
 git pull
 ./infra/prod.sh build --pull         # --pull: sekalian ambil base image terbaru (patch keamanan)
-./infra/prod.sh pull --ignore-buildable   # image pihak ketiga (postgres, valkey, waha, cloudflared)
+./infra/prod.sh pull --ignore-buildable   # image pihak ketiga (postgres, valkey, waha, cloudflared bila dipakai)
 ./infra/prod.sh up -d --wait         # migrasi database berjalan otomatis sebelum api start
 ./infra/prod.sh ps
 docker image prune -f                # hapus image lama yang tidak terpakai
@@ -310,20 +431,89 @@ docker image prune -f                # hapus image lama yang tidak terpakai
 - **Jangan** mengganti versi mayor PostgreSQL (`POSTGRES_IMAGE`, mis. pg18 → pg19) dengan cara
   ini: data lama tidak terbaca versi baru. Upgrade mayor = backup → stack baru → restore.
 - Update keamanan Docker Engine: `sudo apt update && sudo apt upgrade` saat jam sepi (container
-  tetap jalan berkat `live-restore`).
+  tetap jalan berkat `live-restore`). Update kernel dari unattended-upgrades memunculkan notifikasi
+  reboot yang menunggu persetujuan NOC (bagian 10).
 
-## 9. Backup & restore
+## 9. Backup ke NAS & restore
 
-Backup harian (systemd timer, 02:30 WIB) ke repo **restic** off-site:
+Backup berjalan **tiap malam pukul 02:00 WIB** (systemd timer, jam tidak produktif) ke repo
+**restic** di NAS kantor. NAS dikelola pemilik dan mencerminkan seluruh isi backup. Satu snapshot
+berisi:
 
-- `pg_dump` database (format custom) + jumlah baris tiap tabel dari snapshot transaksi yang sama,
-- folder upload `/srv/omvi/storage`,
-- retensi: 7 harian, 4 mingguan, 12 bulanan (atur di `backup.env`),
-- restic mengenkripsi, mengompresi, dan mendeduplikasi (hanya perubahan yang diunggah).
+| Isi | Lokasi di server | Keterangan |
+|---|---|---|
+| Dump database | `/srv/omvi/backups/db/omvi.dump` (staging) | `pg_dump` format custom + jumlah baris tiap tabel dari snapshot transaksi yang sama |
+| **File upload** | `OMVI_STORAGE_DIR` = `/srv/omvi/storage` | Foto lapangan, KTP, bukti transfer. Ada di **disk lokal server** (bind mount ke `/app/storage` di container `api`), tidak di NAS; backup menyalinnya ke NAS |
+| **`.env.production`** | `/opt/omvi/.env.production` | Berisi `OMVI_ENCRYPTION_KEY`: tanpa kunci ini password PPPoE/perangkat di dump tidak bisa dibaca |
+| Catatan backup | `db/backup-info.txt` | Waktu, versi kode, ukuran, jumlah file |
 
-Uji restore mingguan (Minggu 04:00): snapshot terbaru direstore ke container Postgres sementara
-tanpa jaringan, lalu jumlah baris tiap tabel dicocokkan dengan catatan saat backup. Database
-produksi tidak disentuh.
+- Retensi bisa diatur di `backup.env`: default **7 harian, 4 mingguan, 12 bulanan** (`KEEP_DAILY`,
+  `KEEP_WEEKLY`, `KEEP_MONTHLY`). restic mengenkripsi, mengompresi, dan mendeduplikasi.
+- Hasil tiap backup ditulis ke `/srv/omvi/host-status/backup-status.json` dan tampil di aplikasi
+  (menu **Status Server**, untuk owner/super admin/admin/NOC): waktu sukses terakhir, ukuran, jumlah
+  file, dan pesan error bila gagal. Backup yang tidak sukses lebih dari 36 jam ditandai terlambat.
+- Uji restore mingguan (Minggu 04:00): snapshot terbaru direstore ke container Postgres sementara
+  tanpa jaringan, lalu jumlah baris tiap tabel dicocokkan dengan catatan saat backup; keberadaan
+  `.env.production` di snapshot juga dicek. Database produksi tidak disentuh.
+- `.env.production` ada di NAS bersama dump yang berisi data terenkripsi. Repo restic sendiri
+  terenkripsi dengan password restic; **simpan password restic terpisah** dari NAS (password
+  manager), jangan hanya di server.
+
+### Menghubungkan NAS
+
+Pilih **satu** cara. SFTP paling disarankan (tanpa mount, aman untuk penguncian restic); NFS juga
+baik. SMB berfungsi, tetapi paling rewel untuk repo restic.
+
+**A. SFTP/SSH ke NAS** (NAS harus mengaktifkan SSH/SFTP)
+
+```bash
+# 1. Kunci SSH khusus backup di server (tanpa passphrase, milik root)
+sudo ssh-keygen -t ed25519 -N '' -f /etc/omvi/nas_ed25519 -C omvi-backup
+sudo cat /etc/omvi/nas_ed25519.pub     # daftarkan di user "omvi-backup" di NAS (authorized_keys)
+
+# 2. Alias SSH untuk root (pin host key supaya aman dari penyamaran)
+sudo tee -a /root/.ssh/config <<'KONFIG'
+Host nas-omvi
+  HostName 192.0.2.20
+  User omvi-backup
+  IdentityFile /etc/omvi/nas_ed25519
+  StrictHostKeyChecking yes
+  UserKnownHostsFile /etc/omvi/nas_known_hosts
+KONFIG
+sudo ssh-keyscan -t ed25519 192.0.2.20 | sudo tee /etc/omvi/nas_known_hosts   # periksa fingerprint-nya di NAS
+sudo ssh nas-omvi true && echo "login NAS berhasil"
+```
+
+Di `/etc/omvi/backup.env`: `RESTIC_REPOSITORY=sftp:nas-omvi:/volume1/omvi-backup/restic`
+(`BACKUP_REQUIRE_MOUNT` dibiarkan kosong).
+
+**B. NFS** (folder yang di-share dari NAS, izinkan IP server)
+
+```bash
+sudo mkdir -p /mnt/nas-omvi
+echo '192.0.2.20:/volume1/omvi-backup /mnt/nas-omvi nfs4 _netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=120 0 0' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount /mnt/nas-omvi && df -h /mnt/nas-omvi
+```
+
+**C. SMB/CIFS**
+
+```bash
+sudo mkdir -p /mnt/nas-omvi
+sudo sh -c 'umask 077; printf "username=omvi-backup\npassword=GANTI-DI-SINI\n" > /etc/omvi/nas-credentials'
+echo '//192.0.2.20/omvi-backup /mnt/nas-omvi cifs credentials=/etc/omvi/nas-credentials,vers=3.0,uid=0,gid=0,file_mode=0600,dir_mode=0700,_netdev,nofail,x-systemd.automount,x-systemd.idle-timeout=120 0 0' | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount /mnt/nas-omvi && df -h /mnt/nas-omvi
+```
+
+Untuk cara B dan C isi di `/etc/omvi/backup.env`:
+
+```ini
+RESTIC_REPOSITORY=/mnt/nas-omvi/restic
+BACKUP_REQUIRE_MOUNT=/mnt/nas-omvi
+```
+
+`BACKUP_REQUIRE_MOUNT` **wajib** untuk mount: bila NAS mati/mount gagal, backup dibatalkan dan
+statusnya "gagal" di aplikasi. Tanpa itu restic diam-diam menulis ke folder kosong di disk lokal
+sampai penuh.
 
 ### Memasang backup
 
@@ -334,17 +524,13 @@ sudo install -m 600 /opt/omvi/infra/backup/backup.env.example /etc/omvi/backup.e
 sudo sh -c 'umask 077; openssl rand -base64 32 > /etc/omvi/restic-password'
 sudo cat /etc/omvi/restic-password     # SIMPAN di password manager sekarang
 
-# 2. Remote, contoh Google Drive lewat rclone (ikuti wizard; beri nama remote "gdrive")
-sudo rclone config --config /etc/omvi/rclone.conf
-sudo chmod 600 /etc/omvi/rclone.conf
-
-# 3. Isi RESTIC_REPOSITORY (mis. rclone:gdrive:omvi-backup) dan cek isian lain
+# 2. Hubungkan NAS (bagian "Menghubungkan NAS" di atas), lalu isi RESTIC_REPOSITORY dll.
 sudo nano /etc/omvi/backup.env
 
-# 4. Inisialisasi repo restic (sekali)
+# 3. Inisialisasi repo restic (sekali)
 sudo bash -c 'set -a; . /etc/omvi/backup.env; set +a; restic init'
 
-# 5. Coba manual, lalu pasang timer
+# 4. Coba manual, lalu pasang timer
 sudo /opt/omvi/infra/backup/backup.sh
 sudo /opt/omvi/infra/backup/restore-test.sh
 sudo cp /opt/omvi/infra/backup/systemd/omvi-*.service /opt/omvi/infra/backup/systemd/omvi-*.timer /etc/systemd/system/
@@ -353,11 +539,16 @@ sudo systemctl enable --now omvi-backup.timer omvi-restore-test.timer
 systemctl list-timers 'omvi-*'
 ```
 
-Unit systemd mengasumsikan repo di `/opt/omvi`; sesuaikan `ExecStart` bila berbeda.
+Unit systemd mengasumsikan repo di `/opt/omvi`; sesuaikan `ExecStart` bila berbeda. Bila server mati
+saat 02:00, backup dijalankan begitu server menyala lagi (`Persistent=true`).
 
-Pantau hasilnya: `journalctl -u omvi-backup -n 50` dan `journalctl -u omvi-restore-test -n 80`.
-Agar kegagalan langsung ketahuan, isi `BACKUP_PING_URL` / `RESTORE_TEST_PING_URL` dengan URL
-monitor (mis. healthchecks.io); skrip mengirim ping start/sukses/gagal.
+Repo di **Google Drive/OneDrive (rclone)**, S3/R2/B2, atau server SFTP lain juga didukung sebagai
+tujuan tambahan: lihat contoh `RESTIC_REPOSITORY` di `backup.env.example`.
+
+Pantau hasilnya: menu **Status Server** di aplikasi, `journalctl -u omvi-backup -n 50`, dan
+`journalctl -u omvi-restore-test -n 80`. Agar kegagalan langsung ketahuan di luar aplikasi, isi
+`BACKUP_PING_URL` / `RESTORE_TEST_PING_URL` dengan URL monitor (mis. healthchecks.io); skrip
+mengirim ping start/sukses/gagal.
 
 Perintah restic yang berguna (sebagai root, setelah memuat konfigurasi):
 
@@ -369,17 +560,16 @@ restic stats latest                    # ukuran
 restic unlock                          # bila ada lock basi setelah backup terputus
 ```
 
-> Disarankan juga menyimpan salinan kedua di lokasi lain (mis. disk USB yang dibawa pulang)
-> dengan repo restic kedua, dijalankan manual berkala.
-
 ### Restore darurat (server rusak / pindah server)
 
-Yang dibutuhkan: password restic, kredensial remote (rclone/S3), dan isi `.env.production` lama
-(**terutama `OMVI_ENCRYPTION_KEY` yang sama**) dari password manager.
+Yang dibutuhkan: password restic (dari password manager), akses ke NAS (SFTP/mount), dan
+`.env.production` lama (**terutama `OMVI_ENCRYPTION_KEY` yang sama**): ada di snapshot backup
+(`/root/restore/opt/omvi/.env.production` setelah langkah 2) atau di password manager.
 
 ```bash
 # 1. Server baru: bagian 3 & 4 (setup.sh, clone, .env.production berisi nilai LAMA), lalu
-#    pasang /etc/omvi/backup.env, restic-password, rclone.conf seperti di atas.
+#    pasang /etc/omvi/backup.env, restic-password, kunci SSH/mount NAS seperti di atas.
+#    .env.production lama dapat diambil dari snapshot (langkah 2), lalu: cp ... /opt/omvi/.env.production
 
 # 2. Ambil backup terbaru (sebagai root)
 sudo -i
@@ -387,6 +577,7 @@ set -a; . /etc/omvi/backup.env; set +a
 restic snapshots --tag omvi
 restic restore latest --tag omvi --target /root/restore
 ls /root/restore/srv/omvi/backups/db/        # omvi.dump, row-counts.tsv, backup-info.txt
+ls -l /root/restore/opt/omvi/.env.production  # konfigurasi + kunci enkripsi (mode 600!)
 exit
 
 # 3. Postgres saja, database masih kosong
@@ -419,7 +610,71 @@ Restore ke server yang **sama** (mis. data terhapus tidak sengaja): hentikan apl
 > `pg_dump` mencetak peringatan *circular foreign-key constraints ... continuous_agg*: itu normal
 > untuk TimescaleDB dan ditangani oleh `timescaledb_pre_restore()`.
 
-## 10. Rotasi kunci & password
+## 10. Update kernel & reboot (persetujuan NOC)
+
+`unattended-upgrades` memasang update keamanan Ubuntu otomatis, tetapi **tidak pernah me-reboot
+server sendiri**. Update kernel baru berlaku setelah reboot, dan reboot mematikan layanan
+beberapa menit, jadi reboot hanya dilakukan setelah NOC menyetujui:
+
+1. Update kernel terpasang → Ubuntu membuat `/var/run/reboot-required`.
+2. Pemantau di host (`omvi-reboot-watch.timer`, tiap 5 menit) mendeteksinya dan menulis status
+   `/srv/omvi/host-status/reboot-status.json` (dibaca aplikasi lewat mount read-only).
+3. Aplikasi menampilkan banner **"Server perlu reboot"** kepada NOC, owner, dan super admin (juga di
+   menu **Status Server**) dan mengantrekan pesan WhatsApp **ALARM_NOC** ke grup NOC lewat layanan
+   pesan yang ada. Selama pengiriman otomatis WhatsApp mati (default), pesan **ditahan** (terlihat di
+   menu **Pesan WhatsApp**) dan banner tetap tampil. Pastikan grup tujuan `noc_group` punya chat ID.
+4. Pengguna NOC menekan **"Setujui reboot malam ini"** (tercatat di audit log). Aplikasi menulis
+   `/srv/omvi/host-approval/reboot-approval.txt`.
+5. Pemantau memvalidasi persetujuan, lalu me-reboot server pada **jendela pemeliharaan**
+   (default mulai **02:30 WIB selama 150 menit**), **setelah backup malam selesai** (reboot ditunda
+   selama `omvi-backup`/`omvi-restore-test` berjalan). Setelah boot, container menyala otomatis
+   (`restart: unless-stopped`) dan banner hilang.
+
+NOC dapat membatalkan persetujuan dari menu **Status Server** sebelum jendela reboot dimulai.
+
+### Keamanan pertukaran host ↔ container
+
+Container **tidak bisa menjalankan apa pun di host**: tidak ada `docker.sock`, tidak ada mount selain
+storage dan dua folder ini.
+
+| Folder | Penulis | Container |
+|---|---|---|
+| `/srv/omvi/host-status` | skrip host (root) | **read-only** (JSON, divalidasi zod, maks 16 KB, symlink ditolak) |
+| `/srv/omvi/host-approval` | API (satu berkas) | tulis; skrip host memvalidasinya ulang |
+
+Berkas persetujuan berisi tepat 4 baris (`omvi-reboot-approval v1`, `request_id`, `approved_epoch`,
+`approved_by`) dan **tidak pernah dieksekusi atau di-source**, hanya dicocokkan dengan regex ketat.
+Persetujuan hanya berlaku untuk `request_id` yang dibuat pemantau pada boot yang sama (tidak bisa
+disiapkan sebelumnya atau dipakai ulang), tidak boleh dari masa depan, kedaluwarsa setelah 48 jam,
+dan dihapus setelah dipakai. Kemungkinan terburuk bila container diretas: server di-reboot pada
+jendela pemeliharaan berikutnya, hanya bila memang ada reboot tertunda.
+
+### Memasang pemantau reboot
+
+```bash
+sudo install -m 600 /opt/omvi/infra/server/host.env.example /etc/omvi/host.env   # opsional: ubah jendela reboot
+sudo cp /opt/omvi/infra/server/systemd/omvi-reboot-watch.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now omvi-reboot-watch.timer
+sudo systemctl start omvi-reboot-watch && cat /srv/omvi/host-status/reboot-status.json
+```
+
+`state` harus `none`. Pastikan `OMVI_HOST_STATUS_DIR` / `OMVI_HOST_APPROVAL_DIR` di `.env.production`
+sama dengan `HOST_STATUS_DIR` / `HOST_APPROVAL_DIR` di `/etc/omvi/host.env` (default sudah sama), lalu
+`./infra/prod.sh up -d` agar mount terpasang.
+
+Pengaturan di `/etc/omvi/host.env`: `REBOOT_WINDOW_START` (default `02:30`), `REBOOT_WINDOW_MINUTES`
+(150), `APPROVAL_MAX_AGE_HOURS` (48), `REBOOT_BLOCKING_UNITS`. Jendela yang terlalu mepet dengan
+backup (02:00) tetap aman karena reboot menunggu backup selesai.
+
+Uji tanpa reboot sungguhan: `sudo touch /var/run/reboot-required` memunculkan banner dalam ±5
+menit; **jangan** menyetujui di server produksi saat mencoba. Hapus lagi dengan
+`sudo rm /var/run/reboot-required` (pemantau mengembalikan status ke `none`). Log:
+`journalctl -u omvi-reboot-watch -n 50`.
+
+Reboot manual di luar alur ini tetap bisa (`sudo reboot`); setelah itu status kembali `none` sendiri.
+
+## 11. Rotasi kunci & password
 
 Lakukan backup dulu (`sudo systemctl start omvi-backup`) sebelum rotasi apa pun. Setelah
 mengubah `.env.production`, `./infra/prod.sh up -d` membuat ulang container yang terdampak.
@@ -463,7 +718,7 @@ unset OMVI_ENCRYPTION_KEY_NEW
 **Simpan kunci lama** selama masih ada backup yang dibuat sebelum rotasi (default 12 bulan):
 backup lama hanya bisa dibaca dengan kunci lama.
 
-## 11. Pemecahan masalah
+## 12. Pemecahan masalah
 
 Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <service>`.
 
@@ -478,22 +733,28 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 | Browser: 502 Bad Gateway | api mati / restart: `./infra/prod.sh logs api` |
 | Login gagal / `Invalid origin` / CORS | `BETTER_AUTH_URL` & `WEB_ORIGIN` harus sama persis dengan URL di browser (https, tanpa `/` di akhir) |
 | Login berhasil tapi langsung kembali ke halaman login | Dibuka lewat `http://`: cookie sesi `Secure` ditolak browser. Pakai HTTPS (bagian 6, *Akses dari LAN kantor*) |
-| Upload gagal `413` | Perbesar `CADDY_MAX_BODY`, lalu `./infra/prod.sh up -d caddy` |
+| Upload gagal `413` | Perbesar `CADDY_MAX_BODY` (lalu `./infra/prod.sh up -d caddy`) **dan** `client_max_body_size` di tab Advanced proxy host NPM |
+| Lewat NPM: `403 Forbidden` dari Caddy | Alamat NPM belum ada di `TRUSTED_PROXY` di `.env.production` (default `127.0.0.1` menolak semua); isi IP NPM lalu `./infra/prod.sh up -d caddy` |
+| NPM: 502 / timeout ke server ERP | `NPM_BIND` harus IP LAN server (bukan `127.0.0.1`), `ufw status` mengizinkan IP NPM ke port 8081, `./infra/prod.sh ps` caddy healthy |
+| Audit log & rate limit melihat IP NPM/Cloudflare, bukan pengunjung | Bagian 6.3 (`set_real_ip_from` Cloudflare di NPM) atau `CLIENT_IP_HEADER`; `TRUSTED_PROXY` harus IP NPM yang sebenarnya |
 | Peta kosong, konsol browser: *Content Security Policy* | Isi `CSP_MAP_SOURCES` dengan origin tile/style, `up -d caddy` |
-| Situs tidak terbuka lewat domain | `./infra/prod.sh logs cloudflared`; cek token & Public Hostname mengarah ke `caddy:8880` |
+| Situs tidak terbuka lewat domain | NPM: cek proxy host (IP LAN server & port 8081), sertifikat, DNS Cloudflare. Tunnel: `./infra/prod.sh logs cloudflared`; cek token & Public Hostname mengarah ke `caddy:8880` |
 | Login sering `Too many requests` untuk semua pengguna | Public Hostname tunnel harus ke `caddy:8880`, bukan `caddy:80` (di port 80 header IP klien tidak dipercaya) |
 | Antrean error `OOM command not allowed` | Valkey penuh: naikkan `VALKEY_MAXMEMORY` & `VALKEY_MEM_LIMIT`, cek job yang menumpuk |
 | Postgres `could not resize shared memory segment` | Naikkan `shm_size` postgres di compose |
 | Container sering restart (OOM) | `docker stats`; naikkan `*_MEM_LIMIT` di `.env.production` |
 | Disk penuh | `docker system df`, `docker image prune -f`, `journalctl --vacuum-size=500M` |
 | Jam/tanggal salah | `timedatectl`; `chronyc tracking` |
-| Backup gagal | `journalctl -u omvi-backup -n 100`; repo terkunci → `restic unlock`; remote → `rclone lsd gdrive: --config /etc/omvi/rclone.conf` |
+| Backup gagal | Menu **Status Server** atau `journalctl -u omvi-backup -n 100`. "NAS belum ter-mount": `mount /mnt/nas-omvi`, cek kabel/NAS menyala. SFTP: `sudo ssh nas-omvi true`. Repo terkunci → `restic unlock`. rclone → `rclone lsd gdrive: --config /etc/omvi/rclone.conf` |
+| Menu Status Server: "belum terpasang" / data kosong | `/srv/omvi/host-status` belum ada atau `OMVI_HOST_STATUS_DIR` salah (jalankan `setup.sh`, `./infra/prod.sh up -d`); backup belum pernah jalan |
+| Banner reboot ada tetapi tombol setujui gagal 503 | Pemantau reboot mati (`systemctl status omvi-reboot-watch.timer`) atau folder `host-approval` tidak bisa ditulis (`ls -ld /srv/omvi/host-approval` harus milik uid 10001) |
+| Sudah disetujui tetapi server tidak reboot | Reboot hanya di jendela pemeliharaan (default 02:30-05:00 WIB) dan menunggu backup selesai; lihat `blocked_by` di `reboot-status.json` & `journalctl -u omvi-reboot-watch` |
 | Uji restore: tabel `BEDA` / `HILANG` | Backup tidak utuh: jalankan backup manual, ulangi uji; bila tetap, periksa log `pg_dump` |
 | SSH terblokir fail2ban | Dari konsol server: `sudo fail2ban-client set sshd unbanip <IP>` |
 
 Masuk ke database untuk pemeriksaan: `./infra/prod.sh exec postgres psql -U omvi -d omvi`.
 
-## 12. Catatan untuk pengembang
+## 13. Catatan untuk pengembang
 
 **Build produksi app server.** `tools/bundle.mjs` (esbuild) membundel entry TypeScript menjadi
 file `.mjs` mandiri: import tanpa ekstensi, paket workspace `@omvi/*`, dan semua dependensi npm
@@ -527,8 +788,9 @@ versi JavaScript bila modul native tidak ada. `tools/bundle.mjs` gagal bila ada 
 yang tidak ikut terbundel, sehingga masalah ini ketahuan saat build, bukan di server.
 
 **CI.** Job `docker` di `.github/workflows/ci.yml` menjalankan shellcheck skrip infra,
-`docker compose config`, build kedua image (tanpa push), lalu smoke test stack produksi dengan
-rahasia acak sekali pakai. Uji kebijakan konfigurasi (port, rahasia, header keamanan, dll.) ada
+`docker compose config`, build kedua image (tanpa push), memeriksa listener Caddy yang
+memercayai header IP klien (tunnel & NPM), lalu smoke test stack produksi dengan rahasia acak
+sekali pakai. Uji kebijakan konfigurasi (port, rahasia, header keamanan, dll.) ada
 di `apps/api/test/deploy-config.test.ts`.
 
 **Mencoba stack produksi di laptop** tanpa bentrok dengan stack development: buat env file

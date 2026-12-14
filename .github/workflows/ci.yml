@@ -103,13 +103,17 @@ jobs:
       - name: Shellcheck skrip infra
         run: >-
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x
-          infra/prod.sh infra/server/setup.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh
+          infra/prod.sh infra/server/setup.sh infra/server/reboot-watch.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh
 
       - name: Env produksi sementara (rahasia acak sekali pakai)
         run: |
           env_file="$RUNNER_TEMP/env.production"
           storage="$RUNNER_TEMP/storage"
           mkdir -p "$storage" && chmod 777 "$storage"
+          # Folder pertukaran status dengan host (di server asli dibuat setup.sh)
+          host_status="$RUNNER_TEMP/host-status"
+          host_approval="$RUNNER_TEMP/host-approval"
+          mkdir -p "$host_status" "$host_approval" && chmod 755 "$host_status" && chmod 777 "$host_approval"
           pg_pw="$(openssl rand -hex 32)"
           auth_secret="$(openssl rand -base64 32)"
           enc_key="$(openssl rand -base64 32)"
@@ -125,6 +129,7 @@ jobs:
               -e "s#^CADDY_HTTPS_PORT=.*#CADDY_HTTPS_PORT=8443#" \
               -e "s#^OMVI_STORAGE_DIR=.*#OMVI_STORAGE_DIR=$storage#" \
               .env.production.example > "$env_file"
+          printf 'OMVI_HOST_STATUS_DIR=%s\nOMVI_HOST_APPROVAL_DIR=%s\n' "$host_status" "$host_approval" >> "$env_file"
           echo "OMVI_ENV_FILE=$env_file" >> "$GITHUB_ENV"
 
       - name: Validasi docker compose produksi
@@ -133,19 +138,23 @@ jobs:
       - name: Build image api & web (tanpa push)
         run: ./infra/prod.sh build
 
-      - name: Caddy hanya memercayai header IP klien di listener tunnel
+      - name: Caddy hanya memercayai header IP klien di listener tunnel & NPM
         # Port publik (SITE_ADDRESS) tanpa trusted_proxies: klien LAN tidak bisa memalsukan
-        # Cf-Connecting-Ip untuk lolos dari rate limit login
+        # Cf-Connecting-Ip untuk lolos dari rate limit login. Listener NPM (8081) hanya memercayai
+        # TRUSTED_PROXY; tanpa nilai itu (default 127.0.0.1) tidak ada alamat nyata yang dipercaya.
         run: |
           docker run --rm --network none -e SITE_ADDRESS=:80 omvi/web:local \
             caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > "$RUNNER_TEMP/caddy.json"
-          jq -e '[.apps.http.servers[] | select(.trusted_proxies != null) | .listen] == [[":8880"]]' "$RUNNER_TEMP/caddy.json"
+          jq -e '[.apps.http.servers[] | select(.trusted_proxies != null) | .listen] | sort == [[":8081"], [":8880"]]' "$RUNNER_TEMP/caddy.json"
+          jq -e '[.apps.http.servers[] | select(.listen == [":8081"]) | .trusted_proxies.ranges] == [["127.0.0.1"]]' "$RUNNER_TEMP/caddy.json"
 
       - name: Smoke test stack produksi
         run: |
           ./infra/prod.sh up -d --wait --wait-timeout 300
           curl -fsS http://127.0.0.1:8080/api/health
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
+          # Listener NPM menolak sambungan selain TRUSTED_PROXY (default 127.0.0.1: tidak ada yang cocok)
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/health)" = 403
 
       - name: Log container bila gagal
         if: failure()

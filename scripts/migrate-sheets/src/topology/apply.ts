@@ -5,25 +5,13 @@
  * Idempoten: entitas dicari lewat kodenya. Yang sudah ada dilewati,
  * kecuali dengan opsi update (nilai dari sheet menimpa nilai di database).
  */
-import { and, eq, inArray, sql, type Db, type DbOrTx } from "@omvi/db";
-import {
-  areas,
-  attachments,
-  auditLogs,
-  odpPorts,
-  odps,
-  olts,
-  ponPorts,
-  powerReadings,
-  rkPorts,
-  rks,
-  staff,
-  staffRoles,
-} from "@omvi/db/schema";
+import { and, eq, sql, type Db, type DbOrTx } from "@omvi/db";
+import { areas, auditLogs, odpPorts, odps, olts, ponPorts, powerReadings, rkPorts, rks, staff, staffRoles } from "@omvi/db/schema";
 import { parsePonCode } from "@omvi/core";
-import type { PlannedOdp, PlannedPhoto, PlannedRk, TopologyPlan } from "./extract";
+import { DryRunRollback, emptyChanges, MIGRATION_ACTOR, savePhotos, type EntityChanges } from "../db-helpers";
+import type { PlannedOdp, PlannedRk, TopologyPlan } from "./extract";
 
-export const MIGRATION_ACTOR = "migrasi-spreadsheet";
+export { MIGRATION_ACTOR, type EntityChanges };
 
 export interface ApplyOptions {
   /** Nama OLT tujuan. Kosong: pakai satu-satunya OLT yang ada, atau buat "OLT Utama". */
@@ -32,12 +20,6 @@ export interface ApplyOptions {
   update?: boolean;
   /** Jalankan lalu rollback (default true). */
   dryRun?: boolean;
-}
-
-export interface EntityChanges {
-  created: string[];
-  updated: string[];
-  skipped: string[];
 }
 
 export interface ApplyResult {
@@ -52,14 +34,6 @@ export interface ApplyResult {
   powerReadings: number;
 }
 
-class DryRunRollback extends Error {
-  constructor(readonly result: ApplyResult) {
-    super("dry-run");
-  }
-}
-
-const emptyChanges = (): EntityChanges => ({ created: [], updated: [], skipped: [] });
-
 export async function applyTopology(db: Db, plan: TopologyPlan, options: ApplyOptions = {}): Promise<ApplyResult> {
   const dryRun = options.dryRun ?? true;
   try {
@@ -69,7 +43,7 @@ export async function applyTopology(db: Db, plan: TopologyPlan, options: ApplyOp
       return result;
     });
   } catch (e) {
-    if (e instanceof DryRunRollback) return e.result;
+    if (e instanceof DryRunRollback) return e.result as ApplyResult;
     throw e;
   }
 }
@@ -260,21 +234,6 @@ function nodeValues(n: PlannedRk | PlannedOdp) {
 /** Ringkasan untuk audit log (tanpa foto & detail besar). */
 function summary(n: PlannedRk | PlannedOdp) {
   return { code: n.code, location: n.location, inputPowerDbm: n.inputPowerDbm, source: `${n.source.sheet} baris ${n.source.row}` };
-}
-
-/** Link foto Google Drive disimpan sebagai lampiran eksternal (tanpa duplikat). */
-async function savePhotos(tx: DbOrTx, ownerType: "rk" | "odp", ownerId: string, photos: PlannedPhoto[]): Promise<number> {
-  if (!photos.length) return 0;
-  const existing = await tx
-    .select({ url: attachments.externalUrl })
-    .from(attachments)
-    .where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId), inArray(attachments.externalUrl, photos.map((p) => p.url))));
-  const have = new Set(existing.map((e) => e.url));
-  const fresh = photos.filter((p) => !have.has(p.url));
-  if (fresh.length) {
-    await tx.insert(attachments).values(fresh.map((p) => ({ ownerType, ownerId, kind: p.kind, externalUrl: p.url })));
-  }
-  return fresh.length;
 }
 
 /** Redaman instalasi sebagai baseline (port 0 = input). Diganti bila migrasi diulang. */

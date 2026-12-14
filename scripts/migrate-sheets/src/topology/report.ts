@@ -1,9 +1,8 @@
 /** Laporan migrasi topologi: ringkasan di konsol + file markdown lengkap di data/reports/. */
-import type { Issue, Issues } from "../issues";
-import type { ApplyResult, EntityChanges } from "./apply";
+import type { Issues } from "../issues";
+import { changes, coord, escapeCell as escape, issuesSection, num } from "../report";
+import type { ApplyResult } from "./apply";
 import type { TopologyPlan } from "./extract";
-
-const SEVERITY_LABEL: Record<Issue["severity"], string> = { error: "ERROR", warning: "PERINGATAN", info: "INFO" };
 
 export function consoleSummary(plan: TopologyPlan, issues: Issues, result: ApplyResult | null): string {
   const lines = [
@@ -37,15 +36,7 @@ export function markdownReport(plan: TopologyPlan, issues: Issues, result: Apply
 
   out.push("## Ringkasan", "", "```", consoleSummary(plan, issues, result), "```", "");
 
-  out.push("## Masalah data", "");
-  if (!issues.list.length) out.push("Tidak ada.", "");
-  for (const severity of ["error", "warning", "info"] as const) {
-    const list = issues.list.filter((i) => i.severity === severity);
-    if (!list.length) continue;
-    out.push(`### ${SEVERITY_LABEL[severity]} (${list.length})`, "", "| Lokasi | Kode | Keterangan |", "|---|---|---|");
-    for (const i of list) out.push(`| ${i.at || "-"} | ${i.ref ?? "-"} | ${escape(i.message)} |`);
-    out.push("");
-  }
+  out.push(...issuesSection(issues));
 
   out.push("## Area", "", "| Singkatan | Nama | Kode PON | Dibuka |", "|---|---|---|---|");
   for (const a of plan.areas) out.push(`| ${a.shortCode} | ${escape(a.name)} | ${a.ponCode} | ${a.openedAt ?? "-"} |`);
@@ -64,20 +55,4 @@ export function markdownReport(plan: TopologyPlan, issues: Issues, result: Apply
   }
   out.push("");
   return out.join("\n");
-}
-
-function changes(c: EntityChanges): string {
-  return `${c.created.length} baru, ${c.updated.length} diperbarui, ${c.skipped.length} sudah ada (dilewati)`;
-}
-
-function num(n: number | null): string {
-  return n === null ? "-" : String(n);
-}
-
-function coord(p: { lat: number; lng: number } | null): string {
-  return p ? `${p.lat.toFixed(6)},${p.lng.toFixed(6)}` : "-";
-}
-
-function escape(s: string): string {
-  return s.replace(/\|/g, "\\|").replace(/\n/g, " ");
 }

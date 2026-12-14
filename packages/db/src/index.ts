@@ -30,6 +30,7 @@ export { schema };
 export * from "./schema";
 export { seedDatabase } from "./seed-data";
 export { MIGRATIONS_FOLDER, runMigrations } from "./migrator";
+export { createSecretBox, isSet, type SecretBox } from "./secrets";
 
 // Operator query di-re-export supaya seluruh workspace memakai SATU instance drizzle-orm
 // (pnpm bisa membuat varian berbeda bila peer dependency-nya berbeda, mis. kysely dari better-auth).

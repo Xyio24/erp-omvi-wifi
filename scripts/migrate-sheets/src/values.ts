@@ -2,7 +2,7 @@
  * Normalisasi nilai sel spreadsheet. Setiap nilai yang diperbaiki atau dibuang
  * dicatat ke Issues supaya terlihat di laporan dry-run.
  */
-import { fromSheetSerial, parseIndonesianDate, type LocalDate } from "@omvi/core";
+import { fromSheetSerial, normalizeGponSn, normalizeMsisdn, parseIndonesianDate, parseRupiah, type LocalDate } from "@omvi/core";
 import type { Issues } from "./issues";
 import type { Cell } from "./workbook";
 
@@ -106,6 +106,42 @@ export function customerCode(value: Cell): string | null {
   if (typeof value === "number") return Number.isInteger(value) && value > 0 ? String(value) : null;
   const s = text(value);
   return s && /^\d+$/.test(s) ? s : null;
+}
+
+/** Sel benar-benar kosong (berbeda dengan placeholder seperti "-"). */
+export function isBlank(value: Cell): boolean {
+  return value === null || value === undefined || (typeof value === "string" && value.trim() === "");
+}
+
+export interface CheckedValue<T> {
+  value: T | null;
+  /** true bila sel berisi sesuatu tetapi tidak valid. */
+  invalid: boolean;
+}
+
+/** Nomor WhatsApp (628...) dari sel angka atau teks. */
+export function msisdn(value: Cell): CheckedValue<string> {
+  if (text(value) === null) return { value: null, invalid: false };
+  const n = typeof value === "number" || typeof value === "string" ? normalizeMsisdn(value) : null;
+  return { value: n, invalid: n === null };
+}
+
+/** Bentuk GPON SN: 4 huruf vendor + 8 hex (ZTEG1A2B3C4D), atau 16 hex (bentuk heksadesimal penuh). */
+const GPON_SN = /^(?:[A-Z]{4}[0-9A-F]{8}|[0-9A-F]{16})$/;
+
+/** GPON SN ternormalisasi: huruf besar, tanpa "SN:" & spasi. */
+export function gponSn(value: Cell): CheckedValue<string> {
+  const s = text(value);
+  if (s === null) return { value: null, invalid: false };
+  const sn = normalizeGponSn(s);
+  return GPON_SN.test(sn) ? { value: sn, invalid: false } : { value: null, invalid: true };
+}
+
+/** Nominal rupiah dari sel angka atau teks ("Rp120.000"). */
+export function rupiah(value: Cell): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? Math.round(value) : null;
+  const s = text(value);
+  return s === null ? null : parseRupiah(s);
 }
 
 /** Ya/Tidak dari form. */

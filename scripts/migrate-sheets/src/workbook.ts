@@ -36,14 +36,20 @@ export async function loadWorkbooks(dir: string): Promise<Workbook[]> {
 
 /** Cari workbook yang punya semua tab yang diminta. */
 export function findWorkbook(books: Workbook[], requiredSheets: string[], label: string): Workbook {
-  const found = books.filter((b) => requiredSheets.every((s) => b.sheets.has(s)));
-  if (found.length === 0) {
+  const found = findOptionalWorkbook(books, requiredSheets, label);
+  if (!found) {
     throw new Error(`Export "${label}" tidak ditemukan: butuh file .xlsx yang punya tab ${requiredSheets.map((s) => `"${s}"`).join(", ")}.`);
   }
+  return found;
+}
+
+/** Seperti findWorkbook, tetapi null bila tidak ada (untuk sumber pelengkap). */
+export function findOptionalWorkbook(books: Workbook[], requiredSheets: string[], label: string): Workbook | null {
+  const found = books.filter((b) => requiredSheets.every((s) => b.sheets.has(s)));
   if (found.length > 1) {
     throw new Error(`Export "${label}" ganda: ${found.map((b) => b.file).join(", ")}. Sisakan satu file.`);
   }
-  return found[0]!;
+  return found[0] ?? null;
 }
 
 export function getSheet(book: Workbook, name: string): Row[] {
@@ -63,6 +69,14 @@ export function colIndex(letters: string): number {
   return n - 1;
 }
 
+/** 0 -> "A", 25 -> "Z", 26 -> "AA" (kebalikan colIndex). */
+export function colLetters(index: number): string {
+  if (!Number.isInteger(index) || index < 0) throw new Error(`Indeks kolom tidak valid: ${index}`);
+  let s = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
+}
+
 export function cell(row: Row | undefined, letters: string): Cell {
   return row?.[colIndex(letters)] ?? null;
 }
@@ -76,6 +90,13 @@ export function columnValues(rows: Row[], cols: string[]): Cell[] {
 /** Teks sel untuk perbandingan header: huruf kecil, spasi dirapikan. */
 export function headerText(value: Cell): string {
   return typeof value === "string" ? value.replace(/\s+/g, " ").trim().toLowerCase() : "";
+}
+
+/** Kolom pertama di baris header yang teksnya mengandung `needle` (huruf kecil), atau null. */
+export function findHeaderColumn(rows: Row[], rowNumber: number, needle: string): string | null {
+  const row = rows[rowNumber - 1] ?? [];
+  const i = row.findIndex((v) => headerText(v).includes(needle.toLowerCase()));
+  return i < 0 ? null : colLetters(i);
 }
 
 /**

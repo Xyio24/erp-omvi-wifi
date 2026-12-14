@@ -48,6 +48,21 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   onu_devices_assetCode_unique: "Kode aset ONT sudah dipakai",
   user_email_unique: "Email sudah dipakai akun lain",
   staff_userId_unique: "Akun login ini sudah terhubung ke pegawai lain",
+  // Inventaris & aset ONT
+  items_sku_unique: "SKU sudah dipakai barang lain",
+  items_name_brand_unique: "Barang dengan nama & merek ini sudah ada",
+  stock_movements_item_id_items_id_fk: "Barang sudah punya mutasi stok; nonaktifkan saja bila tidak dipakai lagi",
+  stock_movements_staff_id_staff_id_fk: "Pegawai tidak ditemukan",
+  stock_movements_customer_id_customers_id_fk: "Pelanggan tidak ditemukan",
+  stock_movements_supplier_id_suppliers_id_fk: "Supplier tidak ditemukan",
+  stock_movements_qty_sign: "Jumlah harus lebih dari 0 (penyesuaian boleh minus, tetapi tidak 0)",
+  suppliers_name_unique: "Nama supplier sudah dipakai",
+  purchase_requests_supplier_id_suppliers_id_fk: "Supplier tidak ditemukan",
+  purchase_request_lines_received_range: "Jumlah diterima melebihi jumlah pesanan",
+  ont_models_name_unique: "Nama model ONT sudah dipakai",
+  ont_models_prefix_unique: "Prefix kode aset sudah dipakai model lain",
+  onu_devices_model_id_ont_models_id_fk: "Model ONT masih dipakai perangkat ONT atau tidak ditemukan",
+  onu_devices_qc_staff_id_staff_id_fk: "Pegawai QC tidak ditemukan",
 };
 
 export function errorHandler(err: Error, c: Context) {

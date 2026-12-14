@@ -64,6 +64,8 @@ export const ATTACHMENT_OWNERS = {
   lead: { label: "Calon pelanggan", roles: ["admin", "sales"], kinds: ["house", "ktp", "other"] },
   /** Bukti entri buku kas (nota pembelian, bukti transfer). */
   cash_transaction: { label: "Transaksi kas", roles: ["admin", "kasir"], kinds: ["receipt", "transfer_proof", "other"] },
+  /** Tiket helpdesk: bukti keluhan (foto, tangkapan layar, speedtest). Teknisi hanya membaca tiketnya, tanpa lampiran. */
+  ticket: { label: "Tiket", roles: ["admin", "kasir", "noc"], kinds: ["other", "speedtest", "power_reading", "ont", "house"] },
 } as const satisfies Record<string, AttachmentOwnerRule>;
 
 export type AttachmentOwnerType = keyof typeof ATTACHMENT_OWNERS;

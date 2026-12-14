@@ -1,4 +1,4 @@
-import { listCustomerIdStrategies } from "@omvi/core";
+import { listCustomerIdStrategies, NOC_SETTING_LIMITS } from "@omvi/core";
 import { eq, settings } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -11,6 +11,8 @@ import type { AuthedEnv } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
 const dbm = z.number().min(-50).max(10);
+const nocInt = (key: keyof typeof NOC_SETTING_LIMITS) =>
+  z.number().int().min(NOC_SETTING_LIMITS[key][0]).max(NOC_SETTING_LIMITS[key][1]);
 
 /** Skema setiap kunci pengaturan. Kunci di luar daftar ini ditolak. */
 export const SETTING_SCHEMAS = {
@@ -55,6 +57,15 @@ export const SETTING_SCHEMAS = {
   coverage: z.object({
     maxDistanceM: z.number().int().min(10).max(5000),
     maxResults: z.number().int().min(1).max(20),
+  }),
+  /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
+  noc: z.object({
+    enabled: z.boolean(),
+    onuStateIntervalSec: nocInt("onuStateIntervalSec"),
+    opticalIntervalSec: nocInt("opticalIntervalSec"),
+    trafficIntervalSec: nocInt("trafficIntervalSec"),
+    snmpTimeoutMs: nocInt("snmpTimeoutMs"),
+    maxConcurrentDevices: nocInt("maxConcurrentDevices"),
   }),
 } as const;
 

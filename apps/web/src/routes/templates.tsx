@@ -4,8 +4,9 @@
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { MessageSquareText, Plus, RotateCcw, Save, TriangleAlert } from "lucide-react";
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Page } from "../components/layout/app-shell";
+import { WhatsAppText } from "../components/whatsapp-text";
 import {
   Badge,
   Button,
@@ -38,26 +39,6 @@ const MODE_LABEL: Record<TemplateSendMode, string> = {
   both: "Otomatis + manual",
 };
 const KEYS = [["message-templates"]];
-
-/** Render format WhatsApp (*tebal*, _miring_, ~coret~, ```mono```) tanpa innerHTML. */
-function WhatsAppText({ text }: { text: string }) {
-  const parts: ReactNode[] = [];
-  const re = /```([\s\S]+?)```|\*([^*\n]+)\*|_([^_\n]+)_|~([^~\n]+)~|(\{\{\s*[a-zA-Z0-9_]+\s*\}\})/g;
-  let last = 0;
-  let i = 0;
-  for (const m of text.matchAll(re)) {
-    if (m.index > last) parts.push(text.slice(last, m.index));
-    const k = i++;
-    if (m[1] !== undefined) parts.push(<code key={k} className="font-mono">{m[1]}</code>);
-    else if (m[2] !== undefined) parts.push(<strong key={k}>{m[2]}</strong>);
-    else if (m[3] !== undefined) parts.push(<em key={k}>{m[3]}</em>);
-    else if (m[4] !== undefined) parts.push(<s key={k}>{m[4]}</s>);
-    else parts.push(<mark key={k} className="rounded bg-amber-200 px-0.5 text-amber-900">{m[5]}</mark>);
-    last = m.index + m[0].length;
-  }
-  if (last < text.length) parts.push(text.slice(last));
-  return <>{parts}</>;
-}
 
 function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boolean }) {
   const [draft, setDraft] = useState({

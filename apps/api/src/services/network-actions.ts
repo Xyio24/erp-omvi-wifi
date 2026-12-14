@@ -14,10 +14,12 @@
  *   restore         status kembali active: pembayaran di kasir (reason "payment") atau buka isolir
  *                   manual. Router: profil paket + putus sesi.
  *   sync_secret     buat/perbarui secret PPPoE (nama = username PPPoE, password, profil sesuai status,
- *                   service pppoe, comment = ID pelanggan). Dipicu oleh:
+ *                   service pppoe, comment = penanda "omvi:<ID pelanggan>"). Hanya secret bertanda ERP
+ *                   yang diubah; secret lama harus diadopsi dulu (Rekonsiliasi MikroTik). Dipicu oleh:
  *                   - aktivasi layanan (PSB selesai / menunggu pasang -> aktif)  [modul work order]
  *                   - ganti paket                    [sudah dipanggil PATCH /api/subscriptions/:id]
- *                   - ganti password PPPoE           [sudah dipanggil PUT /api/subscriptions/:id/pppoe-password]
+ *                   - ganti password PPPoE           [sudah dipanggil PUT /api/subscriptions/:id/pppoe-password,
+ *                     lewat enqueueNetworkJob dengan syncPassword: true]
  *                   - pindah / relokasi layanan ke router atau area lain  [modul work order relokasi]
  *                   - layanan ditangguhkan -> aktif kembali (secret diaktifkan lagi)
  *   disable_secret  layanan berhenti (terminated) atau ditangguhkan (suspended). Router: secret
@@ -60,6 +62,7 @@ const JobRequest = z.object({
   subscriptionId: z.uuid(),
   reason: z.enum(NETWORK_ACTION_REASONS),
   actorUserId: z.string().min(1).max(100).nullish(),
+  syncPassword: z.boolean().optional(),
 });
 
 export interface NetworkJobRequest {
@@ -67,6 +70,12 @@ export interface NetworkJobRequest {
   subscriptionId: string;
   reason: "overdue" | "payment" | "manual";
   actorUserId?: string | null;
+  /**
+   * Hanya sync_secret: tulis juga password PPPoE ERP ke secret yang sudah ada di router (ganti
+   * password PPPoE). Tanpa ini sinkron hanya menyamakan profil/status, supaya ganti paket tidak
+   * menimpa password lama yang masih dipakai modem pelanggan.
+   */
+  syncPassword?: boolean;
 }
 
 /**
@@ -85,6 +94,7 @@ export async function enqueueNetworkJob(req: NetworkJobRequest): Promise<boolean
     reason: parsed.data.reason,
     actorUserId: parsed.data.actorUserId ?? null,
     requestedAt: new Date().toISOString(),
+    ...(parsed.data.syncPassword ? { syncPassword: true } : {}),
   };
   try {
     await getTransport().add(data);

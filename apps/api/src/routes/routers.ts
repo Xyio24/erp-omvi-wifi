@@ -3,6 +3,9 @@
  *
  * Hak akses: lihat & kelola = admin, NOC (owner & super_admin selalu boleh), sama dengan OLT.
  * Password API router disimpan terenkripsi (AES-256-GCM) dan TIDAK pernah dikirim balik (hasPassword).
+ * Mode live per router (liveMode, bawaan mati) hanya boleh diubah owner/super_admin dan diaudit; mode
+ * live juga mewajibkan TLS. Perintah tulis baru benar-benar dikirim bila pengaturan global
+ * mikrotik.dryRun dimatikan DAN liveMode router menyala (dry-run global = kill switch).
  * Tes koneksi hanya membaca /system/resource & /system/identity dari router yang sudah terdaftar.
  */
 import { isIP } from "node:net";
@@ -18,7 +21,7 @@ import { listRouters, routerConnection, routerPublic } from "../lib/mikrotik";
 import { createSecretBox } from "../lib/secrets";
 import { optionalText, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
-import type { AuthedEnv } from "../types";
+import type { AuthedEnv, CurrentUser } from "../types";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 export const canManageRouters = requireRole("admin", "noc");
@@ -65,6 +68,7 @@ const routerFields = {
   password: secretInput,
   role: z.enum(["pppoe_server", "core", "other"]),
   active: z.boolean(),
+  liveMode: z.boolean(),
   notes: optionalText,
 };
 
@@ -74,14 +78,23 @@ const RouterCreate = z.object({
   apiTls: routerFields.apiTls.default(true),
   role: routerFields.role.default("pppoe_server"),
   active: routerFields.active.default(true),
+  liveMode: routerFields.liveMode.default(false),
 });
 const RouterPatch = z.object(routerFields).partial();
 
 type RouterRow = typeof networkDevices.$inferSelect;
 
-/** Sidik jari hanya bermakna untuk koneksi TLS. */
-function checkTls(apiTls: boolean, fingerprint: string | null | undefined) {
+/** Sidik jari hanya bermakna untuk koneksi TLS; mode live mewajibkan TLS (kredensial & perintah tidak boleh polos). */
+function checkTls(apiTls: boolean, fingerprint: string | null | undefined, liveMode = false) {
   if (!apiTls && fingerprint) throw new HTTPException(400, { message: "Sidik jari sertifikat hanya untuk koneksi TLS (api-ssl)" });
+  if (liveMode && !apiTls) throw new HTTPException(400, { message: "Mode live mewajibkan koneksi TLS (api-ssl); aktifkan TLS dulu" });
+}
+
+/** Hanya owner/super_admin yang boleh MENYALAKAN mode live router (mematikan boleh admin/NOC). */
+function checkLiveModePermission(user: CurrentUser, turningOn: boolean) {
+  if (turningOn && !user.roles.some((r) => r === "owner" || r === "super_admin")) {
+    throw new HTTPException(403, { message: "Hanya owner/super admin yang boleh mengaktifkan mode live router" });
+  }
 }
 
 async function loadRouter(id: string): Promise<RouterRow> {
@@ -98,7 +111,8 @@ export const routerRoutes = new Hono<AuthedEnv>()
 
   .post("/", canManageRouters, v("json", RouterCreate), async (c) => {
     const { password, apiPort, ...input } = c.req.valid("json");
-    checkTls(input.apiTls, input.tlsFingerprint);
+    checkTls(input.apiTls, input.tlsFingerprint, input.liveMode);
+    checkLiveModePermission(c.get("user"), input.liveMode);
     const row = await db.transaction(async (tx) => {
       const [created] = await tx
         .insert(networkDevices)
@@ -124,10 +138,22 @@ export const routerRoutes = new Hono<AuthedEnv>()
       const changes = Object.fromEntries(Object.entries(input).filter(([, x]) => x !== undefined)) as Partial<RouterRow>;
       const passwordEnc = secretPatch(password);
       if (passwordEnc !== undefined) changes.passwordEnc = passwordEnc;
-      checkTls(changes.apiTls ?? before.apiTls, changes.tlsFingerprint !== undefined ? changes.tlsFingerprint : before.tlsFingerprint);
+      const liveAfter = changes.liveMode ?? before.liveMode;
+      checkTls(changes.apiTls ?? before.apiTls, changes.tlsFingerprint !== undefined ? changes.tlsFingerprint : before.tlsFingerprint, liveAfter);
+      checkLiveModePermission(c.get("user"), changes.liveMode === true && !before.liveMode);
       if (!Object.keys(changes).length) return before;
       const [updated] = await tx.update(networkDevices).set(changes).where(eq(networkDevices.id, id)).returning();
       await audit(c, tx, { action: "router.update", entityType: "router", entityId: id, before, after: updated });
+      if (changes.liveMode !== undefined && changes.liveMode !== before.liveMode) {
+        // Catatan audit tersendiri: mengaktifkan live berarti perintah tulis boleh dikirim ke router ini
+        await audit(c, tx, {
+          action: changes.liveMode ? "router.live_enabled" : "router.live_disabled",
+          entityType: "router",
+          entityId: id,
+          before: { liveMode: before.liveMode },
+          after: { liveMode: changes.liveMode },
+        });
+      }
       return updated!;
     });
     return c.json(routerPublic(row));

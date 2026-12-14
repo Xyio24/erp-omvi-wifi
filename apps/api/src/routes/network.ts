@@ -1,15 +1,17 @@
 /**
  * Aksi jaringan per layanan (profil pelanggan) & rekonsiliasi MikroTik.
  *
- *   GET  /api/network/status                          mode dry-run & router PPPoE yang dipakai
- *   GET  /api/network/subscriptions/:id/preview       pratinjau perintah (tanpa menghubungi router)
+ *   GET  /api/network/status                          mode (dry-run/live) & router PPPoE yang dipakai
+ *   GET  /api/network/subscriptions/:id/preview       pratinjau perintah (data sintetis; ?fromRouter=true
+ *                                                     membaca router terdaftar agar selisih akurat)
  *   POST /api/network/subscriptions/:id/actions       isolir sekarang / buka isolir / putus sesi /
- *                                                     sinkron secret / nonaktifkan secret -> antrean
+ *                                                     sinkron secret / nonaktifkan secret / adopsi -> antrean
  *   GET  /api/network/reconciliation?routerId=        bandingkan /ppp/secret & /ppp/active dengan ERP
  *
- * Hak akses: admin & NOC (owner & super_admin selalu boleh). Perintah tulis hanya lewat antrean
- * jaringan (worker); API hanya membaca router (rekonsiliasi) memakai executor dry-run yang
- * meneruskan perintah baca saja, sehingga tidak ada perintah tulis yang bisa terkirim dari sini.
+ * Hak akses: admin & NOC (owner & super_admin selalu boleh); adopsi secret hanya NOC/owner/super
+ * admin. Perintah tulis hanya lewat antrean jaringan (worker); API hanya membaca router (pratinjau,
+ * rekonsiliasi) memakai executor dry-run yang meneruskan perintah baca saja, sehingga tidak ada
+ * perintah tulis yang bisa terkirim dari sini.
  */
 import {
   BILLED_STATUSES,
@@ -17,6 +19,7 @@ import {
   planManualNetworkAction,
   planStatusChange,
   reconcilePppoe,
+  resolveNetworkMode,
   targetProfileFor,
   todayLocal,
   type NetworkJobAction,
@@ -30,6 +33,7 @@ import {
   MikrotikApi,
   RouterOsError,
   runMikrotik,
+  parseManagedComment,
   runPppAction,
   type PppActiveSession,
   type PppSecret,
@@ -42,15 +46,34 @@ import { audit } from "../lib/audit";
 import { isolateProfileSetting, mikrotikSettings, resolvePppoeRouter, routerConnection, routerPublic, type RouterRow } from "../lib/mikrotik";
 import { isSet } from "../lib/secrets";
 import { uuidParam, v } from "../lib/validate";
-import { requireRole } from "../middleware/auth";
+import { hasRole, requireRole } from "../middleware/auth";
 import { enqueueNetworkJob } from "../services/network-actions";
-import type { AuthedEnv } from "../types";
+import type { AuthedEnv, CurrentUser } from "../types";
 import { getSetting } from "./settings";
 
 export const canNetwork = requireRole("admin", "noc");
 
-const ActionQuery = z.object({ action: z.enum(NETWORK_JOB_ACTIONS) });
-const ActionBody = z.object({ action: z.enum(NETWORK_JOB_ACTIONS) });
+const ActionQuery = z.object({
+  action: z.enum(NETWORK_JOB_ACTIONS),
+  /** true = pratinjau membaca router terdaftar (hanya perintah baca) supaya selisih sesuai keadaan sebenarnya. */
+  fromRouter: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((x) => x === "true"),
+});
+const ActionBody = z.object({
+  action: z.enum(NETWORK_JOB_ACTIONS),
+  /** Hanya sinkron secret: tulis juga password PPPoE ERP ke secret yang sudah ada. */
+  syncPassword: z.boolean().optional(),
+});
+
+/** Aksi yang hanya boleh NOC/owner/super admin: adopsi mengubah komentar secret di router. */
+const NOC_ONLY_ACTIONS: readonly NetworkJobAction[] = ["adopt_secret"];
+function assertActionAllowed(action: NetworkJobAction, user: CurrentUser) {
+  if (NOC_ONLY_ACTIONS.includes(action) && !hasRole(user, ["noc"])) {
+    throw new HTTPException(403, { message: "Adopsi secret hanya untuk NOC, owner, atau super admin" });
+  }
+}
 
 interface SubscriptionNetworkRow {
   id: string;
@@ -98,11 +121,15 @@ export const networkRoutes = new Hono<AuthedEnv>()
   .get("/status", canNetwork, async (c) => {
     const settings = await mikrotikSettings();
     const pick = await resolvePppoeRouter(settings);
+    const resolved = resolveNetworkMode(settings, pick.ok ? pick.router : null);
     return c.json({
       dryRun: settings.dryRun,
+      /** Mode efektif: live hanya bila dry-run global mati DAN router diizinkan live. */
+      mode: resolved.mode,
+      modeReason: resolved.reason,
       defaultRouterId: settings.defaultRouterId,
       isolateProfile: await isolateProfileSetting(),
-      router: pick.ok ? { id: pick.router.id, name: pick.router.name, host: pick.router.host } : null,
+      router: pick.ok ? { id: pick.router.id, name: pick.router.name, host: pick.router.host, liveMode: pick.router.liveMode } : null,
       routerProblem: pick.ok ? null : pick.message,
     });
   })
@@ -113,47 +140,76 @@ export const networkRoutes = new Hono<AuthedEnv>()
    */
   .get("/subscriptions/:id/preview", canNetwork, v("param", uuidParam), v("query", ActionQuery), async (c) => {
     const { id } = c.req.valid("param");
-    const { action } = c.req.valid("query");
+    const { action, fromRouter } = c.req.valid("query");
     const sub = await loadSubscription(id);
     const settings = await mikrotikSettings();
     const pick = await resolvePppoeRouter(settings);
+    const resolved = resolveNetworkMode(settings, pick.ok ? pick.router : null);
     const isolateProfile = await isolateProfileSetting();
 
     const manual = manualPlan(action, sub.status);
     const statusAfter: SubscriptionStatus = manual.ok && manual.plan.statusChangeTo ? manual.plan.statusChangeTo : sub.status;
     const packageProfile = sub.packageProfile ?? "";
-    const dry = new DryRunExecutor();
-    const result = await runPppAction(new MikrotikApi(dry), action, {
+    const profile = targetProfileFor(action, statusAfter, packageProfile, isolateProfile);
+    const input = {
       username: sub.pppoeUsername,
-      profile: targetProfileFor(action, statusAfter, packageProfile, isolateProfile) ?? undefined,
+      customerCode: sub.customerCode,
+      ...(profile ? { profile } : {}),
       // Pratinjau tidak butuh password asli: perintah selalu disamarkan "***"
       password: sub.hasPassword ? "********" : null,
-      comment: sub.customerCode,
       disabled: action === "sync_secret" && statusAfter === "suspended",
-    });
+    };
+
+    let run: { result: Awaited<ReturnType<typeof runPppAction>>; writes: string[] } | null = null;
+    let readError: string | null = null;
+    if (fromRouter) {
+      if (!pick.ok) readError = pick.message;
+      else {
+        try {
+          // Executor dry-run + readFromRouter: hanya perintah baca yang diteruskan ke router
+          const conn = routerConnection(pick.router, { connectTimeoutMs: 8_000, commandTimeoutMs: 15_000 });
+          run = await runMikrotik(conn, { mode: "dry_run", readFromRouter: true }, (api) => runPppAction(api, action, input));
+        } catch (e) {
+          readError = e instanceof HTTPException ? e.message : `Router '${pick.router.name}' tidak bisa dibaca: ${describeError(e)}`;
+        }
+      }
+    }
+    if (!run) {
+      const dry = new DryRunExecutor();
+      run = { result: await runPppAction(new MikrotikApi(dry), action, input), writes: dry.preview() };
+    }
 
     return c.json({
       action,
       dryRun: settings.dryRun,
-      router: pick.ok ? { id: pick.router.id, name: pick.router.name, host: pick.router.host } : null,
+      mode: resolved.mode,
+      modeReason: resolved.reason,
+      router: pick.ok ? { id: pick.router.id, name: pick.router.name, host: pick.router.host, liveMode: pick.router.liveMode } : null,
       routerProblem: pick.ok ? null : pick.message,
+      /** true = selisih dibaca dari router sungguhan (hanya baca); false = data sintetis. */
+      fromRouter: fromRouter && readError === null,
+      readError,
       allowed: manual.ok,
       blockedReason: manual.ok ? null : manual.reason,
       status: sub.status,
       statusChangeTo: manual.ok ? manual.plan.statusChangeTo : null,
       pppoeUsername: sub.pppoeUsername,
-      profile: targetProfileFor(action, statusAfter, packageProfile, isolateProfile),
+      profile,
       hasPassword: sub.hasPassword,
-      commands: dry.preview(),
-      detail: result.detail,
+      commands: run.writes,
+      changes: run.result.changes,
+      /** Hasil simulasi aksi: ok / not_found / failed (mis. secret belum dikelola ERP). */
+      outcome: { status: run.result.status, errorCode: run.result.errorCode ?? null },
+      detail: run.result.detail,
     });
   })
 
   /** Minta aksi jaringan untuk satu layanan. Isolir sekarang / buka isolir ikut mengubah status ERP. */
   .post("/subscriptions/:id/actions", canNetwork, v("param", uuidParam), v("json", ActionBody), async (c) => {
     const { id } = c.req.valid("param");
-    const { action } = c.req.valid("json");
+    const { action, syncPassword } = c.req.valid("json");
     const user = c.get("user");
+    assertActionAllowed(action, user);
     const today = todayLocal();
     const now = new Date();
 
@@ -193,7 +249,13 @@ export const networkRoutes = new Hono<AuthedEnv>()
     });
 
     // Setelah commit: worker membaca status terbaru saat menjalankan job
-    const queued = await enqueueNetworkJob({ action, subscriptionId: id, reason: "manual", actorUserId: user.id });
+    const queued = await enqueueNetworkJob({
+      action,
+      subscriptionId: id,
+      reason: "manual",
+      actorUserId: user.id,
+      ...(action === "sync_secret" && syncPassword ? { syncPassword: true } : {}),
+    });
     const settings = await mikrotikSettings();
     return c.json({ queued, dryRun: settings.dryRun, action, ...outcome }, queued ? 202 : 200);
   })
@@ -250,7 +312,14 @@ export const networkRoutes = new Hono<AuthedEnv>()
 
     const isolateProfile = await isolateProfileSetting();
     const result = reconcilePppoe({
-      secrets: secrets.map((s) => ({ name: s.name, profile: s.profile, disabled: s.disabled, service: s.service, comment: s.comment })),
+      secrets: secrets.map((s) => ({
+        name: s.name,
+        profile: s.profile,
+        disabled: s.disabled,
+        service: s.service,
+        comment: s.comment,
+        managedCode: parseManagedComment(s.comment)?.code ?? null,
+      })),
       sessions: sessions.map((s) => ({ name: s.name, address: s.address, uptime: s.uptime })),
       subscriptions: rows,
       isolateProfile,
@@ -261,6 +330,7 @@ export const networkRoutes = new Hono<AuthedEnv>()
 
     return c.json({
       router: routerPublic(router),
+      mode: resolveNetworkMode(settings, router).mode,
       fetchedAt: new Date().toISOString(),
       dryRun: settings.dryRun,
       isolateProfile,

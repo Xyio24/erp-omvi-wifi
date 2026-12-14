@@ -65,7 +65,7 @@ import { pgError } from "../lib/errors";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
-import { enqueueNetworkAction } from "../services/network-actions";
+import { enqueueNetworkAction, enqueueNetworkJob } from "../services/network-actions";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
 import { getSetting } from "./settings";
 
@@ -1014,7 +1014,7 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
     // Password baru ikut disinkronkan ke secret MikroTik (sesi aktif tidak diputus). Password dihapus
     // (null) tidak menghapus password di router: tidak ada yang perlu disinkronkan.
     if (password && networkActionApplicability("sync_secret", row.status).ok) {
-      await enqueueNetworkAction({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id });
+      await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
     }
     return c.json({ id: row.id, pppoeUsername: row.pppoeUsername, hasPppoePassword: isSet(row.pppoePasswordEnc) });
   });

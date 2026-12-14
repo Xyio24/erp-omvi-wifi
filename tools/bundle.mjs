@@ -116,6 +116,9 @@ const result = await esbuild.build({
   target: "node24",
   external: externals,
   banner: { js: REQUIRE_SHIM },
+  // Modul CommonJS (mis. ssh2 untuk OLT) memakai __dirname/__filename yang tidak ada di ESM;
+  // diganti nilai setara dari import.meta (Node 24) supaya bundel tidak gagal saat dimuat.
+  define: { __dirname: "import.meta.dirname", __filename: "import.meta.filename" },
   // Peta sumber untuk stack trace yang terbaca (node --enable-source-maps), tanpa isi source
   sourcemap: "linked",
   sourcesContent: false,

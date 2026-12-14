@@ -1,0 +1,12 @@
+# Override SEMENTARA: buka dashboard WAHA di 127.0.0.1 server untuk scan QR WhatsApp sekali.
+# Tidak terjangkau dari luar; akses dari laptop lewat SSH port forwarding:
+#   ssh -L 3001:127.0.0.1:3001 deploy@server   lalu buka http://localhost:3001/dashboard
+#
+# Pakai (dari root repo):
+#   ./infra/prod.sh -f infra/docker-compose.waha-dashboard.yml --profile wa up -d waha
+# Setelah selesai, kembalikan tanpa port:
+#   ./infra/prod.sh --profile wa up -d waha
+services:
+  waha:
+    ports:
+      - "127.0.0.1:${WAHA_DASHBOARD_PORT:-3001}:3000"

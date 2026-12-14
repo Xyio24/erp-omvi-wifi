@@ -49,7 +49,6 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 
 | # | Pertanyaan | Sementara dipakai |
 |---|---|---|
-| 1 | Merge PR #1 Dependabot: Valkey 8 → 9 (versi mayor)? | Tetap Valkey 8 |
 | 2 | Boleh menjalankan `migrate:sheets customers --apply` ke database lokal `omvi`? | Belum dijalankan; baru dry-run (dan uji di database terpisah milik agen) |
 | 3 | Password PPPoE lama dipakai bersama semua pelanggan. Simpan apa adanya (terenkripsi, isi `LEGACY_PPPOE_PASSWORD` di `.env`) sebelum migrasi, atau jadwalkan penggantian ke password unik per pelanggan? | Kosong: password PPPoE hasil migrasi tidak diisi; bisa diisi belakangan dengan `--update` |
 | 4 | Baris WO pasang baru yang belum divalidasi (saat ini 3) dimigrasi sebagai layanan "menunggu pemasangan" (tidak ditagih). Atau langsung aktif sejak tanggal PSB? | Menunggu pemasangan; diaktifkan lewat alur PSB di ERP |
@@ -85,6 +84,12 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 34 | Matikan login SSH dengan password (hanya SSH key)? | Belum, agar tidak terkunci; aktifkan setelah key terpasang |
 | 35 | Versi image WAHA dikunci ke versi tertentu? | `latest` lewat variabel `WAHA_IMAGE`; panduan menyarankan dikunci |
 | 36 | Retensi backup 7 harian, 4 mingguan, 12 bulanan sudah sesuai? | Ya, 7/4/12 (bisa diubah di `backup.env`) |
+
+### Sudah diputuskan
+
+| # | Keputusan | Tanggal |
+|---|---|---|
+| 1 | Pakai Valkey 9 (dev, produksi & CI); PR #1 Dependabot digantikan commit langsung | 14 Des 2026 |
 
 ---
 
@@ -190,3 +195,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 Des 2026 | Gelombang 1 — Artefak deploy produksi: Dockerfile, compose produksi, Caddy, Cloudflare Tunnel, setup server Ubuntu, backup restic + uji restore, rotasi kunci enkripsi, panduan `docs/deploy.md` (belum dijalankan di server) |
 | 14 Des 2026 | Gelombang 1 — Skrip migrasi pelanggan, layanan & ONU (`migrate:sheets customers`) dengan dry-run & laporan per sel; apply menunggu persetujuan |
 | 14 Des 2026 | Gelombang 1 — Review & perbaikan: 18 temuan diperbaiki; semua tes lulus (core 125, waha 16, mikrotik 148, zte 98, db 10, migrasi 70, worker 21, API 187) dan CI hijau |
+| 14 Des 2026 | Valkey 9.2 dipakai di dev, produksi & CI; tes worker & API lulus terhadap Valkey 9 |

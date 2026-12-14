@@ -37,7 +37,7 @@ jobs:
           --health-retries 30
       valkey:
         # Antrean BullMQ untuk tes worker (image sama dengan infra/docker-compose.yml)
-        image: valkey/valkey:8-alpine
+        image: valkey/valkey:9-alpine
         ports:
           - 6379:6379
         options: >-

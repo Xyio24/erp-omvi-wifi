@@ -76,6 +76,11 @@ const SETTINGS: Record<string, unknown> = {
     ssidPrefix: "OMVI-",
   },
   whatsapp: { autoEnabled: false, minDelaySec: 5, maxDelaySec: 20, dailyLimit: 200 },
+  /**
+   * Aksi MikroTik (isolir, buka isolir, sinkron secret): dry-run sampai pemilik mematikannya.
+   * defaultRouterId null = satu-satunya router PPPoE aktif.
+   */
+  mikrotik: { dryRun: true, defaultRouterId: null },
   /** Cek coverage lead: radius maksimum ke ODP (meter) & jumlah kandidat ODP. */
   coverage: { ...DEFAULT_COVERAGE_SETTINGS },
 };

@@ -6,17 +6,21 @@
 #   ./infra/prod.sh ps | logs -f api | exec api node dist/create-admin.mjs ...
 #
 # Konfigurasi & rahasia HANYA dari .env.production (salin dari .env.production.example, chmod 600).
+# Ingress DEFAULT: Cloudflare -> IP publik -> Nginx Proxy Manager (NPM, di LAN) -> listener Caddy
+# :8081 di server ini (NPM_BIND:NPM_PORT, hanya melayani TRUSTED_PROXY = IP NPM). TLS berakhir di NPM.
 # Profile opsional (isi COMPOSE_PROFILES di .env.production, dipisah koma):
-#   tunnel  cloudflared (Cloudflare Tunnel): akses dari internet tanpa membuka port
+#   tunnel  cloudflared (Cloudflare Tunnel): alternatif tanpa NPM & tanpa membuka port
 #   wa      WAHA (WhatsApp HTTP API)
 # Service inti (tanpa profile): postgres, valkey, migrate, api, worker (antrean BullMQ), caddy.
 #
 # Jaringan:
 #   data  internal (tanpa akses internet): postgres, valkey + app yang memakainya
 #   edge  caddy, api, worker, waha, cloudflared (api/worker butuh keluar ke perangkat & WAHA)
-# Hanya caddy yang mempublikasikan port. Default di-bind ke 127.0.0.1 (cukup untuk Cloudflare
-# Tunnel); isi CADDY_BIND=0.0.0.0 hanya bila Caddy melayani HTTPS langsung dari internet/LAN.
-# Ingat: port yang dipublikasikan Docker TIDAK disaring ufw.
+# Hanya caddy yang mempublikasikan port. Default semuanya di-bind ke 127.0.0.1 (tidak terbuka);
+# untuk NPM isi NPM_BIND=<IP LAN server> + TRUSTED_PROXY=<IP NPM>. Isi CADDY_BIND=0.0.0.0 hanya bila
+# Caddy melayani HTTPS langsung dari internet/LAN.
+# Ingat: port yang dipublikasikan Docker TIDAK disaring ufw; Caddy sendiri menolak sambungan di
+# listener NPM yang bukan berasal dari TRUSTED_PROXY.
 name: omvi-prod
 
 x-logging: &logging
@@ -45,6 +49,9 @@ x-app: &app
     REDIS_URL: redis://valkey:6379
     WAHA_URL: http://waha:3000
     STORAGE_DIR: /app/storage
+    # Peer langsung API = Caddy (jaringan Docker privat): hanya dari sana header IP klien dipercaya
+    # (lihat apps/api/src/lib/client-ip.ts). Kata kunci: private, loopback, atau daftar IP/CIDR.
+    API_TRUSTED_PROXIES: ${API_TRUSTED_PROXIES:-private}
     # Rahasia khusus infrastruktur tidak perlu sampai ke app (prinsip hak minimum)
     CLOUDFLARE_TUNNEL_TOKEN: ""
     WAHA_DASHBOARD_PASSWORD: ""
@@ -61,6 +68,24 @@ x-storage: &storage
   type: bind
   source: ${OMVI_STORAGE_DIR:-/srv/omvi/storage}
   target: /app/storage
+  bind:
+    create_host_path: false
+
+# Pertukaran status dengan host (hanya berkas berformat ketat; container TIDAK bisa menjalankan
+# perintah di host). Folder dibuat infra/server/setup.sh.
+#   host-status    ditulis host (backup, uji restore, reboot-watch), DIBACA container: read-only
+#   host-approval  satu-satunya folder yang ditulis container: persetujuan reboot dari NOC
+x-host-status: &host-status
+  type: bind
+  source: ${OMVI_HOST_STATUS_DIR:-/srv/omvi/host-status}
+  target: /app/host-status
+  read_only: true
+  bind:
+    create_host_path: false
+x-host-approval: &host-approval
+  type: bind
+  source: ${OMVI_HOST_APPROVAL_DIR:-/srv/omvi/host-approval}
+  target: /app/host-approval
   bind:
     create_host_path: false
 
@@ -172,8 +197,14 @@ services:
       dockerfile: infra/docker/Dockerfile
       target: api
     command: ["node", "dist/index.mjs"]
+    environment:
+      <<: *app-environment
+      HOST_STATUS_DIR: /app/host-status
+      HOST_APPROVAL_DIR: /app/host-approval
     volumes:
       - *storage
+      - *host-status
+      - *host-approval
     mem_limit: ${API_MEM_LIMIT:-768m}
     stop_grace_period: 20s
     healthcheck:
@@ -240,10 +271,16 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       CADDY_MAX_BODY: ${CADDY_MAX_BODY:-25MB}
       CSP_MAP_SOURCES: ${CSP_MAP_SOURCES:-}
+      # NPM: IP/CIDR Nginx Proxy Manager (spasi bila lebih dari satu). Default 127.0.0.1 = listener
+      # NPM menolak semua sambungan sampai diisi.
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Forwarded-For}
     ports:
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTP_PORT:-80}:80"
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443"
       - "${CADDY_BIND:-127.0.0.1}:${CADDY_HTTPS_PORT:-443}:443/udp"
+      # Listener NPM (default ingress produksi). Isi NPM_BIND dengan IP LAN server.
+      - "${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8081}:8081"
     volumes:
       - caddy_data:/data
       - caddy_config:/config

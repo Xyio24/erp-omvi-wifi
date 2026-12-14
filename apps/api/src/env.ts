@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { parseTrustedProxies } from "./lib/client-ip";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -29,6 +30,28 @@ export const EnvSchema = z.object({
   STORAGE_DIR: z
     .preprocess(blankToUndefined, z.string().optional())
     .transform((dir) => resolve(repoRoot, dir ?? "storage")),
+  /**
+   * Peer yang boleh mengisi header IP klien (X-Forwarded-For / Cf-Connecting-Ip): "private",
+   * "loopback" atau IP/CIDR dipisah koma. Kosong = header diabaikan (IP klien = alamat sambungan).
+   */
+  API_TRUSTED_PROXIES: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .refine((v) => {
+        try {
+          parseTrustedProxies(v);
+          return true;
+        } catch {
+          return false;
+        }
+      }, "harus berisi kata kunci private/loopback atau IP/CIDR dipisah koma")
+      .optional(),
+  ),
+  /** Folder berkas status yang ditulis skrip host (backup, reboot-watch); dibaca read-only. Kosong = fitur nonaktif. */
+  HOST_STATUS_DIR: z.preprocess(blankToUndefined, z.string().optional()).transform((d) => (d ? resolve(repoRoot, d) : undefined)),
+  /** Folder tempat API menulis persetujuan reboot dari NOC (dibaca skrip reboot-watch di host). */
+  HOST_APPROVAL_DIR: z.preprocess(blankToUndefined, z.string().optional()).transform((d) => (d ? resolve(repoRoot, d) : undefined)),
   /** Batas ukuran satu file upload (MB). */
   MAX_UPLOAD_MB: z.preprocess(blankToUndefined, z.coerce.number().positive().max(50, "maksimal 50 MB").default(10)),
 });

@@ -7,6 +7,7 @@ import { auth } from "./auth";
 import { db } from "./db";
 import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
+import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
@@ -39,7 +40,7 @@ base
     }),
   )
   // Publik: login/logout/session (better-auth) & health check
-  .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(c.req.raw))
+  .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(requestForAuth(c)))
   .get("/api/health", async (c) => {
     await db.execute(sql`select 1`);
     return c.json({ ok: true, time: new Date().toISOString() });

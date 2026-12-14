@@ -23,8 +23,9 @@ export const auth = betterAuth({
   trustedOrigins: webOrigins,
   rateLimit: { enabled: env.NODE_ENV === "production", window: 60, max: 100 },
   advanced: {
-    // Di belakang Caddy/Cloudflare: IP asli ada di header ini
-    ipAddress: { ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"] },
+    // Header ini DITULIS ULANG oleh requestForAuth (lib/request-ip.ts) dengan IP klien yang sudah
+    // diverifikasi terhadap proxy tepercaya; header dari klien tidak pernah sampai ke sini.
+    ipAddress: { ipAddressHeaders: ["x-forwarded-for"] },
   },
 });
 

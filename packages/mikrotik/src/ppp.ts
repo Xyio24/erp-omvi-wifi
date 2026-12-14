@@ -40,7 +40,11 @@ export interface PppSecretInput {
   disabled?: boolean;
 }
 
-/** Perubahan sebagian. String kosong mengosongkan nilai di router (mis. comment). */
+/**
+ * Perubahan sebagian. String kosong mengosongkan nilai di router (mis. comment).
+ * Catatan keselamatan: lapisan pengaman (safety.ts) menolak name, localAddress, remoteAddress dan
+ * callerId pada perintah tulis; ERP tidak pernah mengganti nama secret atau mengubah alamatnya.
+ */
 export interface PppSecretPatch {
   /** Ganti nama (username) secret. */
   name?: string;
@@ -169,8 +173,11 @@ export class PppSecretApi {
     return records.map(toPppSecret);
   }
 
-  /** Secret dengan nama persis `name`, atau null. */
-  async get(name: string): Promise<PppSecret | null> {
+  /**
+   * SEMUA secret dengan nama persis `name` (RouterOS mengizinkan nama ganda lewat konfigurasi manual).
+   * Aksi yang mengubah router wajib memakai ini dan berhenti bila hasilnya lebih dari satu.
+   */
+  async findAll(name: string): Promise<PppSecret[]> {
     requireText(name, "Username PPPoE");
     const { records } = await this.executor.execute({
       command: "/ppp/secret/print",
@@ -178,8 +185,12 @@ export class PppSecretApi {
       proplist: SECRET_PROPS,
     });
     // Dicek ulang di sisi klien: jangan pernah bertindak atas item dengan nama lain.
-    const match = records.find((r) => r.name === name);
-    return match ? toPppSecret(match) : null;
+    return records.filter((r) => r.name === name).map(toPppSecret);
+  }
+
+  /** Secret pertama dengan nama persis `name`, atau null (tidak mendeteksi nama ganda: pakai findAll). */
+  async get(name: string): Promise<PppSecret | null> {
+    return (await this.findAll(name))[0] ?? null;
   }
 
   /** Buat secret baru; mengembalikan .id. Nama yang sudah ada -> RouterOsTrapError. */
@@ -224,10 +235,8 @@ export class PppSecretApi {
     await this.executor.execute({ command: "/ppp/secret/set", attrs: { ".id": id, ...attrs } });
   }
 
-  /** Hapus secret. false bila tidak ditemukan. Sesi aktif TIDAK ikut diputus (pakai pppActive). */
-  async remove(name: string): Promise<boolean> {
-    return this.#byName(name, "/ppp/secret/remove");
-  }
+  // Tidak ada remove(): ERP tidak pernah menghapus secret (berhenti = disable + putus sesi), dan
+  // lapisan pengaman (safety.ts) menolak /ppp/secret/remove.
 
   async enable(name: string): Promise<boolean> {
     return this.#byName(name, "/ppp/secret/enable");

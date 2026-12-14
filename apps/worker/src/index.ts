@@ -1,6 +1,10 @@
 /**
- * Worker OMVI ERP. Saat ini: antrean WhatsApp (message_outbox) dikirim lewat WAHA dengan jeda acak,
- * batas harian, dan percobaan ulang. Jalankan satu instance saja (jeda antar pesan dihitung per proses).
+ * Worker OMVI ERP:
+ * - antrean WhatsApp (message_outbox) dikirim lewat WAHA dengan jeda acak, batas harian, dan
+ *   percobaan ulang;
+ * - antrean aksi jaringan MikroTik ("network-actions": isolir, buka isolir, sinkron/nonaktifkan
+ *   secret, putus sesi), dry-run sampai pemilik mematikannya di Pengaturan MikroTik.
+ * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
  *   corepack pnpm --filter @omvi/worker build   # bundel produksi -> dist/index.mjs (tools/bundle.mjs)
@@ -10,6 +14,8 @@ import { createDb } from "@omvi/db";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
 import { loadWorkerEnv } from "./env";
 import { createHeartbeat } from "./heartbeat";
+import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
+import { startNetworkActionRunner } from "./network-queue";
 import { createOutboxProcessor, describeTick } from "./outbox";
 import { startOutboxRunner } from "./queue";
 import { redisConnection } from "./redis";
@@ -44,8 +50,22 @@ const runner = await startOutboxRunner({
   },
   onError: (e) => console.error("[wa] Tick antrean WhatsApp gagal:", e),
 });
+
+if (!env.OMVI_ENCRYPTION_KEY) console.warn("[jaringan] OMVI_ENCRYPTION_KEY belum diisi; aksi MikroTik live akan gagal (dry-run tetap jalan).");
+const networkProcessor = createNetworkActionProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null });
+const networkRunner = await startNetworkActionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  process: async (data, attempt) => {
+    heartbeat.beat();
+    return networkProcessor.process(data, attempt);
+  },
+  onOutcome: (data, outcome) => console.log(describeNetworkOutcome(data, outcome)),
+  onError: (e) => console.error("[jaringan] Aksi jaringan gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -54,7 +74,7 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
-    await runner.close();
+    await Promise.all([runner.close(), networkRunner.close()]);
     await pool.end();
   } finally {
     process.exit(0);

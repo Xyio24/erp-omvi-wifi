@@ -19,8 +19,13 @@ import type {
   MessageList,
   MessageTemplate,
   NearestOdp,
+  NetworkJobAction,
+  NetworkPreview,
+  NetworkStatus,
   Olt,
   Package,
+  ReconciliationResult,
+  RouterDevice,
   Settings,
   StaffMember,
   SystemStatus,
@@ -208,3 +213,31 @@ export const systemStatusQuery = queryOptions({
   refetchInterval: 60_000,
   retry: false,
 });
+
+// ---------------------------------------------------------------------------
+// MikroTik: router, aksi jaringan, rekonsiliasi
+// ---------------------------------------------------------------------------
+/** Semua data jaringan memakai prefix ["network"]. */
+export const routersQuery = queryOptions({ queryKey: ["network", "routers"], queryFn: () => api<RouterDevice[]>("/network/routers") });
+export const networkStatusQuery = queryOptions({
+  queryKey: ["network", "status"],
+  queryFn: () => api<NetworkStatus>("/network/status"),
+  staleTime: 30_000,
+});
+/** fromRouter: membaca router terdaftar (hanya perintah baca) supaya selisih sesuai keadaan sebenarnya. */
+export const networkPreviewQuery = (subscriptionId: string, action: NetworkJobAction, fromRouter = true) =>
+  queryOptions({
+    queryKey: ["network", "preview", subscriptionId, action, fromRouter],
+    queryFn: () => api<NetworkPreview>(`/network/subscriptions/${subscriptionId}/preview?action=${action}${fromRouter ? "&fromRouter=true" : ""}`),
+    staleTime: 0,
+    retry: false,
+  });
+/** Rekonsiliasi membaca router langsung: hanya dijalankan saat diminta (tombol), tanpa retry otomatis. */
+export const reconciliationQuery = (routerId: string | undefined) =>
+  queryOptions({
+    queryKey: ["network", "reconciliation", routerId ?? "default"],
+    queryFn: () => api<ReconciliationResult>(`/network/reconciliation${routerId ? `?routerId=${routerId}` : ""}`),
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+  });

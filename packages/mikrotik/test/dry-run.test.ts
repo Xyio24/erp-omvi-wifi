@@ -93,14 +93,12 @@ describe("DryRunExecutor (data sintetis)", () => {
     expect(dry.recorded.at(-2)?.command.where).toEqual({ name: "VCR-0002", server: "hotspot1" });
     await api.pppSecret.disable("PLG-004");
     await api.pppSecret.enable("PLG-004");
-    await api.pppSecret.remove("PLG-004");
     expect(dry.preview().map((line) => line.split(" ")[0])).toEqual([
       "/ip/hotspot/user/add",
       "/ip/hotspot/user/remove",
       "/ip/hotspot/user/remove",
       "/ppp/secret/disable",
       "/ppp/secret/enable",
-      "/ppp/secret/remove",
     ]);
     expect(dry.preview()[0]).toContain("=password=***");
   });

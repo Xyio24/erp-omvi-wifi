@@ -3,6 +3,7 @@ import { app } from "./app";
 import { pool } from "./db";
 import { env } from "./env";
 import { startHostWatcher } from "./services/host-notify";
+import { closeNetworkJobTransport } from "./services/network-actions";
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
   console.log(`OMVI API berjalan di http://${info.address}:${info.port} (${env.NODE_ENV})`);
@@ -18,7 +19,10 @@ function shutdown(signal: string) {
   console.log(`${signal} diterima, menutup server...`);
   stopHostWatcher?.();
   server.close(() => {
-    void pool.end().then(() => process.exit(0));
+    void closeNetworkJobTransport()
+      .catch(() => {})
+      .then(() => pool.end())
+      .then(() => process.exit(0));
   });
   setTimeout(() => process.exit(1), 10_000).unref();
 }

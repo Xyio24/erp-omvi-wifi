@@ -18,7 +18,9 @@ import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
 import { onuAssetRoutes } from "./routes/onu-assets";
+import { networkRoutes } from "./routes/network";
 import { packageRoutes } from "./routes/packages";
+import { routerRoutes } from "./routes/routers";
 import { settingsRoutes } from "./routes/settings";
 import { systemRoutes } from "./routes/system";
 import { meRoutes, staffRoutes } from "./routes/staff";
@@ -72,7 +74,9 @@ const api = new Hono<AuthedEnv>()
   .route("/system", systemRoutes)
   .route("/inventory", inventoryRoutes)
   .route("/inventory", onuAssetRoutes)
-  .route("/finance", financeRoutes);
+  .route("/finance", financeRoutes)
+  .route("/network/routers", routerRoutes)
+  .route("/network", networkRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

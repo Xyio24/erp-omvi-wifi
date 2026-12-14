@@ -481,8 +481,12 @@ export class RouterOsSimulator {
     comment?: string;
     disabled?: boolean;
     remoteAddress?: string;
+    /** Lewati pemeriksaan nama unik: meniru nama ganda hasil konfigurasi manual di router asli. */
+    allowDuplicate?: boolean;
   }): string {
-    return this.#insert("/ppp/secret", {
+    return this.#insert(
+      "/ppp/secret",
+      {
       name: secret.name,
       service: secret.service ?? "pppoe",
       password: secret.password ?? "",
@@ -491,7 +495,9 @@ export class RouterOsSimulator {
       ...(secret.remoteAddress !== undefined ? { "remote-address": secret.remoteAddress } : {}),
       disabled: secret.disabled ? "true" : "false",
       ...(secret.comment !== undefined ? { comment: secret.comment } : {}),
-    });
+      },
+      secret.allowDuplicate === true,
+    );
   }
 
   /** Sambungkan sesi PPPoE untuk secret yang ada & aktif (membuat /ppp/active + interface dinamis). */
@@ -918,12 +924,12 @@ export class RouterOsSimulator {
   }
 
   /** Sisipkan item dari kode tes (validasi sama dengan perintah add). */
-  #insert(menuPath: string, values: SimulatorItem): string {
+  #insert(menuPath: string, values: SimulatorItem, skipValidation = false): string {
     const spec = MENUS.get(menuPath)!;
     const items = this.#items(menuPath);
     const item: SimulatorItem = { ".id": this.#allocateId(), ...values };
     try {
-      this.#validate(menuPath, spec, items, item, undefined);
+      if (!skipValidation) this.#validate(menuPath, spec, items, item, undefined);
     } catch (error) {
       throw new Error(`Simulator: ${error instanceof Error ? error.message : String(error)}`);
     }

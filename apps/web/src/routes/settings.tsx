@@ -10,14 +10,14 @@ import { Page } from "../components/layout/app-shell";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
-import { meQuery, settingsQuery, useApiMutation } from "../lib/queries";
+import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
 
 type FieldDef =
   | { name: string; label: string; type: "text" | "textarea" | "time"; hint?: string }
   | { name: string; label: string; type: "number"; step?: number; hint?: string }
   | { name: string; label: string; type: "checkbox"; hint?: string }
   | { name: string; label: string; type: "numberList"; hint?: string }
-  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string };
+  | { name: string; label: string; type: "select"; options: { value: string; label: string }[]; hint?: string; nullable?: boolean };
 
 interface Section {
   key: string;
@@ -26,6 +26,8 @@ interface Section {
   fields: FieldDef[];
   /** Nilai bawaan bila kunci belum ada di database (pengaturan baru setelah update). */
   defaults?: Record<string, unknown>;
+  /** Pesan konfirmasi sebelum menyimpan (null = langsung simpan), mis. saat mematikan pengaman. */
+  confirmSave?: (before: Record<string, unknown>, next: Record<string, unknown>) => string | null;
 }
 
 const SECTIONS: Section[] = [
@@ -119,12 +121,32 @@ const SECTIONS: Section[] = [
   },
 ];
 
+/** Pengaturan "mikrotik": mematikan dry-run berarti router benar-benar diubah (untuk router yang diizinkan live). */
+const MIKROTIK_SECTION: Section = {
+  key: "mikrotik",
+  title: "MikroTik (aksi jaringan)",
+  description:
+    "Dry-run = isolir, buka isolir & sinkron secret hanya dicatat, router tidak diubah. Perintah tulis baru dikirim bila dry-run dimatikan DAN mode live router diaktifkan (menu Router MikroTik). Nyalakan kembali dry-run kapan saja untuk menghentikan semua perubahan ke router.",
+  defaults: { dryRun: true, defaultRouterId: null },
+  fields: [
+    { name: "dryRun", label: "Mode uji (dry-run): perintah hanya dicatat, router tidak diubah", type: "checkbox", hint: "Bawaan aktif. Matikan hanya setelah prasyarat router di docs/mikrotik.md selesai dan dry-run sudah diuji." },
+  ],
+  confirmSave: (before, next) =>
+    before.dryRun !== false && next.dryRun === false
+      ? "Matikan dry-run MikroTik? Aksi isolir/buka isolir/sinkron secret akan benar-benar mengubah router yang mode live-nya aktif."
+      : null,
+};
+
 function SectionCard({ section, value, canEdit }: { section: Section; value: Record<string, unknown>; canEdit: boolean }) {
   const [draft, setDraft] = useState<Record<string, unknown>>(value);
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
   const save = useApiMutation({
-    fn: () => api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } }),
-    invalidate: [["settings"], ["whatsapp"]],
+    fn: () => {
+      const message = section.confirmSave?.(value, draft);
+      if (message && !window.confirm(message)) return Promise.reject(new Error("Dibatalkan"));
+      return api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } });
+    },
+    invalidate: [["settings"], ["whatsapp"], ["network"]],
     success: `${section.title} disimpan`,
   });
 
@@ -180,7 +202,7 @@ function SectionCard({ section, value, canEdit }: { section: Section; value: Rec
                     }
                   />
                 ) : f.type === "select" ? (
-                  <Select id={id} disabled={!canEdit} value={String(v ?? "")} onChange={(e) => set(f.name, e.target.value)}>
+                  <Select id={id} disabled={!canEdit} value={String(v ?? "")} onChange={(e) => set(f.name, f.nullable && e.target.value === "" ? null : e.target.value)}>
                     {f.options.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
@@ -213,6 +235,7 @@ export function SettingsPage() {
     queryKey: ["settings", "customer-id-strategies"],
     queryFn: () => api<{ key: string; label: string; description: string }[]>("/settings/customer-id-strategies"),
   });
+  const routers = useQuery({ ...routersQuery, retry: false });
   const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin"));
 
   const sections: Section[] = [
@@ -232,6 +255,23 @@ export function SettingsPage() {
       ],
     },
     ...SECTIONS.slice(1),
+    {
+      ...MIKROTIK_SECTION,
+      fields: [
+        ...MIKROTIK_SECTION.fields,
+        {
+          name: "defaultRouterId",
+          label: "Router PPPoE bawaan",
+          type: "select",
+          nullable: true,
+          options: [
+            { value: "", label: "Otomatis (satu-satunya router PPPoE aktif)" },
+            ...(routers.data ?? []).filter((r) => r.role === "pppoe_server" && r.active).map((r) => ({ value: r.id, label: r.name })),
+          ],
+          hint: "Wajib dipilih bila ada lebih dari satu router PPPoE aktif.",
+        },
+      ],
+    },
   ];
 
   return (

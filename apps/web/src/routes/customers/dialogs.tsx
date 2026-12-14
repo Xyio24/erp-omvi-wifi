@@ -75,7 +75,7 @@ export function ChangePackageDialog({ sub, onClose }: { sub: SubscriptionDetail;
       open
       onClose={onClose}
       title="Ganti paket"
-      description="Profil PPP di MikroTik menyesuaikan setelah integrasi MikroTik aktif."
+      description="Setelah disimpan, sinkron secret PPPoE (profil paket baru) diantrekan otomatis ke MikroTik. Dalam mode dry-run perintah hanya dicatat."
       footer={<Footer onClose={onClose} onSave={() => save.mutate(undefined)} loading={save.isPending} disabled={!packageId || packageId === sub.package?.id} />}
     >
       <Field label="Paket baru">
@@ -182,7 +182,7 @@ export function ChangeStatusDialog({ sub, onClose }: { sub: SubscriptionDetail; 
         {(to === "isolated" || (sub.status === "isolated" && (to === "active" || to === "suspended"))) && (
           <p className="flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900">
             <AlertTriangle className="size-4 shrink-0" />
-            Perubahan status di sini belum mengubah MikroTik (integrasi isolir otomatis menyusul). Lakukan isolir/buka isolir di router secara manual.
+            Ubah status di sini hanya mengubah data ERP, router MikroTik tidak disentuh. Untuk isolir/buka isolir sekaligus di router, pakai tombol "Isolir sekarang" / "Buka isolir" di bagian Jaringan pada tab Layanan.
           </p>
         )}
       </div>
@@ -246,7 +246,7 @@ export function PppoePasswordDialog({ sub, onClose }: { sub: SubscriptionDetail;
       open
       onClose={onClose}
       title="Password PPPoE"
-      description={`Username: ${sub.pppoeUsername}. Password disimpan terenkripsi dan tidak bisa ditampilkan lagi.`}
+      description={`Username: ${sub.pppoeUsername}. Password disimpan terenkripsi dan tidak bisa ditampilkan lagi. Setelah disimpan, sinkron secret ke MikroTik diantrekan otomatis.`}
       footer={
         <>
           {sub.hasPppoePassword && (

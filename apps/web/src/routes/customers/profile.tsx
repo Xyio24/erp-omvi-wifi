@@ -21,7 +21,7 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { customerQuery, meQuery, useApiMutation } from "../../lib/queries";
-import type { CustomerProfile, SubscriptionDetail } from "../../lib/types";
+import type { CustomerProfile, NetworkJobAction, SubscriptionDetail } from "../../lib/types";
 import { cn, formatDateTime, formatNumber, formatPhone } from "../../lib/utils";
 import {
   AddSubscriptionDialog,
@@ -31,6 +31,7 @@ import {
   MovePortDialog,
   PppoePasswordDialog,
 } from "./dialogs";
+import { NetworkActionDialog } from "../network/action-dialog";
 import { BillingTab, DevicesTab, HistoryTab, ServicesTab, topologyPath, type SubscriptionAction } from "./profile-sections";
 import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
 
@@ -43,7 +44,12 @@ export function parseProfileSearch(s: Record<string, unknown>): { tab?: ProfileT
   return tab && tab !== "ringkasan" ? { tab } : {};
 }
 
-type DialogState = { kind: "edit" } | { kind: "add-sub" } | { kind: SubscriptionAction; sub: SubscriptionDetail } | null;
+type DialogState =
+  | { kind: "edit" }
+  | { kind: "add-sub" }
+  | { kind: SubscriptionAction; sub: SubscriptionDetail }
+  | { kind: "network"; action: NetworkJobAction; sub: SubscriptionDetail }
+  | null;
 
 export function CustomerProfilePage({ customerId, tab }: { customerId: string; tab: ProfileTab }) {
   const perms = useCustomerPermissions();
@@ -126,7 +132,10 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
         <ServicesTab
           data={data}
           canWrite={perms.canWrite}
+          canNetwork={perms.canNetwork}
+          canAdopt={perms.canAdopt}
           onAction={(kind, sub) => setDialog({ kind, sub })}
+          onNetworkAction={(action, sub) => setDialog({ kind: "network", action, sub })}
           onAdd={() => setDialog({ kind: "add-sub" })}
         />
       )}
@@ -141,6 +150,14 @@ export function CustomerProfilePage({ customerId, tab }: { customerId: string; t
       {dialog?.kind === "status" && <ChangeStatusDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "move" && <MovePortDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "pppoe" && <PppoePasswordDialog sub={dialog.sub} onClose={close} />}
+      {dialog?.kind === "network" && (
+        <NetworkActionDialog
+          subscriptionId={dialog.sub.id}
+          action={dialog.action}
+          subject={`${c.code} · ${c.name} · PPPoE ${dialog.sub.pppoeUsername}`}
+          onClose={close}
+        />
+      )}
     </Page>
   );
 }

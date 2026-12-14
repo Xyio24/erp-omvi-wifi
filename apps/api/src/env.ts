@@ -54,6 +54,23 @@ export const EnvSchema = z.object({
   HOST_APPROVAL_DIR: z.preprocess(blankToUndefined, z.string().optional()).transform((d) => (d ? resolve(repoRoot, d) : undefined)),
   /** Batas ukuran satu file upload (MB). */
   MAX_UPLOAD_MB: z.preprocess(blankToUndefined, z.coerce.number().positive().max(50, "maksimal 50 MB").default(10)),
+  /** Valkey/Redis untuk antrean BullMQ (aksi jaringan MikroTik). Sama dengan worker. */
+  REDIS_URL: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .regex(/^rediss?:\/\//, "harus diawali redis:// atau rediss://")
+      .default("redis://localhost:6379"),
+  ),
+  /** Prefix kunci BullMQ di Valkey; harus sama dengan worker. */
+  WORKER_QUEUE_PREFIX: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .trim()
+      .regex(/^[a-zA-Z0-9_-]{1,40}$/, "huruf, angka, _ atau -")
+      .default("omvi"),
+  ),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

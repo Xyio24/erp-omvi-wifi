@@ -18,3 +18,4 @@ export * from "./attachments";
 export * from "./leads";
 export * from "./whatsapp-outbox";
 export * from "./finance";
+export * from "./network";

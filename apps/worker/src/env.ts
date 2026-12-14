@@ -15,6 +15,17 @@ const EnvSchema = z.object({
   WORKER_TICK_MS: z.coerce.number().int().min(500).max(60_000).default(3000),
   /** File heartbeat untuk health check container (diisi compose produksi); kosong = nonaktif. */
   HEALTHCHECK_FILE: z.string().trim().optional(),
+  /**
+   * Kunci AES-256-GCM yang sama dengan API: membuka password API router & password PPPoE untuk aksi
+   * MikroTik. Kosong = aksi jaringan live gagal dengan pesan jelas (dry-run tetap jalan).
+   */
+  OMVI_ENCRYPTION_KEY: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z
+      .string()
+      .refine((v) => Buffer.from(v, "base64").length === 32, "harus 32 byte dalam base64 (openssl rand -base64 32)")
+      .optional(),
+  ),
 });
 
 export type WorkerEnv = z.infer<typeof EnvSchema>;

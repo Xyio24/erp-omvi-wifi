@@ -14,7 +14,9 @@ export type RouterOsErrorCode =
   | "trap"
   | "disconnected"
   | "fatal"
-  | "protocol";
+  | "protocol"
+  | "write_refused"
+  | "rate_limited";
 
 export class RouterOsError extends Error {
   readonly code: RouterOsErrorCode;
@@ -119,4 +121,14 @@ export class RouterOsProtocolError extends RouterOsError {
 export function describeError(error: unknown): string {
   if (error instanceof Error) return error.message;
   return String(error);
+}
+
+/**
+ * Lapisan pengaman menolak perintah tulis: path/atribut di luar daftar putih ERP, atau batas laju
+ * tulis per router terlampaui. Tidak ada yang dikirim ke router.
+ */
+export class RouterOsSafetyError extends RouterOsError {
+  constructor(code: "write_refused" | "rate_limited", message: string) {
+    super(code, message);
+  }
 }

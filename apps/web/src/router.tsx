@@ -15,6 +15,8 @@ import { LeadsPage } from "./routes/leads/index";
 import { LeadQuickPage } from "./routes/leads/quick";
 import { parseLeadSearch } from "./routes/leads/shared";
 import { LoginPage } from "./routes/login";
+import { ReconciliationPage } from "./routes/network/reconciliation";
+import { RoutersPage } from "./routes/network/routers";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
 import { SystemPage } from "./routes/system";
@@ -145,6 +147,9 @@ const financeRoute = createRoute({
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
 
+const routersRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/routers", component: RoutersPage });
+const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/reconciliation", component: ReconciliationPage });
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -152,6 +157,8 @@ const routeTree = rootRoute.addChildren([
     mapRoute,
     topologyRoute,
     areaRoute,
+    routersRoute,
+    reconciliationRoute,
     customersRoute,
     newCustomerRoute,
     customerRoute,

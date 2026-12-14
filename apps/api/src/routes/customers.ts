@@ -25,6 +25,7 @@ import {
   isValidPppoeUsername,
   issueCustomerId,
   MANUAL_CUSTOMER_ID_STRATEGY,
+  networkActionApplicability,
   nextPppoeUsername,
   normalizeMsisdn,
   normalizeNik,
@@ -64,6 +65,7 @@ import { pgError } from "../lib/errors";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
+import { enqueueNetworkAction, enqueueNetworkJob } from "../services/network-actions";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
 import { getSetting } from "./settings";
 
@@ -885,7 +887,7 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
     const today = todayLocal();
     const now = new Date();
 
-    const row = await db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const before = await loadSubscriptionForUpdate(tx, id);
       const changes: Partial<typeof subscriptions.$inferInsert> = {};
 
@@ -924,7 +926,7 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         isolationEvent = plan.isolationEvent;
       }
 
-      if (!Object.keys(changes).length) return before;
+      if (!Object.keys(changes).length) return { row: before, packageChanged: false };
       const [updated] = await tx.update(subscriptions).set(changes).where(eq(subscriptions.id, id)).returning();
       if (isolationEvent) {
         await tx.insert(isolationEvents).values({
@@ -943,12 +945,22 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
         before,
         after: { ...updated, reason: input.reason ?? null },
       });
-      return updated!;
+      return { row: updated!, packageChanged: changes.packageId !== undefined };
     });
-    return c.json(subscriptionPublic(row));
+    // Ganti paket: profil PPP secret di MikroTik ikut disinkronkan (setelah commit; worker membaca
+    // status terbaru, layanan isolir tetap memakai profil isolir). Perubahan status manual di sini
+    // sengaja TIDAK menyentuh router: pakai aksi jaringan (Isolir sekarang / Buka isolir).
+    if (result.packageChanged && networkActionApplicability("sync_secret", result.row.status).ok) {
+      await enqueueNetworkAction({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: user.id });
+    }
+    return c.json(subscriptionPublic(result.row));
   })
 
-  /** Pindah ke port ODP lain yang kosong. ID pelanggan & username PPPoE tetap. */
+  /**
+   * Pindah ke port ODP lain yang kosong. ID pelanggan & username PPPoE tetap, jadi secret MikroTik
+   * tidak berubah. Relokasi ke router/area lain (modul work order) wajib memanggil sync_secret,
+   * lihat services/network-actions.ts.
+   */
   .post("/:id/move-port", canWrite, v("param", uuidParam), v("json", MovePortInput), async (c) => {
     const { id } = c.req.valid("param");
     const { odpPortId, reason } = c.req.valid("json");
@@ -999,5 +1011,10 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
       });
       return updated!;
     });
+    // Password baru ikut disinkronkan ke secret MikroTik (sesi aktif tidak diputus). Password dihapus
+    // (null) tidak menghapus password di router: tidak ada yang perlu disinkronkan.
+    if (password && networkActionApplicability("sync_secret", row.status).ok) {
+      await enqueueNetworkJob({ action: "sync_secret", subscriptionId: id, reason: "manual", actorUserId: c.get("user").id, syncPassword: true });
+    }
     return c.json({ id: row.id, pppoeUsername: row.pppoeUsername, hasPppoePassword: isSet(row.pppoePasswordEnc) });
   });

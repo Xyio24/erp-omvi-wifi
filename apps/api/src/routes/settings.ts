@@ -1,5 +1,5 @@
-import { listCustomerIdStrategies } from "@omvi/core";
-import { eq, settings } from "@omvi/db";
+import { DEFAULT_MIKROTIK_SETTINGS, listCustomerIdStrategies } from "@omvi/core";
+import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { db } from "../db";
 import { audit } from "../lib/audit";
 import { v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
-import type { AuthedEnv } from "../types";
+import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
 const dbm = z.number().min(-50).max(10);
@@ -62,6 +62,14 @@ export const SETTING_SCHEMAS = {
     aeFeePerClosing: z.number().int().min(0).max(100_000_000),
     defaultCashback: z.number().int().min(0).max(100_000_000),
   }),
+  /**
+   * Aksi MikroTik lewat antrean jaringan. dryRun true (bawaan) = perintah tulis hanya dicatat.
+   * defaultRouterId null = satu-satunya router PPPoE aktif.
+   */
+  mikrotik: z.object({
+    dryRun: z.boolean(),
+    defaultRouterId: z.uuid("Router tidak valid").nullable().default(null),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;
@@ -94,14 +102,50 @@ export const settingsRoutes = new Hono<AuthedEnv>()
     const value = SETTING_SCHEMAS[key].parse(c.req.valid("json"));
     const user = c.get("user");
     const saved = await db.transaction(async (tx) => {
-      const [before] = await tx.select().from(settings).where(eq(settings.key, key));
+      const [before] = await tx.select().from(settings).where(eq(settings.key, key)).for("update");
+      if (key === "mikrotik") await checkMikrotikSetting(tx, user, before?.value, value as SettingValue<"mikrotik">);
       const [row] = await tx
         .insert(settings)
         .values({ key, value, updatedBy: user.id })
         .onConflictDoUpdate({ target: settings.key, set: { value, updatedBy: user.id, updatedAt: new Date() } })
         .returning();
       await audit(c, tx, { action: "settings.update", entityType: "settings", entityId: key, before: before?.value, after: value });
+      if (key === "mikrotik") {
+        const prevDryRun = SETTING_SCHEMAS.mikrotik.safeParse(before?.value).data?.dryRun ?? DEFAULT_MIKROTIK_SETTINGS.dryRun;
+        const nextDryRun = (value as SettingValue<"mikrotik">).dryRun;
+        if (prevDryRun !== nextDryRun) {
+          // Catatan audit tersendiri: mematikan dry-run berarti aksi isolir dsb. benar-benar mengubah router
+          await audit(c, tx, {
+            action: nextDryRun ? "mikrotik.dry_run_enabled" : "mikrotik.dry_run_disabled",
+            entityType: "settings",
+            entityId: key,
+            before: { dryRun: prevDryRun },
+            after: { dryRun: nextDryRun },
+          });
+        }
+      }
       return row!;
     });
     return c.json(saved.value);
   });
+
+/**
+ * Pengaman pengaturan "mikrotik": dry-run hanya boleh diubah owner/super admin (dicek ulang di sini
+ * walau route sudah dibatasi, supaya tetap aman bila hak akses route lain dilonggarkan), dan router
+ * bawaan harus router PPPoE yang terdaftar & aktif.
+ */
+async function checkMikrotikSetting(tx: DbOrTx, user: CurrentUser, before: unknown, next: SettingValue<"mikrotik">) {
+  const prev = SETTING_SCHEMAS.mikrotik.safeParse(before).data ?? DEFAULT_MIKROTIK_SETTINGS;
+  if (prev.dryRun !== next.dryRun && !user.roles.some((r) => r === "owner" || r === "super_admin")) {
+    throw new HTTPException(403, { message: "Hanya owner/super admin yang boleh mengubah mode dry-run MikroTik" });
+  }
+  if (next.defaultRouterId) {
+    const [router] = await tx
+      .select({ role: networkDevices.role, active: networkDevices.active })
+      .from(networkDevices)
+      .where(eq(networkDevices.id, next.defaultRouterId));
+    if (!router) throw new HTTPException(400, { message: "Router bawaan tidak ditemukan" });
+    if (router.role !== "pppoe_server") throw new HTTPException(400, { message: "Router bawaan harus berperan PPPoE server" });
+    if (!router.active) throw new HTTPException(400, { message: "Router bawaan sedang nonaktif" });
+  }
+}

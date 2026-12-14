@@ -649,3 +649,148 @@ export interface SystemStatus {
   restoreTest: JobStatus;
   reboot: RebootStatus;
 }
+
+// ---------------------------------------------------------------------------
+// MikroTik: router, aksi jaringan, rekonsiliasi
+// ---------------------------------------------------------------------------
+export type RouterRole = "pppoe_server" | "core" | "other";
+
+export interface RouterDevice {
+  id: string;
+  kind: "mikrotik";
+  role: RouterRole;
+  name: string;
+  host: string;
+  apiPort: number;
+  apiTls: boolean;
+  /** 64 digit hex (tanpa ":"), null = verifikasi CA biasa. */
+  tlsFingerprint: string | null;
+  username: string | null;
+  active: boolean;
+  /** Izin mode live router ini (dry-run global tetap menang). Hanya owner/super admin yang menyalakan. */
+  liveMode: boolean;
+  notes: string | null;
+  hasPassword: boolean;
+  hasSnmpCommunity: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type RouterTestResult =
+  | {
+      ok: true;
+      latencyMs: number;
+      identity: string;
+      version: string | null;
+      uptime: string | null;
+      uptimeSeconds: number | null;
+      cpuLoad: number | null;
+      boardName: string | null;
+      freeMemory: number | null;
+      totalMemory: number | null;
+    }
+  | { ok: false; latencyMs: number; code: string; error: string };
+
+export interface MikrotikSettings {
+  dryRun: boolean;
+  defaultRouterId: string | null;
+}
+
+export type NetworkMode = "dry_run" | "live";
+
+export interface NetworkStatus {
+  dryRun: boolean;
+  /** Mode efektif: live hanya bila dry-run global mati DAN router diizinkan live. */
+  mode: NetworkMode;
+  modeReason: string | null;
+  defaultRouterId: string | null;
+  isolateProfile: string;
+  router: { id: string; name: string; host: string; liveMode: boolean } | null;
+  routerProblem: string | null;
+}
+
+export type NetworkJobAction = "isolate" | "restore" | "sync_secret" | "disable_secret" | "kick_session" | "adopt_secret";
+
+export interface SecretFieldChange {
+  field: "profile" | "disabled" | "comment" | "password";
+  before: string | null;
+  after: string | null;
+}
+
+export interface NetworkPreview {
+  action: NetworkJobAction;
+  dryRun: boolean;
+  mode: NetworkMode;
+  modeReason: string | null;
+  router: { id: string; name: string; host: string; liveMode: boolean } | null;
+  routerProblem: string | null;
+  /** true = selisih dibaca dari router (hanya baca); false = data sintetis. */
+  fromRouter: boolean;
+  readError: string | null;
+  allowed: boolean;
+  blockedReason: string | null;
+  status: SubscriptionStatus;
+  statusChangeTo: "isolated" | "active" | null;
+  pppoeUsername: string;
+  profile: string | null;
+  hasPassword: boolean;
+  commands: string[];
+  changes: SecretFieldChange[];
+  outcome: { status: "ok" | "not_found" | "failed"; errorCode: string | null };
+  detail: string;
+}
+
+export interface NetworkActionResponse {
+  queued: boolean;
+  dryRun: boolean;
+  action: NetworkJobAction;
+  status: SubscriptionStatus;
+  statusChanged: boolean;
+}
+
+export type ReconcileIssueKind =
+  | "secret_without_customer"
+  | "customer_without_secret"
+  | "profile_mismatch"
+  | "disabled_secret"
+  | "terminated_online"
+  | "unmanaged_secret"
+  | "duplicate_secret"
+  | "tag_mismatch";
+
+export interface ReconcileIssue {
+  kind: ReconcileIssueKind;
+  username: string;
+  subscription: {
+    id: string;
+    customerId: string;
+    customerCode: string;
+    customerName: string;
+    status: SubscriptionStatus;
+    pppoeUsername: string;
+    packageProfile: string | null;
+  } | null;
+  secret: { profile: string; disabled: boolean; comment: string | null; managedCode: string | null } | null;
+  session: { name: string; address: string | null; uptime: string | null } | null;
+  expectedProfile: string | null;
+  detail: string;
+  fix: "isolate" | "restore" | "sync_secret" | "disable_secret" | "adopt_secret" | null;
+}
+
+export interface ReconciliationResult {
+  router: RouterDevice;
+  fetchedAt: string;
+  dryRun: boolean;
+  mode: NetworkMode;
+  isolateProfile: string;
+  multipleRouters: boolean;
+  issues: ReconcileIssue[];
+  summary: {
+    routerSecrets: number;
+    ignoredSecrets: number;
+    onlineSessions: number;
+    liveSubscriptions: number;
+    matched: number;
+    byKind: Record<ReconcileIssueKind, number>;
+  };
+}

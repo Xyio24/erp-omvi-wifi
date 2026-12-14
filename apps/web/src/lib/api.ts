@@ -24,11 +24,15 @@ export const isUnauthorized = (e: unknown) => e instanceof ApiError && e.status 
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
-export async function api<T>(path: string, init: { method?: Method; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: { method?: Method; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {},
+): Promise<T> {
+  const headers = { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers };
   const res = await fetch(`/api${path}`, {
     method: init.method ?? "GET",
     credentials: "include",
-    headers: init.body === undefined ? undefined : { "content-type": "application/json" },
+    headers: Object.keys(headers).length ? headers : undefined,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
     signal: init.signal,
   });

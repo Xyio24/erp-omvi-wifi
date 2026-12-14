@@ -21,7 +21,6 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { Page } from "../components/layout/app-shell";
 import {
   Badge,
@@ -41,6 +40,7 @@ import {
 import { WhatsAppBubble } from "../components/whatsapp-text";
 import { WhatsappStatusStrip } from "../components/whatsapp-status-card";
 import { api, errorMessage } from "../lib/api";
+import { copyWithToast, openWhatsApp } from "../lib/clipboard";
 import { meQuery, messagesQuery, templatesQuery, templateVariablesQuery, useApiMutation, waTargetsQuery } from "../lib/queries";
 import type {
   EnqueueResult,
@@ -80,33 +80,6 @@ function formatDateTime(iso: string | null | undefined): string {
   return iso ? dateTimeFmt.format(new Date(iso)) : "–";
 }
 
-/** Salin ke clipboard; cadangan execCommand untuk akses lewat http di jaringan lokal. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const el = document.createElement("textarea");
-    el.value = text;
-    el.setAttribute("readonly", "");
-    el.style.position = "fixed";
-    el.style.opacity = "0";
-    document.body.appendChild(el);
-    el.select();
-    const ok = document.execCommand("copy");
-    el.remove();
-    return ok;
-  }
-}
-
-async function copyWithToast(text: string) {
-  if (await copyText(text)) toast.success("Teks pesan disalin");
-  else toast.error("Gagal menyalin; salin manual dari pratinjau");
-}
-
-function openWhatsApp(link: string) {
-  window.open(link, "_blank", "noopener,noreferrer");
-}
 
 function chatKind(chatId: string): string {
   if (chatId.endsWith("@g.us")) return "grup";

@@ -601,3 +601,200 @@ export interface WhatsappStatus {
   webhookConfigured: boolean;
   checkedAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Kasir & pembayaran
+// ---------------------------------------------------------------------------
+export type PaymentMethod = "cash" | "transfer" | "gateway";
+export type PaymentSource = "psb" | "cashier" | "gateway" | "migration";
+
+export interface CashierSubscription {
+  id: string;
+  customerId: string;
+  status: SubscriptionStatus;
+  isFasum: boolean;
+  pppoeUsername: string;
+  nextDueDate: string | null;
+  isolatedSince: string | null;
+  createdAt: string;
+  package: { id: string; name: string; price: number } | null;
+  lastPayment: { id: string; code: string; paidAt: string; amount: number } | null;
+  dueState: DueState;
+  daysOverdue: number | null;
+  isolated: boolean;
+  payable: boolean;
+  blockedReason: string | null;
+}
+
+export interface CashierCustomer {
+  id: string;
+  code: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  subscriptions: CashierSubscription[];
+}
+
+export interface CashierLookup {
+  items: CashierCustomer[];
+  today: string;
+}
+
+export interface CashAccountOption {
+  id: string;
+  name: string;
+  type: "cash" | "bank" | "ewallet";
+  accountNumber: string | null;
+}
+
+export interface PaymentPreview {
+  subscriptionId: string;
+  packageName: string | null;
+  paymentDate: string;
+  cycleDays: number;
+  periods: number;
+  unitPrice: number;
+  amount: number;
+  previousDueDate: string | null;
+  periodStart: string;
+  periodEnd: string;
+  restartedFromPayment: boolean;
+  wasIsolated: boolean;
+}
+
+export interface PaymentListItem {
+  id: string;
+  code: string;
+  amount: number;
+  normalAmount: number | null;
+  amountOverrideReason: string | null;
+  method: PaymentMethod;
+  paidAt: string;
+  proofDate: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  periods: number;
+  previousDueDate: string | null;
+  restoredFromIsolation: boolean;
+  source: PaymentSource;
+  notes: string | null;
+  voidedAt: string | null;
+  voidReason: string | null;
+  createdAt: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  subscriptionId: string | null;
+  pppoeUsername: string | null;
+  packageName: string | null;
+  cashAccountId: string | null;
+  cashAccountName: string | null;
+  cashAccountType: "cash" | "bank" | "ewallet" | null;
+  cashierStaffId: string | null;
+  cashierName: string | null;
+}
+
+export interface PaymentDetail extends PaymentListItem {
+  customerPhone: string | null;
+  customerAddress: string | null;
+  cashAccountNumber: string | null;
+  voidedByName: string | null;
+  subscription: { status: SubscriptionStatus; nextDueDate: string | null } | null;
+  packageSpeedMbps: number | null;
+  /** Alasan pembayaran ini tidak bisa dibatalkan; null = boleh dibatalkan (admin). */
+  voidBlockedReason: string | null;
+  confirmation: {
+    id: string;
+    channel: OutboxChannel;
+    status: OutboxStatus;
+    holdReason: string | null;
+    text: string;
+    waMeLink: string | null;
+  } | null;
+  company: { name: string; phone: string };
+}
+
+export type PaymentConfirmation =
+  | {
+      ok: true;
+      mode: "auto" | "manual";
+      messageId: string;
+      status: OutboxStatus;
+      holdReason: string | null;
+      created: boolean;
+      text: string;
+      waMeLink: string | null;
+    }
+  | { ok: false; error: string };
+
+export interface PaymentCreated {
+  payment: PaymentDetail;
+  replayed: boolean;
+  wasIsolated: boolean;
+  networkAction: "restore" | null;
+  whatsapp: PaymentConfirmation | null;
+}
+
+export interface PaymentVoided {
+  payment: PaymentDetail;
+  reIsolated: boolean;
+  networkAction: "isolate" | null;
+  reversalTransactionId: string | null;
+}
+
+export interface PaymentFilters {
+  from?: string;
+  to?: string;
+  method?: PaymentMethod;
+  cashierStaffId?: string;
+  cashAccountId?: string;
+  customerId?: string;
+  status?: "valid" | "void" | "all";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaymentList {
+  items: PaymentListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totals: {
+    validCount: number;
+    validAmount: number;
+    voidCount: number;
+    voidAmount: number;
+    byMethod: { method: PaymentMethod; count: number; amount: number }[];
+  };
+}
+
+export interface PaymentRecapLine {
+  cashierStaffId: string | null;
+  cashierName: string;
+  method: PaymentMethod;
+  cashAccountId: string | null;
+  cashAccountName: string | null;
+  count: number;
+  amount: number;
+}
+
+export interface PaymentRecap {
+  date: string;
+  cashiers: {
+    cashierStaffId: string | null;
+    cashierName: string;
+    count: number;
+    amount: number;
+    cashAmount: number;
+    lines: PaymentRecapLine[];
+  }[];
+  totals: {
+    count: number;
+    amount: number;
+    cashAmount: number;
+    byMethod: { method: PaymentMethod; count: number; amount: number }[];
+    byAccount: { cashAccountId: string | null; cashAccountName: string | null; count: number; amount: number }[];
+  };
+  voided: { count: number; amount: number };
+}

@@ -4,6 +4,9 @@ import { api, ApiError, errorMessage } from "./api";
 import type {
   AreaSummary,
   AreaTree,
+  CashAccountOption,
+  CashierCustomer,
+  CashierLookup,
   CodePreview,
   CustomerListResponse,
   CustomerProfile,
@@ -21,6 +24,10 @@ import type {
   NearestOdp,
   Olt,
   Package,
+  PaymentDetail,
+  PaymentFilters,
+  PaymentList,
+  PaymentRecap,
   Settings,
   StaffMember,
   TemplateVariable,
@@ -196,3 +203,41 @@ export const whatsappStatusQuery = queryOptions({
   refetchInterval: 30_000,
   retry: false,
 });
+
+// ---------------------------------------------------------------------------
+// Kasir & pembayaran (prefix ["payments"] & ["cashier"])
+// ---------------------------------------------------------------------------
+export const cashierLookupQuery = (q: string) =>
+  queryOptions({
+    queryKey: ["cashier", "lookup", q],
+    queryFn: ({ signal }) => api<CashierLookup>(`/cashier/lookup${queryString({ q })}`, { signal }),
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  });
+export const cashierCustomerQuery = (customerId: string) =>
+  queryOptions({
+    queryKey: ["cashier", "customer", customerId],
+    queryFn: () => api<CashierCustomer & { today: string }>(`/cashier/customers/${customerId}`),
+  });
+export const cashAccountsQuery = queryOptions({
+  queryKey: ["cashier", "cash-accounts"],
+  queryFn: () => api<CashAccountOption[]>("/cashier/cash-accounts"),
+  staleTime: 5 * 60_000,
+});
+export const paymentsQuery = (filters: PaymentFilters) =>
+  queryOptions({
+    queryKey: ["payments", "list", filters],
+    queryFn: ({ signal }) => api<PaymentList>(`/payments${queryString(filters)}`, { signal }),
+    placeholderData: keepPreviousData,
+  });
+export const paymentQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["payments", "detail", id],
+    queryFn: () => api<PaymentDetail>(`/payments/${id}`),
+    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) && count < 2,
+  });
+export const paymentRecapQuery = (date: string) =>
+  queryOptions({ queryKey: ["payments", "recap", date], queryFn: () => api<PaymentRecap>(`/payments/recap${queryString({ date })}`) });
+
+/** Setelah pembayaran dicatat / dibatalkan: kasir, riwayat & profil pelanggan ikut disegarkan. */
+export const PAYMENT_KEYS: QueryKey[] = [["payments"], ["cashier"], ["customers"]];

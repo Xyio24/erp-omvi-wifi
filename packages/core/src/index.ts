@@ -12,6 +12,7 @@ export * from "./assets";
 export * from "./inventory";
 export * from "./coordinates";
 export * from "./geo";
+export * from "./cables";
 export * from "./template";
 export * from "./message-templates";
 export * from "./file-type";

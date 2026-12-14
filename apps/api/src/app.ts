@@ -10,6 +10,7 @@ import { errorHandler } from "./lib/errors";
 import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
+import { cableRoutes } from "./routes/cables";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
 import { inventoryRoutes } from "./routes/inventory";
 import { financeRoutes } from "./routes/finance";
@@ -68,6 +69,7 @@ const api = new Hono<AuthedEnv>()
   .route("/customers", customerRoutes)
   .route("/subscriptions", subscriptionRoutes)
   .route("/map", mapRoutes)
+  .route("/cables", cableRoutes)
   .route("/message-templates", messageTemplateRoutes)
   .route("/attachments", attachmentRoutes)
   .route("/leads", leadRoutes)

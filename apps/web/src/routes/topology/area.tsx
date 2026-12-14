@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Images, MapPin, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Cable, Images, MapPin, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -20,9 +20,9 @@ import {
   Textarea,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { areaTreeQuery, useApiMutation } from "../../lib/queries";
-import type { AreaTree, NodeDetail, NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
-import { cn, formatDbm, STATUS_META, subscriptionColor } from "../../lib/utils";
+import { areaTreeQuery, cableSummaryQuery, useApiMutation } from "../../lib/queries";
+import type { AreaTree, CableTotal, NodeDetail, NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
+import { cn, formatDbm, formatMeters, STATUS_META, subscriptionColor } from "../../lib/utils";
 import { LocationInput, locationFrom, type LocationValue } from "./location-input";
 import { NodeDetailDialog } from "./node-detail";
 
@@ -216,7 +216,17 @@ function OdpPortsGrid({ odp }: { odp: TreeOdp }) {
   );
 }
 
-function RkCard({ rk, onDialog }: { rk: TreeRk; onDialog: (d: DialogState) => void }) {
+/** "1,2 km kabel (4 jalur)" dari ringkasan /api/cables/summary. */
+function CableTotalText({ total }: { total: CableTotal | undefined }) {
+  if (!total) return <span className="text-slate-400">belum ada jalur kabel di peta</span>;
+  return (
+    <span>
+      {formatMeters(total.totalM)} kabel ({total.count} jalur)
+    </span>
+  );
+}
+
+function RkCard({ rk, cable, onDialog }: { rk: TreeRk; cable: CableTotal | undefined; onDialog: (d: DialogState) => void }) {
   const odpCount = rk.ports.filter((p) => p.odp).length;
   const used = rk.ports.reduce((n, p) => n + (p.odp?.ports.filter((x) => x.subscription).length ?? 0), 0);
   return (
@@ -231,6 +241,9 @@ function RkCard({ rk, onDialog }: { rk: TreeRk; onDialog: (d: DialogState) => vo
             <span>Input {formatDbm(rk.inputPowerDbm)}</span>
             <span>
               {odpCount}/8 ODP · {used} pelanggan
+            </span>
+            <span className="inline-flex items-center gap-1" title="Total panjang jalur kabel yang tergambar di peta untuk RK ini">
+              <Cable className="size-3" /> <CableTotalText total={cable} />
             </span>
             {rk.location ? (
               <span className="inline-flex items-center gap-0.5">
@@ -310,6 +323,7 @@ function RkCard({ rk, onDialog }: { rk: TreeRk; onDialog: (d: DialogState) => vo
 
 export function AreaPage({ areaId }: { areaId: string }) {
   const tree = useQuery(areaTreeQuery(areaId));
+  const cables = useQuery(cableSummaryQuery);
   const [dialog, setDialog] = useState<DialogState>(null);
 
   if (tree.isPending) return <Page><LoadingBlock /></Page>;
@@ -346,6 +360,10 @@ export function AreaPage({ areaId }: { areaId: string }) {
         </div>
       )}
 
+      <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-600" title="Kabel dihitung per RK lewat ujungnya (RK/ODP), atau lewat cakupan area">
+        <Cable className="size-4 text-slate-400" /> Jalur kabel area: <CableTotalText total={cables.data?.areas.find((a) => a.areaId === area.id)} />
+      </p>
+
       <div className="mb-4 flex flex-wrap gap-3 text-xs text-slate-600">
         {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
@@ -360,7 +378,7 @@ export function AreaPage({ areaId }: { areaId: string }) {
 
       <div className="space-y-6">
         {area.rks.map((rk) => (
-          <RkCard key={rk.id} rk={rk} onDialog={setDialog} />
+          <RkCard key={rk.id} rk={rk} cable={cables.data?.rks.find((r) => r.rkId === rk.id)} onDialog={setDialog} />
         ))}
       </div>
 

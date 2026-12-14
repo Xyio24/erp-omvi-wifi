@@ -4,6 +4,8 @@ import { api, ApiError, errorMessage } from "./api";
 import type {
   AreaSummary,
   AreaTree,
+  CableCollection,
+  CableSummary,
   CashAccountOption,
   CashierCustomer,
   CashierLookup,
@@ -63,9 +65,28 @@ export const areasQuery = queryOptions({
 export const areaTreeQuery = (areaId: string) =>
   queryOptions({ queryKey: ["topology", "areas", areaId, "tree"], queryFn: () => api<AreaTree>(`/topology/areas/${areaId}/tree`) });
 
+/** Layer peta jaringan; jalur kabel dimuat terpisah lewat cablesQuery (bisa diedit di peta). */
 export const mapFeaturesQuery = queryOptions({
   queryKey: ["topology", "map"],
-  queryFn: () => api<FeatureCollection>("/map/features"),
+  queryFn: () => api<FeatureCollection>("/map/features?layers=areas,olts,rks,odps,customers,links"),
+});
+
+/** Titik OLT/RK/ODP saja (orientasi di pemilih koordinat). */
+export const mapNodesQuery = queryOptions({
+  queryKey: ["topology", "map", "nodes"],
+  queryFn: () => api<FeatureCollection>("/map/features?layers=olts,rks,odps"),
+  staleTime: 60_000,
+});
+
+/** Di bawah prefix ["topology"] supaya ikut segar saat RK/ODP berubah (label ujung kabel). */
+export const CABLE_KEYS: QueryKey[] = [["topology", "cables"]];
+export const cablesQuery = queryOptions({
+  queryKey: ["topology", "cables", "list"],
+  queryFn: () => api<CableCollection>("/cables"),
+});
+export const cableSummaryQuery = queryOptions({
+  queryKey: ["topology", "cables", "summary"],
+  queryFn: () => api<CableSummary>("/cables/summary"),
 });
 
 export const packagesQuery = queryOptions({ queryKey: ["packages"], queryFn: () => api<Package[]>("/packages") });

@@ -146,7 +146,7 @@ const customerFields = {
   notes: optText(2000),
 };
 
-const SubscriptionInput = z.object({
+export const SubscriptionInput = z.object({
   packageId: z.uuid("Paket wajib dipilih"),
   odpPortId: z.uuid("Port ODP wajib dipilih"),
   /** Default menunggu pasang. Admin boleh langsung aktif (data pelanggan lama) dengan tanggal PSB & jatuh tempo. */
@@ -158,7 +158,7 @@ const SubscriptionInput = z.object({
   pppoeUsername: pppoeUsernameInput,
   pppoePassword: z.union([z.literal(""), pppoePassword]).nullish(),
 });
-type SubscriptionInputT = z.infer<typeof SubscriptionInput>;
+export type SubscriptionInputT = z.infer<typeof SubscriptionInput>;
 
 const CustomerCreate = z.object({
   ...customerFields,
@@ -250,7 +250,7 @@ function customerPublic(row: CustomerRow, showNik: boolean) {
   return { ...row, nik: showNik ? row.nik : null };
 }
 
-function subscriptionPublic({ pppoePasswordEnc, ...rest }: SubscriptionRow) {
+export function subscriptionPublic({ pppoePasswordEnc, ...rest }: SubscriptionRow) {
   return { ...rest, hasPppoePassword: isSet(pppoePasswordEnc) };
 }
 
@@ -267,7 +267,7 @@ function sanitizeAuditValue(value: unknown, showNik: boolean): unknown {
   return value;
 }
 
-interface PortInfo extends Record<string, unknown> {
+export interface PortInfo extends Record<string, unknown> {
   odpPortId: string;
   portNo: number;
   odpId: string;
@@ -280,7 +280,7 @@ interface PortInfo extends Record<string, unknown> {
   usedBySubscriptionId: string | null;
 }
 
-async function loadPort(tx: DbOrTx, odpPortId: string): Promise<PortInfo | null> {
+export async function loadPort(tx: DbOrTx, odpPortId: string): Promise<PortInfo | null> {
   const { rows } = await tx.execute<PortInfo>(sql`
     select op.id as "odpPortId", op.port_no as "portNo", d.id as "odpId", d.code as "odpCode", d.status as "odpStatus",
            r.code as "rkCode", a.id as "areaId", a.name as "areaName", a.pon_port_id as "ponPortId",
@@ -296,7 +296,7 @@ async function loadPort(tx: DbOrTx, odpPortId: string): Promise<PortInfo | null>
 }
 
 /** Port harus ada, ODP aktif, dan belum dipakai layanan yang masih hidup. */
-async function requireFreePort(tx: DbOrTx, odpPortId: string): Promise<PortInfo> {
+export async function requireFreePort(tx: DbOrTx, odpPortId: string): Promise<PortInfo> {
   const port = await loadPort(tx, odpPortId);
   if (!port) throw new HTTPException(404, { message: "Port ODP tidak ditemukan" });
   if (port.odpStatus !== "active") throw new HTTPException(400, { message: `ODP ${port.odpCode} belum/tidak aktif` });
@@ -306,7 +306,7 @@ async function requireFreePort(tx: DbOrTx, odpPortId: string): Promise<PortInfo>
   return port;
 }
 
-async function requirePackage(tx: DbOrTx, packageId: string) {
+export async function requirePackage(tx: DbOrTx, packageId: string) {
   const [pkg] = await tx.select().from(packages).where(eq(packages.id, packageId));
   if (!pkg) throw new HTTPException(400, { message: "Paket tidak ditemukan" });
   if (!pkg.active) throw new HTTPException(400, { message: `Paket ${pkg.name} sudah tidak aktif` });
@@ -351,12 +351,12 @@ async function previewCode(tx: DbOrTx, port: PortInfo) {
   return { result, warnings };
 }
 
-async function billingCycleDays(): Promise<number> {
+export async function billingCycleDays(): Promise<number> {
   return (await getSetting("billing")).cycleDays;
 }
 
 /** Buat layanan (dipakai saat buat pelanggan & tambah layanan). Port harus sudah dicek kosong. */
-async function insertSubscription(
+export async function insertSubscription(
   c: Context<AuthedEnv>,
   tx: DbOrTx,
   opts: { customerId: string; customerCode: string; input: SubscriptionInputT; port: PortInfo; cycleDays: number },
@@ -408,6 +408,57 @@ async function insertSubscription(
     after: { ...row, odpCode: port.odpCode, portNo: port.portNo },
   });
   return row!;
+}
+
+export type NewCustomerFields = Omit<typeof customers.$inferInsert, "id" | "code" | "idStrategy" | "createdAt" | "updatedAt">;
+
+/**
+ * Pelanggan baru + layanan pertama di dalam transaksi pemanggil (form pelanggan baru & konversi
+ * lead -> WO PSB). Port dicek kosong, ID diterbitkan dari strategi aktif (atau `manualCode` yang
+ * sudah diizinkan pemanggil), lalu dicatat di audit log.
+ */
+export async function createCustomerWithSubscription(
+  c: Context<AuthedEnv>,
+  tx: DbOrTx,
+  opts: {
+    customer: NewCustomerFields;
+    subscription: SubscriptionInputT;
+    manualCode?: string | null;
+    cycleDays: number;
+    /** Info tambahan di audit "customer.create" (mis. asal lead). */
+    auditExtra?: Record<string, unknown>;
+  },
+) {
+  const { customer: input, subscription: subInput, manualCode } = opts;
+  const port = await requireFreePort(tx, subInput.odpPortId);
+  await requireStaff(tx, input.closingByStaffId);
+
+  let code: string;
+  let idStrategy: string;
+  let warnings: string[] = [];
+  if (manualCode) {
+    if (await codeTaken(tx, manualCode)) {
+      throw new HTTPException(409, { message: `ID ${manualCode} sudah pernah dipakai (termasuk pelanggan yang sudah berhenti)` });
+    }
+    code = manualCode;
+    idStrategy = MANUAL_CUSTOMER_ID_STRATEGY;
+  } else {
+    const preview = await previewCode(tx, port);
+    if (!preview.result.ok) throw new HTTPException(409, { message: preview.result.message });
+    code = preview.result.id;
+    idStrategy = preview.result.strategy;
+    warnings = preview.warnings;
+  }
+
+  const [customer] = await tx.insert(customers).values({ ...input, code, idStrategy }).returning();
+  const sub = await insertSubscription(c, tx, { customerId: customer!.id, customerCode: code, input: subInput, port, cycleDays: opts.cycleDays });
+  await audit(c, tx, {
+    action: "customer.create",
+    entityType: "customer",
+    entityId: customer!.id,
+    after: { ...customer, subscriptionId: sub.id, warnings, ...opts.auditExtra },
+  });
+  return { customer: customer!, subscription: sub, warnings, port };
 }
 
 const LATLNG = (col: string) =>
@@ -792,37 +843,9 @@ export const customerRoutes = new Hono<AuthedEnv>()
     }
     const cycleDays = await billingCycleDays();
 
-    const created = await db.transaction(async (tx) => {
-      const port = await requireFreePort(tx, subInput.odpPortId);
-      await requireStaff(tx, input.closingByStaffId);
-
-      let code: string;
-      let idStrategy: string;
-      let warnings: string[] = [];
-      if (manualCode) {
-        if (await codeTaken(tx, manualCode)) {
-          throw new HTTPException(409, { message: `ID ${manualCode} sudah pernah dipakai (termasuk pelanggan yang sudah berhenti)` });
-        }
-        code = manualCode;
-        idStrategy = MANUAL_CUSTOMER_ID_STRATEGY;
-      } else {
-        const preview = await previewCode(tx, port);
-        if (!preview.result.ok) throw new HTTPException(409, { message: preview.result.message });
-        code = preview.result.id;
-        idStrategy = preview.result.strategy;
-        warnings = preview.warnings;
-      }
-
-      const [customer] = await tx.insert(customers).values({ ...input, code, idStrategy }).returning();
-      const sub = await insertSubscription(c, tx, { customerId: customer!.id, customerCode: code, input: subInput, port, cycleDays });
-      await audit(c, tx, {
-        action: "customer.create",
-        entityType: "customer",
-        entityId: customer!.id,
-        after: { ...customer, subscriptionId: sub.id, warnings },
-      });
-      return { customer: customer!, subscription: sub, warnings };
-    });
+    const created = await db.transaction((tx) =>
+      createCustomerWithSubscription(c, tx, { customer: input, subscription: subInput, manualCode, cycleDays }),
+    );
 
     return c.json(
       {

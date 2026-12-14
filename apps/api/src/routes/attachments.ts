@@ -22,6 +22,7 @@ import {
   leadScopeForRoles,
   restrictedKindRoles,
   safeExternalUrl,
+  stripIdFromSubmission,
   UPLOAD_FILE_TYPES,
   uploadTypesLabel,
   woPermissions,
@@ -45,7 +46,7 @@ import {
   workOrders,
   type DbOrTx,
 } from "@omvi/db";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { csrf } from "hono/csrf";
 import { HTTPException } from "hono/http-exception";
@@ -77,6 +78,9 @@ const OWNER_TABLES = {
   lead: leads,
   cash_transaction: cashTransactions,
 } as const satisfies Record<AttachmentOwnerType, unknown>;
+
+/** Status WO yang masih boleh menerima unggahan lampiran dari teknisi. */
+const WO_ATTACHMENT_UPLOAD_STATUSES: readonly string[] = ["assigned", "in_progress"];
 
 /** CSP untuk gambar yang dibuka langsung di tab: tanpa skrip, tanpa konten lain. */
 const IMAGE_CSP = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
@@ -128,8 +132,8 @@ function canViewContent(user: CurrentUser, ownerType: string, kind: string): boo
  * Cakupan pemilik: sales hanya boleh melihat/menambah lampiran lead MILIKNYA (sama dengan menu
  * Lead). Lead orang lain dijawab 404 supaya keberadaannya tidak bocor.
  */
-async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId: string): Promise<void> {
-  if (ownerType === "work_order") return assertWorkOrderInScope(user, ownerId);
+async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId: string, write = false): Promise<void> {
+  if (ownerType === "work_order") return assertWorkOrderInScope(user, ownerId, write);
   if (ownerType !== "lead") return;
   const scope = leadScopeForRoles(user.roles);
   if (scope !== "own") return;
@@ -143,17 +147,26 @@ async function assertOwnerInScope(user: CurrentUser, ownerType: string, ownerId:
   }
 }
 
-/** Teknisi hanya boleh melihat/menambah lampiran WO yang ditugaskan kepadanya (sama dengan menu Work Order). */
-async function assertWorkOrderInScope(user: CurrentUser, workOrderId: string): Promise<void> {
+/**
+ * Teknisi hanya boleh melihat/menambah lampiran WO yang ditugaskan kepadanya (sama dengan menu Work Order).
+ * Menambah lampiran (`write`) oleh non-admin hanya selama WO masih dikerjakan (ditugaskan/dikerjakan):
+ * bukti WO yang sudah dikirim, tervalidasi, selesai atau dibatalkan tidak boleh berubah lagi.
+ */
+async function assertWorkOrderInScope(user: CurrentUser, workOrderId: string, write = false): Promise<void> {
   if (woPermissions(user.roles).viewAll) return;
   const rows = user.staffId
     ? await db
-        .select({ staffId: workOrderAssignees.staffId })
+        .select({ staffId: workOrderAssignees.staffId, status: workOrders.status })
         .from(workOrderAssignees)
+        .innerJoin(workOrders, eq(workOrders.id, workOrderAssignees.workOrderId))
         .where(and(eq(workOrderAssignees.workOrderId, workOrderId), eq(workOrderAssignees.staffId, user.staffId)))
         .limit(1)
     : [];
-  if (!rows.length) throw new HTTPException(404, { message: "Work order tidak ditemukan" });
+  const row = rows[0];
+  if (!row) throw new HTTPException(404, { message: "Work order tidak ditemukan" });
+  if (write && !WO_ATTACHMENT_UPLOAD_STATUSES.includes(row.status)) {
+    throw new HTTPException(409, { message: "Lampiran hanya bisa ditambah saat work order masih dikerjakan" });
+  }
 }
 
 /**
@@ -193,6 +206,28 @@ function toPublic(r: AttachmentRow & { uploadedByName: string | null }, viewable
   };
 }
 
+/**
+ * Foto yang dihapus tidak boleh tersisa sebagai rujukan di hasil kerja WO (checklist menghitung ID foto):
+ * ID-nya dibuang dari submission dalam transaksi yang sama. WO dikunci supaya tidak bentrok dengan simpan hasil.
+ */
+async function stripDeletedPhotoFromSubmission(c: Context<AuthedEnv>, tx: DbOrTx, workOrderId: string, attachmentId: string): Promise<void> {
+  const [wo] = await tx
+    .select({ id: workOrders.id, submission: workOrders.submission })
+    .from(workOrders)
+    .where(eq(workOrders.id, workOrderId))
+    .for("update");
+  if (!wo?.submission) return;
+  const cleaned = stripIdFromSubmission(wo.submission, attachmentId);
+  if (cleaned === wo.submission) return;
+  await tx.update(workOrders).set({ submission: cleaned as Record<string, unknown> }).where(eq(workOrders.id, workOrderId));
+  await audit(c, tx, {
+    action: "work_order.submission_photo_removed",
+    entityType: "work_order",
+    entityId: workOrderId,
+    before: { attachmentId },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Routes
 // ---------------------------------------------------------------------------
@@ -226,7 +261,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       const { ownerType, ownerId, kind, file } = c.req.valid("form");
       const user = c.get("user");
       assertCanAccess(user, ownerType);
-      await assertOwnerInScope(user, ownerType, ownerId);
+      await assertOwnerInScope(user, ownerType, ownerId, true);
       if (file.size === 0) throw new HTTPException(400, { message: "File kosong" });
       if (file.size > MAX_BYTES) throw new HTTPException(413, { message: TOO_LARGE });
 
@@ -300,6 +335,7 @@ export const attachmentRoutes = new Hono<AuthedEnv>()
       assertCanAccess(c.get("user"), row.ownerType);
       await tx.delete(attachments).where(eq(attachments.id, id));
       await audit(c, tx, { action: "attachment.delete", entityType: "attachment", entityId: id, before: row });
+      if (row.ownerType === "work_order") await stripDeletedPhotoFromSubmission(c, tx, row.ownerId, id);
       return row;
     });
     // File dihapus setelah commit: bila gagal, yang tersisa hanya file yatim (bukan baris tanpa file)

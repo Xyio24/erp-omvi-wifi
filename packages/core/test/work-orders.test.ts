@@ -14,6 +14,7 @@ import {
   locationVariables,
   mergeWoSubmission,
   parseWoCode,
+  stripIdFromSubmission,
   WO_PAYLOAD_SCHEMAS,
   WO_STATUSES,
   WO_STATUS_LABELS,
@@ -417,5 +418,18 @@ describe("dispatch ke grup teknisi", () => {
     expect(fillDispatchVariables({ a: "", b: null, c: undefined, d: 0, e: " x " })).toEqual({ a: "-", b: "-", c: "-", d: "0", e: "x" });
     expect(locationVariables(null)).toEqual({ koordinat: "-", link_maps: "-" });
     expect(locationVariables(MONAS)).toEqual({ koordinat: "-6.175400,106.827200", link_maps: "https://maps.google.com/?q=-6.1754,106.8272" });
+  });
+});
+
+describe("stripIdFromSubmission", () => {
+  const A = "00000000-0000-4000-8000-0000000000a1";
+  const B = "00000000-0000-4000-8000-0000000000b2";
+  it("membuang ID dari semua daftar, termasuk yang bersarang", () => {
+    const sub = { photoIds: [A, B], final: { photoHouseIds: [A], photoModemIds: [B] }, note: A };
+    expect(stripIdFromSubmission(sub, A)).toEqual({ photoIds: [B], final: { photoHouseIds: [], photoModemIds: [B] }, note: A });
+  });
+  it("mengembalikan objek yang sama bila ID tidak ada", () => {
+    const sub = { photoIds: [B], final: { photoHouseIds: [B] } };
+    expect(stripIdFromSubmission(sub, A)).toBe(sub);
   });
 });

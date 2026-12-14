@@ -362,3 +362,35 @@ export function woSubmissionRefs(type: WoType, submission: unknown): WoSubmissio
   for (const k of Object.keys(refs) as (keyof WoSubmissionRefs)[]) refs[k] = [...new Set(refs[k])];
   return refs;
 }
+
+/**
+ * Buang satu ID (mis. lampiran foto yang dihapus) dari semua daftar di dalam submission, di kedalaman mana pun.
+ * Mengembalikan objek yang SAMA bila ID tidak ditemukan, supaya pemanggil tahu tidak ada yang berubah.
+ */
+export function stripIdFromSubmission<T>(value: T, id: string): T {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const out: unknown[] = [];
+    for (const item of value) {
+      if (item === id) {
+        changed = true;
+        continue;
+      }
+      const next = stripIdFromSubmission(item, id);
+      if (next !== item) changed = true;
+      out.push(next);
+    }
+    return (changed ? out : value) as T;
+  }
+  if (isRecord(value)) {
+    let changed = false;
+    const out: AnyRecord = {};
+    for (const [k, v] of Object.entries(value)) {
+      const next = stripIdFromSubmission(v, id);
+      if (next !== v) changed = true;
+      out[k] = next;
+    }
+    return (changed ? out : value) as T;
+  }
+  return value;
+}

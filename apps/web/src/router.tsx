@@ -5,6 +5,10 @@ import { isUnauthorized } from "./lib/api";
 import { parseMapSearch } from "./lib/map-search";
 import { meQuery } from "./lib/queries";
 import { DashboardPage } from "./routes/dashboard";
+import { LeadDetailPage } from "./routes/leads/detail";
+import { LeadsPage } from "./routes/leads/index";
+import { LeadQuickPage } from "./routes/leads/quick";
+import { parseLeadSearch } from "./routes/leads/shared";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
@@ -75,13 +79,41 @@ const areaRoute = createRoute({
     return <AreaPage areaId={areaId} />;
   },
 });
+const leadsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/leads",
+  validateSearch: parseLeadSearch,
+  component: function LeadsRoute() {
+    return <LeadsPage search={leadsRoute.useSearch()} />;
+  },
+});
+const leadQuickRoute = createRoute({ getParentRoute: () => appRoute, path: "/leads/new", component: LeadQuickPage });
+const leadDetailRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/leads/$leadId",
+  component: function LeadDetailRoute() {
+    const { leadId } = leadDetailRoute.useParams();
+    return <LeadDetailPage leadId={leadId} />;
+  },
+});
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([dashboardRoute, mapRoute, topologyRoute, areaRoute, templatesRoute, staffRoute, settingsRoute]),
+  appRoute.addChildren([
+    dashboardRoute,
+    mapRoute,
+    topologyRoute,
+    areaRoute,
+    leadsRoute,
+    leadQuickRoute,
+    leadDetailRoute,
+    templatesRoute,
+    staffRoute,
+    settingsRoute,
+  ]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

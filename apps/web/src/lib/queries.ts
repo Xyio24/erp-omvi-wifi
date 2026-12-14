@@ -1,10 +1,16 @@
-import { queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { api, errorMessage } from "./api";
+import { api, ApiError, errorMessage } from "./api";
 import type {
   AreaSummary,
   AreaTree,
   FeatureCollection,
+  Lead,
+  LeadBoard,
+  LeadHistoryEntry,
+  LeadList,
+  LeadSource,
+  LeadStatus,
   Me,
   MessageTemplate,
   Olt,
@@ -46,6 +52,50 @@ export const templateVariablesQuery = queryOptions({
 });
 export const settingsQuery = queryOptions({ queryKey: ["settings"], queryFn: () => api<Settings>("/settings") });
 export const staffQuery = queryOptions({ queryKey: ["staff"], queryFn: () => api<StaffMember[]>("/staff") });
+
+/** Filter daftar lead (sama dengan query string GET /api/leads). */
+export interface LeadQueryFilters {
+  status?: LeadStatus;
+  source?: LeadSource;
+  closingByStaffId?: string;
+  dateField?: "submitted" | "install";
+  from?: string;
+  to?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+function queryString(params: object): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  }
+  const s = qs.toString();
+  return s ? `?${s}` : "";
+}
+
+export const leadListQuery = (filters: LeadQueryFilters) =>
+  queryOptions({
+    queryKey: ["leads", "list", filters],
+    queryFn: () => api<LeadList>(`/leads${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+  });
+export const leadBoardQuery = (filters: Omit<LeadQueryFilters, "status" | "page" | "pageSize">) =>
+  queryOptions({
+    queryKey: ["leads", "board", filters],
+    queryFn: () => api<LeadBoard>(`/leads/board${queryString(filters)}`),
+    placeholderData: keepPreviousData,
+  });
+export const leadQuery = (id: string) =>
+  queryOptions({
+    queryKey: ["leads", "detail", id],
+    queryFn: () => api<Lead>(`/leads/${id}`),
+    // 404 (lead dihapus / milik sales lain) tidak perlu dicoba ulang
+    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 404)) && count < 2,
+  });
+export const leadHistoryQuery = (id: string) =>
+  queryOptions({ queryKey: ["leads", "detail", id, "history"], queryFn: () => api<LeadHistoryEntry[]>(`/leads/${id}/history`) });
 
 /**
  * Mutasi standar: toast sukses/gagal lalu segarkan query terkait.

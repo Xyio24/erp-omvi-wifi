@@ -1,4 +1,7 @@
 /** Bentuk respons API (dicerminkan dari apps/api). */
+import type { LeadAccess, LeadSource, LeadStatus } from "@omvi/core";
+
+export type { LeadAccess, LeadSource, LeadStatus };
 
 export type StaffRole = "owner" | "super_admin" | "admin" | "kasir" | "noc" | "teknisi" | "sales";
 
@@ -139,7 +142,76 @@ export interface NearestOdp {
   location: LatLng;
   distanceM: number;
   freeCount: number;
+  /** Nomor port ODP yang masih kosong. */
+  freePorts: number[];
 }
+
+// ---------------------------------------------------------------------------
+// Lead & sales
+// ---------------------------------------------------------------------------
+
+export interface Lead {
+  id: string;
+  source: LeadSource;
+  status: LeadStatus;
+  name: string;
+  /** Format internasional tanpa "+", mis. 6281200000001. */
+  phone: string | null;
+  address: string | null;
+  location: LatLng | null;
+  locationRaw: string | null;
+  packageId: string | null;
+  packageName: string | null;
+  packageInterest: string | null;
+  requestedInstallDate: string | null;
+  cashbackInfo: string | null;
+  notes: string | null;
+  closingByStaffId: string | null;
+  closingByName: string | null;
+  closingByLabel: string | null;
+  convertedCustomerId: string | null;
+  submittedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Hak akses pengguna saat ini terhadap lead ini (dihitung API). */
+  access: LeadAccess;
+}
+
+export interface LeadList {
+  items: Lead[];
+  total: number;
+  page: number;
+  pageSize: number;
+  /** Jumlah per status dengan filter yang sama (tanpa filter status). */
+  counts: Record<LeadStatus, number>;
+}
+
+export interface LeadBoard {
+  limit: number;
+  columns: { status: LeadStatus; total: number; items: Lead[] }[];
+}
+
+export interface CoverageResult {
+  point: LatLng;
+  covered: boolean;
+  maxDistanceM: number;
+  maxResults: number;
+  candidates: NearestOdp[];
+  /** ODP berport kosong terdekat di luar radius (hanya bila tidak ter-cover). */
+  nearestOutside: NearestOdp | null;
+}
+
+/** Respons simpan lead: data lead + hasil cek coverage (null bila tanpa koordinat). */
+export interface LeadSaved extends Lead {
+  coverage: CoverageResult | null;
+}
+
+export type LeadHistoryEntry = { id: number; at: string; actor: string | null } & (
+  | { kind: "create" }
+  | { kind: "update"; fields: string[] }
+  | { kind: "status"; fromStatus: LeadStatus | null; toStatus: LeadStatus | null; note: string | null }
+  | { kind: "other"; action: string }
+);
 
 export interface Package {
   id: string;

@@ -8,6 +8,7 @@ export * from "./isolation";
 export * from "./money";
 export * from "./phone";
 export * from "./assets";
+export * from "./inventory";
 export * from "./coordinates";
 export * from "./geo";
 export * from "./template";

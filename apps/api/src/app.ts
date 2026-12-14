@@ -11,10 +11,12 @@ import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
+import { inventoryRoutes } from "./routes/inventory";
 import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { messageRoutes } from "./routes/messages";
+import { onuAssetRoutes } from "./routes/onu-assets";
 import { packageRoutes } from "./routes/packages";
 import { settingsRoutes } from "./routes/settings";
 import { systemRoutes } from "./routes/system";
@@ -66,7 +68,9 @@ const api = new Hono<AuthedEnv>()
   .route("/messages", messageRoutes)
   .route("/wa-targets", waTargetRoutes)
   .route("/whatsapp", whatsappRoutes)
-  .route("/system", systemRoutes);
+  .route("/system", systemRoutes)
+  .route("/inventory", inventoryRoutes)
+  .route("/inventory", onuAssetRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

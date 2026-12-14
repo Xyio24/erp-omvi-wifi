@@ -57,7 +57,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
-      { to: "/inventory", label: "Inventaris", icon: Boxes, soon: "Fase 4" },
+      { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
     ],
   },
   {

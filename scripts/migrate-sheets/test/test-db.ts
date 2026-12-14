@@ -11,10 +11,13 @@ export function baseDatabaseUrl(): string {
   return url;
 }
 
-/** Database terpisah untuk tes migrasi: <nama>_test (sama dengan tes API), supaya data asli tidak tersentuh. */
+/**
+ * Database terpisah untuk tes migrasi: <nama>_migrate_test. Berbeda dengan <nama>_test milik tes API supaya
+ * keduanya bisa jalan bersamaan (pnpm -r test) tanpa saling mengosongkan, dan data asli tidak tersentuh.
+ */
 export function testDatabaseUrl(): string {
   const u = new URL(baseDatabaseUrl());
-  const name = u.pathname.replace(/^\//, "") || "omvi";
-  u.pathname = `/${name.endsWith("_test") ? name : `${name}_test`}`;
+  const name = (u.pathname.replace(/^\//, "") || "omvi").replace(/_(migrate_)?test$/, "");
+  u.pathname = `/${name}_migrate_test`;
   return u.toString();
 }

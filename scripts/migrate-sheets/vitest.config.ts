@@ -6,7 +6,7 @@ export default defineConfig({
     globalSetup: ["./test/global-setup.ts"],
     env: {
       NODE_ENV: "test",
-      // Tes penulisan berjalan di database <nama>_test, bukan database development
+      // Tes penulisan berjalan di database <nama>_migrate_test, bukan database development
       OMVI_BASE_DATABASE_URL: baseDatabaseUrl(),
       DATABASE_URL: testDatabaseUrl(),
     },

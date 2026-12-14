@@ -161,7 +161,7 @@ describe("GET /api/public/isolir", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-robots-tag")).toContain("noindex");
-    const body = await res.json();
+    const body: any = await res.json();
     expect(body.recognized).toBe(true);
     expect(body.customer).toEqual({ name: "Bu*i S.", code: "PUBUJI1" });
     expect(body.services).toHaveLength(1);
@@ -269,7 +269,7 @@ describe("POST /api/public/cek-tagihan", () => {
     const res = await cek({ customerCode: "  pubuji1 ", phoneLast4: "1234" });
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    const body = await res.json();
+    const body: any = await res.json();
     expect(body.customer).toEqual({ name: "Bu*i S.", code: "PUBUJI1" });
     expect(body.services[0]).toMatchObject({ isolated: true, amountDue: pkgPrice, state: "overdue" });
     expect(JSON.stringify(body)).not.toMatch(UUID);

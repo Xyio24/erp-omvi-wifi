@@ -381,6 +381,33 @@ describe("provisioning", () => {
     expect(sub!.onuIndex).toBeNull();
   });
 
+  it("simpan ke ERP gagal sesudah penulisan live: run 'ok' dengan peringatan; ulangi = lanjutan tanpa menulis ke OLT", async () => {
+    const f = await setupProvision();
+    // ponPortId yang tidak ada -> pelanggaran FK saat menyimpan (percobaan berulang tetap gagal)
+    const bad = await provisionRun(f, { params: { pon: "1/1/1", onuIndex: 5, ponPortId: randomUUID(), ponCode: "1.1.1", sn: NEW_SN, onuName: "Pelanggan_Contoh", pppoeUsername: f.sub.pppoeUsername } });
+    const outcome = await processor().process({ runId: bad.id });
+    expect(outcome.status).toBe("ok");
+    expect(sim.onus.get("1/1/1:5")?.sn).toBe(NEW_SN);
+    const row = await reload(bad.id);
+    expect(row.status).toBe("ok");
+    expect(row.result).toMatchObject({ verified: true, saveFailed: true });
+    expect(row.output).toContain("gagal disimpan ke ERP");
+    expect(JSON.stringify(row)).not.toContain(PPPOE_PASSWORD);
+    const [before] = await db.select().from(subscriptions).where(eq(subscriptions.id, f.sub.id));
+    expect(before!.onuIndex).toBeNull();
+
+    // Ulangi: nomor ONU sudah ditempati ONU dengan SN yang sama -> hanya verifikasi + simpan, tanpa skrip tulis
+    const logBefore = sim.commandLog.length;
+    const again = await provisionRun(f);
+    expect(await processor().process({ runId: again.id })).toMatchObject({ status: "ok" });
+    const row2 = await reload(again.id);
+    expect(row2.result).toMatchObject({ verified: true, resumed: true });
+    expect(row2.commands).toEqual([]);
+    expect(sim.commandLog.slice(logBefore).some((c) => /^(conf|write|onu |interface|wan-ip)/.test(c))).toBe(false);
+    const [after] = await db.select().from(subscriptions).where(eq(subscriptions.id, f.sub.id));
+    expect(after).toMatchObject({ onuIndex: 5, ponPortId: f.pon.id });
+  });
+
   it("gagal di tengah skrip: ONU target dibatalkan (rollback), layanan tidak diubah, password tidak bocor", async () => {
     const f = await setupProvision();
     sim.faults.push({ match: /^service-port 2 /, action: "error" });
@@ -494,6 +521,73 @@ describe("aksi ONU jarak jauh", () => {
     expect(after!.onuIndex).toBeNull();
   });
 
+  it("SN tercatat tidak cocok dengan ONU di OLT -> reboot dan WiFi dibatalkan tanpa menulis", async () => {
+    const f = await setupProvision();
+    const reboot = await addRun({
+      oltId: f.olt.id,
+      action: "onu_reboot",
+      params: { pon: "1/1/1", onuIndex: 1, expectedSn: "ZTEG99999999" },
+      commands: buildOnuRebootCommands("1/1/1", 1),
+      subscriptionId: f.sub.id,
+    });
+    expect(await processor().process({ runId: reboot.id })).toMatchObject({ status: "failed" });
+    expect((await reload(reboot.id)).error).toContain("tidak sama dengan SN");
+    expect(sim.onus.get("1/1/1:1")?.rebootCount ?? 0).toBe(0);
+
+    const wifi = await addRun({
+      oltId: f.olt.id,
+      action: "onu_wifi",
+      params: { pon: "1/1/1", onuIndex: 1, expectedSn: "ZTEG99999999", ssid: "WiFi_Contoh", passwordChanged: false },
+      commands: buildOnuWifiCommands("1/1/1", 1, { ssid: "WiFi_Contoh" }),
+      subscriptionId: f.sub.id,
+    });
+    expect(await processor().process({ runId: wifi.id })).toMatchObject({ status: "failed" });
+    expect(sim.commandLog.some((c) => c.includes("WiFi_Contoh"))).toBe(false);
+
+    // SN cocok (beda huruf besar/kecil tidak masalah) -> jalan
+    const ok = await addRun({
+      oltId: f.olt.id,
+      action: "onu_reboot",
+      params: { pon: "1/1/1", onuIndex: 1, expectedSn: "zteg00000001" },
+      commands: buildOnuRebootCommands("1/1/1", 1),
+      subscriptionId: f.sub.id,
+    });
+    expect(await processor().process({ runId: ok.id })).toMatchObject({ status: "ok" });
+    expect(sim.onus.get("1/1/1:1")?.rebootCount).toBe(1);
+  });
+
+  it("hapus ONU tanpa SN tercatat ditolak (live) sebelum menulis", async () => {
+    const f = await setupProvision();
+    const sub = await addSub(f, { onuIndex: 2 });
+    const run = await addRun({
+      oltId: f.olt.id,
+      action: "onu_remove",
+      params: { pon: "1/1/1", onuIndex: 2 },
+      commands: buildOnuRemoveScript("1/1/1", 2),
+      subscriptionId: sub.sub.id,
+    });
+    expect(await processor().process({ runId: run.id })).toMatchObject({ status: "failed" });
+    expect((await reload(run.id)).error).toContain("belum tercatat");
+    expect(sim.onus.has("1/1/1:2")).toBe(true);
+    expect(sim.commandLog.some((c) => c.startsWith("no onu"))).toBe(false);
+  });
+
+  it("aksi tulis berstatus 'running' tidak dijalankan ulang (job stalled); aksi 'queued' diklaim sekali", async () => {
+    const f = await setupProvision();
+    const params = { pon: "1/1/1", onuIndex: 1, expectedSn: "ZTEG00000001" };
+    const stalled = await addRun({ oltId: f.olt.id, action: "onu_reboot", params, commands: buildOnuRebootCommands("1/1/1", 1), subscriptionId: f.sub.id });
+    await db.update(oltActionRuns).set({ status: "running", startedAt: new Date() }).where(eq(oltActionRuns.id, stalled.id));
+    expect(await processor().process({ runId: stalled.id })).toMatchObject({ status: "failed" });
+    expect(sim.connections).toBe(0);
+    expect(sim.onus.get("1/1/1:1")?.rebootCount ?? 0).toBe(0);
+    expect(await reload(stalled.id)).toMatchObject({ status: "failed", secretPayloadEnc: null });
+
+    const fresh = await addRun({ oltId: f.olt.id, action: "onu_reboot", params, commands: buildOnuRebootCommands("1/1/1", 1), subscriptionId: f.sub.id });
+    expect(await processor().process({ runId: fresh.id })).toMatchObject({ status: "ok" });
+    expect((await reload(fresh.id)).attempts).toBe(1);
+    expect(sim.onus.get("1/1/1:1")?.rebootCount).toBe(1);
+  });
+
   it("hapus ONU lain dari skrip yang diubah ditolak penjaga", async () => {
     const f = await setupProvision();
     const run = await addRun({
@@ -523,7 +617,7 @@ describe("rotasi password PPPoE (ONU dulu, router kemudian)", () => {
       action: "rotate_pppoe",
       subscriptionId: s.sub.id,
       rotationId: rotation!.id,
-      params: { pon: "1/1/1", onuIndex: 1, pppoeUsername: s.sub.pppoeUsername },
+      params: { pon: "1/1/1", onuIndex: 1, expectedSn: "ZTEG00000001", pppoeUsername: s.sub.pppoeUsername },
       commands: buildPppoeRotationCommands("1/1/1", 1, { username: s.sub.pppoeUsername, password: NEW_PASSWORD, vlanProfile: "omvinet666" }),
       secrets: [NEW_PASSWORD],
       pppoePassword: NEW_PASSWORD,
@@ -684,5 +778,66 @@ describe("rotasi password PPPoE (ONU dulu, router kemudian)", () => {
     expect(rot.error).toContain("ONU sudah, router belum");
     const [latest] = await db.select().from(oltActionRuns).where(eq(oltActionRuns.id, r.run.id)).orderBy(desc(oltActionRuns.createdAt));
     expect(latest!.result).toMatchObject({ routerQueued: false });
+  });
+  it("SN ONU di OLT beda dari SN tercatat -> rotasi ditolak sebelum menulis, rotasi 'failed' (pasti belum berubah)", async () => {
+    await setModes({ zteDryRun: false, mikrotikDryRun: false });
+    await addRouter();
+    const r = await setupRotation();
+    await db.update(oltActionRuns).set({ params: { pon: "1/1/1", onuIndex: 1, expectedSn: "ZTEG99999999", pppoeUsername: r.sub.pppoeUsername } }).where(eq(oltActionRuns.id, r.run.id));
+    const outcome = await oltProcessor().process({ runId: r.run.id });
+    expect(outcome.status).toBe("failed");
+    expect((await reload(r.run.id)).error).toContain("tidak sama dengan SN");
+    expect(sim.commandLog.some((c) => c.startsWith("wan-ip"))).toBe(false);
+    expect(await rotationOf(r.rotation.id)).toMatchObject({ status: "failed" });
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it("SN tercatat tidak diketahui -> rotasi live ditolak sebelum menulis", async () => {
+    await setModes({ zteDryRun: false, mikrotikDryRun: false });
+    await addRouter();
+    const r = await setupRotation();
+    await db.update(oltActionRuns).set({ params: { pon: "1/1/1", onuIndex: 1, pppoeUsername: r.sub.pppoeUsername } }).where(eq(oltActionRuns.id, r.run.id));
+    expect(await oltProcessor().process({ runId: r.run.id })).toMatchObject({ status: "failed" });
+    expect((await reload(r.run.id)).error).toContain("belum tercatat");
+    expect(sim.commandLog.some((c) => c.startsWith("wan-ip"))).toBe(false);
+    expect(await rotationOf(r.rotation.id)).toMatchObject({ status: "failed" });
+  });
+
+  it("perintah terkirim tetapi gagal sesudah baris password (write ditolak): 'onu_unsure', password baru tetap tersimpan", async () => {
+    await setModes({ zteDryRun: false, mikrotikDryRun: false });
+    await addRouter();
+    const r = await setupRotation();
+    sim.faults.push({ match: /^write/, action: "error" });
+    expect(await oltProcessor().process({ runId: r.run.id })).toMatchObject({ status: "failed" });
+    const rot = await rotationOf(r.rotation.id);
+    expect(rot.status).toBe("onu_unsure");
+    expect(rot.error).toContain("tidak pasti");
+    expect(rot.newPasswordEnc).not.toBeNull();
+    expect(JSON.stringify(rot)).not.toContain(NEW_PASSWORD);
+    expect(enqueued).toHaveLength(0);
+    expect(box.decrypt((await subOf(r.sub.id)).pppoePasswordEnc!)).toBe(PPPOE_PASSWORD);
+  });
+
+  it("koneksi putus di tengah skrip -> 'onu_unsure' (bukan 'failed' yang boleh dibatalkan)", async () => {
+    await setModes({ zteDryRun: false, mikrotikDryRun: false });
+    await addRouter();
+    const r = await setupRotation();
+    sim.faults.push({ match: /^end/, action: "drop" });
+    expect(await oltProcessor().process({ runId: r.run.id })).toMatchObject({ status: "failed" });
+    expect(await rotationOf(r.rotation.id)).toMatchObject({ status: "onu_unsure" });
+  });
+
+  it("run rotasi berstatus 'running' (job stalled dikirim ulang) tidak mengirim perintah lagi; rotasi jadi 'onu_unsure'", async () => {
+    await setModes({ zteDryRun: false, mikrotikDryRun: false });
+    await addRouter();
+    const r = await setupRotation();
+    await db.update(oltActionRuns).set({ status: "running", startedAt: new Date() }).where(eq(oltActionRuns.id, r.run.id));
+    const outcome = await oltProcessor().process({ runId: r.run.id });
+    expect(outcome).toMatchObject({ status: "failed", retry: false });
+    expect(sim.connections).toBe(0);
+    expect(await rotationOf(r.rotation.id)).toMatchObject({ status: "onu_unsure" });
+    const row = await reload(r.run.id);
+    expect(row).toMatchObject({ status: "failed", secretPayloadEnc: null });
+    expect(row.error).toContain("tidak pasti");
   });
 });

@@ -5,7 +5,7 @@
  * Data fiktif: email *@test.local, "Pelanggan Contoh", SN ZTEG0000xxxx, IP 192.0.2.x.
  */
 import { and, eq, inArray } from "@omvi/db";
-import { auditLogs, customers, oltActionRuns, olts, packages, ponPorts, pppoeRotations, settings, subscriptions, workOrders } from "@omvi/db/schema";
+import { auditLogs, customers, oltActionRuns, olts, onuDevices, ontModels, packages, ponPorts, pppoeRotations, settings, subscriptions, workOrders } from "@omvi/db/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { env } from "../src/env";
@@ -33,6 +33,8 @@ const created = {
   olts: [] as string[],
   pons: [] as string[],
   wos: [] as string[],
+  devices: [] as string[],
+  models: [] as string[],
 };
 
 async function setSetting(key: string, value: Record<string, unknown>) {
@@ -423,6 +425,49 @@ describe("aksi jarak jauh ONU", () => {
     expect(box.decrypt(row!.secretPayloadEnc!)).toContain(wifiPassword);
   });
 
+  it("SN ONU yang tercatat ikut ke run (inventaris > provisioning terakhir > WO PSB); tanpa catatan = null", async () => {
+    const fx = await addOlt();
+    const { sub, customer } = await addSub(fx, { onuIndex: 5 });
+    const paramsOf = async (path: string) => (await j(noc(`/api/olt/subscriptions/${sub.id}/onu/${path}`, { method: "POST" }))).params;
+    const finishRuns = () =>
+      db.update(oltActionRuns).set({ status: "failed", finishedAt: new Date() }).where(and(eq(oltActionRuns.subscriptionId, sub.id), eq(oltActionRuns.status, "queued")));
+
+    expect((await paramsOf("reboot")).expectedSn).toBeNull();
+    await finishRuns();
+
+    // WO PSB: isian SN tahap 1 (huruf kecil dinormalkan)
+    const psb = await addWo(sub.id, customer.id, "psb");
+    await db.update(workOrders).set({ submission: { stage1: { ontSn: "zteg00000201" }, stage2: {} } }).where(eq(workOrders.id, psb.id));
+    expect((await paramsOf("reboot")).expectedSn).toBe("ZTEG00000201");
+    await finishRuns();
+
+    // provisioning live terakhir yang berhasil mengalahkan WO
+    await db
+      .insert(oltActionRuns)
+      .values({ action: "provision", oltId: fx.olt.id, subscriptionId: sub.id, status: "ok", params: { sn: "ZTEG00000202" }, actorLabel: "Penguji" });
+    expect((await paramsOf("reboot")).expectedSn).toBe("ZTEG00000202");
+    await finishRuns();
+
+    // ONT terpasang di inventaris adalah sumber utama; ikut ke wifi, rotasi, dan hapus ONU
+    // Model sendiri supaya tidak mengganggu tes inventaris yang berjalan paralel
+    const tag = `${Date.now() % 1_000_000}${++n}`;
+    const [model] = await db.insert(ontModels).values({ name: `Model Uji OLT ${tag}`, prefix: `UJIOLT${tag}` }).returning();
+    created.models.push(model!.id);
+    const [device] = await db.insert(onuDevices).values({ assetCode: `UJIOLT${tag}-001`, modelId: model!.id, gponSn: "ZTEG0000F203", status: "installed" }).returning();
+    created.devices.push(device!.id);
+    await db.update(subscriptions).set({ onuDeviceId: device!.id }).where(eq(subscriptions.id, sub.id));
+    const wifi = await j(noc(`/api/olt/subscriptions/${sub.id}/onu/wifi`, { method: "POST", body: { ssid: "WiFi_Contoh" } }));
+    expect(wifi.params.expectedSn).toBe("ZTEG0000F203");
+    await finishRuns();
+    const dismantle = await addWo(sub.id, customer.id, "dismantle");
+    const remove = await j(noc(`/api/olt/subscriptions/${sub.id}/onu/remove`, { method: "POST", body: { workOrderId: dismantle.id, confirm: customer.code } }));
+    expect(remove.params.expectedSn).toBe("ZTEG0000F203");
+    await finishRuns();
+    const rotate = await j(noc(`/api/olt/subscriptions/${sub.id}/rotate-pppoe`, { method: "POST" }));
+    expect(rotate.run.params.expectedSn).toBe("ZTEG0000F203");
+    expect(JSON.stringify(rotate)).not.toContain(PPPOE_PASSWORD);
+  });
+
   it("hapus ONU: hanya dari WO dismantle milik layanan + ketik ID pelanggan", async () => {
     const fx = await addOlt();
     const { sub, customer } = await addSub(fx, { onuIndex: 5 });
@@ -524,6 +569,33 @@ describe("rotasi password PPPoE", () => {
     expect((await noc(`/api/olt/rotations/${rotationId}/cancel`, { method: "POST" })).status).toBe(409);
     // setelah dibatalkan rotasi baru boleh dimulai
     expect((await noc(`/api/olt/subscriptions/${sub.id}/rotate-pppoe`, { method: "POST" })).status).toBe(202);
+  });
+
+  it("hasil ONU tidak pasti (onu_unsure): boleh Ulangi dengan password yang sama, TIDAK boleh dibatalkan, tetap terbuka", async () => {
+    const { sub, customer } = await setup();
+    const start = await j(noc(`/api/olt/subscriptions/${sub.id}/rotate-pppoe`, { method: "POST" }));
+    const rotationId = start.rotation.id as string;
+    await db.update(oltActionRuns).set({ status: "failed", finishedAt: new Date() }).where(eq(oltActionRuns.id, start.run.id));
+    await db.update(pppoeRotations).set({ status: "onu_unsure", error: "Hasil di ONU tidak pasti" }).where(eq(pppoeRotations.id, rotationId));
+
+    const cancel = await noc(`/api/olt/rotations/${rotationId}/cancel`, { method: "POST" });
+    expect(cancel.status).toBe(409);
+    expect((await j(cancel)).error).toContain("jangan dibatalkan");
+    const [kept] = await db.select().from(pppoeRotations).where(eq(pppoeRotations.id, rotationId));
+    expect(kept).toMatchObject({ status: "onu_unsure" });
+    expect(kept!.newPasswordEnc).not.toBeNull();
+    // rotasi terbuka: tidak bisa memulai rotasi lain
+    expect((await noc(`/api/olt/subscriptions/${sub.id}/rotate-pppoe`, { method: "POST" })).status).toBeGreaterThanOrEqual(400);
+    // tampil di daftar tindakan
+    const rows = await j(noc(`/api/olt/rotations?q=${customer.code}`));
+    expect(rows[0]).toMatchObject({ rotationStatus: "onu_unsure", rotationId });
+
+    const retry = await noc(`/api/olt/rotations/${rotationId}/retry`, { method: "POST" });
+    expect(retry.status).toBe(202);
+    const retried = await j(retry);
+    expect(retried.rotation).toMatchObject({ status: "pending", hasNewPassword: true });
+    expect(retried.run).toMatchObject({ action: "rotate_pppoe", rotationId, params: { retry: true } });
+    expect(netQueue.jobs).toHaveLength(0);
   });
 
   it("ONU sudah, router belum: Ulangi hanya mengantre langkah router (sync_secret + rotationId); tidak boleh dibatalkan", async () => {

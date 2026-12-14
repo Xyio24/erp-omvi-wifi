@@ -33,6 +33,7 @@ import {
   resolveNetworkMode,
   resolveOltMode,
   resolveRotationMode,
+  sameOnuSn,
   WO_DBM_MAX,
   WO_DBM_MIN,
   type NetworkJobData,
@@ -87,7 +88,12 @@ const MAX_ERROR = 1_500;
 const PonParams = z.object({
   pon: z.string().regex(/^\d{1,2}\/\d{1,2}\/\d{1,2}$/),
 });
-const OnuParams = PonParams.extend({ onuIndex: z.number().int().min(1).max(128) });
+/**
+ * expectedSn = SN ONU yang tercatat di ERP untuk layanan ini (diisi API). Worker membandingkannya dengan SN yang
+ * benar-benar ada di nomor ONU itu sebelum menulis, supaya nomor ONU yang basi/dipakai ulang tidak mengenai ONU
+ * pelanggan lain.
+ */
+const OnuParams = PonParams.extend({ onuIndex: z.number().int().min(1).max(128), expectedSn: z.string().nullish() });
 
 const ProvisionParams = OnuParams.extend({
   ponPortId: z.uuid(),
@@ -97,7 +103,6 @@ const ProvisionParams = OnuParams.extend({
   pppoeUsername: z.string().min(1),
 });
 const WifiParams = OnuParams.extend({ ssid: z.string().nullish(), passwordChanged: z.boolean().optional() });
-const RemoveParams = OnuParams.extend({ expectedSn: z.string().nullish() });
 const RotateParams = OnuParams.extend({ pppoeUsername: z.string().min(1) });
 
 const PayloadSchema = z.object({
@@ -146,6 +151,12 @@ class ActionFailure extends Error {
     super(message);
   }
 }
+
+/**
+ * Kegagalan SESUDAH perintah tulis ke ONU mulai dikirim: hasilnya tidak pasti (ONU mungkin sudah berubah).
+ * Berbeda dengan ActionFailure biasa yang pasti terjadi sebelum ada yang diubah.
+ */
+class UncertainFailure extends ActionFailure {}
 
 const TRANSIENT_CODES = new Set(["CONNECT_FAILED", "TIMEOUT", "CONNECTION_CLOSED"]);
 
@@ -358,6 +369,24 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     if (problems.length > 0) throw new ActionFailure(`Skrip ditolak penjaga keamanan OLT: ${problems.join("; ")}`);
   }
 
+  /**
+   * Pastikan ONU di nomor itu adalah ONU milik layanan ini. required = aksi yang tidak boleh jalan tanpa SN
+   * tercatat (hapus ONU, rotasi password); aksi lain hanya dicek bila SN tercatat diketahui.
+   */
+  function assertExpectedSn(params: z.infer<typeof OnuParams>, actualSn: string, required: boolean, what: string) {
+    if (!params.expectedSn) {
+      if (required) {
+        throw new ActionFailure(
+          `${what} dibatalkan: SN ONU layanan ini belum tercatat di ERP (inventaris ONT / WO PSB), jadi ONU di ${params.pon}:${params.onuIndex} tidak bisa dipastikan milik pelanggan ini. Catat SN ONU-nya dulu`,
+        );
+      }
+      return;
+    }
+    if (!sameOnuSn(actualSn, params.expectedSn)) {
+      throw new ActionFailure(`SN ONU di OLT (${actualSn}) tidak sama dengan SN yang tercatat untuk layanan ini (${params.expectedSn}); ${what.toLowerCase()} dibatalkan`);
+    }
+  }
+
   async function doProvision(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
     const params = ProvisionParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex, sn: params.sn };
@@ -371,13 +400,23 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       const zte = ZteOlt.fromSession(session);
       // Nomor ONU harus masih kosong tepat sebelum menulis (bisa terpakai sejak pratinjau dibuat)
       const states = await zte.onuStates(params.pon);
-      if (states.some((s) => s.onuIndex === params.onuIndex)) {
-        throw new ActionFailure(`Nomor ONU ${params.onuIndex} di ${params.pon} sudah terpakai di OLT; ulangi scan untuk nomor berikutnya`);
+      // Nomor itu sudah ditempati ONU dengan SN yang sama = percobaan sebelumnya sudah menulis ke OLT tetapi gagal
+      // menyimpan ke ERP: lanjutkan dengan verifikasi + simpan saja, TANPA menulis ke OLT lagi.
+      const occupied = states.some((s) => s.onuIndex === params.onuIndex);
+      let resumed = false;
+      if (occupied) {
+        const existing = await zte.onuDetail(params.pon, params.onuIndex);
+        if (!sameOnuSn(existing.sn, params.sn)) {
+          throw new ActionFailure(`Nomor ONU ${params.onuIndex} di ${params.pon} sudah terpakai di OLT; ulangi scan untuk nomor berikutnya`);
+        }
+        resumed = true;
       }
-      let transcript = "";
+      let transcript = resumed ? "ONU sudah terdaftar di OLT dengan SN yang sama (percobaan sebelumnya); hanya diverifikasi dan disimpan ke ERP, tidak ada perintah tulis ke OLT." : "";
       try {
-        const done = await runScript(session, payload.commands, payload.secrets, "Provisioning");
-        transcript = done.transcript;
+        if (!resumed) {
+          const done = await runScript(session, payload.commands, payload.secrets, "Provisioning");
+          transcript = done.transcript;
+        }
       } catch (e) {
         // Rollback hanya bila pendaftaran ONU (onu N type ... sn ...) sudah berhasil dan langkah sesudahnya gagal:
         // ONU setengah jadi akan menghalangi percobaan ulang. Hanya menghapus ONU target ini.
@@ -405,16 +444,46 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
         throw new ActionFailure(`Provisioning dikirim tetapi verifikasi gagal: ${problems.join("; ")}`, { output: transcript, result: { verified: false } });
       }
       const optical = await zte.onuAttenuation(params.pon, params.onuIndex).catch(() => null);
-      const saved = await saveProvisioned(run, params, optical);
+      const saved = await saveProvisionedWithRetry(run, params, optical);
+      if (!saved.ok) {
+        // ONU sudah terdaftar & terverifikasi di OLT; jangan dilaporkan gagal total (percobaan ulang akan dikenali sebagai lanjutan)
+        const warning = `PERINGATAN: ONU sudah terdaftar di OLT dan terverifikasi, tetapi gagal disimpan ke ERP (${saved.error}). Ulangi provisioning: ONU yang sama akan dikenali dan hanya disimpan ke ERP, tanpa menulis ke OLT.`;
+        return {
+          status: "ok" as const,
+          commands: resumed ? [] : payload.commands,
+          output: `${transcript}\n${warning}`.trim(),
+          result: { verified: true, optical, saved: { subscription: false, failed: true, error: saved.error }, saveFailed: true, resumed, phase: detail.phaseRaw } as Record<string, unknown>,
+        };
+      }
       return {
         status: "ok" as const,
-        commands: payload.commands,
+        commands: resumed ? [] : payload.commands,
         output: transcript,
-        result: { verified: true, optical, saved, phase: detail.phaseRaw } as Record<string, unknown>,
+        result: { verified: true, optical, saved: saved.value, resumed, phase: detail.phaseRaw } as Record<string, unknown>,
       };
     } finally {
       await session.close();
     }
+  }
+
+  /** Percobaan singkat berulang: kegagalan DB sesaat (deadlock, koneksi putus) tidak boleh membuat ONU "tidak dikenal ERP". */
+  async function saveProvisionedWithRetry(
+    run: RunRow,
+    params: z.infer<typeof ProvisionParams>,
+    optical: Awaited<ReturnType<ZteOlt["onuAttenuation"]>>,
+  ): Promise<{ ok: true; value: Record<string, unknown> } | { ok: false; error: string }> {
+    const attempts = 3;
+    let last: unknown = null;
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        return { ok: true, value: await saveProvisioned(run, params, optical) };
+      } catch (e) {
+        last = e;
+        if (i < attempts) await new Promise((r) => setTimeout(r, 150 * i));
+      }
+    }
+    const cause = (last as { cause?: { message?: string } } | null)?.cause?.message ?? "kesalahan database";
+    return { ok: false, error: clip(cause.split("\n")[0] ?? "kesalahan database", 200) };
   }
 
   /** Simpan hasil provisioning ke ERP: layanan, WO PSB (tahap 1 & 2), dan pembacaan redaman. */
@@ -486,6 +555,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT`);
+      assertExpectedSn(params, detail.sn, false, "Reboot ONU");
       const { transcript } = await runScript(session, payload.commands, payload.secrets, "Reboot ONU");
       return { status: "ok" as const, commands: payload.commands, output: transcript, result: { sn: detail.sn, rebooted: true } as Record<string, unknown> };
     } finally {
@@ -505,6 +575,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT`);
+      assertExpectedSn(params, detail.sn, false, "Ganti WiFi");
       const { transcript } = await runScript(session, payload.commands, payload.secrets, "Ganti WiFi");
       let verified: boolean | null = null;
       if (params.ssid) {
@@ -519,7 +590,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
   }
 
   async function doRemove(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
-    const params = RemoveParams.parse(run.params);
+    const params = OnuParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex };
     const policy: OltScriptPolicy = { allowRemove: true };
     if (mode === "dry_run") {
@@ -531,10 +602,8 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT (mungkin sudah dihapus)`);
-      // Jangan menghapus ONU milik orang lain bila nomor ONU sudah dipakai ulang
-      if (params.expectedSn && detail.sn !== params.expectedSn) {
-        throw new ActionFailure("SN ONU di OLT tidak sama dengan SN layanan ini; penghapusan dibatalkan");
-      }
+      // Jangan menghapus ONU milik orang lain bila nomor ONU sudah dipakai ulang; SN tercatat wajib ada
+      assertExpectedSn(params, detail.sn, true, "Penghapusan ONU");
       const { transcript } = await runScript(session, payload.commands, payload.secrets, "Hapus ONU");
       const after = await zte.onuStates(params.pon);
       if (after.some((s) => s.onuIndex === params.onuIndex)) {
@@ -547,6 +616,23 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     } finally {
       await session.close();
     }
+  }
+
+  /**
+   * Kegagalan langkah ONU pada rotasi sesudah skrip mulai dikirim. Hanya penolakan CLI atas perintah yang memuat
+   * password (atau sebelumnya) yang PASTI belum mengubah apa pun; selain itu (verifikasi gagal, koneksi putus,
+   * perintah sesudah password ditolak) ONU mungkin sudah memakai password baru.
+   */
+  function toUncertainRotationFailure(e: unknown, payload: Payload): Error {
+    if (e instanceof ActionFailure && e.extra.result?.failedLine !== undefined) {
+      const passwordIdx = payload.pppoePassword ? payload.commands.findIndex((c) => c.includes(payload.pppoePassword!)) : -1;
+      if (passwordIdx >= 0 && Number(e.extra.result.failedLine) - 1 <= passwordIdx) return e;
+    }
+    const reason = e instanceof ZteCliError ? e.message : e instanceof Error ? e.message : String(e);
+    return new UncertainFailure(
+      `Hasil di ONU tidak pasti: ${reason}. ONU mungkin SUDAH memakai password baru (router belum diubah, pelanggan bisa offline). Periksa ONU di OLT, lalu tekan Ulangi (password yang sama); jangan dibatalkan.`,
+      e instanceof ActionFailure ? e.extra : {},
+    );
   }
 
   /** Mode router untuk rantai rotasi (sama dengan aturan worker jaringan). */
@@ -587,11 +673,20 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT`);
-      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Rotasi password di ONU");
-      const cfg = parseOnuRunningConfig(await session.exec(showOnuRunningConfigCommand(params.pon, params.onuIndex)));
-      const wan = cfg.wanIps.find((w) => w.index === 1);
-      if (!wan || wan.username !== params.pppoeUsername || wan.password !== payload.pppoePassword) {
-        throw new ActionFailure("Perintah dikirim tetapi password PPPoE baru belum terbaca di konfigurasi ONU; ulangi rotasi", { output: transcript });
+      // Rotasi memutus pelanggan bila mengenai ONU yang salah: SN tercatat wajib cocok
+      assertExpectedSn(params, detail.sn, true, "Rotasi password");
+      // Mulai dari sini perintah tulis ke ONU terkirim: kegagalan apa pun yang BUKAN penolakan CLI atas perintah
+      // password itu sendiri berarti hasilnya tidak pasti (ONU mungkin sudah memakai password baru)
+      let transcript: string;
+      try {
+        transcript = (await runScript(session, payload.commands, payload.secrets, "Rotasi password di ONU")).transcript;
+        const cfg = parseOnuRunningConfig(await session.exec(showOnuRunningConfigCommand(params.pon, params.onuIndex)));
+        const wan = cfg.wanIps.find((w) => w.index === 1);
+        if (!wan || wan.username !== params.pppoeUsername || wan.password !== payload.pppoePassword) {
+          throw new ActionFailure("Perintah dikirim tetapi password PPPoE baru belum terbaca di konfigurasi ONU", { output: transcript });
+        }
+      } catch (e) {
+        throw toUncertainRotationFailure(e, payload);
       }
       // ONU sudah memakai password baru dan terverifikasi -> BARU sekarang router boleh menyusul
       await db
@@ -645,10 +740,28 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       await finalize(run, { status: "failed", mode: null, error: `Jenis aksi tidak dikenal: ${run.action}` });
       return { runId: run.id, status: "failed", detail: "Jenis aksi tidak dikenal", retry: false };
     }
-    await db
+    const read = isOltReadAction(run.action);
+
+    // Aksi tulis TIDAK pernah dijalankan ulang: run yang sudah "running" berarti proses sebelumnya mulai tetapi tidak
+    // sempat mencatat hasil (mati/macet, job stalled dikirim ulang BullMQ). Hasilnya tidak pasti -> gagal, bukan ulang.
+    if (!read && run.status === "running") {
+      const message = `${OLT_ACTION_LABELS[run.action]}: proses sebelumnya mulai tetapi tidak tercatat selesai (worker berhenti?). Hasilnya tidak pasti, periksa ONU di OLT dulu; aksi tulis tidak dikirim ulang otomatis.`;
+      if (run.action === "rotate_pppoe" && run.rotationId) {
+        await db
+          .update(pppoeRotations)
+          .set({ status: "onu_unsure", error: clip(message, MAX_ERROR) })
+          .where(and(eq(pppoeRotations.id, run.rotationId), eq(pppoeRotations.status, "pending")));
+      }
+      await finalize(run, { status: "failed", mode: null, error: message });
+      return { runId: run.id, status: "failed", detail: clip(message, 300), retry: false };
+    }
+    // Klaim atomik: aksi tulis hanya dari 'queued' (dua pemroses tidak bisa memegang run yang sama)
+    const claimed = await db
       .update(oltActionRuns)
       .set({ status: "running", startedAt: run.startedAt ?? new Date(), attempts: sql`${oltActionRuns.attempts} + 1` })
-      .where(eq(oltActionRuns.id, run.id));
+      .where(and(eq(oltActionRuns.id, run.id), read ? inArray(oltActionRuns.status, ["queued", "running"]) : eq(oltActionRuns.status, "queued")))
+      .returning({ id: oltActionRuns.id });
+    if (claimed.length === 0) return { runId: run.id, status: "running", detail: "Aksi sedang diproses oleh proses lain", retry: false };
 
     const [olt] = await db.select().from(olts).where(eq(olts.id, run.oltId));
     const label = OLT_ACTION_LABELS[run.action];
@@ -659,7 +772,6 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
 
     const settings = await loadSettings();
     const resolved = resolveOltMode({ zteDryRun: settings.zteDryRun, provisioningDryRun: settings.provisioningDryRun, oltLive: olt.liveMode }, `OLT '${olt.name}'`);
-    const read = isOltReadAction(run.action);
     let secrets: string[] = [];
 
     try {
@@ -701,11 +813,12 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       }
       const message = e instanceof ActionFailure ? e.message : e instanceof ZteCliError ? `${label} gagal: ${e.message}` : `${label} gagal: ${e instanceof Error ? e.message : String(e)}`;
       const extra = e instanceof ActionFailure ? e.extra : {};
-      // Rotasi gagal di langkah ONU: tandai agar bisa diulang (password lama masih aktif di router)
+      // Rotasi gagal di langkah ONU: "failed" = pasti belum ada yang berubah (boleh dibatalkan/diulang);
+      // "onu_unsure" = perintah sudah terkirim, hasil tidak pasti (hanya boleh diulang dengan password yang sama)
       if (run.action === "rotate_pppoe" && run.rotationId) {
         await db
           .update(pppoeRotations)
-          .set({ status: "failed", error: clip(redactCliText(message, secrets), MAX_ERROR) })
+          .set({ status: e instanceof UncertainFailure ? "onu_unsure" : "failed", error: clip(redactCliText(message, secrets), MAX_ERROR) })
           .where(and(eq(pppoeRotations.id, run.rotationId), eq(pppoeRotations.status, "pending")));
       }
       await finalize(run, {

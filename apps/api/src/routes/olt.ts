@@ -10,6 +10,7 @@ import {
   OLT_ACTION_LABELS,
   OLT_ACTIONS,
   OPEN_ROTATION_STATUSES,
+  canCancelRotation,
   generatePppoePassword,
   isOltReadAction,
   oltCliProblem,
@@ -373,7 +374,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
       olt: t.olt,
       subscriptionId: id,
       guardActive: true,
-      params: { pon: t.cliPon, onuIndex: t.onuIndex },
+      params: { pon: t.cliPon, onuIndex: t.onuIndex, expectedSn: t.expectedSn },
       payload: rebootPlan(t),
     });
     return c.json(runPublic(run), 202);
@@ -388,7 +389,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
       olt: t.olt,
       subscriptionId: id,
       guardActive: true,
-      params: { pon: t.cliPon, onuIndex: t.onuIndex, ssid: body.ssid || null, passwordChanged: Boolean(body.password) },
+      params: { pon: t.cliPon, onuIndex: t.onuIndex, expectedSn: t.expectedSn, ssid: body.ssid || null, passwordChanged: Boolean(body.password) },
       payload,
     });
     return c.json(runPublic(run), 202);
@@ -408,7 +409,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
       subscriptionId: id,
       workOrderId: body.workOrderId,
       guardActive: true,
-      params: { pon: t.cliPon, onuIndex: t.onuIndex },
+      params: { pon: t.cliPon, onuIndex: t.onuIndex, expectedSn: t.expectedSn },
       payload: removePlan(t),
     });
     return c.json(runPublic(run), 202);
@@ -437,9 +438,9 @@ export const oltRoutes = new Hono<AuthedEnv>()
         select * from pppoe_rotations x where x.subscription_id = s.id order by x.created_at desc limit 1
       ) r on true
       where s.status in ('active', 'isolated', 'suspended')
-        and (${q.scope} = 'all' or s.pppoe_password_rotated_at is null or r.status in ('pending', 'onu_done', 'failed'))
+        and (${q.scope} = 'all' or s.pppoe_password_rotated_at is null or r.status in ('pending', 'onu_done', 'failed', 'onu_unsure'))
         and (${search}::text is null or c.code ilike ${search} escape '\\' or c.name ilike ${search} escape '\\' or s.pppoe_username ilike ${search} escape '\\')
-      order by (r.status in ('onu_done', 'failed')) desc nulls last, c.code
+      order by (r.status in ('onu_done', 'failed', 'onu_unsure')) desc nulls last, c.code
       limit ${q.limit}`);
     return c.json(rows);
   })
@@ -457,7 +458,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
       olt: t.olt,
       subscriptionId: id,
       guardActive: true,
-      params: { pon: t.cliPon, onuIndex: t.onuIndex, pppoeUsername: t.target.pppoeUsername },
+      params: { pon: t.cliPon, onuIndex: t.onuIndex, expectedSn: t.expectedSn, pppoeUsername: t.target.pppoeUsername },
       payload,
       inTx: async (tx) => {
         const [rotation] = await tx
@@ -510,7 +511,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
       subscriptionId: rotation.subscriptionId,
       rotationId: id,
       guardActive: true,
-      params: { pon: t.cliPon, onuIndex: t.onuIndex, pppoeUsername: t.target.pppoeUsername, retry: true },
+      params: { pon: t.cliPon, onuIndex: t.onuIndex, expectedSn: t.expectedSn, pppoeUsername: t.target.pppoeUsername, retry: true },
       payload,
       inTx: async (tx) => {
         await tx.update(pppoeRotations).set({ status: "pending", error: null }).where(and(eq(pppoeRotations.id, id), eq(pppoeRotations.status, rotation.status)));
@@ -524,9 +525,15 @@ export const oltRoutes = new Hono<AuthedEnv>()
     const row = await db.transaction(async (tx) => {
       const [rotation] = await tx.select().from(pppoeRotations).where(eq(pppoeRotations.id, id)).for("update");
       if (!rotation) throw new HTTPException(404, { message: "Rotasi tidak ditemukan" });
-      // "ONU sudah, router belum" tidak boleh dibatalkan: ONU sudah memakai password baru
-      if (rotation.status !== "failed" && rotation.status !== "pending") {
-        throw new HTTPException(409, { message: rotation.status === "onu_done" ? "ONU sudah memakai password baru; selesaikan langkah router (Ulangi), jangan dibatalkan" : "Rotasi ini sudah selesai/dibatalkan" });
+      // "ONU sudah, router belum" dan "hasil ONU tidak pasti" tidak boleh dibatalkan: ONU sudah/mungkin memakai password baru
+      if (!canCancelRotation(rotation.status)) {
+        const message =
+          rotation.status === "onu_done"
+            ? "ONU sudah memakai password baru; selesaikan langkah router (Ulangi), jangan dibatalkan"
+            : rotation.status === "onu_unsure"
+              ? "ONU mungkin sudah memakai password baru; periksa ONU lalu Ulangi (password yang sama), jangan dibatalkan"
+              : "Rotasi ini sudah selesai/dibatalkan";
+        throw new HTTPException(409, { message });
       }
       const [updated] = await tx.update(pppoeRotations).set({ status: "cancelled", newPasswordEnc: null, completedAt: new Date() }).where(eq(pppoeRotations.id, id)).returning();
       await audit(c, tx, { action: "olt.rotation_cancel", entityType: "subscription", entityId: rotation.subscriptionId, before: { status: rotation.status }, after: { status: "cancelled" } });

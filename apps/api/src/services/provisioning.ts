@@ -285,6 +285,31 @@ export interface OnuTarget {
   ponCode: string;
   cliPon: string;
   onuIndex: number;
+  /**
+   * SN ONU yang tercatat untuk layanan ini (inventaris, provisioning terakhir, atau WO PSB); null = tidak diketahui.
+   * Worker membandingkannya dengan SN yang benar-benar ada di nomor ONU itu sebelum menulis ke OLT.
+   */
+  expectedSn: string | null;
+}
+
+/**
+ * SN ONU yang seharusnya ada di nomor ONU layanan. Urutan sumber: ONT terpasang di inventaris, provisioning
+ * berhasil terakhir (run live), lalu isian SN di WO PSB terakhir.
+ */
+export async function resolveExpectedSn(tx: DbOrTx, subscriptionId: string): Promise<string | null> {
+  const { rows } = await tx.execute(sql`
+    select coalesce(
+      (select d.gpon_sn from subscriptions s join onu_devices d on d.id = s.onu_device_id where s.id = ${subscriptionId}),
+      (select r.params ->> 'sn' from olt_action_runs r
+         where r.subscription_id = ${subscriptionId} and r.action = 'provision' and r.status = 'ok'
+         order by r.created_at desc limit 1),
+      (select w.submission #>> '{stage1,ontSn}' from work_orders w
+         where w.subscription_id = ${subscriptionId} and w.type = 'psb' and w.status <> 'cancelled'
+           and coalesce(w.submission #>> '{stage1,ontSn}', '') <> ''
+         order by w.created_at desc limit 1)
+    ) as sn`);
+  const sn = (rows[0] as { sn: string | null } | undefined)?.sn;
+  return sn && sn.trim() ? sn.trim().toUpperCase() : null;
 }
 
 /** Layanan harus sudah punya ONU terdaftar (nomor ONU tercatat). */
@@ -292,7 +317,7 @@ export async function loadOnuTarget(tx: DbOrTx, subscriptionId: string): Promise
   const target = await loadSubscriptionTarget(tx, subscriptionId);
   const p = requirePonAndOlt(target);
   if (target.onuIndex === null) throw new HTTPException(409, { message: "ONU layanan ini belum terdaftar di OLT (nomor ONU kosong). Lakukan provisioning dulu" });
-  return { target, ...p, onuIndex: target.onuIndex };
+  return { target, ...p, onuIndex: target.onuIndex, expectedSn: await resolveExpectedSn(tx, subscriptionId) };
 }
 
 export function rebootPlan(t: OnuTarget): OltSecretPayload {

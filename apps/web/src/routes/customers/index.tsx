@@ -117,8 +117,8 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
       />
 
       <Card className="mb-4">
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="relative sm:col-span-2 lg:col-span-2">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-6">
+          <div className="relative sm:col-span-2 lg:col-span-4 2xl:col-span-2">
             <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
             <Input
               type="search"
@@ -250,7 +250,11 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                   <td className="max-w-xs px-4 py-3 align-top">
                     <p className="flex items-center gap-1 font-medium text-slate-900">
                       {c.name}
-                      {!c.hasLocation && <MapPin className="size-3 text-amber-500" aria-label="Belum ada titik lokasi" />}
+                      {!c.hasLocation && (
+                        <span title="Belum ada titik lokasi rumah">
+                          <MapPin className="size-3 text-amber-500" aria-label="Belum ada titik lokasi rumah" />
+                        </span>
+                      )}
                     </p>
                     <p className="truncate text-xs text-slate-500">
                       {c.phone ? formatPhone(c.phone) : "Tanpa no. HP"}

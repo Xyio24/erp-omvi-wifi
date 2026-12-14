@@ -240,7 +240,8 @@ export function Tabs<K extends string>({
   className?: string;
 }) {
   return (
-    <div role="tablist" className={cn("-mx-1 flex gap-1 overflow-x-auto border-b border-slate-200 px-1", className)}>
+    // Garis bawah memakai inset shadow (bukan border + -mb-px) agar wadah yang bisa digeser horizontal tidak memunculkan scrollbar vertikal
+    <div role="tablist" className={cn("flex gap-1 overflow-x-auto [scrollbar-width:thin] shadow-[inset_0_-1px_0_var(--color-slate-200)]", className)}>
       {items.map((t) => {
         const active = t.key === value;
         return (
@@ -251,7 +252,7 @@ export function Tabs<K extends string>({
             aria-selected={active}
             onClick={() => onChange(t.key)}
             className={cn(
-              "-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              "inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
               active ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800",
             )}
           >

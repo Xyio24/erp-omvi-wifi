@@ -6,6 +6,7 @@ import {
   Boxes,
   ClipboardList,
   Handshake,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
@@ -58,6 +59,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, soon: "Fase 2" },
       { to: "/billing", label: "Billing & Kasir", icon: Banknote, soon: "Fase 3" },
       { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
+      { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
     ],
   },
   {

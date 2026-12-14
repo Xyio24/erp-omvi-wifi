@@ -82,7 +82,7 @@ describe("perkecil foto sebelum upload", () => {
 
 describe("aturan lampiran", () => {
   it("jenis pemilik & jenis lampiran dari daftar tetap", () => {
-    expect(ATTACHMENT_OWNER_TYPES).toEqual(["customer", "subscription", "rk", "odp", "payment", "work_order", "lead"]);
+    expect(ATTACHMENT_OWNER_TYPES).toEqual(["customer", "subscription", "rk", "odp", "payment", "work_order", "lead", "cash_transaction"]);
     expect(isAttachmentOwnerType("rk")).toBe(true);
     expect(isAttachmentOwnerType("user")).toBe(false);
     expect(isAttachmentOwnerType("__proto__")).toBe(false);

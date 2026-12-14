@@ -25,6 +25,7 @@ export const ATTACHMENT_KINDS = {
   before: "Sebelum",
   after: "Sesudah",
   transfer_proof: "Bukti transfer",
+  receipt: "Nota / kuitansi",
   other: "Lainnya",
 } as const;
 
@@ -61,6 +62,8 @@ export const ATTACHMENT_OWNERS = {
     kinds: ["before", "after", "wo_location", "install_inside", "install_far", "house", "ont", "power_reading", "other"],
   },
   lead: { label: "Calon pelanggan", roles: ["admin", "sales"], kinds: ["house", "ktp", "other"] },
+  /** Bukti entri buku kas (nota pembelian, bukti transfer). */
+  cash_transaction: { label: "Transaksi kas", roles: ["admin", "kasir"], kinds: ["receipt", "transfer_proof", "other"] },
 } as const satisfies Record<string, AttachmentOwnerRule>;
 
 export type AttachmentOwnerType = keyof typeof ATTACHMENT_OWNERS;

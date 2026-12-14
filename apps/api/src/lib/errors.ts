@@ -63,6 +63,17 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   ont_models_prefix_unique: "Prefix kode aset sudah dipakai model lain",
   onu_devices_model_id_ont_models_id_fk: "Model ONT masih dipakai perangkat ONT atau tidak ditemukan",
   onu_devices_qc_staff_id_staff_id_fk: "Pegawai QC tidak ditemukan",
+  cash_accounts_name_unique: "Nama akun kas sudah dipakai",
+  cash_categories_name_unique: "Nama kategori sudah dipakai",
+  cash_transactions_reversalOfId_unique: "Transaksi ini sudah dikoreksi",
+  cash_transactions_account_id_cash_accounts_id_fk: "Akun kas sudah punya transaksi; nonaktifkan saja",
+  payments_cash_account_id_cash_accounts_id_fk: "Akun kas sudah dipakai di pembayaran; nonaktifkan saja",
+  cash_transactions_staff_id_staff_id_fk: "Pegawai tidak ditemukan",
+  cash_transactions_customer_id_customers_id_fk: "Pelanggan tidak ditemukan",
+  commissions_staff_id_staff_id_fk: "Pegawai tidak ditemukan",
+  commissions_customer_id_customers_id_fk: "Pelanggan tidak ditemukan",
+  commissions_work_order_id_work_orders_id_fk: "Work order tidak ditemukan",
+  cash_transactions_amount_positive: "Nominal harus lebih dari 0",
 };
 
 export function errorHandler(err: Error, c: Context) {
@@ -80,6 +91,7 @@ export function errorHandler(err: Error, c: Context) {
         return c.json({ error: friendly ?? "Data sudah ada (duplikat)", constraint: pg.constraint }, 409);
       case "23001": // ON DELETE RESTRICT (bukan NO ACTION) memakai kode restrict_violation
       case "23503":
+      case "23001": // restrict_violation (FK ON DELETE RESTRICT)
         return c.json({ error: friendly ?? "Data masih dipakai atau referensi tidak ditemukan", constraint: pg.constraint }, 409);
       case "23514":
         return c.json({ error: friendly ?? "Nilai di luar batas yang diizinkan", constraint: pg.constraint }, 400);

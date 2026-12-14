@@ -12,6 +12,7 @@ import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
 import { inventoryRoutes } from "./routes/inventory";
+import { financeRoutes } from "./routes/finance";
 import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
@@ -70,7 +71,8 @@ const api = new Hono<AuthedEnv>()
   .route("/whatsapp", whatsappRoutes)
   .route("/system", systemRoutes)
   .route("/inventory", inventoryRoutes)
-  .route("/inventory", onuAssetRoutes);
+  .route("/inventory", onuAssetRoutes)
+  .route("/finance", financeRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

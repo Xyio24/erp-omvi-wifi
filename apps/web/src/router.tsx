@@ -9,6 +9,7 @@ import { NewCustomerPage } from "./routes/customers/new";
 import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/profile";
 import { DashboardPage } from "./routes/dashboard";
 import { parseInventorySearch } from "./routes/inventory/search";
+import { parseFinanceSearch } from "./routes/finance/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
 import { LeadQuickPage } from "./routes/leads/quick";
@@ -135,6 +136,12 @@ const inventoryRoute = createRoute({
 });
 const templatesRoute = createRoute({ getParentRoute: () => appRoute, path: "/templates", component: TemplatesPage });
 const staffRoute = createRoute({ getParentRoute: () => appRoute, path: "/staff", component: StaffPage });
+const financeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/finance",
+  validateSearch: parseFinanceSearch,
+  component: lazyRouteComponent(() => import("./routes/finance/index"), "FinancePage"),
+});
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
 
@@ -151,6 +158,7 @@ const routeTree = rootRoute.addChildren([
     leadsRoute,
     leadQuickRoute,
     leadDetailRoute,
+    financeRoute,
     messagesRoute,
     inventoryRoute,
     templatesRoute,

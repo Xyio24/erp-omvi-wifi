@@ -56,6 +56,12 @@ export const SETTING_SCHEMAS = {
     maxDistanceM: z.number().int().min(10).max(5000),
     maxResults: z.number().int().min(1).max(20),
   }),
+  /** Fee PSB (total per pemasangan, dibagi rata ke teknisi), fee AE per closing, cashback bawaan. */
+  commissions: z.object({
+    psbFeePerInstall: z.number().int().min(0).max(100_000_000),
+    aeFeePerClosing: z.number().int().min(0).max(100_000_000),
+    defaultCashback: z.number().int().min(0).max(100_000_000),
+  }),
 } as const;
 
 export type SettingKey = keyof typeof SETTING_SCHEMAS;

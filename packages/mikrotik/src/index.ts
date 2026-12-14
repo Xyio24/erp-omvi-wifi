@@ -29,3 +29,13 @@ export {
   type RouterOsResult,
 } from "./command";
 export { parseBool, parseDuration, parseNumber } from "./values";
+export {
+  DEFAULT_API_PORT,
+  DEFAULT_API_SSL_PORT,
+  DEFAULT_COMMAND_TIMEOUT_MS,
+  DEFAULT_CONNECT_TIMEOUT_MS,
+  normalizeFingerprint,
+  RouterOsClient,
+  type RouterOsConnectOptions,
+  type RouterOsTlsOptions,
+} from "./client";

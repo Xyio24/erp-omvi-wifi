@@ -103,6 +103,11 @@ export const SETTING_SCHEMAS = {
     dryRun: z.boolean(),
     defaultRouterId: z.uuid("Router tidak valid").nullable().default(null),
   }),
+  /**
+   * Kill switch aksi tulis ke OLT ZTE. dryRun true (bawaan) = perintah hanya dicatat, OLT tidak diubah
+   * (scan/baca tetap jalan). Live juga butuh olts.live_mode; hanya owner/super admin yang boleh mengubahnya.
+   */
+  zte: z.object({ dryRun: z.boolean() }),
   /** Work order: grup WA teknisi (kunci di menu Pesan WhatsApp › Grup tujuan) & kirim otomatis saat ditugaskan. */
   work_orders: z.object({
     technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
@@ -176,6 +181,20 @@ export const settingsRoutes = new Hono<AuthedEnv>()
           // Catatan audit tersendiri: mematikan dry-run berarti aksi isolir dsb. benar-benar mengubah router
           await audit(c, tx, {
             action: nextDryRun ? "mikrotik.dry_run_enabled" : "mikrotik.dry_run_disabled",
+            entityType: "settings",
+            entityId: key,
+            before: { dryRun: prevDryRun },
+            after: { dryRun: nextDryRun },
+          });
+        }
+      }
+      if (key === "zte") {
+        const prevDryRun = SETTING_SCHEMAS.zte.safeParse(before?.value).data?.dryRun ?? true;
+        const nextDryRun = (value as SettingValue<"zte">).dryRun;
+        if (prevDryRun !== nextDryRun) {
+          // Catatan audit tersendiri: mematikan dry-run mengizinkan OLT yang diaktifkan live benar-benar diubah
+          await audit(c, tx, {
+            action: nextDryRun ? "zte.dry_run_enabled" : "zte.dry_run_disabled",
             entityType: "settings",
             entityId: key,
             before: { dryRun: prevDryRun },

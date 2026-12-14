@@ -4,6 +4,7 @@ import { pool } from "./db";
 import { env } from "./env";
 import { startHostWatcher } from "./services/host-notify";
 import { closeNetworkJobTransport } from "./services/network-actions";
+import { closeOltJobTransport } from "./services/olt-actions";
 import { closeNocValkey } from "./lib/noc-status";
 
 const server = serve({ fetch: app.fetch, port: env.API_PORT, hostname: env.API_HOST }, (info) => {
@@ -21,7 +22,7 @@ function shutdown(signal: string) {
   stopHostWatcher?.();
   server.close(() => {
     closeNocValkey();
-    void closeNetworkJobTransport()
+    void Promise.all([closeNetworkJobTransport(), closeOltJobTransport()])
       .catch(() => {})
       .then(() => pool.end())
       .then(() => process.exit(0));

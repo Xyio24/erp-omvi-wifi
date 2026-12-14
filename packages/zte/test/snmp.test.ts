@@ -11,6 +11,7 @@ import {
   metricTableOid,
   onuMetricOid,
   parseOnuMetricOid,
+  parseSnmpProfileOverrides,
   type ZteSnmpProfileOverride,
 } from "../src";
 
@@ -130,5 +131,22 @@ describe("peta OID SNMP ZTE (PERLU VERIFIKASI)", () => {
     expect(p.verified).toBe(true);
     expect(({} as Record<string, unknown>).dicemari).toBeUndefined();
     expect((p as unknown as Record<string, unknown>).dicemari).toBeUndefined();
+  });
+});
+
+describe("override profil SNMP dari pengaturan", () => {
+  it("menerima override sebagian per model", () => {
+    const value = { C320: { onuRxPower: { scale: 0.01 }, verified: true } };
+    expect(parseSnmpProfileOverrides(value)).toEqual(value);
+    expect(parseSnmpProfileOverrides({})).toEqual({});
+    expect(getZteSnmpProfile("C320", parseSnmpProfileOverrides(value).C320).onuRxPower.scale).toBe(0.01);
+  });
+
+  it("menolak model, kunci, dan nilai yang tidak valid", () => {
+    expect(() => parseSnmpProfileOverrides([])).toThrow(ZteValidationError);
+    expect(() => parseSnmpProfileOverrides({ C999: {} })).toThrow(/C320 atau C300/);
+    expect(() => parseSnmpProfileOverrides({ C320: { bogus: 1 } })).toThrow(/kunci tidak dikenal/);
+    expect(() => parseSnmpProfileOverrides({ C320: { verified: "ya" } })).toThrow(/verified/);
+    expect(() => parseSnmpProfileOverrides({ C300: { onuRxPower: { oid: "bukan-oid" } } })).toThrow(/oid/);
   });
 });

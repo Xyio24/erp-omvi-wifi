@@ -108,6 +108,9 @@ http://:2080 {
 	handle {
 		root * /srv
 		header Cache-Control "no-cache"
+		# Manifest PWA teknisi (aplikasi dipasang ke layar utama HP); sw.js ikut aturan no-cache di atas
+		@manifest path /manifest.webmanifest
+		header @manifest Content-Type "application/manifest+json"
 		try_files {path} /index.html
 		file_server
 	}

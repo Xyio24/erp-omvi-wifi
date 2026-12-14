@@ -1,9 +1,11 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { lazy } from "react";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/layout/app-shell";
 import { isUnauthorized } from "./lib/api";
 import { parseMapSearch } from "./lib/map-search";
 import { meQuery } from "./lib/queries";
+import { requireTechnicianSession } from "./pwa/session";
 import { CustomersPage, parseCustomerListSearch } from "./routes/customers/index";
 import { NewCustomerPage } from "./routes/customers/new";
 import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/profile";
@@ -29,6 +31,10 @@ import { parseNewWoSearch, parseWoSearch } from "./routes/work-orders/shared";
 import { TemplatesPage } from "./routes/templates";
 import { AreaPage } from "./routes/topology/area";
 import { TopologyPage } from "./routes/topology/index";
+
+// Halaman teknisi yang menerima parameter: dimuat terpisah lewat lazy()
+const TeknisiWoDetail = lazy(() => import("./routes/teknisi/wo-detail").then((m) => ({ default: m.WoDetailPage })));
+const TeknisiWoForm = lazy(() => import("./routes/teknisi/form").then((m) => ({ default: m.WoFormPage })));
 
 interface RouterContext {
   queryClient: QueryClient;
@@ -84,6 +90,45 @@ const printRoute = createRoute({
   id: "print",
   component: Outlet,
   beforeLoad: requireSession,
+});
+
+// PWA teknisi: layout & halaman sendiri (mobile-first, bisa offline), dimuat terpisah dari aplikasi desktop
+const teknisiRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/teknisi",
+  component: lazyRouteComponent(() => import("./routes/teknisi/layout"), "TeknisiLayout"),
+  beforeLoad: requireTechnicianSession,
+});
+const teknisiTasksRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "/",
+  component: lazyRouteComponent(() => import("./routes/teknisi/tasks"), "TasksPage"),
+});
+const teknisiWoRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "wo/$woId",
+  component: function TeknisiWoRoute() {
+    const { woId } = teknisiWoRoute.useParams();
+    return <TeknisiWoDetail woId={woId} />;
+  },
+});
+const teknisiFormRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "wo/$woId/isi",
+  component: function TeknisiFormRoute() {
+    const { woId } = teknisiFormRoute.useParams();
+    return <TeknisiWoForm woId={woId} />;
+  },
+});
+const teknisiQueueRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "antrean",
+  component: lazyRouteComponent(() => import("./routes/teknisi/queue"), "QueuePage"),
+});
+const teknisiAccountRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "akun",
+  component: lazyRouteComponent(() => import("./routes/teknisi/account"), "AccountPage"),
 });
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
@@ -225,6 +270,7 @@ const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: 
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  teknisiRoute.addChildren([teknisiTasksRoute, teknisiWoRoute, teknisiFormRoute, teknisiQueueRoute, teknisiAccountRoute]),
   appRoute.addChildren([
     dashboardRoute,
     mapRoute,

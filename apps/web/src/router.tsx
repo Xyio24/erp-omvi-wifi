@@ -3,6 +3,9 @@ import { createRootRouteWithContext, createRoute, createRouter, lazyRouteCompone
 import { AppShell } from "./components/layout/app-shell";
 import { isUnauthorized } from "./lib/api";
 import { meQuery } from "./lib/queries";
+import { CustomersPage, parseCustomerListSearch } from "./routes/customers/index";
+import { NewCustomerPage } from "./routes/customers/new";
+import { CustomerProfilePage, parseProfileSearch } from "./routes/customers/profile";
 import { DashboardPage } from "./routes/dashboard";
 import { LoginPage } from "./routes/login";
 import { SettingsPage } from "./routes/settings";
@@ -57,11 +60,33 @@ const appRoute = createRoute({
 });
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
-// Peta (MapLibre ~1 MB) dimuat terpisah hanya saat dibuka
+// Peta (MapLibre ~1 MB) dimuat terpisah hanya saat dibuka. ?customer=<id> = fokus ke rumah pelanggan.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const mapRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/map",
+  validateSearch: (s: Record<string, unknown>): { customer?: string } =>
+    typeof s.customer === "string" && UUID_RE.test(s.customer) ? { customer: s.customer } : {},
   component: lazyRouteComponent(() => import("./routes/map"), "MapPage"),
+});
+const customersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/customers",
+  validateSearch: parseCustomerListSearch,
+  component: function CustomersRoute() {
+    return <CustomersPage search={customersRoute.useSearch()} />;
+  },
+});
+const newCustomerRoute = createRoute({ getParentRoute: () => appRoute, path: "/customers/new", component: NewCustomerPage });
+const customerRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/customers/$customerId",
+  validateSearch: parseProfileSearch,
+  component: function CustomerRoute() {
+    const { customerId } = customerRoute.useParams();
+    const { tab } = customerRoute.useSearch();
+    return <CustomerProfilePage customerId={customerId} tab={tab ?? "ringkasan"} />;
+  },
 });
 const topologyRoute = createRoute({ getParentRoute: () => appRoute, path: "/topology", component: TopologyPage });
 const areaRoute = createRoute({
@@ -78,7 +103,18 @@ const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/sett
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([dashboardRoute, mapRoute, topologyRoute, areaRoute, templatesRoute, staffRoute, settingsRoute]),
+  appRoute.addChildren([
+    dashboardRoute,
+    mapRoute,
+    topologyRoute,
+    areaRoute,
+    customersRoute,
+    newCustomerRoute,
+    customerRoute,
+    templatesRoute,
+    staffRoute,
+    settingsRoute,
+  ]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

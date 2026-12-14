@@ -1,12 +1,16 @@
-import { queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, errorMessage } from "./api";
 import type {
   AreaSummary,
   AreaTree,
+  CodePreview,
+  CustomerListResponse,
+  CustomerProfile,
   FeatureCollection,
   Me,
   MessageTemplate,
+  NearestOdp,
   Olt,
   Package,
   Settings,
@@ -46,6 +50,53 @@ export const templateVariablesQuery = queryOptions({
 });
 export const settingsQuery = queryOptions({ queryKey: ["settings"], queryFn: () => api<Settings>("/settings") });
 export const staffQuery = queryOptions({ queryKey: ["staff"], queryFn: () => api<StaffMember[]>("/staff") });
+
+/** Parameter daftar pelanggan (sama dengan query string GET /customers). */
+export interface CustomerListParams {
+  q?: string;
+  status?: string;
+  areaId?: string;
+  due?: "overdue" | "soon";
+  fasum?: "0" | "1";
+  sort?: "code" | "name" | "createdAt" | "nextDueDate" | "status";
+  dir?: "asc" | "desc";
+  page?: number;
+  pageSize?: number;
+}
+
+function toQueryString(params: Record<string, string | number | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
+  return qs.toString();
+}
+
+/** Semua data pelanggan memakai prefix ["customers"] supaya mudah disegarkan setelah mutasi. */
+export const customersQuery = (params: CustomerListParams) =>
+  queryOptions({
+    queryKey: ["customers", "list", params],
+    queryFn: () => api<CustomerListResponse>(`/customers?${toQueryString({ ...params })}`),
+    placeholderData: keepPreviousData,
+  });
+
+export const customerQuery = (id: string) =>
+  queryOptions({ queryKey: ["customers", "detail", id], queryFn: () => api<CustomerProfile>(`/customers/${id}`) });
+
+export const codePreviewQuery = (odpPortId: string) =>
+  queryOptions({
+    queryKey: ["customers", "code-preview", odpPortId],
+    queryFn: () => api<CodePreview>(`/customers/code-preview?odpPortId=${encodeURIComponent(odpPortId)}`),
+    staleTime: 0,
+  });
+
+export const nearestOdpsQuery = (lat: number, lng: number) =>
+  queryOptions({
+    queryKey: ["topology", "nearest", lat, lng],
+    queryFn: () => api<NearestOdp[]>(`/topology/odps/nearest?${toQueryString({ lat, lng, limit: 3 })}`),
+    staleTime: 60_000,
+  });
+
+/** Setelah data pelanggan berubah: daftar/profil + okupansi port (topologi & peta). */
+export const CUSTOMER_KEYS: QueryKey[] = [["customers"], ["topology"]];
 
 /**
  * Mutasi standar: toast sukses/gagal lalu segarkan query terkait.

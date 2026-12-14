@@ -9,6 +9,7 @@ import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { attachmentRoutes } from "./routes/attachments";
+import { customerRoutes, subscriptionRoutes } from "./routes/customers";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
 import { packageRoutes } from "./routes/packages";
@@ -47,6 +48,8 @@ const api = new Hono<AuthedEnv>()
   .route("/settings", settingsRoutes)
   .route("/packages", packageRoutes)
   .route("/topology", topologyRoutes)
+  .route("/customers", customerRoutes)
+  .route("/subscriptions", subscriptionRoutes)
   .route("/map", mapRoutes)
   .route("/message-templates", messageTemplateRoutes)
   .route("/attachments", attachmentRoutes);

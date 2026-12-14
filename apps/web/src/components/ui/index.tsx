@@ -42,6 +42,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
+/** Kelas tombol, juga untuk <Link> yang tampil seperti tombol (jangan menaruh <button> di dalam <a>). */
+export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "md", className?: string): string {
+  return cn(
+    "inline-flex items-center rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
+    BUTTON_VARIANTS[variant],
+    BUTTON_SIZES[size],
+    className,
+  );
+}
+
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = "primary", size = "md", loading, disabled, className, children, type = "button", ...props },
   ref,
@@ -51,12 +61,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       disabled={disabled || loading}
-      className={cn(
-        "inline-flex items-center rounded-md font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
-        BUTTON_VARIANTS[variant],
-        BUTTON_SIZES[size],
-        className,
-      )}
+      className={buttonClass(variant, size, className)}
       {...props}
     >
       {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
@@ -210,6 +215,54 @@ export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () =>
           Coba lagi
         </Button>
       )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tabs (tab aktif dikendalikan dari luar, mis. dari search param URL)
+// ---------------------------------------------------------------------------
+export interface TabItem<K extends string> {
+  key: K;
+  label: ReactNode;
+  badge?: ReactNode;
+}
+
+export function Tabs<K extends string>({
+  items,
+  value,
+  onChange,
+  className,
+}: {
+  items: readonly TabItem<K>[];
+  value: K;
+  onChange: (key: K) => void;
+  className?: string;
+}) {
+  return (
+    // Garis bawah memakai inset shadow (bukan border + -mb-px) agar wadah yang bisa digeser horizontal tidak memunculkan scrollbar vertikal
+    <div role="tablist" className={cn("flex gap-1 overflow-x-auto [scrollbar-width:thin] shadow-[inset_0_-1px_0_var(--color-slate-200)]", className)}>
+      {items.map((t) => {
+        const active = t.key === value;
+        return (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(t.key)}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors",
+              active ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800",
+            )}
+          >
+            {t.label}
+            {t.badge !== undefined && t.badge !== null && (
+              <span className="rounded-full bg-slate-100 px-1.5 text-[11px] font-semibold text-slate-600">{t.badge}</span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

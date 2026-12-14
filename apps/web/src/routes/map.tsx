@@ -3,6 +3,7 @@
  * garis RK→ODP→rumah, jalur kabel, dan pencarian ODP terdekat dengan port kosong.
  */
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
   GeoJSONSource,
   LngLatBounds,
@@ -11,18 +12,25 @@ import {
   NavigationControl,
   Popup,
   ScaleControl,
+  setWorkerUrl,
   type MapLayerMouseEvent,
   type StyleSpecification,
 } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import { Crosshair, Layers, LocateFixed, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Button, Card, Checkbox, Spinner } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
 import { mapFeaturesQuery } from "../lib/queries";
 import type { FeatureCollection, NearestOdp } from "../lib/types";
-import { cn, STATUS_META } from "../lib/utils";
+import { cn, formatDate, STATUS_META } from "../lib/utils";
+
+// MapLibre 6 memuat worker dari file terpisah di samping bundle-nya. Vite tidak ikut menyalin file itu,
+// sehingga tanpa baris ini semua layer GeoJSON (ODP, pelanggan, garis) gagal dirender ("Worker failed to load").
+setWorkerUrl(maplibreWorkerUrl);
 
 /** Tipe data GeoJSON yang diterima MapLibre (tanpa bergantung pada @types/geojson global). */
 type GeoJSONData = Exclude<Parameters<GeoJSONSource["setData"]>[0], string>;
@@ -67,9 +75,18 @@ function popupHtml(p: Record<string, unknown>): string {
   switch (p.kind) {
     case "customer": {
       const status = p.isFasum ? "fasum" : String(p.status);
-      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p><p class="mb-1">${esc(p.name)}</p>
-        ${row("Status", STATUS_META[status]?.label ?? status)}${row("Paket", p.packageName)}
-        ${row("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${row("Jatuh tempo", p.nextDueDate)}`;
+      // Identitas (ID, nama, paket, jatuh tempo) hanya dikirim server untuk role yang boleh membaca data pelanggan
+      const identity = p.code
+        ? `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p><p class="mb-1">${esc(p.name)}</p>`
+        : `<p class="mb-1 text-sm font-semibold">Rumah pelanggan</p>`;
+      const details = p.code
+        ? `${row("Paket", p.packageName)}${row("Jatuh tempo", typeof p.nextDueDate === "string" ? formatDate(p.nextDueDate) : null)}`
+        : "";
+      const link = p.code
+        ? `<a href="/customers/${esc(p.id)}" data-customer-id="${esc(p.id)}" class="mt-1.5 inline-block font-medium text-brand-700 hover:underline">Buka profil →</a>`
+        : "";
+      return `${identity}${row("Status", STATUS_META[status]?.label ?? status)}${details}
+        ${row("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${link}`;
     }
     case "odp":
       return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${row("Terpakai", `${p.usedCount}/${p.totalPorts}`)}${row("Port kosong", p.freeCount)}`;
@@ -153,6 +170,15 @@ function addNetworkLayers(map: MapLibreMap, data: FeatureCollection) {
   });
 }
 
+/** Popup pelanggan yang sedang difokuskan (dari tombol "Lihat di peta jaringan" di profil). */
+function focusCustomer(map: MapLibreMap, data: FeatureCollection, customerId: string): Popup | null {
+  const f = data.features.find((x) => x.properties.kind === "customer" && x.properties.id === customerId);
+  if (!f || f.geometry.type !== "Point") return null;
+  const center = f.geometry.coordinates as [number, number];
+  map.jumpTo({ center, zoom: 18 });
+  return new Popup({ maxWidth: "280px" }).setLngLat(center).setHTML(`<div class="space-y-0.5 text-xs">${popupHtml(f.properties)}</div>`).addTo(map);
+}
+
 function fitToData(map: MapLibreMap, data: FeatureCollection) {
   const bounds = new LngLatBounds();
   let n = 0;
@@ -171,6 +197,12 @@ export function MapPage() {
   const markerRef = useRef<Marker | null>(null);
   const pickModeRef = useRef(false);
   const features = useQuery(mapFeaturesQuery);
+  const { customer: focusId } = useSearch({ from: "/app/map" });
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  const focusPopupRef = useRef<Popup | null>(null);
+  /** Fokus yang belum dijalankan (dijalankan sekali setelah data peta termuat). */
+  const pendingFocusRef = useRef<string | undefined>(focusId);
   const [visible, setVisible] = useState<Record<LayerKey, boolean>>({
     areas: true,
     cables: true,
@@ -185,6 +217,7 @@ export function MapPage() {
   const [panelOpen, setPanelOpen] = useState(true);
 
   pickModeRef.current = pickMode;
+  navigateRef.current = navigate;
 
   // Buat peta sekali
   useEffect(() => {
@@ -199,6 +232,16 @@ export function MapPage() {
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
     mapRef.current = map;
+
+    // Link "Buka profil" di popup pelanggan: navigasi di dalam SPA (Ctrl/Cmd+klik tetap membuka tab baru)
+    const root = container.current;
+    const onLinkClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest<HTMLAnchorElement>("a[data-customer-id]");
+      if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      void navigateRef.current({ to: "/customers/$customerId", params: { customerId: a.dataset.customerId! } });
+    };
+    root.addEventListener("click", onLinkClick);
 
     const showPopup = (e: MapLayerMouseEvent) => {
       if (pickModeRef.current) return;
@@ -226,10 +269,16 @@ export function MapPage() {
     });
 
     return () => {
+      root.removeEventListener("click", onLinkClick);
       map.remove();
       mapRef.current = null;
     };
   }, []);
+
+  // ?customer= berubah saat peta sudah terbuka: fokus ulang
+  useEffect(() => {
+    pendingFocusRef.current = focusId;
+  }, [focusId]);
 
   // Isi / perbarui data
   useEffect(() => {
@@ -242,12 +291,22 @@ export function MapPage() {
         void src.setData(data as unknown as GeoJSONData);
       } else {
         addNetworkLayers(map, data);
-        fitToData(map, data);
+        if (!pendingFocusRef.current) fitToData(map, data);
+      }
+      const focus = pendingFocusRef.current;
+      if (focus) {
+        pendingFocusRef.current = undefined;
+        focusPopupRef.current?.remove();
+        focusPopupRef.current = focusCustomer(map, data, focus);
+        if (!focusPopupRef.current) {
+          fitToData(map, data);
+          toast.info("Pelanggan ini belum punya titik lokasi di peta");
+        }
       }
     };
     if (map.isStyleLoaded()) apply();
     else map.once("load", apply);
-  }, [features.data]);
+  }, [features.data, focusId]);
 
   // Tampil/sembunyikan layer
   useEffect(() => {
@@ -284,7 +343,9 @@ export function MapPage() {
 
   return (
     <div className="relative h-full min-h-[480px]">
-      <div ref={container} className="absolute inset-0" />
+      {/* Inline style: CSS MapLibre (.maplibregl-map { position: relative }) tidak ber-layer sehingga mengalahkan
+          utilitas Tailwind v4 "absolute"; tanpa ini tinggi peta 0 px dan kanvas tidak terlihat. */}
+      <div ref={container} style={{ position: "absolute", inset: 0 }} />
 
       <div className="absolute left-3 top-3 z-10 flex w-72 max-w-[calc(100%-4.5rem)] flex-col gap-2">
         <Card className="overflow-hidden">

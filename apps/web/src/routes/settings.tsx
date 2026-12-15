@@ -14,6 +14,7 @@ import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
 import { AlarmSettingsCard } from "./alarms/settings-card";
 import { HelpdeskSettingsCard } from "./tickets/settings-card";
+import { InboxSettingsCard } from "./inbox/settings-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
@@ -445,6 +446,7 @@ export function SettingsPage() {
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
           <HotspotSettingsCard key={JSON.stringify(settings.data.hotspot ?? null)} value={settings.data.hotspot} canEdit={canEdit} routers={routers.data ?? []} />
           <AlarmSettingsCard key={JSON.stringify(settings.data.alarms ?? null)} value={settings.data.alarms} canEdit={canEdit} />
+          <InboxSettingsCard key={JSON.stringify(settings.data.inbox ?? null)} value={settings.data.inbox} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />
         </div>

@@ -10,6 +10,7 @@ import {
   DEFAULT_CUSTOMER_ID_STRATEGY,
   DEFAULT_GENIEACS_SETTINGS,
   DEFAULT_HELPDESK_SETTINGS,
+  DEFAULT_INBOX_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_NOC_SETTINGS,
@@ -134,6 +135,12 @@ const SETTINGS: Record<string, unknown> = {
   genieacs: { ...DEFAULT_GENIEACS_SETTINGS },
   /** Alarm NOC: debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC (aktif bila poller NOC aktif). */
   alarms: { ...DEFAULT_ALARM_SETTINGS },
+  /** Kotak masuk WhatsApp: balasan otomatis MATI, retensi pesan 12 bulan. */
+  inbox: {
+    ...DEFAULT_INBOX_SETTINGS,
+    officeHours: { ...DEFAULT_INBOX_SETTINGS.officeHours, days: [...DEFAULT_INBOX_SETTINGS.officeHours.days] },
+    keywords: { bill: [...DEFAULT_INBOX_SETTINGS.keywords.bill], ticket: [...DEFAULT_INBOX_SETTINGS.keywords.ticket], menu: [...DEFAULT_INBOX_SETTINGS.keywords.menu] },
+  },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

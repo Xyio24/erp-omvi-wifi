@@ -36,6 +36,7 @@ import { TemplatesPage } from "./routes/templates";
 import { TicketDetailPage } from "./routes/tickets/detail";
 import { TicketsPage } from "./routes/tickets/index";
 import { parseTicketSearch } from "./routes/tickets/shared";
+import { InboxPage } from "./routes/inbox/index";
 import { AreaPage } from "./routes/topology/area";
 import { TopologyPage } from "./routes/topology/index";
 
@@ -234,6 +235,16 @@ const ticketRoute = createRoute({
     return <TicketDetailPage ticketId={ticketId} />;
   },
 });
+const inboxRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/inbox",
+  validateSearch: (s: Record<string, unknown>): { c?: string } => (typeof s.c === "string" && /^[0-9a-f-]{36}$/i.test(s.c) ? { c: s.c } : {}),
+  component: function InboxRoute() {
+    const { c } = inboxRoute.useSearch();
+    const navigate = inboxRoute.useNavigate();
+    return <InboxPage conversationId={c} onSelect={(id) => void navigate({ search: id ? { c: id } : {}, replace: true })} />;
+  },
+});
 const myTasksRoute = createRoute({ getParentRoute: () => appRoute, path: "/my-tasks", component: MyTasksPage });
 // Pesan WhatsApp dimuat terpisah saat dibuka
 const messagesRoute = createRoute({
@@ -362,6 +373,7 @@ const routeTree = rootRoute.addChildren([
     myTasksRoute,
     ticketsRoute,
     ticketRoute,
+    inboxRoute,
     messagesRoute,
     inventoryRoute,
     cashierRoute,

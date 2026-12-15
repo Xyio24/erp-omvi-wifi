@@ -6,17 +6,20 @@
  * tanda tangan, dengan tanda tangan salah, atau saat kunci belum diatur di server, ditolak.
  * Event yang dipakai: message.ack -> status baca/terima pesan di log (dicocokkan lewat
  * providerMessageId). Ack ERROR menandai pesan terkirim sebagai gagal; ack diterima/dibaca yang
- * datang sesudahnya mengembalikannya ke "terkirim". Event lain diterima (200) lalu diabaikan supaya WAHA tidak mengulang kirim.
+ * datang sesudahnya mengembalikannya ke "terkirim". message / message.any -> pesan masuk pelanggan ke Kotak
+ * Masuk WhatsApp (services/inbox.ts; pesan sendiri, grup, status, channel, dan pesan ganda diabaikan).
+ * Event lain diterima (200) lalu diabaikan supaya WAHA tidak mengulang kirim.
  */
 import { nextAck } from "@omvi/core";
 import { and, eq } from "@omvi/db";
 import { auditLogs, messageOutbox } from "@omvi/db/schema";
-import { parseWahaAck, parseWahaWebhook, verifyWahaWebhook, WAHA_ACK, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
+import { parseWahaAck, parseWahaIncomingMessage, parseWahaWebhook, verifyWahaWebhook, WAHA_ACK, WAHA_MESSAGE_EVENTS, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { db } from "../db";
 import { clientIp } from "../lib/audit";
 import { webhookHmacKey } from "../lib/whatsapp";
+import { ingestIncomingMessage } from "../services/inbox";
 import type { AppEnv } from "../types";
 
 /** Event WAHA yang dipakai kecil (ack, status sesi); batasi supaya tidak bisa dibanjiri badan besar. */
@@ -46,6 +49,12 @@ export const webhookRoutes = new Hono<AppEnv>().post(
 
     const session = process.env.WAHA_SESSION?.trim() || "default";
     if (event.session && event.session !== session) return c.json({ ok: true, ignored: "session" });
+    if ((WAHA_MESSAGE_EVENTS as readonly string[]).includes(event.event)) {
+      const incoming = parseWahaIncomingMessage(event.payload);
+      if (!incoming) return c.json({ error: "Payload pesan tidak valid" }, 400);
+      const result = await ingestIncomingMessage(incoming);
+      return c.json({ ok: true, inbox: result.status, ...(result.status === "ignored" ? { reason: result.reason } : {}) });
+    }
     if (event.event !== "message.ack") return c.json({ ok: true, ignored: event.event });
 
     const ack = parseWahaAck(event.payload);

@@ -17,6 +17,7 @@ import { cableRoutes } from "./routes/cables";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
 import { dashboardRoutes } from "./routes/dashboard";
 import { hotspotRoutes } from "./routes/hotspot";
+import { inboxRoutes } from "./routes/inbox";
 import { inventoryRoutes } from "./routes/inventory";
 import { financeRoutes } from "./routes/finance";
 import { leadRoutes } from "./routes/leads";
@@ -106,6 +107,7 @@ const api = new Hono<AuthedEnv>()
   .route("/dashboard", dashboardRoutes)
   .route("/reports", reportRoutes)
   .route("/tickets", ticketRoutes)
+  .route("/inbox", inboxRoutes)
   .route("/olt", oltRoutes)
   .route("/hotspot", hotspotRoutes)
   .route("/acs", acsRoutes);

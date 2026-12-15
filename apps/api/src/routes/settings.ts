@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -149,6 +149,35 @@ export const SETTING_SCHEMAS = {
   }),
   /** Voucher hotspot: router bawaan, URL login/DNS untuk kartu, izin jual sebelum tersinkron, komisi reseller. */
   hotspot: hotspotSettingsSchema,
+  /** Kotak masuk WhatsApp: balasan otomatis (bawaan mati), jam kerja, kata kunci, batas per pengirim, retensi. */
+  inbox: z.object({
+    autoReply: z.boolean(),
+    officeHours: z.object({
+      enabled: z.boolean(),
+      days: z.array(z.number().int().min(1).max(7)).max(7),
+      start: hhmm,
+      end: hhmm,
+    }),
+    keywords: z.object(
+      Object.fromEntries(
+        INBOX_INTENTS.map((intent) => [
+          intent,
+          z
+            .array(
+              z
+                .string()
+                .trim()
+                .max(INBOX_LIMITS.maxKeywordLength)
+                .refine((k) => /^[\p{L}\p{N}]+$/u.test(normalizeKeyword(k)) && !/\s/.test(k.trim()), "kata kunci: satu kata tanpa spasi"),
+            )
+            .min(1, "isi minimal satu kata kunci")
+            .max(INBOX_LIMITS.maxKeywordsPerIntent),
+        ]),
+      ) as Record<(typeof INBOX_INTENTS)[number], z.ZodArray<z.ZodString>>,
+    ),
+    perSenderLimitPerHour: z.number().int().min(INBOX_LIMITS.perSenderLimitPerHour[0]).max(INBOX_LIMITS.perSenderLimitPerHour[1]),
+    retentionMonths: z.number().int().min(INBOX_LIMITS.retentionMonths[0]).max(INBOX_LIMITS.retentionMonths[1]),
+  }).refine((s) => new Set(INBOX_INTENTS.flatMap((i) => s.keywords[i].map(normalizeKeyword))).size === INBOX_INTENTS.flatMap((i) => s.keywords[i]).length, "kata kunci tidak boleh dipakai dua aksi sekaligus"),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),

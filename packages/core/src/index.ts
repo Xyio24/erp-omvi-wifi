@@ -36,3 +36,4 @@ export * from "./olt";
 export * from "./reports";
 export * from "./hotspot";
 export * from "./acs";
+export * from "./inbox";

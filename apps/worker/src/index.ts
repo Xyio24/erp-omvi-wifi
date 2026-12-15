@@ -16,6 +16,7 @@
  *   mengaktifkannya di Pengaturan; tugas tulis dry-run sampai liveWrites dinyalakan.
  * - mesin alarm NOC (antrean "alarm-engine", tiap interval poll): korelasi root cause ONU -> ODP -> RK -> PON -> OLT, tiket
  *   otomatis dan notifikasi grup NOC; diam bila poller NOC nonaktif (docs/alarm-noc.md).
+ * - retensi Kotak Masuk WhatsApp (antrean "inbox-retention"): hapus pesan pelanggan yang lewat masa simpan, tiap malam 03:30 WIB.
  * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
  * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
@@ -37,6 +38,7 @@ import { createBillingJobsProcessor, describeBillingReports } from "./billing-jo
 import { createHeartbeat } from "./heartbeat";
 import { createHotspotActionProcessor, describeHotspotOutcome } from "./hotspot-actions";
 import { startHotspotActionRunner } from "./hotspot-queue";
+import { describeInboxRetention, startInboxRetentionRunner } from "./inbox-retention";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
 import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
@@ -192,6 +194,15 @@ const alarmRunner = await startAlarmEngineRunner({
   onError: (e) => console.error("[alarm] Siklus mesin alarm gagal:", e),
 });
 
+// Retensi Kotak Masuk WhatsApp: hapus pesan pelanggan yang lewat masa simpan (pengaturan inbox) tiap malam
+const inboxRetentionRunner = await startInboxRetentionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  onResult: (r) => console.log(describeInboxRetention(r)),
+  onError: (e) => console.error("[kotak-masuk] Job retensi gagal:", e),
+});
+
 heartbeat.beat();
 console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, voucher hotspot, dan antrean GenieACS aktif (${env.NODE_ENV})`);
 
@@ -203,7 +214,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close(), inboxRetentionRunner.close()]);
     nocValkey.disconnect();
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();

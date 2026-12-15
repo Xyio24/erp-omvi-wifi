@@ -147,6 +147,14 @@ export const SETTING_SCHEMAS = {
       })
       .refine((s) => s.urgent <= s.high && s.high <= s.normal && s.normal <= s.low, "jam SLA harus makin longgar: mendesak ≤ tinggi ≤ normal ≤ rendah"),
   }),
+  /** Portal pelanggan (/portal): nonaktif bawaan; nonaktif = /portal dan /api/portal/* menjawab 404. */
+  portal: z.object({
+    enabled: z.boolean().default(false),
+    /** Kirim OTP login lewat WhatsApp (tautan login dari staf tetap bisa dipakai). */
+    otpViaWhatsapp: z.boolean().default(true),
+    allowWifiChange: z.boolean().default(true),
+    allowTicket: z.boolean().default(true),
+  }),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),

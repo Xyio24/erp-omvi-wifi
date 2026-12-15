@@ -10,6 +10,7 @@ import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
+import { AlarmSettingsCard } from "./alarms/settings-card";
 import { HelpdeskSettingsCard } from "./tickets/settings-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
@@ -439,6 +440,7 @@ export function SettingsPage() {
             );
           })}
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
+          <AlarmSettingsCard key={JSON.stringify(settings.data.alarms ?? null)} value={settings.data.alarms} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />
         </div>

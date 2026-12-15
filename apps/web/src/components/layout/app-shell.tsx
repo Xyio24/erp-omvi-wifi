@@ -19,6 +19,7 @@ import {
   Network,
   PlugZap,
   RadioTower,
+  Siren,
   Server,
   Router as RouterIcon,
   Scale,
@@ -33,6 +34,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { logoutWarning, performLogout } from "../../pwa/logout";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
+import { AlarmNavBadge } from "../../routes/alarms/common";
 import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
@@ -89,6 +91,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/topology", label: "Topologi FTTH", icon: Network },
       { to: "/map", label: "Peta Jaringan", icon: MapIcon },
       { to: "/noc", label: "NOC", icon: RadioTower, visible: anyOf("admin", "noc") },
+      { to: "/noc/alarms", label: "Alarm NOC", icon: Siren, visible: anyOf("admin", "noc"), badge: <AlarmNavBadge /> },
       { to: "/noc/provisioning", label: "Provisioning ONU", icon: PlugZap, visible: anyOf("admin", "noc") },
       { to: "/network/routers", label: "Router MikroTik", icon: RouterIcon, visible: anyOf("admin", "noc") },
       { to: "/network/reconciliation", label: "Rekonsiliasi MikroTik", icon: Scale, visible: anyOf("admin", "noc") },

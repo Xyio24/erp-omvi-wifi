@@ -178,7 +178,7 @@ describe("GET /api/public/isolir", () => {
       expect(text, secret).not.toContain(secret);
     }
     const keys = Object.keys(JSON.parse(text)).sort();
-    expect(keys).toEqual(["company", "customer", "payment", "recognized", "services", "today", "whatsappUrl"]);
+    expect(keys).toEqual(["company", "customer", "onlinePayUrl", "payment", "recognized", "services", "today", "whatsappUrl"]);
   });
 
   it("pelanggan aktif & fasum ditampilkan dengan status masing-masing", async () => {
@@ -232,6 +232,8 @@ describe("GET /api/public/isolir", () => {
     const before = await j(get("/api/public/isolir", "198.51.100.7"));
     expect(before.payment).toEqual({ bankAccounts: [], ewallets: [], note: "" });
     expect(before.whatsappUrl).toBeNull();
+    // Portal & payment gateway bawaan mati: tidak ada tautan bayar online
+    expect(before.onlinePayUrl).toBeNull();
 
     const company = { ...(originalCompany as object), name: "OMVI Uji", adminWhatsapp: "0812-0000-0001" };
     expect((await owner("/api/settings/company", { method: "PUT", body: company })).status).toBe(200);

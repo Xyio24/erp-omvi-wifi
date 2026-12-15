@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input } from "../components/ui";
 import { fetchBill, type PublicBillingData } from "./client";
-import { BillCard, PaymentCard, PublicLayout, WhatsappButton } from "./components";
+import { BillCard, OnlinePayButton, PaymentCard, PublicLayout, WhatsappButton } from "./components";
 
 /** Cek tagihan tanpa login: ID pelanggan + 4 digit terakhir nomor HP. */
 export function CekTagihanPage() {
@@ -67,6 +67,7 @@ export function CekTagihanPage() {
           {data.services.map((s, i) => (
             <BillCard key={i} bill={s} customer={data.customer} />
           ))}
+          <OnlinePayButton url={data.onlinePayUrl} />
           <PaymentCard payment={data.payment} />
           <WhatsappButton url={data.whatsappUrl} />
         </>

@@ -2,7 +2,7 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Spinner } from "../components/ui";
 import { fetchIsolir, type PublicBillingData } from "./client";
-import { BillCard, PaymentCard, PublicLayout, WhatsappButton } from "./components";
+import { BillCard, OnlinePayButton, PaymentCard, PublicLayout, WhatsappButton } from "./components";
 
 /** Halaman tujuan pengalihan HTTP pelanggan yang diisolir (profil ISOLIR di MikroTik). */
 export function IsolirPage() {
@@ -48,6 +48,7 @@ export function IsolirPage() {
             </div>
           </section>
           {service && <BillCard bill={service} customer={data.customer} />}
+          <OnlinePayButton url={data.onlinePayUrl} />
           <PaymentCard payment={data.payment} />
           <WhatsappButton url={data.whatsappUrl} label={data.recognized ? "Konfirmasi pembayaran via WhatsApp" : "Hubungi admin via WhatsApp"} />
           {!data.recognized && (

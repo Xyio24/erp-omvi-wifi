@@ -14,6 +14,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   adminWhatsappLink,
   DEFAULT_PAYMENT_INSTRUCTIONS,
+  DEFAULT_PORTAL_SETTINGS,
   ISOLIR_SESSION_MAX_AGE_MS,
   maskCustomerName,
   normalizeCustomerCode,
@@ -35,6 +36,7 @@ import { logPublicFailure } from "../lib/public-log";
 import { rateLimit, rateLimitStore } from "../lib/rate-limit";
 import { clientIp, peerAddress } from "../lib/request-ip";
 import { v } from "../lib/validate";
+import { getGatewaySettingsPublic } from "../services/payment-gateway";
 import type { AppEnv } from "../types";
 import { getSettingOrDefault } from "./settings";
 
@@ -88,7 +90,19 @@ async function publicContext(customerCode: string | null) {
     company: { name: company.name, phone: company.phone || null },
     payment,
     whatsappUrl: adminWhatsappLink(company.adminWhatsapp, customerCode, company.name),
+    onlinePayUrl: await onlinePayUrl(),
   };
+}
+
+/**
+ * Tautan "Bayar online" (QRIS / virtual account): checkout yang sama dengan portal pelanggan, jadi hanya
+ * muncul bila portal aktif DAN payment gateway siap. Selain itu null: halaman cukup menampilkan cara bayar.
+ */
+async function onlinePayUrl(): Promise<string | null> {
+  const portal = await getSettingOrDefault("portal", DEFAULT_PORTAL_SETTINGS);
+  if (!portal.enabled) return null;
+  const gateway = await getGatewaySettingsPublic();
+  return gateway.enabled && gateway.channels.length > 0 ? "/portal" : null;
 }
 
 /** Pelanggan dari sesi PPPoE terbaru dengan IP ini (sampel poller), atau null. */

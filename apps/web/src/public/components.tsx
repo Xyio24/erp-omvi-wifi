@@ -1,5 +1,5 @@
 import { formatDateId, formatRupiah } from "@omvi/core/public";
-import { Check, Copy, MessageCircle, Wifi } from "lucide-react";
+import { Check, Copy, MessageCircle, QrCode, Wifi } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge } from "../components/ui";
 import type { PaymentInstructions, PublicBill, PublicBillingData } from "./client";
@@ -125,6 +125,19 @@ export function PaymentCard({ payment }: { payment: PaymentInstructions }) {
       )}
       {payment.note && <p className="mt-2 whitespace-pre-line rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">{payment.note}</p>}
     </section>
+  );
+}
+
+/** Tombol "Bayar online" (QRIS / VA) ke portal pelanggan; hanya tampil bila gateway & portal aktif. */
+export function OnlinePayButton({ url }: { url: string | null }) {
+  if (!url || !url.startsWith("/")) return null;
+  return (
+    <a
+      href={url}
+      className="flex h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
+    >
+      <QrCode className="size-5" aria-hidden /> Bayar online (QRIS / virtual account)
+    </a>
   );
 }
 

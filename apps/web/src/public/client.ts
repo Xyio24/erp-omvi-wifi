@@ -20,6 +20,8 @@ export interface PublicBillingData {
   company: { name: string; phone: string | null };
   payment: PaymentInstructions;
   whatsappUrl: string | null;
+  /** Tautan "Bayar online" (portal pelanggan) bila portal & payment gateway aktif; null = hanya cara bayar manual. */
+  onlinePayUrl: string | null;
   customer: { name: string; code: string } | null;
   services: PublicBill[];
   today: string;

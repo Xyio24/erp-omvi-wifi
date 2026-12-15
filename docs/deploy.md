@@ -362,6 +362,32 @@ Rate limit memakai Valkey (kunci berprefix `WORKER_QUEUE_PREFIX`, kedaluwarsa ot
 permintaan/menit untuk `/isolir`, 10 permintaan/5 menit per IP, 10 percobaan/jam per pasangan (ID pelanggan, IP) dan 30
 percobaan/jam per ID pelanggan dari semua IP (percobaan yang berhasil dikembalikan) untuk `/cek-tagihan`. Bila Valkey mati, batas jatuh ke memori proses.
 
+### 6.7 Permukaan publik gelombang 4: portal pelanggan & webhook pembayaran
+
+Selain `/isolir` dan `/cek-tagihan`, hanya path berikut yang terbuka tanpa login staf. Semuanya lewat rute
+yang sama: **Cloudflare → IP publik → NPM → Caddy di server ini** (Proxy Host domain ERP pada bagian 6.2,
+tanpa aturan tambahan di NPM).
+
+| Path | Isi | Perlindungan |
+|---|---|---|
+| `/portal`, `/portal/*` | Portal pelanggan (paket web kecil terpisah) | Mati bawaan (**Pengaturan → Portal pelanggan**); CSP ketat & `noindex` di Caddy |
+| `/api/portal/*` | API portal: OTP, tautan login sekali pakai, sesi pelanggan | 404 selama portal mati; cookie `__Host-omvi_portal` HttpOnly/Secure, cek Origin, batas laju per IP/ID |
+| `POST /api/webhooks/payments/:provider` | Notifikasi lunas payment gateway (simulator, Midtrans, Xendit) | Tanda tangan per provider (waktu-konstan), idempoten, badan maks 64 KB |
+| `POST /api/webhooks/waha` | Webhook WAHA (status kirim & pesan masuk Kotak Masuk) | HMAC SHA-512; WAHA memanggil `http://api:3100` di jaringan internal, tidak lewat NPM |
+
+- Tombol **Bayar online** di `/isolir`, `/cek-tagihan` dan Beranda portal hanya tampil bila portal **dan**
+  payment gateway aktif; semuanya memakai checkout yang sama (portal). Selama gateway mati, halaman hanya
+  menampilkan cara bayar dari **Pengaturan → Cara pembayaran**.
+- URL webhook yang didaftarkan di dashboard provider: `https://<domain-erp>/api/webhooks/payments/midtrans`
+  atau `.../xendit`. Jangan aktifkan cache Cloudflare untuk `/api/*`.
+- Listener isolir `:8082` tetap hanya melayani `/isolir`, `/cek-tagihan` dan `/api/public/*`; pelanggan yang
+  diisolir membuka portal lewat data seluler (domain ERP biasa).
+- **GenieACS NBI tidak pernah publik.** Hanya port CWMP (TR-069, untuk ONT) yang boleh dipublikasikan, dan
+  bawaannya terikat ke `127.0.0.1` (lihat bagian 7, profil `acs`).
+
+Panduan lengkap: [portal-pelanggan.md](portal-pelanggan.md), [payment-gateway.md](payment-gateway.md),
+[kotak-masuk-wa.md](kotak-masuk-wa.md).
+
 ### Akses dari LAN kantor (tanpa internet)
 
 Cara termudah: DNS lokal (router/Pi-hole) mengarahkan `erp.example.com` ke IP LAN **NPM**; staf di
@@ -470,7 +496,31 @@ Sejak gelombang 3 worker yang sama (tanpa service baru) juga menjalankan:
   `OMVI_ENCRYPTION_KEY` yang sama dengan API (kredensial OLT & password PPPoE baru terenkripsi).
   Langkah router pada rotasi tetap lewat `network-actions` (`sync_secret`), setelah ONU terverifikasi.
 
+Sejak gelombang 4 worker yang sama (tetap tanpa service baru) juga menjalankan:
+
+- **kunci sesi OLT lintas proses** di Valkey (`olt-lock.ts`, prefix `WORKER_QUEUE_PREFIX`) untuk semua jalur
+  sesi CLI OLT (provisioning, aksi ONU jarak jauh, rotasi PPPoE, ganti WiFi dari portal), dan **penyapu**
+  `olt_action_runs` yang macet tiap menit (aksi tulis macet digagalkan "hasil tidak pasti", tidak pernah dikirim ulang);
+- antrean `hotspot-actions`: kirim/tarik voucher hotspot dan baca pemakaian (job `hotspot-usage-tick` tiap 60 dtk),
+  dry-run sampai `mikrotik.dryRun` mati dan router live;
+- antrean `acs-actions` (GenieACS): sinkron perangkat berkala dan refresh/reboot/ganti WiFi; tidak ada permintaan
+  ke GenieACS sebelum dinyalakan di **Pengaturan → GenieACS**;
+- antrean `alarm-engine`: mesin alarm NOC tiap interval poll (kunci advisory Postgres), tiket otomatis dan pesan
+  ALARM_NOC / ALARM_NOC_PULIH; diam selama poller NOC mati. Membaca status perangkat dari Valkey dengan
+  prefix `NOC_KEY_PREFIX` (opsional, bawaan `noc`, harus sama dengan poller);
+- antrean `inbox-retention`: hapus pesan Kotak Masuk WA yang lewat masa simpan, tiap malam 03:30 WIB;
+- antrean `payment-gateway-jobs`: kedaluwarsa QR/VA tiap menit, cek status ke provider tiap 5 menit (hanya bila
+  kunci live tersimpan) dan rekonsiliasi harian 00:10 WIB.
+
 Semua antrean berbagi heartbeat dan berhenti rapi saat container dihentikan (`stop_grace_period` 30 dtk).
+
+### GenieACS (opsional, profil `acs`)
+
+GenieACS (TR-069) adalah satu-satunya service produksi tambahan gelombang 4 dan **mati bawaan**. Nyalakan hanya
+bila dipakai, lewat `COMPOSE_PROFILES=acs` (atau `acs,acs-ui` untuk UI GenieACS) di `.env.production`:
+container `genieacs` (cwmp, nbi, fs) dan `mongodb` di jaringan internal `acs`. Hanya CWMP yang dipublikasikan
+(bawaan `127.0.0.1`); NBI hanya dijangkau worker. Isi `GENIEACS_NBI_URL` dan `GENIEACS_JWT_SECRET` (profil
+`acs-ui`). Detail dan verifikasi lapangan: [genieacs.md](genieacs.md).
 
 ### Poller NOC
 

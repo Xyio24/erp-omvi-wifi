@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { canUseTickets, ticketPermissions } from "@omvi/core";
-import { AlertTriangle, Banknote, Boxes, ClipboardCheck, LifeBuoy, RadioTower, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
+import { AlertTriangle, Banknote, Boxes, ClipboardCheck, LifeBuoy, RadioTower, Siren, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import { Chart } from "../components/chart/chart";
@@ -17,8 +17,9 @@ import type { Dashboard, StaffRole } from "../lib/types";
 import { cn, formatNumber } from "../lib/utils";
 import { LowStockWidget } from "./inventory/low-stock-widget";
 import { pendingValidationCountQuery } from "./work-orders/validation-badge";
+import { alarmCountQuery } from "./alarms/api";
 
-function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" | "/tickets" | "/work-orders/validation" }) {
+function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" | "/noc/alarms" | "/tickets" | "/work-orders/validation" }) {
   const color = { slate: "text-slate-900", red: "text-red-700", green: "text-green-700", amber: "text-amber-700" }[tone];
   const body = (
     <CardContent className="flex items-start justify-between gap-3">
@@ -34,6 +35,24 @@ function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string;
 }
 
 const monthLabels = (d: Dashboard) => d.months.map(fmtMonth);
+
+/** Alarm akar aktif (mesin alarm NOC); sama dengan lencana menu Alarm. Hanya untuk peran yang melihat jaringan. */
+function AlarmStat() {
+  const q = useQuery(alarmCountQuery);
+  if (!q.data) return null;
+  const { open, unacked, bySeverity } = q.data;
+  const hot = bySeverity.critical + bySeverity.major > 0;
+  return (
+    <Stat
+      label="Alarm aktif"
+      value={formatNumber(open)}
+      hint={open > 0 ? `${formatNumber(unacked)} belum di-ack · ${formatNumber(bySeverity.critical)} kritis, ${formatNumber(bySeverity.major)} mayor` : "tidak ada alarm akar terbuka"}
+      icon={<Siren className="size-5" />}
+      tone={open === 0 ? "green" : hot ? "red" : "amber"}
+      to="/noc/alarms"
+    />
+  );
+}
 
 function growthOption(d: Dashboard) {
   const b = d.business!;
@@ -181,6 +200,7 @@ function Kpis({ d }: { d: Dashboard }) {
       )}
       {c && <Stat label="Saldo kas" value={fmtRupiah(c.totalBalance)} hint={`${c.accounts.length} akun aktif`} icon={<Wallet className="size-5" />} to="/finance" />}
       {n && <Stat label="ONU bermasalah" value={formatNumber(n.problemOnus)} hint="redaman di luar ambang" icon={<WifiOff className="size-5" />} tone={n.problemOnus > 0 ? "red" : "green"} to="/noc" />}
+      {n && <AlarmStat />}
       {n && <Stat label="Port ODP terpakai" value={`${formatNumber(n.odp.usedPorts)} / ${formatNumber(n.odp.totalPorts)}`} hint={`${n.odp.fillPercent}% dari ${formatNumber(n.odp.total)} ODP`} icon={<RadioTower className="size-5" />} />}
       {b && <Stat label="Stok menipis" value={formatNumber(b.lowStockCount)} hint="barang habis atau di bawah minimum" icon={<Boxes className="size-5" />} tone={b.lowStockCount > 0 ? "amber" : "slate"} to="/inventory" />}
     </div>

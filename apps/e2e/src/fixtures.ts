@@ -92,6 +92,21 @@ export async function buildFixtures(state: RunState): Promise<Fixtures> {
     body: { name: "Router Contoh E2E", host: "192.0.2.1", apiTls: false, role: "pppoe_server" },
   });
 
+  // --- Pengaturan perusahaan & cara bayar (data fiktif): dipakai pesan KONFIRMASI_BAYAR/ISOLIR dan halaman publik ---
+  await owner("/api/settings/company", {
+    method: "PUT",
+    body: {
+      name: "OMVI NET Contoh",
+      bankInfo: "- BANK CONTOH: 0000 0000 0000 a/n Contoh Uji",
+      phone: "021-0000-0000",
+      adminWhatsapp: "0812-0000-0001",
+    },
+  });
+  await owner("/api/settings/payment_instructions", {
+    method: "PUT",
+    body: { bankAccounts: [{ bank: "Bank Contoh", number: "0000 0000 0000", holder: "Contoh Uji" }], ewallets: [], note: "" },
+  });
+
   // --- Pelanggan fixture ---
   const customers: Record<string, CustomerFixture> = {};
   const cursor = { odp: 0, port: 0 };

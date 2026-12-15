@@ -45,6 +45,7 @@ const compose = parse(composeText, { merge: true }) as {
 };
 const services = compose.services;
 const APP_SERVICES = ["migrate", "api", "worker", "poller"];
+const ACS_SERVICES = ["mongodb", "genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"];
 
 /** KEY=nilai dari env file contoh; baris komentar "# KEY=..." dicatat sebagai terdokumentasi. */
 function parseEnvExample(text: string) {
@@ -74,13 +75,13 @@ describe("docker-compose.prod.yml", () => {
 
   it("berisi semua service yang dibutuhkan", () => {
     expect(Object.keys(services).sort()).toEqual(
-      ["api", "caddy", "cloudflared", "migrate", "poller", "postgres", "valkey", "waha", "worker"].sort(),
+      ["api", "caddy", "cloudflared", "migrate", "poller", "postgres", "valkey", "waha", "worker", ...ACS_SERVICES].sort(),
     );
   });
 
-  it("hanya caddy yang mempublikasikan port, default hanya di 127.0.0.1", () => {
+  it("hanya caddy (dan CWMP/UI GenieACS di profile acs) yang mempublikasikan port, default hanya di 127.0.0.1", () => {
     for (const [name, svc] of Object.entries(services)) {
-      if (name === "caddy") continue;
+      if (name === "caddy" || name === "genieacs-cwmp" || name === "genieacs-ui") continue;
       expect(svc.ports, name).toBeUndefined();
     }
     const ports = services.caddy!.ports!;
@@ -192,6 +193,65 @@ describe("docker-compose.prod.yml", () => {
     for (const name of ["postgres", "valkey", "migrate", "api", "worker", "poller", "caddy"]) {
       expect(services[name]!.profiles, name).toBeUndefined();
     }
+  });
+
+  it("GenieACS: semua service opsional di profile acs (UI di acs-ui), mati bawaan", () => {
+    for (const name of ["mongodb", "genieacs-cwmp", "genieacs-nbi", "genieacs-fs"]) expect(services[name]!.profiles, name).toEqual(["acs"]);
+    expect(services["genieacs-ui"]!.profiles).toEqual(["acs-ui"]);
+    expect(envExample.values.get("COMPOSE_PROFILES")).toBe("");
+  });
+
+  it("GenieACS: versi image dikunci (bukan latest) dan tidak ditarik dari registry bila dibangun lokal", () => {
+    const mongo = services.mongodb!.image!;
+    expect(mongo).toMatch(/^\$\{MONGO_IMAGE:-mongo:\d+\.\d+\.\d+\}$/);
+    const acsImage = services["genieacs-cwmp"]!.image!;
+    expect(acsImage).toMatch(/^omvi\/genieacs:\$\{GENIEACS_VERSION:-\d+\.\d+\.\d+\}$/);
+    for (const name of ["genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) {
+      expect(services[name]!.image, name).toBe(acsImage);
+      expect(services[name]!.pull_policy, name).toBe("never");
+    }
+    const dockerfile = read("infra/docker/genieacs.Dockerfile");
+    expect(dockerfile).toMatch(/^ARG GENIEACS_VERSION=\d+\.\d+\.\d+$/m);
+    expect(dockerfile).not.toMatch(/genieacs@latest/);
+    expect(composeText).not.toMatch(/mongo:latest|genieacs:latest/);
+  });
+
+  it("GenieACS: hanya CWMP (untuk ONT) dan UI (loopback) yang dipublikasikan; NBI/FS/MongoDB tidak pernah", () => {
+    expect(services["genieacs-cwmp"]!.ports).toEqual(["${ACS_CWMP_BIND:-127.0.0.1}:${ACS_CWMP_PORT:-7547}:7547"]);
+    expect(services["genieacs-ui"]!.ports).toEqual(["127.0.0.1:${GENIEACS_UI_PORT:-3300}:3000"]);
+    for (const name of ["genieacs-nbi", "genieacs-fs", "mongodb"]) expect(services[name]!.ports, name).toBeUndefined();
+    // Tidak ada pemetaan 7557/7567/27017 ke host di mana pun
+    expect(composeText).not.toMatch(/:(7557|7567|27017)"/);
+    expect(envExample.values.get("ACS_CWMP_BIND") ?? "127.0.0.1").not.toMatch(/0\.0\.0\.0/);
+  });
+
+  it("GenieACS: MongoDB hanya di jaringan internal; NBI hanya dijangkau worker (jaringan acs)", () => {
+    expect(services.mongodb!.networks).toEqual(["data"]);
+    for (const name of ["genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) expect(services[name]!.networks, name).toEqual(["data", "acs"]);
+    expect(services.worker!.networks).toContain("acs");
+    for (const name of ["api", "caddy", "poller", "waha"]) expect(services[name]!.networks ?? ["edge"], name).not.toContain("acs");
+    expect(compose.networks.acs?.internal).not.toBe(true); // port CWMP harus bisa dipublikasikan
+  });
+
+  it("GenieACS: container read-only tanpa capability; rahasia JWT hanya dari env file", () => {
+    for (const name of ["genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) {
+      expect(services[name]!.read_only, name).toBe(true);
+      expect(services[name]!.cap_drop, name).toEqual(["ALL"]);
+    }
+    expect(services["genieacs-cwmp"]!.environment?.GENIEACS_UI_JWT_SECRET).toBe("${GENIEACS_JWT_SECRET:-}");
+    expect(envExample.values.get("GENIEACS_JWT_SECRET")).toBe("");
+    // Container app tidak menerima rahasia GenieACS
+    for (const name of APP_SERVICES) expect(services[name]!.environment?.GENIEACS_UI_JWT_SECRET, name).toBeUndefined();
+  });
+
+  it("GenieACS: worker mendapat saran alamat NBI internal; variabel dikenal skema env API", () => {
+    expect(services.worker!.environment?.GENIEACS_NBI_URL).toBe("${GENIEACS_NBI_URL:-http://genieacs-nbi:7557}");
+    expect(Object.keys(EnvSchema.shape)).toContain("GENIEACS_NBI_URL");
+    expect(envExample.documented.has("GENIEACS_NBI_URL")).toBe(true);
+    expect(parseEnvExample(read(".env.example")).documented.has("GENIEACS_NBI_URL")).toBe(true);
+    // Alamat NBI publik ditolak skema env
+    expect(EnvSchema.shape.GENIEACS_NBI_URL.safeParse("http://8.8.8.8:7557").success).toBe(false);
+    expect(EnvSchema.shape.GENIEACS_NBI_URL.safeParse("http://genieacs-nbi:7557").success).toBe(true);
   });
 
   it("postgres & valkey hanya di jaringan internal tanpa akses internet", () => {

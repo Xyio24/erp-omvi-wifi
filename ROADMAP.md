@@ -256,7 +256,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [ ] Helpdesk lanjutan (tiket dari pelanggan via portal/WA)
 - [ ] Portal pelanggan
 - [ ] Payment gateway QRIS / virtual account
-- [ ] GenieACS (TR-069) untuk ONT multi-merk
+- [x] GenieACS (TR-069) untuk ONT multi-merk (opsional, mati & hanya-baca bawaan; tugas tulis dry-run sampai liveWrites; panduan docs/genieacs.md)
 - [ ] Voucher hotspot
 
 ## Deploy & operasional

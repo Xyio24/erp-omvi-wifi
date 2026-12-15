@@ -59,7 +59,6 @@ export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
 
 /** Status yang masih berjalan (dihitung SLA, tampil sebagai "tiket terbuka"). */
 export const TICKET_ACTIVE_STATUSES: readonly TicketStatus[] = ["open", "in_progress", "waiting_customer"];
-export const TICKET_DONE_STATUSES: readonly TicketStatus[] = ["resolved", "closed"];
 
 export function isTicketActive(s: TicketStatus): boolean {
   return TICKET_ACTIVE_STATUSES.includes(s);

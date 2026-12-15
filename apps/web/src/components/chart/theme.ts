@@ -29,14 +29,12 @@ export const SERIES_ORDER = [
 ];
 
 const NUMBER = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
-const COMPACT = new Intl.NumberFormat("id-ID", { notation: "compact", maximumFractionDigits: 1 });
 const MONTH = new Intl.DateTimeFormat("id-ID", { month: "short", year: "2-digit", timeZone: "UTC" });
 const TIME = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: BUSINESS_TIMEZONE, hour12: false });
 const DAY_TIME = new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", timeZone: BUSINESS_TIMEZONE, hour12: false });
 const TIME_SEC = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: BUSINESS_TIMEZONE, hour12: false });
 
 export const fmtNumber = (n: number) => NUMBER.format(n);
-export const fmtCompact = (n: number) => COMPACT.format(n);
 export const fmtRupiah = (n: number) => `Rp ${NUMBER.format(n)}`;
 /** Rupiah ringkas untuk sumbu: "Rp 1,5 jt". */
 export function fmtRupiahShort(n: number): string {

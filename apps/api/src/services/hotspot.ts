@@ -14,7 +14,6 @@ import {
   generateVoucherCodes,
   groupVoucherCode,
   HOTSPOT_ACTION_LABELS,
-  hotspotSettingsSchema,
   MAX_VOUCHERS_PER_SALE,
   normalizeVoucherCode,
   planVoucherSale,
@@ -65,11 +64,6 @@ export const hashCode = (code: string) => voucherCodeHash(env.OMVI_ENCRYPTION_KE
 
 export async function hotspotSettings(): Promise<HotspotSettings> {
   return getSettingOrDefault("hotspot", { ...DEFAULT_HOTSPOT_SETTINGS });
-}
-
-/** Pengaturan hotspot tanpa melempar; dipakai pencetakan. */
-export function safeHotspotSettings(value: unknown): HotspotSettings {
-  return hotspotSettingsSchema.safeParse(value).data ?? { ...DEFAULT_HOTSPOT_SETTINGS };
 }
 
 // ---------------------------------------------------------------------------

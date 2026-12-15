@@ -3,7 +3,7 @@
 Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
 [riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
 
-**Terakhir diperbarui:** 14 Desember 2026
+**Terakhir diperbarui:** 15 Desember 2026
 
 Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
@@ -13,13 +13,13 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 |---|---|---|---|
 | 0 | Fondasi | ██████████ 100% | 8/8 ✅ |
 | 1 | Topologi & peta | ██████████ 100% | 8/8 ✅ |
-| 2 | Operasional PSB | ███████░░░ 72% | 8/11 🔄 |
-| 3 | Billing & isolir (cutover dari spreadsheet) | ███████░░░ 70% | 7/10 |
-| 4 | Inventaris & aset ONT | ████████░░ 80% | 4/5 |
-| 5 | NOC (MikroTik, OLT ZTE, ONT) | ████░░░░░░ 37% | 3/8 |
-| 6 | Fitur lanjutan | ░░░░░░░░░░ 0% | 0/5 |
+| 2 | Operasional PSB | ██████████ 100% | 11/11 ✅ |
+| 3 | Billing & isolir (cutover dari spreadsheet) | █████████░ 90% | 9/10 🔄 |
+| 4 | Inventaris & aset ONT | ██████████ 100% | 5/5 ✅ |
+| 5 | NOC (MikroTik, OLT ZTE, ONT) | ████████░░ 77% | 7/9 |
+| 6 | Fitur lanjutan | ██░░░░░░░░ 16% | 1/6 |
 | – | Deploy & operasional | ███░░░░░░░ 28% | 2/7 |
-| | **Total** | ██████░░░░ **64%** | **40/62** |
+| | **Total** | ████████░░ **79%** | **51/64** |
 
 ## Sedang dikerjakan
 
@@ -34,13 +34,17 @@ skrip migrasi pelanggan (dry-run).
 (dry-run), keuangan, inventaris & aset ONT, poller NOC, editor peta, hak akses sesuai keputusan owner,
 konfigurasi deploy on-prem, skrip migrasi pembayaran/kas/stok (dry-run). Rinciannya di [Log progres](#log-progres).
 
-🔄 **Gelombang 3** (berikutnya):
-- PWA teknisi: submit WO dari HP, mode offline
-- Validasi super admin + aktivasi otomatis (pelanggan aktif, pembayaran pertama, potong stok, secret PPPoE, fee)
-- Job harian isolir & reminder + halaman isolir
-- Helpdesk / tiket
-- Provisioning ONU + remote ONU/PPPoE
-- Dashboard NOC & dashboard bisnis
+✅ **Gelombang 3 selesai**: PWA teknisi (offline, antrean kirim), validasi super admin + aktivasi otomatis,
+job isolir & reminder, halaman isolir pelanggan, helpdesk/tiket dasar, provisioning & remote ONU (dry-run),
+dashboard bisnis & NOC dengan grafik traffic live, skrip migrasi lead & WO terbuka (dry-run).
+
+🔄 **Gelombang 4** (berikutnya):
+- Alarm + korelasi root cause (ONU → ODP → RK → PON → OLT) dengan tiket otomatis & notifikasi grup WhatsApp NOC
+- Portal pelanggan
+- Payment gateway QRIS / virtual account
+- Voucher hotspot
+- GenieACS (TR-069)
+- Laporan lanjutan
 
 ## Butuh keputusan Anda
 
@@ -83,6 +87,42 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 67 | Teknisi boleh menggambar/mengubah jalur kabel? | Hanya admin & NOC; peran lain hanya membaca |
 | 68 | Penautan baris fee/kasbon di buku kas ke pegawai: kasus mana yang dipakai (di data asli tidak ada nama yang cocok persis)? | Hanya kecocokan yakin (persis/salah ketik ringan); selebihnya label teks |
 | 69 | Password superadmin ONT hasil migrasi dirotasi setelah migrasi atau dipakai apa adanya? | Disimpan apa adanya (terenkripsi); tanpa rotasi otomatis |
+| 71 | Jalankan migrasi lead & work order terbuka (`--apply`) ke database `omvi`? Export saat ini hanya 2 lead dan 0 WO terbuka | Baru dry-run, belum disimpan |
+| 72 | Aktifkan mode live OLT (provisioning & remote ONU ke OLT asli)? | Dry-run global menyala; live per OLT dinyalakan owner setelah uji dengan satu ONU |
+| 73 | Admin boleh ikut memvalidasi WO secara default? | Hanya super admin (owner selalu boleh); admin dicentang manual di Pengaturan > Work Order |
+| 74 | Perlu field Tanggal pemasangan di form PWA teknisi? | Hanya di schema & panel validator; tanpa isian dipakai tanggal validasi (WIB) |
+| 75 | Pembayaran pertama PSB dengan tanggal pasang lampau dicatat bertanggal pasang (12:00 WIB), jatuh tempo = tanggal pasang + siklus. Setuju? | Ya, dibackdate ke tanggal pasang |
+| 76 | Cabut layanan dengan SN ONT berbeda dari yang terpasang: perlu blokir validasi? | Tidak diblokir; ditandai "Perlu ditinjau" di timeline |
+| 77 | Foto WO yang ditautkan ke pelanggan/layanan/RK/ODP disalin sebagai berkas baru. Cukup? | Disalin; berkas asli di WO tetap utuh |
+| 78 | Pesan AKTIVASI dibuat saat validasi walau kirim otomatis WhatsApp mati? | Ya, status held, dikirim manual lewat wa.me/salin |
+| 79 | Draf, foto lokal & kiriman tertunda di HP dihapus otomatis setelah beberapa hari? | Tidak; hanya manual (menu Antrean) atau saat keluar akun |
+| 80 | Teknisi memakai iPhone? Safari tanpa Background Sync & pemindai barcode | SN diketik manual, antrean terkirim saat aplikasi dibuka; Android Chrome fitur penuh |
+| 81 | Teknisi perlu bisa menarik kiriman sebelum divalidasi? | Tidak; hanya admin yang mengembalikan WO untuk revisi |
+| 82 | Job isolir langsung jalan setelah mode diubah ke Otomatis? | Mode tetap Manual; job hanya menghitung kandidat, isolir lewat tombol di menu Penagihan |
+| 83 | Reminder offset selain H-2/H-1 perlu template generik baru? | Offset 2+ pakai REMINDER_H2, offset 1 dan 0 pakai REMINDER_H1 |
+| 84 | Tagihan tertunggak (laporan umur isolir, halaman isolir, dashboard) dihitung satu periode harga paket per layanan, bukan akumulasi bulan menunggak. Sesuai? | Satu periode per layanan (prabayar bergulir) |
+| 85 | Pesan reminder & ISOLIR dari job berstatus held saat WhatsApp otomatis mati. Cukup? | Held dengan alasan "kirim otomatis mati", tetap bisa dikirim manual |
+| 86 | Rentang IP PPPoE pelanggan & IP LAN ERP untuk listener isolir (`PUBLIC_ISOLIR_TRUSTED_NETS`, `ISOLIR_ALLOWED_NETS`, `ISOLIR_BIND`) belum diisi; mohon isi saat deploy | Kosong: halaman isolir generik, listener :8082 hanya dari 127.0.0.1 |
+| 87 | Rekening bank & e-wallet mana yang tampil di halaman publik? | Kosong; pelanggan diminta menghubungi admin sampai diisi di Pengaturan > Cara pembayaran |
+| 88 | Cek tagihan (ID pelanggan + 4 digit akhir HP) boleh dibuka dari domain publik lewat Cloudflare/NPM? | Boleh, batas laju ketat per IP & per ID; bisa dimatikan di NPM dengan memblokir `/cek-tagihan` dan `/api/public` |
+| 89 | Komentar "untuk pelanggan" di tiket perlu tombol kirim manual (wa.me/salin)? | Hanya ditandai; pesan ke pelanggan hanya TIKET_DIBUAT & TIKET_SELESAI |
+| 90 | Kasir boleh membuat WO gangguan dari tiket? | Tidak (403); admin, NOC, super admin, owner boleh |
+| 91 | SLA tiket berhenti saat status Menunggu pelanggan? | Tidak berhenti; berjalan 24 jam sejak dibuat/dibuka lagi |
+| 92 | Teknisi boleh berkomentar/melampirkan pada tiket yang tertaut ke WO miliknya? | Hanya membaca; catatan lapangan lewat hasil kerja WO |
+| 93 | Pesan TIKET_DIBUAT/TIKET_SELESAI aktif secara bawaan di form tiket? | Aktif bawaan, tetap manual selama kirim otomatis mati; bisa dimatikan per tiket |
+| 94 | Sintaks CLI ZTE untuk ganti WiFi, reboot ONU & `show onu running config` perlu diverifikasi di OLT C320 asli. Kapan boleh tes di 1 ONU uji? | Dry-run saja; live OFF di semua OLT sampai owner mengetes |
+| 95 | Mode live butuh dua pengaturan global dimatikan (`zte.dryRun`, `provisioning.dryRun`) plus saklar per OLT. Cukup satu global? | Tetap dua global + satu per OLT, semua dry-run |
+| 96 | Rotasi password PPPoE nyata hanya jalan bila OLT & router sama-sama live; selain itu disimulasikan. Setuju? | Ya; tidak pernah mengubah ONU saja atau router saja |
+| 97 | Tombol "Buat ulang password" lama di profil pelanggan dihapus atau digabung dengan rotasi baru? | Dibiarkan berdampingan |
+| 98 | Setelah provisioning, aset ONU (`onu_devices`) dihubungkan otomatis ke layanan? | Tidak; diisi manual lewat inventaris |
+| 99 | Redaman dari OLT mengisi WO stage2 hanya bila teknisi belum mengisi. Sesuai? | Ya; angka teknisi diutamakan, redaman OLT tetap disimpan |
+| 100 | Kasir boleh melihat laba kas & saldo kas di dashboard? | Tidak; kasir hanya pendapatan, MRR, tunggakan |
+| 101 | NOC boleh melihat nominal uang (MRR, tunggakan) di dashboard? | Tidak; hanya hitungan pelanggan & jaringan |
+| 102 | Baseline redaman ONU memakai pengukuran instalasi tertua (install, teknisi, migrasi). Data migrasi sebaiknya tidak dipakai? | Tetap dipakai sebagai cadangan terakhir |
+| 103 | Batas grafik live (3 per pengguna, 30 total, 5 menit) perlu bisa diatur di Pengaturan? | Tetap konstanta di kode |
+| 104 | Status lead hasil migrasi tanpa kecocokan: Dijadwalkan bila tanggal request belum lewat, selain itu Baru. Sesuai? | Pakai aturan tanggal request |
+| 105 | Lead yang cocok dengan pelanggan hasil migrasi otomatis "Jadi pelanggan" hanya untuk kecocokan yakin. Sesuai? | Ya; yang meragukan tidak ditautkan, hanya peringatan di laporan |
+| 106 | WO RK/ODP terbuka hasil migrasi berstatus Ditugaskan tanpa dispatch WhatsApp. Perlu dispatch otomatis? | Tidak; dikirim manual dari menu Work Order |
 
 ### Sudah diputuskan
 
@@ -163,29 +203,29 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Pilih koordinat langsung di peta pada form RK/ODP
 - [x] Gambar & edit jalur kabel di peta
 
-## Fase 2: Operasional PSB 🔄
+## Fase 2: Operasional PSB ✅
 
 - [x] Menu Template Pesan WhatsApp (edit, pratinjau, kembalikan ke bawaan)
 - [x] Lead & sales: form AE, pipeline, cek coverage otomatis
 - [x] Data pelanggan & profil 360° (layanan, lokasi topologi, perangkat, tagihan)
 - [x] Upload foto & lampiran (penyimpanan lokal aman)
 - [x] Work order RK/ODP/PSB/gangguan dengan riwayat lengkap (tidak pernah dihapus)
-- [ ] PWA teknisi: foto, GPS, redaman, material, SN ONT dari HP
-- [ ] Validasi super admin dengan checklist kelengkapan
+- [x] PWA teknisi: foto, GPS, redaman, material, SN ONT dari HP
+- [x] Validasi super admin dengan checklist kelengkapan
 - [x] Kirim WhatsApp: otomatis via WAHA (antrean, rate-limit) & manual (wa.me)
 - [x] Skrip migrasi pelanggan & ONU (dry-run siap, apply menunggu persetujuan)
-- [ ] Migrasi work order terbuka
+- [x] Migrasi lead & work order terbuka: skrip siap (dry-run), apply menunggu persetujuan
 - [x] Hak akses sesuai keputusan owner, password PPPoE unik buatan sistem
 
-## Fase 3: Billing & isolir (titik cutover dari spreadsheet)
+## Fase 3: Billing & isolir (titik cutover dari spreadsheet) 🔄
 
 - [x] Aturan jatuh tempo, status & masa isolir (`packages/core`, teruji)
 - [x] Kasir: pembayaran, nominal & jatuh tempo otomatis, kuitansi
 - [x] Driver MikroTik (RouterOS API) + simulator
 - [x] Integrasi MikroTik ke aplikasi: secret PPPoE, isolir & buka isolir (dry-run bawaan; live menunggu persetujuan owner)
 - [x] Mode isolir manual/otomatis + tunda isolir per pelanggan
-- [ ] Job harian isolir & reminder H-n
-- [ ] Halaman isolir untuk pelanggan
+- [x] Job harian isolir & reminder H-n
+- [x] Halaman isolir untuk pelanggan
 - [x] Buku kas per akun, fee PSB/AE, cashback, kasbon
 - [x] Migrasi LOG Payment & buku kas: skrip siap (dry-run), apply menunggu persetujuan
 - [ ] Parallel run 1 siklus tagihan, lalu cutover dari spreadsheet
@@ -194,7 +234,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 
 - [x] Master barang, stok masuk/keluar
 - [x] Aset ONT: kode PREFIX-NNN, QC, kredensial superadmin terenkripsi
-- [ ] Potong stok otomatis dari work order
+- [x] Potong stok otomatis dari work order
 - [x] RAB → pembelian → stok masuk, peringatan stok menipis
 - [x] Migrasi STOCK BARANG: skrip siap (dry-run), apply menunggu persetujuan
 
@@ -203,15 +243,17 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Driver OLT ZTE C320/C300 (template, sesi CLI, parser, simulator)
 - [x] Poller SNMP ZTE C320/C300: status ONU & redaman PON (perangkat lunak siap; verifikasi OID oleh NOC menunggu)
 - [x] Pengumpulan traffic pelanggan dari MikroTik
-- [ ] Grafik traffic live
+- [x] Grafik traffic live
 - [ ] Alarm dengan korelasi root cause (ONU → ODP → RK → PON → OLT)
 - [ ] Tiket otomatis & notifikasi grup WhatsApp NOC
-- [ ] Provisioning ONU (pratinjau → eksekusi, default dry-run)
-- [ ] Remote ONU (reboot, ganti SSID/password WiFi) & PPPoE
+- [x] Dashboard bisnis & NOC dengan grafik
+- [x] Provisioning ONU (pratinjau → eksekusi, default dry-run; live di OLT asli menunggu owner)
+- [x] Remote ONU (reboot, ganti SSID/password WiFi) & PPPoE (default dry-run; live menunggu owner)
 
 ## Fase 6: Fitur lanjutan
 
-- [ ] Helpdesk / tiket gangguan penuh
+- [x] Helpdesk / tiket dasar (SLA, WO gangguan)
+- [ ] Helpdesk lanjutan (tiket dari pelanggan via portal/WA)
 - [ ] Portal pelanggan
 - [ ] Payment gateway QRIS / virtual account
 - [ ] GenieACS (TR-069) untuk ONT multi-merk
@@ -260,3 +302,12 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 Des 2026 | Gelombang 2 — Skrip migrasi pembayaran, buku kas & stok (dry-run; apply menunggu persetujuan) |
 | 14 Des 2026 | Gelombang 2 — Review & perbaikan, semua tes lulus (core 293, api 497, mikrotik 196, zte 102, worker 48, poller 30, migrasi 164) |
 | 14 Des 2026 | Migrasi ulang pelanggan (`--apply --update`) ke database lokal: 3 WO pasang baru menjadi aktif sejak tanggal PSB; kini 24 layanan aktif (2 FASUM), 0 error |
+| 15 Des 2026 | Gelombang 3 — PWA teknisi: submit hasil WO dari HP (foto, GPS, redaman, material, SN ONT), draf & antrean kirim offline, data lokal terikat ke pemilik akun |
+| 15 Des 2026 | Gelombang 3 — Validasi super admin dengan checklist kelengkapan: aktivasi otomatis (pelanggan aktif, pembayaran pertama, secret PPPoE, fee, pesan AKTIVASI) dan potong stok dari WO |
+| 15 Des 2026 | Gelombang 3 — Job harian isolir & reminder H-n (mode isolir tetap manual; kandidat dihitung, pesan held) |
+| 15 Des 2026 | Gelombang 3 — Halaman isolir untuk pelanggan (listener khusus, Cek tagihan publik dengan batas laju) |
+| 15 Des 2026 | Gelombang 3 — Helpdesk: tiket dengan SLA, komentar, lampiran, WO gangguan, pesan TIKET_DIBUAT/TIKET_SELESAI |
+| 15 Des 2026 | Gelombang 3 — Provisioning ONU & remote ONU (reboot, WiFi) + rotasi password PPPoE (ONU lalu router); default dry-run, live per OLT |
+| 15 Des 2026 | Gelombang 3 — Dashboard bisnis & NOC dengan grafik, grafik traffic live |
+| 15 Des 2026 | Gelombang 3 — Skrip migrasi lead & work order terbuka (dry-run; apply menunggu persetujuan) |
+| 15 Des 2026 | Gelombang 3 — Review & perbaikan 14 temuan; semua tes lulus (api 678+, core 382, web 102, worker 110, zte 117, migrasi 200) |

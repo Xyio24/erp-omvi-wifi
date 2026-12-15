@@ -10,7 +10,7 @@ work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik
 Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
 ketika pelanggan bertambah.
 
-> Status: **dalam pengembangan aktif** (Fase 2, gelombang 3 berikutnya). Lihat [Roadmap](#roadmap).
+> Status: **dalam pengembangan aktif** (gelombang 3 selesai, gelombang 4 berikutnya). Lihat [Roadmap](#roadmap).
 
 ## Fitur
 
@@ -55,12 +55,24 @@ ketika pelanggan bertambah.
   nonaktif bawaan, OID menunggu verifikasi NOC.
 - **Editor peta**: pilih koordinat langsung di peta pada form RK/ODP, gambar & edit jalur kabel.
 - **Driver OLT ZTE C320/C300** (provisioning ONU, parser CLI, peta OID SNMP): default dry-run,
-  dites ke simulator, belum terhubung ke menu.
+  dites ke simulator.
+- **PWA teknisi**: kirim hasil WO dari HP (foto, GPS, redaman, material, SN ONT) dengan draf dan antrean
+  kirim offline; data lokal terikat ke akun pemilik.
+- **Validasi super admin**: checklist kelengkapan, lalu aktivasi otomatis (pelanggan aktif, pembayaran
+  pertama, secret PPPoE, fee, pesan AKTIVASI) dan potong stok dari WO.
+- **Job harian isolir & reminder H-n**: mode isolir tetap manual; job menghitung kandidat dan membuat
+  pesan reminder (held selama kirim otomatis mati).
+- **Halaman isolir pelanggan** (listener khusus) dan **Cek tagihan** publik dengan batas laju.
+- **Helpdesk**: tiket dengan SLA, komentar, lampiran, dan pembuatan WO gangguan.
+- **Provisioning & remote ONU**: pratinjau lalu eksekusi, reboot, ganti WiFi, rotasi password PPPoE
+  (ONU lalu router). Dry-run bawaan; live per OLT hanya oleh owner.
+- **Dashboard bisnis & NOC** dengan grafik, termasuk grafik traffic live.
+- **Migrasi lead & WO terbuka** (`migrate:sheets leads` / `work-orders`, dry-run; apply menunggu izin).
 - **Siap deploy on-prem**: image Docker, compose produksi, Nginx Proxy Manager, hardening server,
   backup harian ke NAS + uji restore, notifikasi reboot ke NOC ([panduan](docs/deploy.md)).
 
-**Direncanakan**: PWA teknisi, validasi super admin & aktivasi otomatis, job isolir & reminder,
-helpdesk, provisioning & remote ONU, grafik traffic live, dashboard NOC & bisnis.
+**Direncanakan (gelombang 4)**: alarm & korelasi root cause dengan tiket otomatis, portal pelanggan,
+payment gateway QRIS/VA, voucher hotspot, GenieACS (TR-069), laporan lanjutan.
 
 ## Stack
 
@@ -215,11 +227,11 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 |---|---|---|
 | 0 | Fondasi | ✅ selesai |
 | 1 | Topologi & peta | ✅ selesai |
-| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | 🔄 72% |
-| 3 | Billing & isolir MikroTik | 🔄 70% (isolir masih dry-run) |
-| 4 | Inventaris & aset ONT | 🔄 80% |
-| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 37% (poller siap, OID belum diverifikasi) |
-| 6 | Helpdesk, portal pelanggan, payment gateway | ⬜ |
+| 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | ✅ selesai |
+| 3 | Billing & isolir MikroTik | 🔄 90% (isolir masih dry-run) |
+| 4 | Inventaris & aset ONT | ✅ selesai |
+| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 77% (provisioning dry-run; alarm gelombang 4) |
+| 6 | Helpdesk, portal pelanggan, payment gateway | 🔄 16% (helpdesk dasar siap) |
 | – | Deploy & operasional | 🔄 28% (artefak siap, belum di server) |
 
 ## Lisensi

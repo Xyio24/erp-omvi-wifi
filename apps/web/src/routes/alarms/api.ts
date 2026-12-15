@@ -131,12 +131,20 @@ export const alarmCountQuery = queryOptions({
   retry: false,
 });
 
-export const alarmMapQuery = queryOptions({
-  queryKey: ["alarms", "map"],
-  queryFn: () => api<AlarmMapState>("/alarms/map"),
-  refetchInterval: 30_000,
-  retry: false,
-});
+/** Peran yang boleh membaca alarm (sama dengan requireRole("noc", "admin") di API; owner & super admin selalu lolos). */
+export function canViewAlarms(roles: readonly string[]): boolean {
+  return roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
+}
+
+/** Status alarm untuk peta; `enabled` false untuk peran tanpa akses supaya tidak memanggil API (pasti 403) tiap 30 detik. */
+export const alarmMapQuery = (enabled: boolean) =>
+  queryOptions({
+    queryKey: ["alarms", "map"],
+    queryFn: () => api<AlarmMapState>("/alarms/map"),
+    refetchInterval: 30_000,
+    retry: false,
+    enabled,
+  });
 
 export const subscriptionAlarmsQuery = (subscriptionId: string) =>
   queryOptions({

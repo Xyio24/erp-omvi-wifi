@@ -21,7 +21,7 @@ import { Button, Card, Checkbox, Dialog, Spinner } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
 import type { MapSearch } from "../lib/map-search";
-import { alarmMapQuery } from "./alarms/api";
+import { alarmMapQuery, canViewAlarms } from "./alarms/api";
 import { CABLE_KEYS, cablesQuery, mapFeaturesQuery, meQuery, useApiMutation } from "../lib/queries";
 import type { CableFeature, CableProperties, FeatureCollection, NearestOdp } from "../lib/types";
 import { cn, formatDate, formatMeters, STATUS_META } from "../lib/utils";
@@ -215,11 +215,11 @@ export function MapPage() {
   const markerRef = useRef<Marker | null>(null);
   const pickModeRef = useRef(false);
   const features = useQuery(mapFeaturesQuery);
-  // Status alarm NOC (hanya admin/NOC; role lain mendapat 403 dan peta tampil tanpa alarm)
-  const alarmState = useQuery(alarmMapQuery);
+  const me = useQuery(meQuery);
+  // Status alarm NOC (hanya admin/NOC; role lain tidak memanggil API dan peta tampil tanpa alarm)
+  const alarmState = useQuery(alarmMapQuery(canViewAlarms(me.data?.roles ?? [])));
   const netData = useMemo(() => (features.data ? applyAlarmState(features.data, alarmState.data) : undefined), [features.data, alarmState.data]);
   const cables = useQuery(cablesQuery);
-  const me = useQuery(meQuery);
   const canEdit = canEditCables(me.data?.roles ?? []);
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);

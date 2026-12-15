@@ -16,10 +16,10 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 | 2 | Operasional PSB | ██████████ 100% | 11/11 ✅ |
 | 3 | Billing & isolir (cutover dari spreadsheet) | █████████░ 90% | 9/10 🔄 |
 | 4 | Inventaris & aset ONT | ██████████ 100% | 5/5 ✅ |
-| 5 | NOC (MikroTik, OLT ZTE, ONT) | ████████░░ 77% | 7/9 |
-| 6 | Fitur lanjutan | ██░░░░░░░░ 16% | 1/6 |
+| 5 | NOC (MikroTik, OLT ZTE, ONT) | ██████████ 100% | 9/9 ✅ |
+| 6 | Fitur lanjutan | ██████████ 100% | 6/6 ✅ |
 | – | Deploy & operasional | ███░░░░░░░ 28% | 2/7 |
-| | **Total** | ████████░░ **79%** | **51/64** |
+| | **Total** | █████████░ **89%** | **57/64** |
 
 ## Sedang dikerjakan
 
@@ -37,6 +37,11 @@ konfigurasi deploy on-prem, skrip migrasi pembayaran/kas/stok (dry-run). Rincian
 ✅ **Gelombang 3 selesai**: PWA teknisi (offline, antrean kirim), validasi super admin + aktivasi otomatis,
 job isolir & reminder, halaman isolir pelanggan, helpdesk/tiket dasar, provisioning & remote ONU (dry-run),
 dashboard bisnis & NOC dengan grafik traffic live, skrip migrasi lead & WO terbuka (dry-run).
+
+✅ **Gelombang 4 selesai** (digabung, belum direview penuh): alarm NOC dengan korelasi root cause + tiket otomatis,
+Inbox WhatsApp (tiket dari WA), portal pelanggan, payment gateway QRIS/VA (mati bawaan), voucher hotspot
+(dry-run), GenieACS opsional, laporan lanjutan & ekspor CSV/XLSX, kunci sesi OLT lintas proses + penyapu,
+alat parallel run (`migrate:sheets compare`).
 
 🔄 **Gelombang 4** (berikutnya):
 - Alarm + korelasi root cause (ONU → ODP → RK → PON → OLT) dengan tiket otomatis & notifikasi grup WhatsApp NOC
@@ -228,7 +233,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Halaman isolir untuk pelanggan
 - [x] Buku kas per akun, fee PSB/AE, cashback, kasbon
 - [x] Migrasi LOG Payment & buku kas: skrip siap (dry-run), apply menunggu persetujuan
-- [ ] Parallel run 1 siklus tagihan, lalu cutover dari spreadsheet
+- [ ] Parallel run 1 siklus tagihan, lalu cutover dari spreadsheet (alat `migrate:sheets compare` siap, docs/parallel-run.md; menunggu pelaksanaan)
 
 ## Fase 4: Inventaris & aset ONT
 
@@ -244,8 +249,8 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Poller SNMP ZTE C320/C300: status ONU & redaman PON (perangkat lunak siap; verifikasi OID oleh NOC menunggu)
 - [x] Pengumpulan traffic pelanggan dari MikroTik
 - [x] Grafik traffic live
-- [ ] Alarm dengan korelasi root cause (ONU → ODP → RK → PON → OLT)
-- [ ] Tiket otomatis & notifikasi grup WhatsApp NOC
+- [x] Alarm dengan korelasi root cause (ONU → ODP → RK → PON → OLT) (docs/alarm-noc.md; aktif bila poller NOC aktif)
+- [x] Tiket otomatis & notifikasi grup WhatsApp NOC (pesan held selama kirim otomatis WhatsApp mati)
 - [x] Dashboard bisnis & NOC dengan grafik
 - [x] Provisioning ONU (pratinjau → eksekusi, default dry-run; live di OLT asli menunggu owner)
 - [x] Remote ONU (reboot, ganti SSID/password WiFi) & PPPoE (default dry-run; live menunggu owner)
@@ -253,11 +258,11 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 ## Fase 6: Fitur lanjutan
 
 - [x] Helpdesk / tiket dasar (SLA, WO gangguan)
-- [ ] Helpdesk lanjutan (tiket dari pelanggan via portal/WA): bagian WA selesai (Kotak Masuk WA, docs/kotak-masuk-wa.md); bagian portal menyusul
-- [ ] Portal pelanggan
-- [ ] Payment gateway QRIS / virtual account
+- [x] Helpdesk lanjutan (tiket dari pelanggan via portal/WA): Inbox WhatsApp (docs/kotak-masuk-wa.md) dan Lapor gangguan di portal, satu tiket aktif per layanan
+- [x] Portal pelanggan (mati bawaan; OTP WhatsApp atau tautan login dari staf; docs/portal-pelanggan.md)
+- [x] Payment gateway QRIS / virtual account (simulator, Midtrans, Xendit; provider "none" bawaan; docs/payment-gateway.md)
 - [x] GenieACS (TR-069) untuk ONT multi-merk (opsional, mati & hanya-baca bawaan; tugas tulis dry-run sampai liveWrites; panduan docs/genieacs.md)
-- [ ] Voucher hotspot
+- [x] Voucher hotspot (dry-run sampai router live; docs/hotspot-voucher.md)
 
 ## Deploy & operasional
 
@@ -311,3 +316,12 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 15 Des 2026 | Gelombang 3 — Dashboard bisnis & NOC dengan grafik, grafik traffic live |
 | 15 Des 2026 | Gelombang 3 — Skrip migrasi lead & work order terbuka (dry-run; apply menunggu persetujuan) |
 | 15 Des 2026 | Gelombang 3 — Review & perbaikan 14 temuan; semua tes lulus (api 678+, core 382, web 102, worker 110, zte 117, migrasi 200) |
+| 15 Des 2026 | Gelombang 4 — Alarm NOC: debounce, korelasi root cause ONU → ODP → RK → PON → OLT, tiket otomatis (saluran alarm), notifikasi grup NOC, halaman Alarm + lencana, status alarm di peta |
+| 15 Des 2026 | Gelombang 4 — Inbox WhatsApp: pesan masuk WAHA, balas lewat outbox, tautkan pelanggan, buat tiket, balasan otomatis kata kunci (mati bawaan), retensi |
+| 15 Des 2026 | Gelombang 4 — Portal pelanggan: login OTP/tautan sekali pakai, riwayat & kuitansi, lapor gangguan, ganti WiFi (dry-run), Bayar online |
+| 15 Des 2026 | Gelombang 4 — Payment gateway QRIS/VA: webhook bertanda tangan & idempoten, tinjauan, rekonsiliasi harian; tombol Bayar online di /isolir dan /cek-tagihan bila aktif |
+| 15 Des 2026 | Gelombang 4 — Voucher hotspot MikroTik: batch, cetak A4 dengan QR, penjualan idempoten + kas, sinkron router dry-run |
+| 15 Des 2026 | Gelombang 4 — GenieACS (TR-069) opsional: sinkron perangkat, refresh/reboot/ganti WiFi dry-run, profil compose `acs` |
+| 15 Des 2026 | Gelombang 4 — Laporan lanjutan (pendapatan, piutang, pelanggan, operasional, keuangan, inventaris) + ekspor CSV/XLSX beraudit |
+| 15 Des 2026 | Gelombang 4 — Kunci sesi OLT lintas proses (Valkey) + penyapu aksi OLT macet, alat parallel run `migrate:sheets compare` |
+| 15 Des 2026 | Gelombang 4 — Integrasi 8 paket (migrasi 0018–0023); semua tes lulus (api 906, core 567, worker 208, mikrotik 206, migrasi 218, zte 117, web 108, genieacs 44, poller 43, payment-gateway 20, waha 21, db 10) |

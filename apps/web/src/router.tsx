@@ -13,6 +13,7 @@ import { DashboardPage } from "./routes/dashboard";
 import { parseInventorySearch } from "./routes/inventory/search";
 import { parseFinanceSearch } from "./routes/finance/search";
 import { parseBillingSearch } from "./routes/billing/search";
+import { parseHotspotPrintSearch } from "./routes/hotspot/print-search";
 import { parseCashierSearch, parsePaymentHistorySearch, parseReceiptSearch, parseRecapSearch } from "./routes/kasir/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
@@ -39,6 +40,7 @@ import { TopologyPage } from "./routes/topology/index";
 
 // Halaman teknisi yang menerima parameter: dimuat terpisah lewat lazy()
 const TeknisiWoDetail = lazy(() => import("./routes/teknisi/wo-detail").then((m) => ({ default: m.WoDetailPage })));
+const HotspotPrintLazy = lazy(() => import("./routes/hotspot/print").then((m) => ({ default: m.HotspotPrintPage })));
 const TeknisiWoForm = lazy(() => import("./routes/teknisi/form").then((m) => ({ default: m.WoFormPage })));
 
 interface RouterContext {
@@ -259,6 +261,22 @@ const billingRoute = createRoute({
   validateSearch: parseBillingSearch,
   component: lazyRouteComponent(() => import("./routes/billing/index"), "BillingPage"),
 });
+// Voucher hotspot dimuat terpisah saat dibuka
+const hotspotRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/voucher-hotspot",
+  component: lazyRouteComponent(() => import("./routes/hotspot/index"), "HotspotPage"),
+});
+const hotspotPrintRoute = createRoute({
+  getParentRoute: () => printRoute,
+  path: "/voucher-hotspot/cetak",
+  validateSearch: parseHotspotPrintSearch,
+  component: function HotspotPrintRoute() {
+    const search = hotspotPrintRoute.useSearch();
+    const Page = HotspotPrintLazy;
+    return <Page search={search} onBack={() => (window.history.length > 1 ? window.history.back() : window.close())} />;
+  },
+});
 const paymentHistoryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/kasir/riwayat",
@@ -330,6 +348,7 @@ const routeTree = rootRoute.addChildren([
     inventoryRoute,
     cashierRoute,
     billingRoute,
+    hotspotRoute,
     paymentHistoryRoute,
     paymentRecapRoute,
     nocRoute,
@@ -339,7 +358,7 @@ const routeTree = rootRoute.addChildren([
     settingsRoute,
     systemRoute,
   ]),
-  printRoute.addChildren([receiptRoute]),
+  printRoute.addChildren([receiptRoute, hotspotPrintRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient) {

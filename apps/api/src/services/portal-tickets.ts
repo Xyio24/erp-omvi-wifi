@@ -16,7 +16,7 @@ import { and, asc, desc, eq, ne, subscriptions, ticketEvents, tickets } from "@o
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db";
 import { writeAudit, type AuditActor } from "../lib/audit";
-import { createTicket, findActiveCustomerTicket, lockTicket, recordTicketEvent, type TicketRow } from "./tickets";
+import { applyTicketStatus, createTicket, findActiveCustomerTicket, lockTicket, recordTicketEvent, type TicketRow } from "./tickets";
 
 /** Tiket untuk daftar & detail pelanggan: tanpa penanggung jawab, prioritas, SLA, atau work order. */
 function ticketPublic(t: TicketRow) {
@@ -106,6 +106,10 @@ async function addCustomerComment(
     body,
     meta: { source: "portal", ...extra },
   });
+  // Pelanggan membalas permintaan staf: tiket kembali diproses supaya masuk antrean kerja lagi
+  if (ticket.status === "waiting_customer") {
+    await applyTicketStatus(tx, actor, ticket, "in_progress", "Pelanggan membalas lewat portal");
+  }
   // Naikkan waktu ubah supaya tiket muncul sebagai aktif di daftar staf
   await tx.update(tickets).set({ updatedAt: new Date() }).where(eq(tickets.id, ticket.id));
   await writeAudit(tx, actor, {

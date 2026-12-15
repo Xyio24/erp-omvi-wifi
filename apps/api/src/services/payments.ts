@@ -40,6 +40,7 @@ import {
   customers,
   messageTemplates,
   packages,
+  paymentGatewayCharges,
   payments,
   staff,
   subscriptions,
@@ -408,12 +409,14 @@ export async function voidPayment(tx: DbOrTx, input: VoidPaymentInput): Promise<
     await writeAudit(tx, input.actor, { action: "cash_transaction.create", entityType: "cash_transaction", entityId: reversalId, after: reversal });
   }
 
+  const gatewayReversals = payment.source === "gateway" ? await reverseGatewayChargeOnVoid(tx, payment, input.actor, today, reason) : [];
+
   await writeAudit(tx, input.actor, {
     action: "payment.void",
     entityType: "payment",
     entityId: payment.id,
     before: payment,
-    after: { ...voided, reversalTransactionId: reversalId },
+    after: { ...voided, reversalTransactionId: reversalId, gatewayReversalIds: gatewayReversals },
   });
   await writeAudit(tx, input.actor, {
     action: "subscription.payment_void",
@@ -424,6 +427,59 @@ export async function voidPayment(tx: DbOrTx, input: VoidPaymentInput): Promise<
   });
 
   return { payment: voided!, subscriptionId: sub.id, reIsolated, reversalTransactionId: reversalId };
+}
+
+/**
+ * Pembayaran lewat payment gateway dibatalkan kasir: baris kas biaya admin (masuk) dan biaya provider (keluar)
+ * milik charge-nya dibalik dengan baris pembalik, dan charge pindah ke status "review" (alasan payment_voided)
+ * supaya staf menutupnya dengan catatan pengembalian dana. ERP tidak memicu refund di provider (selalu manual).
+ * Idempoten: baris yang sudah punya pembalik tidak dibalik lagi. Mengembalikan id baris pembalik.
+ */
+async function reverseGatewayChargeOnVoid(tx: DbOrTx, payment: PaymentRow, actor: AuditActor, today: string, reason: string): Promise<string[]> {
+  const [charge] = await tx.select().from(paymentGatewayCharges).where(eq(paymentGatewayCharges.paymentId, payment.id)).for("update");
+  if (!charge) return [];
+  const rows = await tx
+    .select()
+    .from(cashTransactions)
+    .where(and(eq(cashTransactions.refType, "gateway_charge"), eq(cashTransactions.refId, charge.id)));
+  const reversed = new Set(rows.map((r) => r.reversalOfId).filter((x): x is string => Boolean(x)));
+  const ids: string[] = [];
+  for (const original of rows) {
+    if (original.reversalOfId || reversed.has(original.id)) continue;
+    const [reversal] = await tx
+      .insert(cashTransactions)
+      .values({
+        accountId: original.accountId,
+        direction: original.direction === "in" ? "out" : "in",
+        amount: original.amount,
+        txDate: today,
+        categoryId: original.categoryId,
+        description: `Pembatalan ${payment.code} (pembayaran online): ${reason}`,
+        refType: "gateway_charge",
+        refId: charge.id,
+        reversalOfId: original.id,
+        customerId: payment.customerId,
+        picLabel: actor.label,
+        createdBy: actor.userId,
+      })
+      .returning();
+    ids.push(reversal!.id);
+    await writeAudit(tx, actor, { action: "cash_transaction.create", entityType: "cash_transaction", entityId: reversal!.id, after: reversal });
+  }
+  if (charge.status === "paid") {
+    await tx
+      .update(paymentGatewayCharges)
+      .set({ status: "review", reviewReason: "payment_voided", resolvedAt: null, resolvedBy: null, resolutionNote: null, failureReason: `Pembayaran ${payment.code} dibatalkan kasir: ${reason}`.slice(0, 300) })
+      .where(eq(paymentGatewayCharges.id, charge.id));
+    await writeAudit(tx, actor, {
+      action: "gateway.charge_review",
+      entityType: "payment_gateway_charge",
+      entityId: charge.id,
+      before: { status: charge.status },
+      after: { status: "review", reason: "payment_voided", paymentId: payment.id, paymentCode: payment.code, reversedCashRows: ids.length },
+    });
+  }
+  return ids;
 }
 
 /** Panggil SETELAH transaksi voidPayment commit: layanan yang kembali isolir diantrekan untuk diisolir di MikroTik. */

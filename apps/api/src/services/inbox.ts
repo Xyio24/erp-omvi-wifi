@@ -39,6 +39,7 @@ import { wahaConfigured } from "../lib/whatsapp";
 import { getSetting, getSettingOrDefault } from "../routes/settings";
 import { enqueueTemplateMessage } from "./messages";
 import { createTicket, findActiveCustomerTicket, fmtDateTime, recordTicketEvent, ticketMessageMode, type TicketRow } from "./tickets";
+import { formatErrorForLog } from "@omvi/core";
 
 export type ConversationRow = typeof inboxConversations.$inferSelect;
 export type InboxMessageRow = typeof inboxMessages.$inferSelect;
@@ -145,7 +146,7 @@ export async function ingestIncomingMessage(m: WahaIncomingMessage, now: Date = 
         action = out.action;
         ticketId = out.ticketId;
       } catch (e) {
-        console.error("Balasan otomatis kotak masuk gagal", e);
+        console.error(formatErrorForLog("Balasan otomatis kotak masuk gagal", e));
         action = "error";
       }
     }
@@ -263,7 +264,7 @@ async function runAutoReply(tx: DbOrTx, i: AutoReplyInput): Promise<{ action: Au
           ),
         );
       } catch (e) {
-        console.error("Balasan TIKET_DIBUAT kotak masuk gagal; tiket tetap tersimpan", e);
+        console.error(formatErrorForLog("Balasan TIKET_DIBUAT kotak masuk gagal; tiket tetap tersimpan", e));
       }
       return { action, ticketId: t.ticket.id };
     }

@@ -26,6 +26,7 @@
  *   corepack pnpm --filter @omvi/worker build   # bundel produksi -> dist/index.mjs (tools/bundle.mjs)
  *   corepack pnpm --filter @omvi/worker start   # produksi (node dist/index.mjs; di Docker: service "worker")
  */
+import { formatErrorForLog } from "@omvi/core";
 import { createDb } from "@omvi/db";
 import { Redis } from "ioredis";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
@@ -81,7 +82,7 @@ const runner = await startOutboxRunner({
     if (line) console.log(line);
     return result;
   },
-  onError: (e) => console.error("[wa] Tick antrean WhatsApp gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[wa] Tick antrean WhatsApp gagal:", e)),
 });
 
 if (!env.OMVI_ENCRYPTION_KEY) console.warn("[jaringan] OMVI_ENCRYPTION_KEY belum diisi; aksi MikroTik live akan gagal (dry-run tetap jalan).");
@@ -94,7 +95,7 @@ const networkRunner = await startNetworkActionRunner({
     return networkProcessor.process(data, attempt);
   },
   onOutcome: (data, outcome) => console.log(describeNetworkOutcome(data, outcome)),
-  onError: (e) => console.error("[jaringan] Aksi jaringan gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[jaringan] Aksi jaringan gagal:", e)),
 });
 
 // Satu produsen antrean "network-actions" dipakai bersama oleh job penagihan dan rantai rotasi PPPoE
@@ -115,7 +116,7 @@ const billingRunner = await startBillingJobsRunner({
     console.log(`[penagihan] ${describeBillingReports(reports)}`);
     return reports.map((r) => ({ job: r.job, outcome: r.outcome, counts: r.counts }));
   },
-  onError: (e) => console.error("[penagihan] Job harian gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[penagihan] Job harian gagal:", e)),
 });
 
 // Aksi OLT ZTE (provisioning, aksi jarak jauh ONU, rotasi PPPoE): dry-run sampai pemilik mengaktifkan live di Pengaturan + OLT
@@ -134,14 +135,14 @@ const oltRunner = await startOltActionRunner({
     return oltProcessor.process(data, attempt);
   },
   onOutcome: (data, outcome) => console.log(describeOltOutcome(data, outcome)),
-  onError: (e) => console.error("[olt] Aksi OLT gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[olt] Aksi OLT gagal:", e)),
 });
 
 const oltProducer = createOltJobProducer({ connection: redisConnection(env.REDIS_URL), prefix: env.WORKER_QUEUE_PREFIX });
 const oltSweeper = startOltSweeper({
   sweeper: createOltSweeper({ db, enqueueRead: (runId, action) => oltProducer.addRead(runId, action) }),
   onReport: (report) => console.warn(describeSweep(report)),
-  onError: (e) => console.error("[olt] Penyapu aksi OLT gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[olt] Penyapu aksi OLT gagal:", e)),
 });
 
 // Voucher hotspot (kirim/tarik/baca pemakaian): dry-run sampai pemilik mematikan dry-run MikroTik dan mengaktifkan live pada router
@@ -158,7 +159,7 @@ const hotspotRunner = await startHotspotActionRunner({
     return hotspotProcessor.tick();
   },
   onOutcome: (data, outcome) => console.log(describeHotspotOutcome(data, outcome)),
-  onError: (e) => console.error("[hotspot] Aksi voucher hotspot gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[hotspot] Aksi voucher hotspot gagal:", e)),
 });
 
 // GenieACS (TR-069): sinkron perangkat ONT + aksi reboot/WiFi. Integrasi mati bawaan; tidak ada permintaan jaringan sebelum dinyalakan.
@@ -172,7 +173,7 @@ const acsRunner = await startAcsActionRunner({
     return acsProcessor.process(data);
   },
   onOutcome: (data, outcome) => console.log(describeAcsOutcome(data, outcome)),
-  onError: (e) => console.error("[acs] Aksi GenieACS gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[acs] Aksi GenieACS gagal:", e)),
 });
 
 // Mesin alarm NOC: baca status poll OLT/router dari Valkey (kunci poller), tulis alarm/tiket/pesan ke database
@@ -195,7 +196,7 @@ const alarmRunner = await startAlarmEngineRunner({
     if (line) console.log(line);
     return report.status;
   },
-  onError: (e) => console.error("[alarm] Siklus mesin alarm gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[alarm] Siklus mesin alarm gagal:", e)),
 });
 
 // Retensi Kotak Masuk WhatsApp: hapus pesan pelanggan yang lewat masa simpan (pengaturan inbox) tiap malam
@@ -207,7 +208,7 @@ const inboxRetentionRunner = await startInboxRetentionRunner({
     heartbeat.beat();
     console.log(describeInboxRetention(r));
   },
-  onError: (e) => console.error("[kotak-masuk] Job retensi gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[kotak-masuk] Job retensi gagal:", e)),
 });
 
 // Payment gateway (QRIS/VA): kedaluwarsa, cek status (hanya bila kunci provider tersimpan), rekonsiliasi harian
@@ -223,7 +224,7 @@ const gatewayRunner = await startGatewayRunner({
     if (line) console.log(`[gateway] ${line}`);
     return report;
   },
-  onError: (e) => console.error("[gateway] Job payment gateway gagal:", e),
+  onError: (e) => console.error(formatErrorForLog("[gateway] Job payment gateway gagal:", e)),
 });
 
 heartbeat.beat();

@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { ZodError } from "zod";
+import { formatErrorForLog } from "@omvi/core";
 
 interface PgLikeError {
   code?: string;
@@ -114,7 +115,7 @@ export function errorHandler(err: Error, c: Context) {
         return c.json({ error: "Format ID/nilai tidak valid" }, 400);
     }
   }
-  console.error(err);
+  console.error(formatErrorForLog(`[500] ${c.req.method} ${c.req.path}`, err));
   return c.json({ error: "Terjadi kesalahan pada server" }, 500);
 }
 

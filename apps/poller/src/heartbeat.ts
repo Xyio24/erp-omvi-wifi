@@ -4,6 +4,7 @@
  * menilai poller sehat bila umur file <= HEALTHCHECK_MAX_AGE_SEC (default 120 detik).
  */
 import { writeFileSync } from "node:fs";
+import { formatErrorForLog } from "@omvi/core";
 
 export interface Heartbeat {
   /** Tandai poller masih hidup; file hanya ditulis paling sering sekali per `minIntervalMs`. */
@@ -24,7 +25,7 @@ export function createHeartbeat(file: string | undefined, minIntervalMs = 30_000
         writeFileSync(path, `${new Date(now).toISOString()}\n`);
         last = now;
       } catch (e) {
-        console.error(`[poller] Gagal memperbarui file heartbeat ${path}:`, e);
+        console.error(formatErrorForLog(`[poller] Gagal memperbarui file heartbeat ${path}:`, e));
       }
     },
   };

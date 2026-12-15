@@ -402,6 +402,26 @@ describe("aksi per layanan", () => {
     expect(logs.map((l) => (l.after as { expectedMode: string }).expectedMode).sort()).toEqual(["dry_run", "dry_run", "live"]);
   });
 
+  it("layanan berhenti (terminated) yang masih tertaut: reboot dan WiFi ditolak 409, segarkan (baca) tetap boleh", async () => {
+    const { sub } = await linkedSub();
+    await setSetting("genieacs", { ...ACS_ON, wifiChangeVia: "acs" });
+    await db.update(subscriptions).set({ status: "terminated" }).where(eq(subscriptions.id, sub.id));
+    const reboot = await track(noc, `/api/acs/subscriptions/${sub.id}/reboot`, { method: "POST" });
+    expect(reboot.status).toBe(409);
+    expect((await reboot.json()).error).toMatch(/sudah berhenti/);
+    const wifi = await track(noc, `/api/acs/subscriptions/${sub.id}/wifi`, { method: "POST", body: { ssid: "Baru-Contoh", band: "5" } });
+    expect(wifi.status).toBe(409);
+    expect(queue.jobs).toHaveLength(0);
+    expect(await db.select().from(acsActionRuns).where(eq(acsActionRuns.subscriptionId, sub.id))).toHaveLength(0);
+    expect((await noc(`/api/acs/subscriptions/${sub.id}/refresh`, { method: "POST" })).status).toBe(202);
+  });
+
+  it("aksi tulis menyimpan mode yang diminta di params (dipakai worker untuk menolak dry-run yang menunggu)", async () => {
+    const { sub } = await linkedSub();
+    const run = await j(noc(`/api/acs/subscriptions/${sub.id}/reboot`, { method: "POST" }));
+    expect(run.params).toMatchObject({ acsId: expect.any(String), requestedMode: "dry_run" });
+  });
+
   it("ganti WiFi: butuh jalur ACS; password hanya terenkripsi di baris run, tidak di respons/audit/params", async () => {
     const { sub } = await linkedSub();
     // jalur masih OLT

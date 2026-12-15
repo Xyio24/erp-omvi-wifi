@@ -32,6 +32,12 @@ export const ACS_ACTION_LABELS: Record<AcsAction, string> = {
 /** Aksi tulis: hanya dikirim ke perangkat bila liveWrites menyala. */
 export const ACS_WRITE_ACTIONS: readonly AcsAction[] = ["reboot", "wifi"];
 
+/**
+ * Aksi tulis yang menunggu/berjalan lebih lama dari ini dianggap macet: API tidak lagi menghalangi aksi baru, dan
+ * worker menolak menjalankan run tulis yang sudah selebar ini (supaya tidak menimpa permintaan yang lebih baru).
+ */
+export const ACS_WRITE_STALE_MS = 30 * 60_000;
+
 export function isAcsWriteAction(action: AcsAction): boolean {
   return ACS_WRITE_ACTIONS.includes(action);
 }

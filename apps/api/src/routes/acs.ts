@@ -12,6 +12,7 @@ import {
   ACS_ACTIONS,
   ACS_CREDENTIALS_KEY,
   ACS_MANUAL_UNLINK_NOTE,
+  ACS_WRITE_STALE_MS,
   acsWifiBands,
   acsWifiInputSchema,
   isAcsWriteAction,
@@ -36,9 +37,6 @@ const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 const canOperate = requireRole("admin", "noc");
 /** Hanya owner & super_admin. */
 const superOnly = requireRole();
-
-/** Aksi tulis yang masih menunggu/berjalan lebih dari ini dianggap macet dan tidak menghalangi aksi baru. */
-const STALE_RUN_MS = 30 * 60_000;
 
 const CredentialsBody = z.union([
   z.object({ clear: z.literal(true) }),
@@ -122,9 +120,14 @@ async function requireSubscription(subscriptionId: string) {
   return row;
 }
 
+/** Aksi tulis (reboot, WiFi) ditolak untuk layanan yang sudah berhenti: ONT-nya bisa sudah ditarik atau dipasang di pelanggan lain. */
+function requireNotTerminated(sub: { status: string }) {
+  if (sub.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti; aksi tulis ke ONT tidak diizinkan" });
+}
+
 /** Aksi tulis ACS yang belum selesai untuk perangkat ini (hindari dua tugas menimpa satu ONT). */
 async function requireNoActiveWrite(tx: DbOrTx, deviceId: string) {
-  const cutoff = new Date(Date.now() - STALE_RUN_MS);
+  const cutoff = new Date(Date.now() - ACS_WRITE_STALE_MS);
   const rows = await tx
     .select({ action: acsActionRuns.action, createdAt: acsActionRuns.createdAt })
     .from(acsActionRuns)
@@ -158,7 +161,8 @@ async function requestRun(
       action: input.action,
       deviceId: input.deviceId,
       subscriptionId: input.subscriptionId,
-      params: input.params,
+      // Mode yang diminta disimpan supaya worker menolak run dry-run yang baru dieksekusi setelah liveWrites dinyalakan
+      params: input.mode ? { ...input.params, requestedMode: input.mode } : input.params,
       secret: input.secret,
       actor,
     });
@@ -378,7 +382,7 @@ export const acsRoutes = new Hono<AuthedEnv>()
   .post("/subscriptions/:id/reboot", canOperate, v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
     const { mode } = await requireAcsMode("reboot");
-    await requireSubscription(id);
+    requireNotTerminated(await requireSubscription(id));
     const device = await loadDeviceForSubscription(db, id);
     if (!device) throw new HTTPException(409, { message: "Layanan ini belum tertaut ke perangkat ACS" });
     const { run } = await requestRun(c, { action: "reboot", mode, deviceId: device.id, subscriptionId: id, guardActive: true, params: { acsId: device.acsId } });
@@ -391,7 +395,7 @@ export const acsRoutes = new Hono<AuthedEnv>()
     if (s.wifiChangeVia !== "acs") {
       throw new HTTPException(409, { message: "Ganti WiFi saat ini lewat OLT. Pilih 'ACS' di Pengaturan > GenieACS bila ingin lewat ACS" });
     }
-    await requireSubscription(id);
+    requireNotTerminated(await requireSubscription(id));
     const device = await loadDeviceForSubscription(db, id);
     if (!device) throw new HTTPException(409, { message: "Layanan ini belum tertaut ke perangkat ACS" });
     if (!device.snapshot || device.snapshot.dataModel === "unknown") throw new HTTPException(409, { message: "Data WiFi ONT belum terbaca; segarkan perangkat dulu" });

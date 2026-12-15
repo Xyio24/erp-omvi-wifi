@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ACS_CREDENTIALS_KEY, ACS_MANUAL_UNLINK_NOTE, ACS_SYNC_STATE_KEY, type AcsAction } from "@omvi/core";
+import { ACS_CREDENTIALS_KEY, ACS_MANUAL_UNLINK_NOTE, ACS_SYNC_STATE_KEY, ACS_WRITE_STALE_MS, type AcsAction } from "@omvi/core";
 import { createDb, createSecretBox, eq } from "@omvi/db";
 import { acsActionRuns, acsDevices, auditLogs, customers, onuDevices, ontModels, packages, settings, subscriptions } from "@omvi/db/schema";
 import { fixtureF609Tr098, fixtureF670lTr098, fixtureF672yTr181, startFakeNbi, type FakeNbi } from "@omvi/genieacs/testing";
@@ -237,6 +237,74 @@ describe("sinkron perangkat + penautan", () => {
     expect(await device(F609)).toMatchObject({ subscriptionId: null, linkConflict: ACS_MANUAL_UNLINK_NOTE });
   });
 
+  /** Db yang menjalankan `hook` sekali tepat sebelum upsert perangkat pertama (setelah sinkron membaca tautan lama). */
+  function racingDb(hook: () => Promise<void>): typeof db {
+    let fired: Promise<void> | null = null;
+    const once = () => (fired ??= hook());
+    const wrap = (builder: any): any =>
+      new Proxy(builder, {
+        get(target, key) {
+          const member = target[key];
+          if (typeof member !== "function") return member;
+          if (key === "returning") {
+            return (...args: unknown[]) => {
+              const query = member.apply(target, args);
+              return { then: (res: any, rej: any) => once().then(() => query).then(res, rej) };
+            };
+          }
+          return (...args: unknown[]) => {
+            const next = member.apply(target, args);
+            return next && typeof next === "object" ? wrap(next) : next;
+          };
+        },
+      });
+    return new Proxy(db, {
+      get(target, key) {
+        const member = (target as any)[key];
+        if (typeof member !== "function") return member;
+        if (key === "insert") return (...args: unknown[]) => wrap(member.apply(target, args));
+        return member.bind(target);
+      },
+    });
+  }
+
+  it("tautan manual yang dibuat SAAT sinkron berjalan tidak tertimpa tautan otomatis lama", async () => {
+    const auto = await addSub({ sn: "ZTEG00000001" });
+    const manualTarget = await addSub();
+    await syncAndGet();
+    expect((await device(F609))!.subscriptionId).toBe(auto.id);
+    const p = processor({
+      db: racingDb(async () => {
+        await db.update(acsDevices).set({ subscriptionId: manualTarget.id, linkSource: "manual", linkConflict: null }).where(eq(acsDevices.acsId, F609));
+      }),
+    });
+    const run = await addRun("sync");
+    expect((await p.process({ runId: run.id })).status).toBe("ok");
+    expect(await device(F609)).toMatchObject({ subscriptionId: manualTarget.id, linkSource: "manual" });
+  });
+
+  it("lepas-tautan manual yang terjadi SAAT sinkron berjalan tidak ditautkan ulang", async () => {
+    await addSub({ sn: "ZTEG00000001" });
+    await syncAndGet();
+    const p = processor({
+      db: racingDb(async () => {
+        await db.update(acsDevices).set({ subscriptionId: null, linkSource: null, linkedAt: null, linkConflict: ACS_MANUAL_UNLINK_NOTE }).where(eq(acsDevices.acsId, F609));
+      }),
+    });
+    const run = await addRun("sync");
+    expect((await p.process({ runId: run.id })).status).toBe("ok");
+    expect(await device(F609)).toMatchObject({ subscriptionId: null, linkConflict: ACS_MANUAL_UNLINK_NOTE });
+  });
+
+  it("perubahan tautan otomatis dari sinkron tetap diterapkan bila baris tidak berubah selama sinkron", async () => {
+    const { p } = await syncAndGet();
+    expect((await device(F609))!.subscriptionId).toBeNull();
+    const later = await addSub({ sn: "ZTEG00000001" });
+    const run = await addRun("sync");
+    await p.process({ runId: run.id });
+    expect(await device(F609)).toMatchObject({ subscriptionId: later.id, linkSource: "auto_serial" });
+  });
+
   it("satu layanan tidak ditautkan ke dua perangkat (yang kedua jadi konflik)", async () => {
     // layanan yang SN-nya sama dengan F609 dan username sama dengan F670L: SN & PPPoE untuk dua perangkat berbeda
     const sub = await addSub({ sn: "ZTEG00000001", pppoe: "contoh0002@omvi.test" });
@@ -371,6 +439,35 @@ describe("reboot", () => {
     expect(out.status).toBe("failed");
     expect((await reload(stuck.id)).error).toMatch(/tidak pasti/);
     expect(nbi.tasks).toHaveLength(sent);
+  });
+
+  it("run tulis yang menunggu lebih dari batas umur: kedaluwarsa, TIDAK dikirim walau live menyala", async () => {
+    const { dev } = await setup();
+    await setSetting("genieacs", acsSettings({ liveWrites: true }));
+    const old = new Date(Date.now() - ACS_WRITE_STALE_MS - 60_000);
+    const run = await addRun("reboot", { deviceId: dev.id, params: { acsId: F609 }, createdAt: old });
+    const out = await processor().process({ runId: run.id });
+    expect(out.status).toBe("failed");
+    expect(await reload(run.id)).toMatchObject({ status: "failed", mode: null });
+    expect((await reload(run.id)).error).toMatch(/kedaluwarsa/);
+    expect(nbi.tasks).toHaveLength(0);
+    // yang masih segar tetap jalan
+    const fresh = await addRun("reboot", { deviceId: dev.id, params: { acsId: F609 }, createdAt: new Date(Date.now() - 60_000) });
+    expect((await processor().process({ runId: fresh.id })).status).toBe("ok");
+  });
+
+  it("run yang diminta saat dry-run tidak berubah menjadi live setelah liveWrites dinyalakan", async () => {
+    const { dev } = await setup();
+    await setSetting("genieacs", acsSettings({ liveWrites: true }));
+    const run = await addRun("reboot", { deviceId: dev.id, params: { acsId: F609, requestedMode: "dry_run" } });
+    const out = await processor().process({ runId: run.id });
+    expect(out.status).toBe("failed");
+    expect((await reload(run.id)).error).toMatch(/masih dry-run/);
+    expect(nbi.tasks).toHaveLength(0);
+    // diminta saat live: dikirim
+    const live = await addRun("reboot", { deviceId: dev.id, params: { acsId: F609, requestedMode: "live" } });
+    expect((await processor().process({ runId: live.id })).status).toBe("ok");
+    expect(nbi.tasks.filter((t) => t.body.name === "reboot")).toHaveLength(1);
   });
 
   it("perangkat pada permintaan tidak cocok dengan perangkat tertaut: ditolak", async () => {

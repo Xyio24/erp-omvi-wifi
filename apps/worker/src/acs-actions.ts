@@ -24,6 +24,7 @@ import {
   ACS_CREDENTIALS_KEY,
   ACS_MANUAL_UNLINK_NOTE,
   ACS_SYNC_STATE_KEY,
+  ACS_WRITE_STALE_MS,
   acsNbiUrlIssue,
   isAcsWriteAction,
   matchAcsDevice,
@@ -210,7 +211,7 @@ export function createAcsActionProcessor(opts: AcsActionProcessorOptions) {
         report.unlinked++;
       }
 
-      const values = {
+      const fields = {
         acsId: summary.acsId,
         manufacturer: snap.manufacturer,
         productClass: snap.productClass,
@@ -219,22 +220,62 @@ export function createAcsActionProcessor(opts: AcsActionProcessorOptions) {
         hardwareVersion: snap.hardwareVersion,
         lastInformAt: summary.lastInformAt,
         snapshot: snap,
-        subscriptionId,
-        linkSource,
-        linkConflict,
-        linkedAt,
         refreshedAt: at,
       };
+      const link = { subscriptionId, linkSource, linkConflict, linkedAt };
+      // Bagian upsert TIDAK memuat kolom tautan: tautan manual/lepas-tautan yang terjadi saat sinkron berjalan tidak tertimpa
       const [saved] = await db
         .insert(acsDevices)
-        .values(values)
-        .onConflictDoUpdate({ target: acsDevices.acsId, set: { ...values, updatedAt: at } })
+        .values({ ...fields, ...link })
+        .onConflictDoUpdate({ target: acsDevices.acsId, set: { ...fields, updatedAt: at } })
         .returning({ id: acsDevices.id });
-      if (saved) existing.set(summary.acsId, { ...(prev ?? ({} as DeviceRow)), ...values, id: saved.id } as DeviceRow);
+      let finalLink = link;
+      if (saved && prev && linkChanged(prev, link)) {
+        // Tulis tautan hanya bila baris belum berubah sejak dibaca (kalau berubah, perubahan manual yang menang)
+        const applied = await applyLinkIfUnchanged(saved.id, prev, link);
+        if (!applied) {
+          finalLink = { subscriptionId: prev.subscriptionId, linkSource: prev.linkSource, linkConflict: prev.linkConflict, linkedAt: prev.linkedAt };
+          if (link.subscriptionId && link.subscriptionId !== prev.subscriptionId) taken.delete(link.subscriptionId);
+          if (prev.subscriptionId) taken.add(prev.subscriptionId);
+        }
+      }
+      if (saved) existing.set(summary.acsId, { ...(prev ?? ({} as DeviceRow)), ...fields, ...finalLink, id: saved.id } as DeviceRow);
       if (prev) report.updated++;
       else report.created++;
     }
     return report;
+  }
+
+  function linkChanged(prev: DeviceRow, next: { subscriptionId: string | null; linkSource: AcsLinkSource | null; linkConflict: string | null }): boolean {
+    return prev.subscriptionId !== next.subscriptionId || prev.linkSource !== next.linkSource || prev.linkConflict !== next.linkConflict;
+  }
+
+  /** UPDATE bersyarat: hanya bila tautan di database masih sama dengan yang dibaca sinkron. Bentrok unik = dilewati. */
+  async function applyLinkIfUnchanged(
+    id: string,
+    prev: DeviceRow,
+    next: { subscriptionId: string | null; linkSource: AcsLinkSource | null; linkConflict: string | null; linkedAt: Date | null },
+  ): Promise<boolean> {
+    try {
+      const rows = await db
+        .update(acsDevices)
+        .set(next)
+        .where(
+          and(
+            eq(acsDevices.id, id),
+            sql`${acsDevices.subscriptionId} is not distinct from ${prev.subscriptionId}`,
+            sql`${acsDevices.linkSource} is not distinct from ${prev.linkSource}`,
+            sql`${acsDevices.linkConflict} is not distinct from ${prev.linkConflict}`,
+          ),
+        )
+        .returning({ id: acsDevices.id });
+      return rows.length > 0;
+    } catch (e) {
+      // Layanan yang sama baru ditautkan manual ke perangkat lain (unique acs_devices_subscription_unique)
+      const code = (e as { code?: string; cause?: { code?: string } }).code ?? (e as { cause?: { code?: string } }).cause?.code;
+      if (code === "23505") return false;
+      throw e;
+    }
   }
 
   async function writeSyncState(state: { lastStatus: "ok" | "failed"; lastError: string | null; deviceCount: number | null }) {
@@ -455,6 +496,13 @@ export function createAcsActionProcessor(opts: AcsActionProcessorOptions) {
       await finalize(run, { status: "failed", mode: null, error: message });
       return { runId: run.id, status: "failed", detail: clip(message, MAX_NOTE), retry: false };
     }
+    // Aksi tulis yang menunggu terlalu lama sudah tidak relevan (API mengizinkan aksi baru setelah batas ini, dan
+    // pengaturan bisa berubah): batalkan, jangan dikirim ke ONT.
+    if (write && run.createdAt.getTime() < now().getTime() - ACS_WRITE_STALE_MS) {
+      const message = `${label} kedaluwarsa: menunggu di antrean lebih dari ${Math.round(ACS_WRITE_STALE_MS / 60_000)} menit sehingga tidak dikirim ke ONT. Ulangi bila masih diperlukan.`;
+      await finalize(run, { status: "failed", mode: null, error: message });
+      return { runId: run.id, status: "failed", detail: clip(message, MAX_NOTE), retry: false };
+    }
     // Klaim atomik: dua pemroses tidak bisa memegang run yang sama
     const claimed = await db
       .update(acsActionRuns)
@@ -470,6 +518,12 @@ export function createAcsActionProcessor(opts: AcsActionProcessorOptions) {
       return { runId: run.id, status: "failed", detail: decision.reason, retry: false };
     }
     const mode = decision.mode;
+    // Run yang diminta saat dry-run tidak boleh berubah menjadi live karena liveWrites baru dinyalakan
+    if (write && mode === "live" && (run.params as { requestedMode?: unknown } | null)?.requestedMode === "dry_run") {
+      const message = `${label} tidak dijalankan: diminta saat masih dry-run, sedangkan tulis live sudah menyala. Ulangi permintaan bila ingin dikirim ke ONT.`;
+      await finalize(run, { status: "failed", mode: null, error: message });
+      return { runId: run.id, status: "failed", detail: clip(message, MAX_NOTE), retry: false };
+    }
     const secrets: string[] = [];
     try {
       const done =

@@ -7,6 +7,7 @@ import {
   DEFAULT_COMMISSION_SETTINGS,
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
+  DEFAULT_GENIEACS_SETTINGS,
   DEFAULT_HELPDESK_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
@@ -125,6 +126,8 @@ const SETTINGS: Record<string, unknown> = {
   noc_snmp_profile: {},
   /** Helpdesk: jam SLA per prioritas (24/7). */
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
+  /** GenieACS (TR-069): mati, hanya-baca, WiFi lewat OLT sampai pemilik mengaktifkannya. */
+  genieacs: { ...DEFAULT_GENIEACS_SETTINGS },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

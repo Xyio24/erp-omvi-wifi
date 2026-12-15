@@ -186,6 +186,7 @@ describe("kategori", () => {
       "Pembelian Barang",
       "Transfer Antar Akun",
       "Operasional",
+      "Voucher hotspot",
     ]);
   });
 });

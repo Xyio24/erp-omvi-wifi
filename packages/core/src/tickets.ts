@@ -15,7 +15,7 @@ import { BUSINESS_TIMEZONE, todayLocal } from "./dates";
 // Master data
 // ---------------------------------------------------------------------------
 
-export const TICKET_CHANNELS = ["whatsapp", "telepon", "datang", "sistem", "alarm"] as const;
+export const TICKET_CHANNELS = ["whatsapp", "telepon", "datang", "sistem", "alarm", "portal"] as const;
 export type TicketChannel = (typeof TICKET_CHANNELS)[number];
 export const TICKET_CHANNEL_LABELS: Record<TicketChannel, string> = {
   whatsapp: "WhatsApp",
@@ -23,8 +23,9 @@ export const TICKET_CHANNEL_LABELS: Record<TicketChannel, string> = {
   datang: "Datang langsung",
   sistem: "Sistem",
   alarm: "Alarm",
+  portal: "Portal pelanggan",
 };
-/** Saluran yang boleh dipilih manusia (sistem & alarm hanya dibuat otomatis). */
+/** Saluran yang boleh dipilih staf (sistem, alarm & portal hanya dibuat otomatis). */
 export const TICKET_MANUAL_CHANNELS: readonly TicketChannel[] = ["whatsapp", "telepon", "datang"];
 
 export const TICKET_CATEGORIES = ["internet_mati", "lambat", "putus_putus", "ganti_password_wifi", "pindah_lokasi", "tagihan", "lainnya"] as const;

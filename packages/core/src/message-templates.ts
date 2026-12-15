@@ -76,6 +76,10 @@ export const TEMPLATE_VARIABLES: Record<string, TemplateVariable> = Object.fromE
       ["kategori_tiket", "Kategori tiket", "Internet mati"],
       ["target_selesai", "Target penyelesaian tiket", "15 Des 2026 14:00"],
       ["hasil_tiket", "Hasil penanganan tiket", "Kabel dropcore diganti"],
+      ["kode_otp", "Kode OTP login portal", "123456"],
+      ["menit_berlaku", "Masa berlaku kode (menit)", "5"],
+      ["link_portal", "Tautan login portal pelanggan", "https://erp.example/portal/masuk#t=abc"],
+      ["berlaku_hingga", "Berlaku hingga", "16 Des 2026 08:15"],
     ] as const
   ).map(([key, label, example]) => [key, { key, label, example }]),
 );
@@ -331,6 +335,35 @@ export const DEFAULT_MESSAGE_TEMPLATES: readonly MessageTemplateDefinition[] = [
       "Hasil penanganan: {{hasil_tiket}}",
       "",
       "Jika masalah masih berlanjut, balas pesan ini dalam 7 hari dan kami buka kembali tiketnya. Terima kasih sudah menggunakan layanan {{nama_perusahaan}} 🙏",
+    ].join("\n"),
+  },
+  {
+    key: "PORTAL_OTP",
+    name: "Kode Login Portal Pelanggan",
+    description: "Dikirim otomatis ke WhatsApp pelanggan yang meminta kode login portal. Hanya otomatis (kode berlaku 5 menit).",
+    audience: "customer",
+    defaultMode: "auto",
+    variables: ["nama_perusahaan", "kode_otp", "menit_berlaku"],
+    body: [
+      "*{{kode_otp}}* adalah kode login portal pelanggan {{nama_perusahaan}}.",
+      "",
+      "Berlaku {{menit_berlaku}} menit. Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku petugas kami.",
+    ].join("\n"),
+  },
+  {
+    key: "PORTAL_LINK",
+    name: "Tautan Login Portal Pelanggan",
+    description: "Dikirim manual oleh admin (tombol Buat link login portal di profil pelanggan). Tautan sekali pakai, berlaku 24 jam.",
+    audience: "customer",
+    defaultMode: "manual",
+    variables: ["nama", "nama_perusahaan", "link_portal", "berlaku_hingga"],
+    body: [
+      "Halo {{nama}},",
+      "",
+      "Berikut tautan untuk masuk ke portal pelanggan {{nama_perusahaan}} (cek tagihan, riwayat pembayaran, lapor gangguan, ganti WiFi):",
+      "{{link_portal}}",
+      "",
+      "Tautan hanya bisa dipakai satu kali dan berlaku sampai {{berlaku_hingga}}. Jangan dibagikan kepada orang lain.",
     ].join("\n"),
   },
 ];

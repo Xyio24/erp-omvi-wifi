@@ -1,8 +1,11 @@
 /** Siapkan database uji: buat bila belum ada, migrasi, kosongkan, lalu seed. */
 import { createDb, runMigrations, seedDatabase, sql } from "@omvi/db";
+import { waitOutWibMidnight } from "../../../tools/clock-guard.mjs";
 import { baseDatabaseUrl, testDatabaseUrl } from "./test-db";
 
 export default async function setup() {
+  // Jangan mulai tes mendekati tengah malam WIB: tanggal acuan berkas tes bisa berbeda dari tanggal server
+  await waitOutWibMidnight();
   const testUrl = testDatabaseUrl();
   const testName = new URL(testUrl).pathname.slice(1);
 

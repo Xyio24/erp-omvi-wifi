@@ -82,6 +82,17 @@ http://:2080 {
 		defer
 	}
 
+	# Portal pelanggan (/portal, /api/portal): CSP seketat halaman isolir (tanpa peta/tile), tanpa Referer,
+	# tidak diindeks mesin pencari. Menimpa header umum di atas (sama-sama `defer`, yang belakangan menang).
+	@portal path /portal /portal/* /api/portal/*
+	header @portal {
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+		Referrer-Policy "no-referrer"
+		X-Robots-Tag "noindex, nofollow"
+		Cross-Origin-Resource-Policy "same-origin"
+		defer
+	}
+
 	# HSTS hanya bila pengguna memakai HTTPS (langsung ke Caddy atau lewat Cloudflare)
 	@https expression `{scheme} == "https" || {header.X-Forwarded-Proto} == "https"`
 	header @https >Strict-Transport-Security "max-age=31536000"

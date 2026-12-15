@@ -11,6 +11,7 @@ import {
   OLD_DEVICE_CONDITIONS,
   WO_PAYMENT_METHOD_LABELS,
   WO_PAYMENT_METHODS,
+  oltLockedPaths,
   RK_PORT_COUNT,
   WO_MAX_MATERIAL_LINES,
   type AttachmentKind,
@@ -118,6 +119,12 @@ export const SPECS: Record<WoType, Spec[]> = {
 };
 
 // ---------------------------------------------------------------------------
+// Isian yang dikunci provisioning OLT
+// ---------------------------------------------------------------------------
+
+export const OLT_LOCKED_HINT = "Diisi otomatis oleh provisioning OLT; tidak bisa diubah di sini, juga oleh admin.";
+
+// ---------------------------------------------------------------------------
 // Draft <-> submission
 // ---------------------------------------------------------------------------
 
@@ -181,7 +188,10 @@ export function initialDraft(type: WoType, submission: unknown): Draft {
 /** Objek submission dari draft; isian kosong dilewati (simpan sementara boleh sebagian). */
 export function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  // Isian hasil provisioning OLT tidak dikirim ulang (server mengabaikannya; jangan sampai terlihat seperti perubahan)
+  const locked = oltLockedPaths(type, wo.submission);
   for (const s of SPECS[type]) {
+    if (locked.includes(s.path)) continue;
     const v = draft[s.path];
     switch (s.kind) {
       case "photos":
@@ -319,6 +329,7 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
   const options = useQuery(woOptionsQuery);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(wo.type, wo.submission));
   const specs = SPECS[wo.type];
+  const locked = oltLockedPaths(wo.type, wo.submission);
   const set = (path: string, v: DraftValue) => setDraft((d) => ({ ...d, [path]: v }));
   const addPhoto = (path: string, id: string) =>
     setDraft((d) => {
@@ -366,6 +377,13 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
               }
               if (s.kind === "location") {
                 return <LocationInput key={s.path} label={s.label} value={v as LocationValue} onChange={(loc) => set(s.path, loc)} className="sm:col-span-2" bigGpsButton />;
+              }
+              if (locked.includes(s.path)) {
+                return (
+                  <Field key={s.path} label={s.label} hint={OLT_LOCKED_HINT}>
+                    {(id) => <Input id={id} value={v as string} readOnly disabled className={s.kind === "sn" ? "font-mono uppercase" : undefined} />}
+                  </Field>
+                );
               }
               return (
                 <Field key={s.path} label={s.label} hint={s.hint} className={wide ? "sm:col-span-2" : undefined}>

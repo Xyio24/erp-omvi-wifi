@@ -1,9 +1,9 @@
 /**
  * Worker BullMQ antrean "olt-actions" (aksi OLT ZTE). Job diproses satu per satu (concurrency 1) supaya hanya
  * ada satu sesi CLI ke OLT pada satu waktu. Percobaan ulang hanya untuk aksi baca (opsi job diatur apps/api).
- * Jalankan satu instance worker saja.
+ * Beberapa instance worker boleh jalan bersamaan: sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts).
  */
-import { NETWORK_ACTIONS_QUEUE, NETWORK_JOB_RETRY_OPTIONS, OLT_ACTIONS_QUEUE, type NetworkJobData } from "@omvi/core";
+import { NETWORK_ACTIONS_QUEUE, NETWORK_JOB_RETRY_OPTIONS, OLT_ACTIONS_QUEUE, OLT_READ_JOB_ATTEMPTS, type NetworkJobData, type OltAction, isOltReadAction } from "@omvi/core";
 import { Queue, Worker, type ConnectionOptions, type JobsOptions } from "bullmq";
 import type { OltActionOutcome, OltAttempt } from "./olt-actions";
 
@@ -63,6 +63,30 @@ export function createNetworkJobProducer(opts: { connection: ConnectionOptions; 
   return {
     async add(data) {
       await queue.add(data.action, data, NETWORK_JOB_OPTIONS);
+    },
+    close: () => queue.close(),
+  };
+}
+
+export interface OltJobProducer {
+  /** Masukkan lagi job aksi OLT (dipakai penyapu untuk percobaan ulang aksi BACA saja). */
+  addRead(runId: string, action: OltAction): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Produsen antrean "olt-actions" di worker. Aksi tulis ditolak: tidak pernah dikirim ulang otomatis. */
+export function createOltJobProducer(opts: { connection: ConnectionOptions; prefix: string; queueName?: string }): OltJobProducer {
+  const queue = new Queue(opts.queueName ?? OLT_ACTIONS_QUEUE, { connection: opts.connection, prefix: opts.prefix });
+  queue.on("error", (e) => console.error("[olt] Koneksi antrean OLT bermasalah:", e.message));
+  return {
+    async addRead(runId, action) {
+      if (!isOltReadAction(action)) throw new Error("hanya aksi baca yang boleh dikirim ulang");
+      await queue.add("olt-action", { runId }, {
+        attempts: OLT_READ_JOB_ATTEMPTS,
+        backoff: { type: "exponential", delay: 10_000 },
+        removeOnComplete: { age: 7 * 86_400, count: 2_000 },
+        removeOnFail: { age: 30 * 86_400, count: 2_000 },
+      });
     },
     close: () => queue.close(),
   };

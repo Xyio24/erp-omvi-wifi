@@ -18,7 +18,8 @@
  *   yang dicoba ulang otomatis (error koneksi). Aksi tulis TIDAK pernah diulang otomatis.
  * - Setiap skrip tulis lolos penjaga daftar putih berstatus (checkOltScript) SEBELUM terhubung, juga di dry-run:
  *   tidak ada write erase / reload / reboot OLT / hapus ONU lain.
- * - Satu sesi CLI per OLT pada satu waktu (antrean diproses satu per satu + kunci per OLT).
+ * - Satu sesi CLI per OLT pada satu waktu, JUGA lintas proses worker: kunci per OLT di Valkey (olt-lock.ts: TTL +
+ *   perpanjangan + token fencing). Proses kedua menunggu lalu gagal dengan pesan jelas; tidak pernah ada sesi paralel.
  * - Perintah dan output yang disimpan DISAMARKAN (password ditutup) dan dipotong; payload rahasia dikosongkan.
  * - Rotasi PPPoE: ONU dulu, router kemudian. Rantai nyata hanya bila OLT DAN router live; selain itu seluruh
  *   rantai disimulasikan (mengubah salah satunya saja akan memutus pelanggan).
@@ -73,6 +74,7 @@ import {
   type ZteCliSession,
 } from "@omvi/zte/client";
 import { z } from "zod";
+import { OltBusyError, createMemoryOltLock, type OltLockHandle, type OltSessionLock } from "./olt-lock";
 
 const JobSchema = z.object({ runId: z.uuid() });
 
@@ -131,6 +133,11 @@ export interface OltActionProcessorOptions {
   encryptionKey?: string | null;
   /** Memasukkan job ke antrean jaringan (langkah router rotasi PPPoE). */
   enqueueNetworkJob?: (data: NetworkJobData) => Promise<void>;
+  /**
+   * Kunci sesi per OLT. Produksi: kunci Valkey (lintas proses). Kosong = kunci dalam satu proses saja (hanya aman bila
+   * satu worker; dipakai tes yang tidak butuh Valkey).
+   */
+  lock?: OltSessionLock;
   /** Pembuat transport (tes memakai simulator di 127.0.0.1; default telnet/SSH sesuai OLT). */
   transportFactory?: SessionHooks["transportFactory"];
   connectTimeoutMs?: number;
@@ -163,19 +170,9 @@ const TRANSIENT_CODES = new Set(["CONNECT_FAILED", "TIMEOUT", "CONNECTION_CLOSED
 export function createOltActionProcessor(opts: OltActionProcessorOptions) {
   const { db } = opts;
   const box = opts.encryptionKey ? createSecretBox(opts.encryptionKey) : null;
-  const locks = new Map<string, Promise<unknown>>();
-
-  /** Satu sesi CLI per OLT: aksi untuk OLT yang sama berjalan berurutan. */
-  function withOltLock<T>(oltId: string, task: () => Promise<T>): Promise<T> {
-    const previous = locks.get(oltId) ?? Promise.resolve();
-    const run = previous.then(task, task);
-    const tail = run.catch(() => undefined);
-    locks.set(oltId, tail);
-    void tail.then(() => {
-      if (locks.get(oltId) === tail) locks.delete(oltId);
-    });
-    return run;
-  }
+  /** Satu sesi CLI per OLT: aksi untuk OLT yang sama berjalan berurutan, juga antar proses bila kunci Valkey dipasang. */
+  const oltLock = opts.lock ?? createMemoryOltLock();
+  const withOltLock = <T>(oltId: string, task: (lock: OltLockHandle) => Promise<T>): Promise<T> => oltLock.withLock(oltId, task);
 
   async function loadSettings() {
     const rows = await db
@@ -265,13 +262,17 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     });
   }
 
-  async function openSession(olt: OltRow, secrets: string[]): Promise<ZteCliSession> {
+  async function openSession(olt: OltRow, secrets: string[], lock: OltLockHandle): Promise<ZteCliSession> {
+    // Kunci harus masih milik kita tepat sebelum membuka sesi (fencing)
+    await lock.assertHeld();
     const conn = connectionFor(olt);
     return openOltSession(conn, { secrets: [conn.password, ...secrets], transportFactory: opts.transportFactory });
   }
 
   /** Jalankan skrip tulis di sesi terbuka; kegagalan perintah dilempar sebagai ActionFailure. */
-  async function runScript(session: ZteCliSession, commands: string[], secrets: string[], label: string) {
+  async function runScript(session: ZteCliSession, commands: string[], secrets: string[], label: string, lock: OltLockHandle) {
+    // Fencing: pemegang kunci yang sudah kedaluwarsa tidak boleh menulis
+    await lock.assertHeld();
     const result = await session.runScript(commands, { stopOnError: true });
     const transcript = result.steps.map((s) => `$ ${s.command}\n${s.output}`.trimEnd()).join("\n");
     if (!result.ok) {
@@ -288,8 +289,8 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
   // Aksi baca
   // -------------------------------------------------------------------------------------------
 
-  async function doTestConnection(run: RunRow, olt: OltRow) {
-    const session = await openSession(olt, []);
+  async function doTestConnection(run: RunRow, olt: OltRow, lock: OltLockHandle) {
+    const session = await openSession(olt, [], lock);
     try {
       return { result: { connected: true, hostname: session.hostname, protocol: olt.cliProtocol ?? "telnet" }, output: `Login berhasil (${session.hostname ?? "OLT"})` };
     } finally {
@@ -297,9 +298,9 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
   }
 
-  async function doScan(run: RunRow, olt: OltRow) {
+  async function doScan(run: RunRow, olt: OltRow, lock: OltLockHandle) {
     const params = PonParams.parse(run.params);
-    const session = await openSession(olt, []);
+    const session = await openSession(olt, [], lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const uncfg = (await zte.unconfiguredOnus(params.pon)).filter((u) => u.pon === params.pon);
@@ -320,9 +321,9 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
   }
 
-  async function doDetail(run: RunRow, olt: OltRow) {
+  async function doDetail(run: RunRow, olt: OltRow, lock: OltLockHandle) {
     const params = OnuParams.parse(run.params);
-    const session = await openSession(olt, []);
+    const session = await openSession(olt, [], lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
@@ -387,7 +388,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
   }
 
-  async function doProvision(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
+  async function doProvision(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload, lock: OltLockHandle) {
     const params = ProvisionParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex, sn: params.sn };
     if (mode === "dry_run") {
@@ -395,7 +396,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       return { status: "dry_run" as const, commands, output: "Dry-run: perintah hanya dicatat, OLT tidak diubah.", result: { dryRun: true } };
     }
     guard(payload, target, {});
-    const session = await openSession(olt, payload.secrets);
+    const session = await openSession(olt, payload.secrets, lock);
     try {
       const zte = ZteOlt.fromSession(session);
       // Nomor ONU harus masih kosong tepat sebelum menulis (bisa terpakai sejak pratinjau dibuat)
@@ -414,7 +415,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       let transcript = resumed ? "ONU sudah terdaftar di OLT dengan SN yang sama (percobaan sebelumnya); hanya diverifikasi dan disimpan ke ERP, tidak ada perintah tulis ke OLT." : "";
       try {
         if (!resumed) {
-          const done = await runScript(session, payload.commands, payload.secrets, "Provisioning");
+          const done = await runScript(session, payload.commands, payload.secrets, "Provisioning", lock);
           transcript = done.transcript;
         }
       } catch (e) {
@@ -542,7 +543,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     return { subscription: true, workOrder: Boolean(run.workOrderId), readings: [onuRx, onuTx, oltRx].filter((n) => n !== null).length };
   }
 
-  async function doReboot(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
+  async function doReboot(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload, lock: OltLockHandle) {
     const params = OnuParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex };
     const policy: OltScriptPolicy = { allowReboot: true };
@@ -550,33 +551,33 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       return { status: "dry_run" as const, commands: await dryRunScript(payload, target, policy), output: "Dry-run: ONU tidak di-reboot.", result: { dryRun: true } };
     }
     guard(payload, target, policy);
-    const session = await openSession(olt, payload.secrets);
+    const session = await openSession(olt, payload.secrets, lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT`);
       assertExpectedSn(params, detail.sn, false, "Reboot ONU");
-      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Reboot ONU");
+      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Reboot ONU", lock);
       return { status: "ok" as const, commands: payload.commands, output: transcript, result: { sn: detail.sn, rebooted: true } as Record<string, unknown> };
     } finally {
       await session.close();
     }
   }
 
-  async function doWifi(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
+  async function doWifi(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload, lock: OltLockHandle) {
     const params = WifiParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex };
     if (mode === "dry_run") {
       return { status: "dry_run" as const, commands: await dryRunScript(payload, target, {}), output: "Dry-run: WiFi ONU tidak diubah.", result: { dryRun: true } };
     }
     guard(payload, target, {});
-    const session = await openSession(olt, payload.secrets);
+    const session = await openSession(olt, payload.secrets, lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT`);
       assertExpectedSn(params, detail.sn, false, "Ganti WiFi");
-      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Ganti WiFi");
+      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Ganti WiFi", lock);
       let verified: boolean | null = null;
       if (params.ssid) {
         const cfg = parseOnuRunningConfig(await session.exec(showOnuRunningConfigCommand(params.pon, params.onuIndex)));
@@ -589,7 +590,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
   }
 
-  async function doRemove(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload) {
+  async function doRemove(run: RunRow, olt: OltRow, mode: OltMode, payload: Payload, lock: OltLockHandle) {
     const params = OnuParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex };
     const policy: OltScriptPolicy = { allowRemove: true };
@@ -597,14 +598,14 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       return { status: "dry_run" as const, commands: await dryRunScript(payload, target, policy), output: "Dry-run: ONU tidak dihapus dari OLT.", result: { dryRun: true } };
     }
     guard(payload, target, policy);
-    const session = await openSession(olt, payload.secrets);
+    const session = await openSession(olt, payload.secrets, lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
       if (detail.sn === null) throw new ActionFailure(`ONU ${params.pon}:${params.onuIndex} tidak ditemukan di OLT (mungkin sudah dihapus)`);
       // Jangan menghapus ONU milik orang lain bila nomor ONU sudah dipakai ulang; SN tercatat wajib ada
       assertExpectedSn(params, detail.sn, true, "Penghapusan ONU");
-      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Hapus ONU");
+      const { transcript } = await runScript(session, payload.commands, payload.secrets, "Hapus ONU", lock);
       const after = await zte.onuStates(params.pon);
       if (after.some((s) => s.onuIndex === params.onuIndex)) {
         throw new ActionFailure("Perintah hapus dikirim tetapi ONU masih terdaftar di OLT", { output: transcript });
@@ -642,7 +643,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     return resolveNetworkMode(mikrotik, pick.ok ? pick.router : null).mode;
   }
 
-  async function doRotate(run: RunRow, olt: OltRow, oltMode: OltMode, payload: Payload, mikrotik: { dryRun: boolean; defaultRouterId: string | null }) {
+  async function doRotate(run: RunRow, olt: OltRow, oltMode: OltMode, payload: Payload, mikrotik: { dryRun: boolean; defaultRouterId: string | null }, lock: OltLockHandle) {
     const params = RotateParams.parse(run.params);
     const target: OltScriptTarget = { pon: params.pon, onuIndex: params.onuIndex };
     if (!run.rotationId || !run.subscriptionId) throw new ActionFailure("Aksi rotasi tidak punya data rotasi");
@@ -668,7 +669,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
 
     guard(payload, target, {});
-    const session = await openSession(olt, payload.secrets);
+    const session = await openSession(olt, payload.secrets, lock);
     try {
       const zte = ZteOlt.fromSession(session);
       const detail = await zte.onuDetail(params.pon, params.onuIndex);
@@ -679,7 +680,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       // password itu sendiri berarti hasilnya tidak pasti (ONU mungkin sudah memakai password baru)
       let transcript: string;
       try {
-        transcript = (await runScript(session, payload.commands, payload.secrets, "Rotasi password di ONU")).transcript;
+        transcript = (await runScript(session, payload.commands, payload.secrets, "Rotasi password di ONU", lock)).transcript;
         const cfg = parseOnuRunningConfig(await session.exec(showOnuRunningConfigCommand(params.pon, params.onuIndex)));
         const wan = cfg.wanIps.find((w) => w.index === 1);
         if (!wan || wan.username !== params.pppoeUsername || wan.password !== payload.pppoePassword) {
@@ -775,25 +776,25 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     let secrets: string[] = [];
 
     try {
-      const outcome = await withOltLock(olt.id, async () => {
+      const outcome = await withOltLock(olt.id, async (lock) => {
         if (read) {
           const done =
-            run.action === "test_connection" ? await doTestConnection(run, olt) : run.action === "scan_uncfg" ? await doScan(run, olt) : await doDetail(run, olt);
+            run.action === "test_connection" ? await doTestConnection(run, olt, lock) : run.action === "scan_uncfg" ? await doScan(run, olt, lock) : await doDetail(run, olt, lock);
           return { status: "ok" as OltRunStatus, commands: [] as string[], output: done.output, result: done.result as Record<string, unknown> | null };
         }
         const payload = readPayload(run);
         secrets = [...payload.secrets, ...(payload.pppoePassword ? [payload.pppoePassword] : [])];
         switch (run.action) {
           case "provision":
-            return doProvision(run, olt, resolved.mode, payload);
+            return doProvision(run, olt, resolved.mode, payload, lock);
           case "onu_reboot":
-            return doReboot(run, olt, resolved.mode, payload);
+            return doReboot(run, olt, resolved.mode, payload, lock);
           case "onu_wifi":
-            return doWifi(run, olt, resolved.mode, payload);
+            return doWifi(run, olt, resolved.mode, payload, lock);
           case "onu_remove":
-            return doRemove(run, olt, resolved.mode, payload);
+            return doRemove(run, olt, resolved.mode, payload, lock);
           default:
-            return doRotate(run, olt, resolved.mode, payload, settings.mikrotik);
+            return doRotate(run, olt, resolved.mode, payload, settings.mikrotik, lock);
         }
       });
       await finalize(run, {
@@ -806,7 +807,8 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
       });
       return { runId: run.id, status: outcome.status, detail: clip(outcome.output, 300), retry: false };
     } catch (e) {
-      const transient = e instanceof ZteCliError && TRANSIENT_CODES.has(e.code);
+      // OLT sedang dipakai proses lain = belum ada yang dikirim; aksi baca dicoba ulang seperti error koneksi
+      const transient = e instanceof OltBusyError || (e instanceof ZteCliError && TRANSIENT_CODES.has(e.code));
       if (read && transient && attempt.attempt < attempt.maxAttempts) {
         await db.update(oltActionRuns).set({ error: clip(`Percobaan ${attempt.attempt}/${attempt.maxAttempts}: ${(e as Error).message}`, MAX_ERROR) }).where(eq(oltActionRuns.id, run.id));
         return { runId: run.id, status: "running", detail: (e as Error).message, retry: true };

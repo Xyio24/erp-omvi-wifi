@@ -8,7 +8,10 @@
  *   otomatis), reminder H-n, dan penghitungan kandidat cabut; riwayatnya di tabel job_runs.
  * - antrean aksi OLT ZTE ("olt-actions": provisioning ONU, reboot/WiFi/hapus ONU, rotasi password PPPoE), dry-run
  *   sampai pemilik mengaktifkan live (pengaturan zte + live per OLT).
- * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
+ * - penyapu aksi OLT: baris olt_action_runs yang macet di queued/running digagalkan ("hasil tidak pasti" untuk aksi
+ *   tulis, tidak pernah dikirim ulang) atau diulang (aksi baca saja).
+ * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
+ * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
  *   corepack pnpm --filter @omvi/worker build   # bundel produksi -> dist/index.mjs (tools/bundle.mjs)
@@ -23,7 +26,9 @@ import { createHeartbeat } from "./heartbeat";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
 import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
-import { createNetworkJobProducer, startOltActionRunner } from "./olt-queue";
+import { createValkeyOltLock } from "./olt-lock";
+import { createNetworkJobProducer, createOltJobProducer, startOltActionRunner } from "./olt-queue";
+import { createOltSweeper, describeSweep, startOltSweeper } from "./olt-sweeper";
 import { createOutboxProcessor, describeTick } from "./outbox";
 import { startOutboxRunner } from "./queue";
 import { redisConnection } from "./redis";
@@ -94,9 +99,11 @@ const billingRunner = await startBillingJobsRunner({
 });
 
 // Aksi OLT ZTE (provisioning, aksi jarak jauh ONU, rotasi PPPoE): dry-run sampai pemilik mengaktifkan live di Pengaturan + OLT
+const oltLock = createValkeyOltLock({ url: env.REDIS_URL, prefix: env.WORKER_QUEUE_PREFIX });
 const oltProcessor = createOltActionProcessor({
   db,
   encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null,
+  lock: oltLock,
   enqueueNetworkJob: (data) => networkProducer.add(data),
 });
 const oltRunner = await startOltActionRunner({
@@ -110,6 +117,13 @@ const oltRunner = await startOltActionRunner({
   onError: (e) => console.error("[olt] Aksi OLT gagal:", e),
 });
 
+const oltProducer = createOltJobProducer({ connection: redisConnection(env.REDIS_URL), prefix: env.WORKER_QUEUE_PREFIX });
+const oltSweeper = startOltSweeper({
+  sweeper: createOltSweeper({ db, enqueueRead: (runId, action) => oltProducer.addRead(runId, action) }),
+  onReport: (report) => console.warn(describeSweep(report)),
+  onError: (e) => console.error("[olt] Penyapu aksi OLT gagal:", e),
+});
+
 heartbeat.beat();
 console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, dan aksi OLT aktif (${env.NODE_ENV})`);
 
@@ -120,8 +134,9 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
+    await oltSweeper.close();
     await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close()]);
-    await networkProducer.close();
+    await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();
   } finally {
     process.exit(0);

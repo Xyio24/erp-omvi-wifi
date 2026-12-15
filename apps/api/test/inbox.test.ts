@@ -6,7 +6,7 @@
  */
 import { and, eq, inArray, like } from "@omvi/db";
 import { purgeInboxBefore } from "@omvi/db";
-import { auditLogs, counters, customers, inboxConversations, inboxMessages, messageOutbox, packages, settings, staff, staffRoles, subscriptions, ticketEvents, tickets } from "@omvi/db/schema";
+import { auditLogs, counters, customers, inboxConversations, inboxMessages, messageOutbox, messageTemplates, packages, settings, staff, staffRoles, subscriptions, ticketEvents, tickets } from "@omvi/db/schema";
 import { signWahaWebhook, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } from "@omvi/waha";
 import { DEFAULT_INBOX_SETTINGS } from "@omvi/core";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -286,6 +286,24 @@ describe("balasan otomatis", () => {
     expect(msgs.filter((m) => m.ticketId === rows[0]!.id)).toHaveLength(2);
   });
 
+  it("GANGGUAN: balasan TIKET_DIBUAT gagal (template nonaktif) tidak membatalkan tiketnya", async () => {
+    await putInbox({ autoReply: true, perSenderLimitPerHour: 20 });
+    await db.update(messageTemplates).set({ active: false }).where(eq(messageTemplates.key, "TIKET_DIBUAT"));
+    try {
+      const phone = P.single;
+      await receive(phone, "GANGGUAN internet mati total");
+      const conv = (await conversationOf(phone))!;
+      const rows = await db.select().from(tickets).where(eq(tickets.customerId, conv.customerId!));
+      expect(rows).toHaveLength(1);
+      const msgs = await db.select().from(inboxMessages).where(eq(inboxMessages.conversationId, conv.id));
+      const msg = msgs.find((m) => m.body === "GANGGUAN internet mati total");
+      expect(msg).toMatchObject({ autoAction: "ticket", ticketId: rows[0]!.id });
+      expect((await outboxOf(conv.id)).filter((o) => o.templateKey === "TIKET_DIBUAT")).toHaveLength(0);
+    } finally {
+      await db.update(messageTemplates).set({ active: true }).where(eq(messageTemplates.key, "TIKET_DIBUAT"));
+    }
+  });
+
   it("GANGGUAN webhook diulang (id sama) tidak membuat tiket ganda", async () => {
     await putInbox({ autoReply: true });
     const env = waMessage(P.single, "GANGGUAN");
@@ -471,14 +489,27 @@ describe("pengaturan & retensi", () => {
       { conversationId: liveConv!.id, wahaId: "UJIINBOX-OLD-2", body: "lama", receivedAt: new Date("2020-01-02T00:00:00Z") },
       { conversationId: liveConv!.id, wahaId: "UJIINBOX-NEW-1", body: "baru", receivedAt: new Date() },
     ]);
+    const oldAt = new Date("2020-01-01T00:00:00Z");
+    const mkOut = (refType: string, refId: string, dedupeKey: string, createdAt: Date) =>
+      ({ channel: "manual", toChatId: "6281200007091", body: "balasan uji retensi", status: "manual_done", refType, refId, dedupeKey, createdAt }) as const;
+    await db.insert(messageOutbox).values([
+      mkOut("inbox_auto", oldConv!.id, "ujiinbox-ret-auto-old", oldAt),
+      mkOut("inbox", oldConv!.id, "ujiinbox-ret-staf-old", oldAt),
+      mkOut("inbox_auto", liveConv!.id, "ujiinbox-ret-auto-new", new Date()),
+      mkOut("ticket", oldConv!.id, "ujiinbox-ret-lain-old", oldAt),
+    ]);
     const cutoff = new Date(Date.now() - 365 * 86_400_000);
     const first = await purgeInboxBefore(db, cutoff);
+    expect(first.replies).toBe(2);
+    const left = await db.select({ k: messageOutbox.dedupeKey }).from(messageOutbox).where(like(messageOutbox.dedupeKey, "ujiinbox-ret-%"));
+    expect(left.map((r) => r.k).sort()).toEqual(["ujiinbox-ret-auto-new", "ujiinbox-ret-lain-old"]);
+    await db.delete(messageOutbox).where(like(messageOutbox.dedupeKey, "ujiinbox-ret-%"));
     expect(first.messages).toBeGreaterThanOrEqual(2);
     expect(first.conversations).toBeGreaterThanOrEqual(1);
     expect(await db.select().from(inboxConversations).where(eq(inboxConversations.id, oldConv!.id))).toHaveLength(0);
     const rest = await db.select().from(inboxMessages).where(eq(inboxMessages.conversationId, liveConv!.id));
     expect(rest.map((m) => m.wahaId)).toEqual(["UJIINBOX-NEW-1"]);
     // idempoten
-    expect(await purgeInboxBefore(db, cutoff)).toEqual({ messages: 0, conversations: 0 });
+    expect(await purgeInboxBefore(db, cutoff)).toEqual({ messages: 0, conversations: 0, replies: 0 });
   });
 });

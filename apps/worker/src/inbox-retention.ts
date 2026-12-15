@@ -31,6 +31,7 @@ export interface InboxRetentionResult {
   months: number;
   messages: number;
   conversations: number;
+  replies: number;
 }
 
 export async function runInboxRetention(db: Db, now: Date = new Date()): Promise<InboxRetentionResult> {
@@ -41,7 +42,7 @@ export async function runInboxRetention(db: Db, now: Date = new Date()): Promise
 }
 
 export function describeInboxRetention(r: InboxRetentionResult): string {
-  return `[kotak-masuk] Retensi ${r.months} bulan: ${r.messages} pesan dan ${r.conversations} percakapan kosong dihapus (sebelum ${r.cutoff.toISOString()})`;
+  return `[kotak-masuk] Retensi ${r.months} bulan: ${r.messages} pesan, ${r.replies} balasan keluar dan ${r.conversations} percakapan kosong dihapus (sebelum ${r.cutoff.toISOString()})`;
 }
 
 export interface InboxRetentionRunner {

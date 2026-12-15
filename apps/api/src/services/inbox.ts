@@ -205,7 +205,7 @@ async function runAutoReply(tx: DbOrTx, i: AutoReplyInput): Promise<{ action: Au
     kata_menu: (i.settings.keywords.menu[0] ?? "MENU").toUpperCase(),
     jam_kerja: describeOfficeHours(i.settings.officeHours),
   };
-  const reply = async (templateKey: string, variables: Record<string, string>, to?: Parameters<typeof enqueueTemplateMessage>[0]["to"], suffix = "auto") => {
+  const reply = async (templateKey: string, variables: Record<string, string>, to?: Parameters<typeof enqueueTemplateMessage>[0]["to"], suffix = "auto", via: DbOrTx = tx) => {
     await enqueueTemplateMessage(
       {
         templateKey,
@@ -215,7 +215,7 @@ async function runAutoReply(tx: DbOrTx, i: AutoReplyInput): Promise<{ action: Au
         ref: { type: "inbox_auto", id: i.conv.id },
         dedupeKey: `inbox:${i.msgId}:${suffix}`,
       },
-      { tx },
+      { tx: via },
     );
   };
 
@@ -251,12 +251,20 @@ async function runAutoReply(tx: DbOrTx, i: AutoReplyInput): Promise<{ action: Au
         await reply("INBOX_TIDAK_DIKENAL", {});
         return { action: "unknown_sender", ticketId: null };
       }
-      await reply(
-        "TIKET_DIBUAT",
-        { kode_tiket: t.ticket.code, kategori_tiket: TICKET_CATEGORY_LABELS[t.ticket.category], target_selesai: fmtDateTime(t.ticket.slaDueAt), nama: "Kak" },
-        { type: "phone", phone: i.conv.msisdn },
-        "tiket",
-      );
+      // Balasan di savepoint sendiri: template nonaktif / variabel kosong tidak boleh membatalkan tiket yang sudah dibuat.
+      try {
+        await tx.transaction((sp) =>
+          reply(
+            "TIKET_DIBUAT",
+            { kode_tiket: t.ticket.code, kategori_tiket: TICKET_CATEGORY_LABELS[t.ticket.category], target_selesai: fmtDateTime(t.ticket.slaDueAt), nama: "Kak" },
+            { type: "phone", phone: i.conv.msisdn },
+            "tiket",
+            sp,
+          ),
+        );
+      } catch (e) {
+        console.error("Balasan TIKET_DIBUAT kotak masuk gagal; tiket tetap tersimpan", e);
+      }
       return { action, ticketId: t.ticket.id };
     }
   }

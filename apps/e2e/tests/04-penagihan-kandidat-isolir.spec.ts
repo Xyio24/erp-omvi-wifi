@@ -51,9 +51,11 @@ test("job harian mendaftar kandidat (mode manual), isolir massal lewat alur manu
   await page.getByRole("button", { name: "Isolir terpilih (2)" }).click();
   const confirm = page.getByRole("dialog", { name: "Isolir 2 layanan?" });
   await confirm.getByRole("button", { name: "Isolir sekarang" }).click();
-  await expect(confirm.getByText("Berhasil 2 dari 2")).toBeVisible();
+  // Dialog menutup sendiri bila semua berhasil; hasilnya dipastikan dari data
+  await expect(confirm).toBeHidden();
 
   const status = async (id: string) => (await query<{ status: string }>("select status from subscriptions where id = $1", [id]))[0]!.status;
+  await eventually(async () => (await status(t1.subscriptionId)) === "isolated" && (await status(t2.subscriptionId)) === "isolated", "dua layanan terisolir");
   expect(await status(t1.subscriptionId)).toBe("isolated");
   expect(await status(t2.subscriptionId)).toBe("isolated");
   expect(await status(t3.subscriptionId)).toBe("active");

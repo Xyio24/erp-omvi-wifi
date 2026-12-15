@@ -139,6 +139,27 @@ describe("comparePayments", () => {
   });
 });
 
+describe("comparePayments di tepi periode", () => {
+  it("pasangan di tepi periode (sheet di batas akhir, ERP sehari sesudahnya) tetap cocok", () => {
+    const r = comparePayments([pay("1", "2026-06-14", 100000)], [pay("1", "2026-06-15", 100000)], RANGE, new Set(["1"]));
+    expect(r.diffs).toEqual([]);
+    expect(r.matched).toBe(1);
+    expect(r.sheet.count).toBe(1);
+    expect(r.erp.count).toBe(0);
+  });
+
+  it("pasangan di tepi awal (ERP sebelum periode, sheet di batas awal) cocok; baris luar periode tanpa pasangan tidak dilaporkan", () => {
+    const r = comparePayments(
+      [pay("1", "2026-06-08", 100000), pay("2", "2026-06-06", 50000)],
+      [pay("1", "2026-06-07", 100000), pay("3", "2026-06-16", 70000)],
+      RANGE,
+      new Set(["1", "2", "3"]),
+    );
+    expect(r.diffs).toEqual([]);
+    expect(r.matched).toBe(1);
+  });
+});
+
 describe("compareCash", () => {
   it("total sama dan selisih per akun beserta penyebab", () => {
     const r = compareCash(

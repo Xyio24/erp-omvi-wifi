@@ -203,24 +203,32 @@ export function comparePayments(
   knownErpCustomers: ReadonlySet<string>,
 ): PaymentCompareResult {
   const inRange = (p: PaymentLine) => compareDates(p.paidOn, range.from) >= 0 && compareDates(p.paidOn, range.to) <= 0;
+  // Pencocokan memakai rentang yang diperlebar sebesar toleransi tanggal supaya pasangan di tepi periode tidak
+  // terlepas; yang dilaporkan (jumlah, total, selisih) tetap hanya baris yang jatuh di periode asli.
+  const wide = { from: addDays(range.from, -PAYMENT_DATE_TOLERANCE_DAYS), to: addDays(range.to, PAYMENT_DATE_TOLERANCE_DAYS) };
+  const inWide = (p: PaymentLine) => compareDates(p.paidOn, wide.from) >= 0 && compareDates(p.paidOn, wide.to) <= 0;
   const sheetRows = sheet.filter(inRange);
   const erpRows = erp.filter(inRange);
+  const sheetWide = sheet.filter(inWide);
+  const erpWide = erp.filter(inWide);
   const sum = (rows: readonly PaymentLine[]) => rows.reduce((s, p) => s + p.amount, 0);
+  // Baris dalam periode dipasangkan lebih dulu agar baris di tepi tidak "mencuri" pasangannya
+  const byPriority = (a: PaymentLine, b: PaymentLine) => Number(inRange(b)) - Number(inRange(a)) || a.paidOn.localeCompare(b.paidOn);
 
   const diffs: PaymentDiff[] = [];
   let matched = 0;
-  const codes = [...new Set([...sheetRows, ...erpRows].map((p) => p.customerCode))].sort();
+  const codes = [...new Set([...sheetWide, ...erpWide].map((p) => p.customerCode))].sort();
   for (const code of codes) {
-    const s = sheetRows.filter((p) => p.customerCode === code).sort((a, b) => a.paidOn.localeCompare(b.paidOn));
-    const e = erpRows.filter((p) => p.customerCode === code).sort((a, b) => a.paidOn.localeCompare(b.paidOn));
+    const s = sheetWide.filter((p) => p.customerCode === code).sort(byPriority);
+    const e = erpWide.filter((p) => p.customerCode === code).sort(byPriority);
     // Tahap 1: nominal sama dan tanggal berdekatan
     const sLeft: PaymentLine[] = [];
     const eLeft = [...e];
     for (const sp of s) {
       const i = eLeft.findIndex((ep) => ep.amount === sp.amount && Math.abs(diffDays(ep.paidOn, sp.paidOn)) <= PAYMENT_DATE_TOLERANCE_DAYS);
       if (i >= 0) {
-        eLeft.splice(i, 1);
-        matched++;
+        const [ep] = eLeft.splice(i, 1);
+        if (inRange(sp) || inRange(ep!)) matched++;
       } else {
         sLeft.push(sp);
       }
@@ -232,10 +240,11 @@ export function comparePayments(
       if (j < 0) continue;
       const ep = eLeft.splice(j, 1)[0]!;
       sPaired.add(sp);
+      if (!inRange(sp) && !inRange(ep)) continue;
       diffs.push({ kind: "amount", customerCode: code, sheet: sp, erp: ep, cause: amountCause(sp, ep) });
     }
     for (const sp of sLeft) {
-      if (sPaired.has(sp)) continue;
+      if (sPaired.has(sp) || !inRange(sp)) continue;
       diffs.push({
         kind: "sheet_only",
         customerCode: code,
@@ -247,6 +256,7 @@ export function comparePayments(
       });
     }
     for (const ep of eLeft) {
+      if (!inRange(ep)) continue;
       diffs.push({
         kind: "erp_only",
         customerCode: code,

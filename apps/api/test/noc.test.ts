@@ -305,8 +305,9 @@ describe("NOC: riwayat redaman per layanan", () => {
     for (const [i, rx] of [-20.5, -21, -22].entries()) {
       rows.push({ time: ago((3 - i) * 10 * MIN), subscriptionId: subA, onuRxDbm: rx, oltRxDbm: rx - 2, onuTxDbm: 2.5 });
     }
-    // 10 hari lalu: 2 sampel dalam satu jam yang sama
-    const base = Date.now() - 10 * DAY;
+    // 10 hari lalu: 2 sampel dalam satu jam yang sama. Diratakan ke awal jam supaya
+    // selisih 5 menit tidak terbelah ke dua bucket bila tes jalan di menit :55-:05.
+    const base = Math.floor((Date.now() - 10 * DAY) / HOUR) * HOUR;
     rows.push({ time: new Date(base), subscriptionId: subA, onuRxDbm: -24, oltRxDbm: -26, onuTxDbm: null });
     rows.push({ time: new Date(base + 5 * MIN), subscriptionId: subA, onuRxDbm: -26, oltRxDbm: -28, onuTxDbm: null });
     await db.insert(onuOptical).values(rows);

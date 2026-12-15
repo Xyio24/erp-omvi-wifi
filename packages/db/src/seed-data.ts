@@ -13,6 +13,7 @@ import {
   DEFAULT_INBOX_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_PORTAL_SETTINGS,
   DEFAULT_NOC_SETTINGS,
   DEFAULT_PAYMENT_GATEWAY_SETTINGS,
   DEFAULT_PAYMENT_INSTRUCTIONS,
@@ -132,6 +133,8 @@ const SETTINGS: Record<string, unknown> = {
   noc_snmp_profile: {},
   /** Payment gateway QRIS/VA: mati (provider "none") sampai owner memilih provider & menyimpan kunci. */
   payment_gateway: { ...DEFAULT_PAYMENT_GATEWAY_SETTINGS },
+  /** Portal pelanggan: mati sampai pemilik menyalakannya (404 untuk /portal dan /api/portal/*). */
+  portal: { ...DEFAULT_PORTAL_SETTINGS },
   /** Helpdesk: jam SLA per prioritas (24/7). */
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
   /** GenieACS (TR-069): mati, hanya-baca, WiFi lewat OLT sampai pemilik mengaktifkannya. */

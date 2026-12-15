@@ -180,6 +180,14 @@ export const SETTING_SCHEMAS = {
   }).refine((s) => new Set(INBOX_INTENTS.flatMap((i) => s.keywords[i].map(normalizeKeyword))).size === INBOX_INTENTS.flatMap((i) => s.keywords[i]).length, "kata kunci tidak boleh dipakai dua aksi sekaligus"),
   /** Payment gateway QRIS / virtual account. Bawaan "none" (mati); kunci API disimpan terpisah (terenkripsi, write-only). */
   payment_gateway: paymentGatewaySettingsSchema,
+  /** Portal pelanggan (/portal): nonaktif bawaan; nonaktif = /portal dan /api/portal/* menjawab 404. */
+  portal: z.object({
+    enabled: z.boolean().default(false),
+    /** Kirim OTP login lewat WhatsApp (tautan login dari staf tetap bisa dipakai). */
+    otpViaWhatsapp: z.boolean().default(true),
+    allowWifiChange: z.boolean().default(true),
+    allowTicket: z.boolean().default(true),
+  }),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),

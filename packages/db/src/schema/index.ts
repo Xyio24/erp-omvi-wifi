@@ -15,3 +15,4 @@ export * from "./hotspot";
 export * from "./acs";
 export * from "./inbox";
 export * from "./payment-gateway";
+export * from "./portal";

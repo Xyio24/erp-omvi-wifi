@@ -30,6 +30,8 @@ import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
 import { packageRoutes } from "./routes/packages";
 import { paymentGatewayRoutes } from "./routes/payment-gateway";
+import { portalRoutes } from "./routes/portal";
+import { customerPortalRoutes } from "./routes/customer-portal";
 import { publicRoutes } from "./routes/public";
 import { reportRoutes } from "./routes/reports";
 import { routerRoutes } from "./routes/routers";
@@ -74,6 +76,8 @@ base
   .route("/api/webhooks", webhookRoutes)
   // Halaman publik (isolir & cek tagihan): tanpa sesi, data minimal, dibatasi laju (routes/public.ts)
   .route("/api/public", publicRoutes)
+  // Portal pelanggan: sesi pelanggan sendiri (cookie terpisah dari staf), 404 bila dinonaktifkan (routes/portal.ts)
+  .route("/api/portal", portalRoutes)
   // Semua route di bawah ini wajib login
   .use("/api/*", sessionMiddleware, requireAuth);
 
@@ -84,6 +88,7 @@ const api = new Hono<AuthedEnv>()
   .route("/packages", packageRoutes)
   .route("/topology", topologyRoutes)
   .route("/customers", customerRoutes)
+  .route("/customers", customerPortalRoutes)
   .route("/subscriptions", subscriptionRoutes)
   .route("/map", mapRoutes)
   .route("/cables", cableRoutes)

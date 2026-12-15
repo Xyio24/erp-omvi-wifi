@@ -1,0 +1,106 @@
+# Portal pelanggan (/portal)
+
+Portal swalayan untuk pelanggan: lihat status layanan dan tagihan, riwayat pembayaran + kuitansi, cara bayar
+(dan **Bayar online** bila payment gateway aktif), lapor gangguan, serta ganti nama/password WiFi.
+Dipisah dari aplikasi staf: bundel kecil sendiri (seperti `/isolir` dan `/cek-tagihan`), API sendiri di
+`/api/portal/*`, dan **sesi pelanggan sendiri** (bukan sesi better-auth staf).
+
+> Contoh di dokumen ini fiktif (`erp.example.com`). Jangan menaruh domain, IP, atau nomor asli di repo ini (repo publik).
+
+## 1. Menyalakan portal
+
+Pengaturan › **Portal pelanggan** (owner / super admin):
+
+| Opsi | Bawaan | Arti |
+| --- | --- | --- |
+| Portal pelanggan aktif | **mati** | Mati = `/portal` dan `/api/portal/*` menjawab 404 |
+| Kirim kode login (OTP) lewat WhatsApp | ya | Tetap perlu kirim otomatis WhatsApp (lihat bawah) |
+| Pelanggan boleh lapor gangguan | ya | Membuat tiket dengan saluran *Portal pelanggan* |
+| Pelanggan boleh ganti nama/password WiFi | ya | Membuat aksi OLT `onu_wifi` (dry-run sampai OLT live) |
+
+Template pesan baru (otomatis di-seed, bisa diedit di *Template Pesan*): `PORTAL_OTP` (hanya otomatis) dan
+`PORTAL_LINK` (hanya manual).
+
+## 2. Cara pelanggan masuk
+
+1. **Kode OTP**: pelanggan mengetik ID pelanggan, lalu menerima kode 6 angka di WhatsApp yang terdaftar
+   (berlaku 5 menit, maksimal 5 percobaan, kode baru membatalkan kode lama). Kode hanya disimpan sebagai
+   HMAC berkunci server. Karena **kirim otomatis WhatsApp masih mati**, halaman masuk otomatis menampilkan
+   cara kedua (di bawah) sampai kirim otomatis dinyalakan dan WAHA siap; selama itu tidak ada kode yang dibuat.
+2. **Link login dari staf**: di profil pelanggan, tombol **Buat link login portal** (admin / kasir). Tautan
+   sekali pakai, berlaku 24 jam, tokennya acak 256 bit (hanya hash yang disimpan) dan ditaruh di fragmen URL
+   (`/portal/masuk#t=...`) sehingga tidak ikut tercatat di log proxy. Teksnya dibuat dari template
+   `PORTAL_LINK` dan dikirim manual lewat tombol WhatsApp (wa.me). Membuat tautan baru mencabut tautan aktif
+   sebelumnya; tautan yang sudah dipakai dihapus dari teks pesan di log.
+
+Semua jawaban kegagalan login seragam (ID tidak ada, nomor kosong, kode salah, kedaluwarsa, terkunci) sehingga
+akun tidak bisa dienumerasi. Batas laju: per IP, per ID pelanggan, dan pasangan (ID, IP).
+
+Sesi: token acak 256 bit di cookie `HttpOnly`, `SameSite=Lax`, `Secure` + awalan `__Host-` di produksi
+(`__Host-omvi_portal`; `omvi_portal` di dev). Hanya hash-nya di tabel `portal_sessions`. Berlaku 30 hari dan
+diperpanjang saat dipakai (paling sering sekali per jam). Maksimal 10 sesi aktif per pelanggan.
+Pelanggan memilih **Keluar** atau **Keluar dari semua perangkat**; staf bisa **Cabut semua sesi & tautan** dari
+dialog yang sama di profil pelanggan.
+
+## 3. Keamanan
+
+- Semua query portal dibatasi ke `customerId` milik sesi (tidak pernah dari parameter permintaan). ID layanan,
+  tiket, dan pembayaran milik orang lain dijawab **404** (sama dengan tidak ada). Ada tes IDOR.
+- CSRF: metode yang mengubah data wajib membawa header `Origin` yang termasuk `WEB_ORIGIN` dan isi JSON, plus
+  cookie `SameSite=Lax`.
+- Tiket: pelanggan hanya melihat status baku dan komentar berlabel *customer*. **Catatan internal tidak pernah
+  keluar**, juga nama staf, penugasan, SLA, dan work order. Laporan baru untuk layanan yang masih punya tiket
+  berjalan menjadi komentar di tiket itu (tidak ada tiket ganda).
+- WiFi: validasi sama dengan driver OLT; aksi lewat antrean OLT yang sama dengan staf (`olt_action_runs` +
+  worker), **dry-run sampai pemilik menyalakan OLT live**, SN ONU diverifikasi worker sebelum menulis. Password
+  hanya ada di payload terenkripsi; riwayat hanya menampilkan SSID dan penanda "password diganti". Maksimal
+  5 permintaan per pelanggan per hari.
+- Profil menyamarkan nomor HP; nama, alamat, dan nomor hanya bisa diubah admin. NIK dan foto KTP tidak pernah
+  tampil.
+- Semua aksi mutasi (login, logout, tiket, WiFi, checkout, pembuatan link) masuk audit log dengan pelaku
+  `Pelanggan <ID> (portal)` atau nama staf.
+- Respons memakai `Cache-Control: no-store` dan `X-Robots-Tag: noindex`. Di Caddy, path `/portal*` dan
+  `/api/portal*` memakai CSP seketat halaman isolir (tanpa peta/tile), `Referrer-Policy: no-referrer`.
+- OTP yang menunggu terkirim terlihat di *Pesan WhatsApp* selama 5 menit (kode sudah disamarkan setelah
+  dipakai). Akses menu itu hanya untuk staf yang berwenang.
+
+## 4. Payment gateway
+
+Tombol **Bayar online** hanya tampil bila `getGatewaySettingsPublic().enabled` bernilai true. Portal memanggil
+**hanya** `createGatewayCheckout({ subscriptionId, periods, channel: "qris" | "va", bankCode?, actor })` dan
+`getGatewaySettingsPublic()` dari `apps/api/src/services/payment-gateway.ts`. Berkas itu di cabang ini masih
+kerangka (gateway mati, checkout menolak "belum aktif"); integrator menggantinya dengan gateway sebenarnya.
+
+## 5. Routing: Cloudflare → Nginx Proxy Manager → server ERP
+
+Portal ikut domain ERP yang sama; tidak perlu host atau port baru:
+
+```
+Pelanggan ─HTTPS─► Cloudflare ─► IP publik ─► NPM ─► server ERP :8081 (Caddy) ─► /api/portal ─► API
+```
+
+- Di NPM tidak ada pengaturan khusus: host ERP yang sama meneruskan `/portal` dan `/api/portal` ke Caddy.
+- `WEB_ORIGIN` harus memuat origin publik (mis. `https://erp.example.com`), karena pemeriksaan Origin dan CORS
+  memakainya. Tautan login dibuat dari origin pertama di `WEB_ORIGIN`.
+- IP klien untuk batas laju dan audit dibaca dari header proxy yang tepercaya (lihat `docs/deploy.md`, bagian
+  ingress); jangan membaca `X-Forwarded-For` sendiri.
+- Bila ingin mengunci halaman staf hanya dari LAN/VPN tetapi portal terbuka, pisahkan di NPM berdasarkan path
+  (`/portal`, `/api/portal`, `/assets`, `/favicon.svg`, `/isolir`, `/cek-tagihan`, `/api/public`) atau pakai
+  host terpisah yang menuju Caddy yang sama.
+
+### Yang publik tanpa login
+
+| Path | Isi |
+| --- | --- |
+| `GET /portal*` | Halaman SPA kecil (tanpa data) |
+| `GET /api/portal/config` | Nama perusahaan, apakah OTP tersedia, tautan WhatsApp admin |
+| `POST /api/portal/otp/request` | Minta OTP (jawaban selalu sama) |
+| `POST /api/portal/otp/verify` | Tukar OTP dengan sesi |
+| `POST /api/portal/link/consume` | Tukar tautan staf dengan sesi |
+
+Semuanya 404 saat portal dinonaktifkan. Selebihnya (`/api/portal/*`) wajib sesi pelanggan.
+
+## 6. Pengujian
+
+`apps/api/test/portal.test.ts` (alur OTP, tautan sekali pakai, sesi + IDOR, tiket, WiFi dry-run, kuitansi,
+portal nonaktif) dan `packages/core/test/portal.test.ts` (aturan murni).

@@ -38,6 +38,7 @@ import { NetworkTab } from "./network-tab";
 import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
 import { CustomerTicketsTab } from "../tickets/customer-tab";
 import { PortalLoginLinkButton } from "./portal-login-link";
+import { CustomerOnlineCharges } from "../online-payments/customer-charges";
 
 export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "tiket", "riwayat", "lokasi"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
@@ -151,6 +152,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
         />
       )}
       {tab === "tagihan" && <BillingTab data={data} />}
+      {tab === "tagihan" && <div className="mt-4 empty:hidden"><CustomerOnlineCharges customerId={customerId} /></div>}
       {tab === "perangkat" && <DevicesTab data={data} />}
       {tab === "jaringan" && <NetworkTab data={data} />}
       {tab === "tiket" && <CustomerTicketsTab customerId={customerId} customerLabel={`${c.code} · ${c.name}`} />}

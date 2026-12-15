@@ -192,22 +192,26 @@ async function ticketsByCategory(ctx: ReportCtx): Promise<TableBody> {
   };
 }
 
-/** MTTR alarm; alarm yang sudah dibersihkan dihitung, alarm tanpa penutupan hanya dihitung jumlahnya. */
+/**
+ * MTTR alarm akar (mesin alarm NOC): alarm anak yang tertutup oleh penyebab di atasnya dan peringatan sistem
+ * (data NOC basi) tidak dihitung. Alarm yang sudah pulih masuk MTTR, alarm terbuka hanya dihitung jumlahnya.
+ */
 async function alarmMttr(ctx: ReportCtx): Promise<TableBody> {
   const rows = await rowsOf<{ type: string; severity: string; total: number; cleared: number; linked: number; mttr: number | null }>(sql`
     select a.type, count(*)::int as total, count(a.cleared_at)::int as cleared,
-           count(a.ticket_work_order_id)::int as linked,
+           count(coalesce(a.ticket_id, a.ticket_work_order_id))::int as linked,
            avg(extract(epoch from (a.cleared_at - a.started_at)) / 60) filter (where a.cleared_at is not null and a.cleared_at >= a.started_at)::float8 as mttr
     from alarms a
     where a.started_at >= ${tsFrom(ctx)} and a.started_at < ${tsTo(ctx)}
+      and a.parent_alarm_id is null and a.scope_type <> 'system'
     group by a.type order by a.type`);
   const body = rows.map((r) => ({ type: r.type, total: num(r.total), cleared: num(r.cleared), open: num(r.total) - num(r.cleared), linked: num(r.linked), mttr: r.mttr === null ? null : round1(num(r.mttr)) }));
   return {
-    columns: [col.text("type", "Jenis alarm"), col.int("total", "Alarm"), col.int("cleared", "Sudah pulih"), col.int("open", "Masih aktif"), col.int("linked", "Tertaut WO"), col.dec("mttr", "MTTR (menit)")],
+    columns: [col.text("type", "Jenis alarm"), col.int("total", "Alarm"), col.int("cleared", "Sudah pulih"), col.int("open", "Masih aktif"), col.int("linked", "Tertaut tiket/WO"), col.dec("mttr", "MTTR (menit)")],
     rows: body,
     totals: body.length ? { type: "Total", total: sumBy(body, (r) => r.total), cleared: sumBy(body, (r) => r.cleared), open: sumBy(body, (r) => r.open), linked: sumBy(body, (r) => r.linked), mttr: null } : null,
-    note: body.length ? null : "Belum ada data alarm pada periode ini (modul alarm NOC belum menulis data).",
-    description: "MTTR = rata-rata waktu dari alarm muncul sampai pulih (hanya alarm yang sudah pulih). Filter area tidak berlaku.",
+    note: body.length ? null : "Belum ada data alarm pada periode ini (mesin alarm NOC mati atau tidak ada gangguan).",
+    description: "MTTR = rata-rata waktu dari alarm akar muncul sampai pulih (hanya alarm yang sudah pulih; alarm anak tidak dihitung). Filter area tidak berlaku.",
   };
 }
 

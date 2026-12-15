@@ -33,7 +33,7 @@ melihat nominal uang; sales dan teknisi tidak punya laporan. Tabel yang tidak bo
   dibaca dari audit log, buka isolir lewat pembayaran dari kolom `restored_from_isolation`.
 - Tingkat tertagih: tagihan yang jatuh tempo (sampai tanggal acuan) di bulan itu = pembayaran dengan `period_start`
   di bulan itu + layanan yang jatuh tempo berikutnya masih di bulan itu.
-- MTTR alarm memakai tabel `alarms`; selama modul alarm belum menulis data, tabel menampilkan catatan kosong.
+- MTTR alarm memakai alarm akar dari mesin alarm NOC (tabel `alarms`, tanpa alarm anak dan peringatan sistem); kolom "Tertaut tiket/WO" menghitung alarm yang punya tiket otomatis. Pembayaran online (payment gateway) masuk kolom "Gateway" di laporan Pendapatan (metode `gateway`).
 - Indeks: filter periode memakai indeks yang sudah ada (`payments.paid_at`, `cash_transactions.tx_date`,
   `stock_movements(item_id, moved_at)`, `audit_logs.at`). WO/tiket/alarm per `created_at` masih berupa pindai
   berurutan pada tabel kecil; indeks baru belum diperlukan pada skala data sekarang.

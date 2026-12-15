@@ -8,6 +8,7 @@ import {
   DEFAULT_COVERAGE_SETTINGS,
   DEFAULT_CUSTOMER_ID_STRATEGY,
   DEFAULT_HELPDESK_SETTINGS,
+  DEFAULT_INBOX_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_NOC_SETTINGS,
@@ -125,6 +126,12 @@ const SETTINGS: Record<string, unknown> = {
   noc_snmp_profile: {},
   /** Helpdesk: jam SLA per prioritas (24/7). */
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
+  /** Kotak masuk WhatsApp: balasan otomatis MATI, retensi pesan 12 bulan. */
+  inbox: {
+    ...DEFAULT_INBOX_SETTINGS,
+    officeHours: { ...DEFAULT_INBOX_SETTINGS.officeHours, days: [...DEFAULT_INBOX_SETTINGS.officeHours.days] },
+    keywords: { bill: [...DEFAULT_INBOX_SETTINGS.keywords.bill], ticket: [...DEFAULT_INBOX_SETTINGS.keywords.ticket], menu: [...DEFAULT_INBOX_SETTINGS.keywords.menu] },
+  },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

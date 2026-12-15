@@ -29,6 +29,7 @@ export type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 export { schema };
 export * from "./schema";
 export { seedDatabase } from "./seed-data";
+export { purgeInboxBefore } from "./inbox-retention";
 export { MIGRATIONS_FOLDER, runMigrations } from "./migrator";
 export { createSecretBox, isSet, type SecretBox } from "./secrets";
 

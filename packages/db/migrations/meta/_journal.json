@@ -134,6 +134,13 @@
       "when": 1797316721108,
       "tag": "0018_workable_chameleon",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797316826417,
+      "tag": "0019_fat_wind_dancer",
+      "breakpoints": true
     }
   ]
 }

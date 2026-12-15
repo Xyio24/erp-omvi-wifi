@@ -14,6 +14,8 @@
  *   mengaktifkan live pada router (pengaturan mikrotik + live per router).
  * - antrean aksi GenieACS (TR-069: "acs-actions", sinkron perangkat ONT berkala, reboot/ganti WiFi), mati sampai pemilik
  *   mengaktifkannya di Pengaturan; tugas tulis dry-run sampai liveWrites dinyalakan.
+ * - mesin alarm NOC (antrean "alarm-engine", tiap interval poll): korelasi root cause ONU -> ODP -> RK -> PON -> OLT, tiket
+ *   otomatis dan notifikasi grup NOC; diam bila poller NOC nonaktif (docs/alarm-noc.md).
  * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
  * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
@@ -22,7 +24,11 @@
  *   corepack pnpm --filter @omvi/worker start   # produksi (node dist/index.mjs; di Docker: service "worker")
  */
 import { createDb } from "@omvi/db";
+import { Redis } from "ioredis";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
+import { createAlarmEngine, describeAlarmCycle } from "./alarm-engine";
+import { createValkeyStatusReader } from "./alarm-data";
+import { startAlarmEngineRunner } from "./alarm-queue";
 import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
 import { createAcsActionProcessor, describeAcsOutcome } from "./acs-actions";
@@ -163,6 +169,29 @@ const acsRunner = await startAcsActionRunner({
   onError: (e) => console.error("[acs] Aksi GenieACS gagal:", e),
 });
 
+// Mesin alarm NOC: baca status poll OLT/router dari Valkey (kunci poller), tulis alarm/tiket/pesan ke database
+const nocValkey = new Redis(env.REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1, connectTimeout: 2000 });
+nocValkey.on("error", () => {});
+const alarmEngine = createAlarmEngine({
+  db,
+  readDeviceStatus: createValkeyStatusReader(nocValkey, env.NOC_KEY_PREFIX),
+  waha: waha.configured ? { configured: true } : { configured: false, reason: waha.reason },
+  log: (line) => console.warn(line),
+});
+const alarmRunner = await startAlarmEngineRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  process: async () => {
+    heartbeat.beat();
+    const report = await alarmEngine.runCycle();
+    const line = describeAlarmCycle(report);
+    if (line) console.log(line);
+    return report.status;
+  },
+  onError: (e) => console.error("[alarm] Siklus mesin alarm gagal:", e),
+});
+
 heartbeat.beat();
 console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, voucher hotspot, dan antrean GenieACS aktif (${env.NODE_ENV})`);
 
@@ -174,7 +203,8 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close()]);
+    nocValkey.disconnect();
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();
   } finally {

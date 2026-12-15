@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { EmptyState, Select } from "../../components/ui";
 import type { CustomerProfile } from "../../lib/types";
+import { CustomerAlarmsSection } from "../alarms/customer-alarms";
 import { SubscriptionNocPanel } from "../noc-charts";
 
 export function NetworkTab({ data }: { data: CustomerProfile }) {
@@ -30,6 +31,7 @@ export function NetworkTab({ data }: { data: CustomerProfile }) {
           </Select>
         </div>
       )}
+      <CustomerAlarmsSection subscriptionId={current.id} />
       <SubscriptionNocPanel key={current.id} subscriptionId={current.id} />
     </div>
   );

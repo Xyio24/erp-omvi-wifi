@@ -3,6 +3,7 @@
  * jadi perubahan dari menu Pengaturan/Template Pesan aman saat seed dijalankan ulang.
  */
 import {
+  DEFAULT_ALARM_SETTINGS,
   DEFAULT_BILLING_JOBS_SETTINGS,
   DEFAULT_COMMISSION_SETTINGS,
   DEFAULT_COVERAGE_SETTINGS,
@@ -131,6 +132,8 @@ const SETTINGS: Record<string, unknown> = {
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
   /** GenieACS (TR-069): mati, hanya-baca, WiFi lewat OLT sampai pemilik mengaktifkannya. */
   genieacs: { ...DEFAULT_GENIEACS_SETTINGS },
+  /** Alarm NOC: debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC (aktif bila poller NOC aktif). */
+  alarms: { ...DEFAULT_ALARM_SETTINGS },
 };
 
 /** Isi data referensi. Idempoten (ON CONFLICT DO NOTHING). */

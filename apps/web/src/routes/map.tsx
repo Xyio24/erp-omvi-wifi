@@ -11,6 +11,7 @@ import { GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationCont
 import { Crosshair, Layers, LocateFixed, PencilRuler, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ALARM_COLORS, alarmPopupRow, applyAlarmState, hasAlarms, whenAlarm, withAlarmColor } from "../components/map/alarm-overlay";
 import { CableEditor, EDITOR_LAYERS, IDLE_EDITOR, type EditorState } from "../components/map/cable-editor";
 import { CableFormDialog, nodeRef, type CableFormTarget } from "../components/map/cable-form";
 import { addCableLayers, CABLE_CLASS_META, CABLE_LAYERS, CABLE_SOURCE, cableData, cablePopupHtml, hideCable } from "../components/map/cable-style";
@@ -20,6 +21,7 @@ import { Button, Card, Checkbox, Dialog, Spinner } from "../components/ui";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
 import type { MapSearch } from "../lib/map-search";
+import { alarmMapQuery } from "./alarms/api";
 import { CABLE_KEYS, cablesQuery, mapFeaturesQuery, meQuery, useApiMutation } from "../lib/queries";
 import type { CableFeature, CableProperties, FeatureCollection, NearestOdp } from "../lib/types";
 import { cn, formatDate, formatMeters, STATUS_META } from "../lib/utils";
@@ -52,14 +54,14 @@ function popupHtml(p: Record<string, unknown>): string {
         ? `<a href="/customers/${esc(p.id)}" data-customer-id="${esc(p.id)}" class="mt-1.5 inline-block font-medium text-brand-700 hover:underline">Buka profil →</a>`
         : "";
       return `${identity}${popupRow("Status", STATUS_META[status]?.label ?? status)}${details}
-        ${popupRow("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${link}`;
+        ${popupRow("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${alarmPopupRow(p)}${link}`;
     }
     case "odp":
-      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("Terpakai", `${p.usedCount}/${p.totalPorts}`)}${popupRow("Port kosong", p.freeCount)}`;
+      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("Terpakai", `${p.usedCount}/${p.totalPorts}`)}${popupRow("Port kosong", p.freeCount)}${alarmPopupRow(p)}`;
     case "rk":
-      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("ODP", `${p.odpCount}/8`)}`;
+      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("ODP", `${p.odpCount}/8`)}${alarmPopupRow(p)}`;
     case "olt":
-      return `<p class="text-sm font-semibold">${esc(p.name)}</p>${popupRow("Model", p.model)}`;
+      return `<p class="text-sm font-semibold">${esc(p.name)}</p>${popupRow("Model", p.model)}${alarmPopupRow(p)}`;
     default:
       return esc(p.kind);
   }
@@ -92,14 +94,14 @@ function addNetworkLayers(map: MapLibreMap) {
     filter: kind("customer"),
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 7],
-      "circle-color": [
+      "circle-color": withAlarmColor([
         "case",
         ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]],
         STATUS_META.fasum!.color,
         ["match", ["get", "status"], "active", STATUS_META.active!.color, "isolated", STATUS_META.isolated!.color, "pending_install", STATUS_META.pending_install!.color, "suspended", STATUS_META.suspended!.color, STATUS_META.none!.color],
-      ],
+      ]),
       "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": 1.5,
+      "circle-stroke-width": whenAlarm(3, 1.5),
     },
   });
   map.addLayer({
@@ -109,9 +111,9 @@ function addNetworkLayers(map: MapLibreMap) {
     filter: kind("odp"),
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 4, 17, 9],
-      "circle-color": ["case", ["<=", ["get", "freeCount"], 0], ODP_COLORS.full, ["<=", ["get", "freeCount"], 2], ODP_COLORS.low, ODP_COLORS.ok],
-      "circle-stroke-color": "#0f172a",
-      "circle-stroke-width": 2,
+      "circle-color": withAlarmColor(["case", ["<=", ["get", "freeCount"], 0], ODP_COLORS.full, ["<=", ["get", "freeCount"], 2], ODP_COLORS.low, ODP_COLORS.ok]),
+      "circle-stroke-color": withAlarmColor("#0f172a"),
+      "circle-stroke-width": whenAlarm(4, 2),
     },
   });
   map.addLayer({
@@ -121,9 +123,9 @@ function addNetworkLayers(map: MapLibreMap) {
     filter: kind("rk"),
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 6, 17, 12],
-      "circle-color": NODE_COLORS.rk,
+      "circle-color": withAlarmColor(NODE_COLORS.rk),
       "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": 3,
+      "circle-stroke-width": whenAlarm(5, 3),
     },
   });
   map.addLayer({
@@ -131,7 +133,7 @@ function addNetworkLayers(map: MapLibreMap) {
     type: "circle",
     source: "net",
     filter: kind("olt"),
-    paint: { "circle-radius": 12, "circle-color": NODE_COLORS.olt, "circle-stroke-color": "#99f6e4", "circle-stroke-width": 3 },
+    paint: { "circle-radius": 12, "circle-color": withAlarmColor(NODE_COLORS.olt), "circle-stroke-color": "#99f6e4", "circle-stroke-width": 3 },
   });
 }
 
@@ -213,6 +215,9 @@ export function MapPage() {
   const markerRef = useRef<Marker | null>(null);
   const pickModeRef = useRef(false);
   const features = useQuery(mapFeaturesQuery);
+  // Status alarm NOC (hanya admin/NOC; role lain mendapat 403 dan peta tampil tanpa alarm)
+  const alarmState = useQuery(alarmMapQuery);
+  const netData = useMemo(() => (features.data ? applyAlarmState(features.data, alarmState.data) : undefined), [features.data, alarmState.data]);
   const cables = useQuery(cablesQuery);
   const me = useQuery(meQuery);
   const canEdit = canEditCables(me.data?.roles ?? []);
@@ -359,7 +364,7 @@ export function MapPage() {
   // Isi / perbarui data jaringan
   useEffect(() => {
     const map = mapRef.current;
-    const data = features.data;
+    const data = netData;
     if (!map || !mapReady || !data) return;
     const src = map.getSource("net");
     if (src instanceof GeoJSONSource) void src.setData(data as unknown as GeoJSONData);
@@ -380,7 +385,7 @@ export function MapPage() {
         toast.info("Pelanggan ini belum punya titik lokasi di peta");
       }
     }
-  }, [features.data, focusId, mapReady]);
+  }, [netData, focusId, mapReady]);
 
   // Isi / perbarui jalur kabel
   useEffect(() => {
@@ -543,6 +548,15 @@ export function MapPage() {
                   <Legend color={ODP_COLORS.low} label="1–2" ring />
                   <Legend color={ODP_COLORS.full} label="penuh" ring />
                 </div>
+                {hasAlarms(alarmState.data) && (
+                  <>
+                    <p className="pt-1 font-medium text-slate-700">Alarm NOC</p>
+                    <div className="flex gap-3">
+                      <Legend color={ALARM_COLORS.severe} label="mayor/kritis" />
+                      <Legend color={ALARM_COLORS.minor} label="minor/info" />
+                    </div>
+                  </>
+                )}
                 <p className="pt-1 font-medium text-slate-700">Pelanggan</p>
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (

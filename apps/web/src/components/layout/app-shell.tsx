@@ -11,6 +11,7 @@ import {
   Handshake,
   LifeBuoy,
   Landmark,
+  Ticket,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
@@ -59,7 +60,7 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu: Dashboard, Pelanggan, Lead, Work Order (+ Menunggu Validasi), Tiket, Kasir, Penagihan, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
+// Urutan menu: Dashboard, Pelanggan, Lead, Work Order (+ Menunggu Validasi), Tiket, Kasir, Penagihan, Voucher Hotspot, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
 // Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Aplikasi Teknisi, Provisioning ONU, Router/Rekonsiliasi MikroTik, Status Server)
 // diletakkan di dekat menu induknya.
 const NAV: { section: string; items: NavItem[] }[] = [
@@ -80,6 +81,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/teknisi", label: "Aplikasi Teknisi (HP)", icon: Smartphone, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
+      { to: "/voucher-hotspot", label: "Voucher Hotspot", icon: Ticket, visible: anyOf("admin", "noc", "kasir") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
       { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
       { to: "/laporan", label: "Laporan", icon: BarChart3, visible: (roles) => accessibleReports(roles).length > 0 },

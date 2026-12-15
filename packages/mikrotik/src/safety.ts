@@ -3,7 +3,8 @@
  * ada jalur lain di MikrotikApi.
  *
  * 1. Daftar putih tulis (kode, bukan konvensi): hanya /ppp/secret (add, set, enable, disable),
- *    /ppp/active (remove), dan /ip/hotspot/user (hanya add dan disable). Path lain (/ip/address, /ip/route, /ip/firewall,
+ *    /ppp/active (remove), dan /ip/hotspot/user (hanya add, disable, remove; add WAJIB berkomentar penanda
+ *    voucher "omvi-v:<kode batch>"). Path lain (/ip/address, /ip/route, /ip/firewall,
  *    /interface, /ip/pool, /system, skrip, scheduler, ...) hanya boleh dibaca. /ppp/secret/remove
  *    TIDAK ada: secret tidak pernah dihapus (berhenti = nonaktifkan + putus sesi).
  * 2. Atribut juga dibatasi per perintah: secret tidak boleh diganti namanya dan local-address /
@@ -13,6 +14,9 @@
  */
 import { isReadOnlyCommand, type ExecuteOptions, type RouterOsCommand, type RouterOsExecutor, type RouterOsResult } from "./command";
 import { RouterOsSafetyError } from "./errors";
+
+/** Awalan komentar user hotspot milik ERP (sama dengan VOUCHER_COMMENT_PREFIX di @omvi/core). */
+export const HOTSPOT_VOUCHER_PREFIX = "omvi-v:";
 
 // ---------------------------------------------------------------------------
 // Daftar putih tulis
@@ -36,10 +40,12 @@ const WRITE_RULES: Readonly<Record<string, WriteRule>> = {
   "/ppp/secret/enable": ID_ONLY,
   "/ppp/secret/disable": ID_ONLY,
   "/ppp/active/remove": ID_ONLY,
-  // Hotspot: hanya tambah user baru dan nonaktifkan. TIDAK ada remove/set/enable sampai modul hotspot
-  // punya penanda kepemilikan (seperti omvi:<kode> pada secret PPP); menghapus user = nonaktifkan saja.
-  "/ip/hotspot/user/add": { attrs: HOTSPOT_ATTRS, required: ["name"] },
+  // Hotspot (voucher): tambah user baru (wajib bertanda komentar omvi-v:), nonaktifkan, dan hapus. TIDAK ada
+  // set/enable. Kepemilikan item pada disable/remove diperiksa pemanggil (voucher-actions.ts) dengan membaca
+  // komentar user lebih dulu; user tanpa penanda tidak pernah disentuh.
+  "/ip/hotspot/user/add": { attrs: HOTSPOT_ATTRS, required: ["name", "comment"] },
   "/ip/hotspot/user/disable": ID_ONLY,
+  "/ip/hotspot/user/remove": ID_ONLY,
 };
 
 /** Path perintah tulis yang diizinkan (untuk dokumentasi & tes). */
@@ -65,6 +71,9 @@ export function writeRefusalReason(cmd: RouterOsCommand, mode: RouterOsExecutor[
   }
   for (const key of rule.required) {
     if (!Object.hasOwn(attrs, key) || attrs[key] === "") return `Perintah tulis ${cmd.command} ditolak: atribut wajib '${key}' kosong`;
+  }
+  if (cmd.command === "/ip/hotspot/user/add" && !attrs.comment?.startsWith(HOTSPOT_VOUCHER_PREFIX)) {
+    return `Perintah tulis ${cmd.command} ditolak: user hotspot baru wajib bertanda komentar "${HOTSPOT_VOUCHER_PREFIX}<kode batch>"`;
   }
   const id = attrs[".id"];
   if (id !== undefined && !REAL_ID_RE.test(id) && !(mode === "dry_run" && DRY_ID_RE.test(id))) {

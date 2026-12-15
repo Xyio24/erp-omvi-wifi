@@ -10,6 +10,8 @@
  *   sampai pemilik mengaktifkan live (pengaturan zte + live per OLT).
  * - penyapu aksi OLT: baris olt_action_runs yang macet di queued/running digagalkan ("hasil tidak pasti" untuk aksi
  *   tulis, tidak pernah dikirim ulang) atau diulang (aksi baca saja).
+ * - antrean voucher hotspot ("hotspot-actions": kirim/tarik voucher, baca pemakaian berkala), dry-run sampai pemilik
+ *   mengaktifkan live pada router (pengaturan mikrotik + live per router).
  * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
  * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
@@ -23,6 +25,8 @@ import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
 import { createHeartbeat } from "./heartbeat";
+import { createHotspotActionProcessor, describeHotspotOutcome } from "./hotspot-actions";
+import { startHotspotActionRunner } from "./hotspot-queue";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
 import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
@@ -124,8 +128,25 @@ const oltSweeper = startOltSweeper({
   onError: (e) => console.error("[olt] Penyapu aksi OLT gagal:", e),
 });
 
+// Voucher hotspot (kirim/tarik/baca pemakaian): dry-run sampai pemilik mematikan dry-run MikroTik dan mengaktifkan live pada router
+const hotspotProcessor = createHotspotActionProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null });
+const hotspotRunner = await startHotspotActionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  process: async (data, attempt) => {
+    heartbeat.beat();
+    return hotspotProcessor.process(data, attempt);
+  },
+  tick: async () => {
+    heartbeat.beat();
+    return hotspotProcessor.tick();
+  },
+  onOutcome: (data, outcome) => console.log(describeHotspotOutcome(data, outcome)),
+  onError: (e) => console.error("[hotspot] Aksi voucher hotspot gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, dan aksi OLT aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, dan voucher hotspot aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -135,7 +156,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close()]);
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();
   } finally {

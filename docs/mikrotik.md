@@ -57,7 +57,7 @@ Kode ada di `packages/mikrotik/src/safety.ts` dan `ppp-actions.ts` (diuji terhad
 Aturannya ditegakkan **di kode**, bukan sekadar kebiasaan:
 
 1. **Daftar putih tulis.** Hanya `/ppp/secret` (`add`, `set`, `enable`, `disable`), `/ppp/active`
-   (`remove`) dan `/ip/hotspot/user` (hanya `add` dan `disable`, tidak pernah dihapus) yang boleh ditulis. Path lain (`/ip/address`, `/ip/route`,
+   (`remove`) dan `/ip/hotspot/user` (`add` hanya dengan komentar `omvi-v:`, serta `disable` dan `remove` berdasarkan id; lihat [hotspot-voucher.md](hotspot-voucher.md)) yang boleh ditulis. Path lain (`/ip/address`, `/ip/route`,
    `/ip/firewall`, `/interface`, `/ip/pool`, `/system`, skrip, scheduler, `/user`, ...) **hanya boleh
    dibaca**; perintah tulisnya ditolak sebelum dikirim. `MikrotikApi` selalu membungkus executor-nya
    dengan pengaman ini, termasuk di dry-run.

@@ -33,3 +33,4 @@ export * from "./billing-jobs";
 export * from "./public-billing";
 export * from "./olt";
 export * from "./reports";
+export * from "./hotspot";

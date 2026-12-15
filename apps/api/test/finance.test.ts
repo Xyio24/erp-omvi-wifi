@@ -148,6 +148,7 @@ describe("kategori", () => {
         "Pembelian Barang",
         "Transfer Antar Akun",
         "Operasional",
+        "Voucher hotspot",
       ].sort(),
     );
     const payment = list.find((c: { systemKey: string }) => c.systemKey === "customer_payment");

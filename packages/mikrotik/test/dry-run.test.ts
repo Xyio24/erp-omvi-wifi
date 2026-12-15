@@ -87,7 +87,7 @@ describe("DryRunExecutor (data sintetis)", () => {
   it("hotspot & enable/disable juga hanya dicatat", async () => {
     const dry = new DryRunExecutor();
     const api = new MikrotikApi(dry);
-    await api.hotspotUser.add({ name: "VCR-0001", password: "1234", limitUptime: "3h" });
+    await api.hotspotUser.add({ name: "VCR-0001", password: "1234", limitUptime: "3h", comment: "omvi-v:HV-2612-001" });
     await api.hotspotUser.disable("VCR-0001");
     expect(await api.hotspotUser.disable("VCR-0002", "hotspot1")).toBe(true);
     expect(dry.recorded.at(-2)?.command.where).toEqual({ name: "VCR-0002", server: "hotspot1" });

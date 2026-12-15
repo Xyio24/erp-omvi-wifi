@@ -253,7 +253,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 ## Fase 6: Fitur lanjutan
 
 - [x] Helpdesk / tiket dasar (SLA, WO gangguan)
-- [ ] Helpdesk lanjutan (tiket dari pelanggan via portal/WA)
+- [ ] Helpdesk lanjutan (tiket dari pelanggan via portal/WA): bagian WA selesai (Kotak Masuk WA, docs/kotak-masuk-wa.md); bagian portal menyusul
 - [ ] Portal pelanggan
 - [ ] Payment gateway QRIS / virtual account
 - [ ] GenieACS (TR-069) untuk ONT multi-merk

@@ -23,15 +23,23 @@ function findBash(): string | undefined {
   return spawnSync("bash", ["--version"]).status === 0 ? "bash" : undefined;
 }
 const bash = findBash();
+/**
+ * Tiap pemanggilan skrip = satu proses bash yang memanggil belasan proses kecil (date, od, head, sort, ...). Di Windows
+ * (Git Bash) biaya fork itu berlipat ganda saat mesin sibuk, jadi lamanya tes ditentukan jumlah pemanggilan, bukan
+ * logikanya. Karena itu satu tes = paling banyak beberapa pemanggilan (kasus berulang memakai it.each), dan tiap
+ * pemanggilan punya batas sendiri supaya skrip yang benar-benar macet tampil sebagai galat jelas, bukan timeout tes.
+ */
+const SPAWN_TIMEOUT_MS = 40_000;
+const SCRIPT_TEST_TIMEOUT_MS = 90_000;
 const base = mkdtempSync(join(tmpdir(), "omvi-host-scripts-"));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 function runBash(script: string, env: Record<string, string | undefined> = {}) {
-  const r = spawnSync(bash!, ["-c", script], { encoding: "utf8", env: { ...process.env, MSYS_NO_PATHCONV: "1", ...env } });
+  const r = spawnSync(bash!, ["-c", script], { encoding: "utf8", timeout: SPAWN_TIMEOUT_MS, env: { ...process.env, MSYS_NO_PATHCONV: "1", ...env } });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 
-describe.skipIf(!bash)("infra/backup/lib.sh: status & mount", () => {
+describe.skipIf(!bash)("infra/backup/lib.sh: status & mount", { timeout: SCRIPT_TEST_TIMEOUT_MS }, () => {
   const lib = fwd(join(root, "infra/backup/lib.sh"));
   const statusDir = fwd(join(base, "lib-status"));
   const run = (body: string, env: Record<string, string | undefined> = {}) =>
@@ -81,7 +89,7 @@ describe.skipIf(!bash)("infra/backup/lib.sh: status & mount", () => {
   });
 });
 
-describe.skipIf(!bash)("infra/server/reboot-watch.sh", () => {
+describe.skipIf(!bash)("infra/server/reboot-watch.sh", { timeout: SCRIPT_TEST_TIMEOUT_MS }, () => {
   const script = fwd(join(root, "infra/server/reboot-watch.sh"));
   const NOW = 1797200000; // epoch tetap (Des 2026)
   let dir: string;
@@ -158,24 +166,24 @@ describe.skipIf(!bash)("infra/server/reboot-watch.sh", () => {
     expect(existsSync(join(dir, "approval", "reboot-approval.txt"))).toBe(true);
   });
 
-  it("disetujui & di dalam jendela (02:30-05:00): reboot dijalankan, persetujuan sekali pakai dihapus", () => {
+  it.each(["02:30", "03:45", "04:59"])("disetujui & di dalam jendela (02:30-05:00), pukul %s: reboot dijalankan, persetujuan sekali pakai dihapus", (hhmm) => {
     needReboot();
     const { json } = watch();
     approve(json.request_id);
-    for (const hhmm of ["02:30", "03:45", "04:59"]) {
-      rmSync(join(dir, "rebooted"), { force: true });
-      approve(json.request_id);
-      const r = watch({ REBOOT_NOW_HHMM: hhmm });
-      expect(r.status, `${hhmm} ${r.stderr}`).toBe(0);
-      expect(r.json.state, hhmm).toBe("rebooting");
-      expect(r.rebooted, hhmm).toBe(true);
-      expect(existsSync(join(dir, "approval", "reboot-approval.txt")), hhmm).toBe(false);
-    }
-    for (const hhmm of ["02:29", "05:00", "12:00"]) {
-      rmSync(join(dir, "rebooted"), { force: true });
-      approve(json.request_id);
-      expect(watch({ REBOOT_NOW_HHMM: hhmm }).rebooted, hhmm).toBe(false);
-    }
+    const r = watch({ REBOOT_NOW_HHMM: hhmm });
+    expect(r.status, `${hhmm} ${r.stderr}`).toBe(0);
+    expect(r.json.state, hhmm).toBe("rebooting");
+    expect(r.rebooted, hhmm).toBe(true);
+    expect(existsSync(join(dir, "approval", "reboot-approval.txt")), hhmm).toBe(false);
+  });
+
+  it.each(["02:29", "05:00", "12:00"])("disetujui tetapi di luar jendela (02:30-05:00), pukul %s: tidak reboot, persetujuan tetap ada", (hhmm) => {
+    needReboot();
+    const { json } = watch();
+    approve(json.request_id);
+    const r = watch({ REBOOT_NOW_HHMM: hhmm });
+    expect(r.rebooted, hhmm).toBe(false);
+    expect(existsSync(join(dir, "approval", "reboot-approval.txt")), hhmm).toBe(true);
   });
 
   it("jendela melewati tengah malam (23:30 + 120 menit)", () => {
@@ -226,24 +234,23 @@ describe.skipIf(!bash)("infra/server/reboot-watch.sh", () => {
       stays();
     });
 
-    it("baris tambahan, baris ganda, CRLF, tanpa header, atau label mengandung karakter shell", () => {
+    const okApproval = (id: string) => `omvi-reboot-approval v1\nrequest_id=${id}\napproved_epoch=${NOW}\napproved_by=Uji\n`;
+    const badApprovals: Array<[string, (id: string) => string]> = [
+      ["baris tambahan", (id) => okApproval(id) + "reboot_now=1\n"],
+      ["baris ganda", (id) => okApproval(id) + "approved_by=Lain\n"],
+      ["CRLF", (id) => okApproval(id).replaceAll("\n", "\r\n")],
+      ["tanpa header", (id) => okApproval(id).split("\n").slice(1).join("\n")],
+      ["label berisi $()", (id) => okApproval(id).replace("approved_by=Uji", "approved_by=$(touch " + p("pwned") + ")")],
+      ["label berisi backtick", (id) => okApproval(id).replace("approved_by=Uji", "approved_by=`id`")],
+      ["label berisi titik koma", (id) => okApproval(id).replace("approved_by=Uji", "approved_by=a;b")],
+      ["request_id huruf besar", (id) => okApproval(id).replace(`request_id=${id}`, `request_id=${id.toUpperCase()}`)],
+      ["label terlalu panjang", (id) => okApproval(id).replace("approved_by=Uji", "approved_by=" + "x".repeat(41))],
+      ["kosong", () => ""],
+    ];
+    it.each(badApprovals)("berkas tidak sah ditolak: %s", (_name, build) => {
       const id = validId();
-      const ok = `omvi-reboot-approval v1\nrequest_id=${id}\napproved_epoch=${NOW}\napproved_by=Uji\n`;
-      for (const bad of [
-        ok + "reboot_now=1\n",
-        ok + `approved_by=Lain\n`,
-        ok.replaceAll("\n", "\r\n"),
-        ok.split("\n").slice(1).join("\n"),
-        ok.replace("approved_by=Uji", "approved_by=$(touch " + p("pwned") + ")"),
-        ok.replace("approved_by=Uji", "approved_by=`id`"),
-        ok.replace("approved_by=Uji", "approved_by=a;b"),
-        ok.replace(`request_id=${id}`, `request_id=${id.toUpperCase()}`),
-        ok.replace("approved_by=Uji", "approved_by=" + "x".repeat(41)),
-        "",
-      ]) {
-        writeRaw(bad);
-        stays();
-      }
+      writeRaw(build(id));
+      stays();
       expect(existsSync(join(dir, "pwned"))).toBe(false);
     });
 
@@ -285,12 +292,13 @@ describe.skipIf(!bash)("infra/server/reboot-watch.sh", () => {
     expect(r.json.approved_by).not.toMatch(/["<>;]/);
   });
 
-  it("konfigurasi tidak valid ditolak sebelum menyentuh apa pun", () => {
-    needReboot();
-    for (const bad of [{ REBOOT_WINDOW_START: "25:00" }, { REBOOT_WINDOW_MINUTES: "0" }, { REBOOT_WINDOW_MINUTES: "abc" }, { APPROVAL_MAX_AGE_HOURS: "0" }]) {
+  it.each([{ REBOOT_WINDOW_START: "25:00" }, { REBOOT_WINDOW_MINUTES: "0" }, { REBOOT_WINDOW_MINUTES: "abc" }, { APPROVAL_MAX_AGE_HOURS: "0" }])(
+    "konfigurasi tidak valid ditolak sebelum menyentuh apa pun: %o",
+    (bad) => {
+      needReboot();
       const r = watch(bad);
       expect(r.status, JSON.stringify(bad)).toBe(1);
       expect(r.json).toBeNull();
-    }
-  });
+    },
+  );
 });

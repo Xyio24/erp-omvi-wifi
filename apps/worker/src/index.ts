@@ -17,6 +17,8 @@
  * - mesin alarm NOC (antrean "alarm-engine", tiap interval poll): korelasi root cause ONU -> ODP -> RK -> PON -> OLT, tiket
  *   otomatis dan notifikasi grup NOC; diam bila poller NOC nonaktif (docs/alarm-noc.md).
  * - retensi Kotak Masuk WhatsApp (antrean "inbox-retention"): hapus pesan pelanggan yang lewat masa simpan, tiap malam 03:30 WIB.
+ * - job payment gateway (antrean "payment-gateway-jobs"): kedaluwarsa QR/VA, cek status ke provider (hanya bila kunci
+ *   provider sungguhan tersimpan) dan rekonsiliasi harian charge vs pembayaran vs kas.
  * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
  * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
@@ -35,6 +37,8 @@ import { startBillingJobsRunner } from "./billing-queue";
 import { createAcsActionProcessor, describeAcsOutcome } from "./acs-actions";
 import { startAcsActionRunner } from "./acs-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
+import { createGatewayJobProcessor, describeGatewayReport } from "./gateway-jobs";
+import { startGatewayRunner } from "./gateway-queue";
 import { createHeartbeat } from "./heartbeat";
 import { createHotspotActionProcessor, describeHotspotOutcome } from "./hotspot-actions";
 import { startHotspotActionRunner } from "./hotspot-queue";
@@ -203,6 +207,22 @@ const inboxRetentionRunner = await startInboxRetentionRunner({
   onError: (e) => console.error("[kotak-masuk] Job retensi gagal:", e),
 });
 
+// Payment gateway (QRIS/VA): kedaluwarsa, cek status (hanya bila kunci provider tersimpan), rekonsiliasi harian
+const gatewayProcessor = createGatewayJobProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null, log: (line) => console.warn(line) });
+const gatewayRunner = await startGatewayRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  process: async (data) => {
+    heartbeat.beat();
+    const report = await gatewayProcessor.run(data);
+    const line = describeGatewayReport(report);
+    if (line) console.log(`[gateway] ${line}`);
+    return report;
+  },
+  onError: (e) => console.error("[gateway] Job payment gateway gagal:", e),
+});
+
 heartbeat.beat();
 console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, voucher hotspot, dan antrean GenieACS aktif (${env.NODE_ENV})`);
 
@@ -214,7 +234,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close(), inboxRetentionRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close(), inboxRetentionRunner.close(), gatewayRunner.close()]);
     nocValkey.disconnect();
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();

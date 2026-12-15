@@ -16,6 +16,7 @@
     "@omvi/db": "workspace:*",
     "@omvi/genieacs": "workspace:*",
     "@omvi/mikrotik": "workspace:*",
+    "@omvi/payment-gateway": "workspace:*",
     "@omvi/waha": "workspace:*",
     "@omvi/zte": "workspace:*",
     "bullmq": "^6.7.14",

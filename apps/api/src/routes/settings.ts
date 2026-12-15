@@ -1,5 +1,5 @@
-import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
-import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
+import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -178,6 +178,8 @@ export const SETTING_SCHEMAS = {
     perSenderLimitPerHour: z.number().int().min(INBOX_LIMITS.perSenderLimitPerHour[0]).max(INBOX_LIMITS.perSenderLimitPerHour[1]),
     retentionMonths: z.number().int().min(INBOX_LIMITS.retentionMonths[0]).max(INBOX_LIMITS.retentionMonths[1]),
   }).refine((s) => new Set(INBOX_INTENTS.flatMap((i) => s.keywords[i].map(normalizeKeyword))).size === INBOX_INTENTS.flatMap((i) => s.keywords[i]).length, "kata kunci tidak boleh dipakai dua aksi sekaligus"),
+  /** Payment gateway QRIS / virtual account. Bawaan "none" (mati); kunci API disimpan terpisah (terenkripsi, write-only). */
+  payment_gateway: paymentGatewaySettingsSchema,
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),
@@ -244,6 +246,7 @@ export const settingsRoutes = new Hono<AuthedEnv>()
     const saved = await db.transaction(async (tx) => {
       const [before] = await tx.select().from(settings).where(eq(settings.key, key)).for("update");
       if (key === "mikrotik") await checkMikrotikSetting(tx, user, before?.value, value as SettingValue<"mikrotik">);
+      if (key === "payment_gateway") await checkPaymentGatewaySetting(tx, value as SettingValue<"payment_gateway">);
       const [row] = await tx
         .insert(settings)
         .values({ key, value, updatedBy: user.id })
@@ -316,4 +319,13 @@ async function checkMikrotikSetting(tx: DbOrTx, user: CurrentUser, before: unkno
     if (router.role !== "pppoe_server") throw new HTTPException(400, { message: "Router bawaan harus berperan PPPoE server" });
     if (!router.active) throw new HTTPException(400, { message: "Router bawaan sedang nonaktif" });
   }
+}
+
+/** Pengaman pengaturan "payment_gateway": akun kas tujuan harus rekening bank/e-wallet yang aktif (bukan kas tunai). */
+async function checkPaymentGatewaySetting(tx: DbOrTx, next: SettingValue<"payment_gateway">) {
+  if (!next.cashAccountId) return;
+  const [acc] = await tx.select({ type: cashAccounts.type, active: cashAccounts.active }).from(cashAccounts).where(eq(cashAccounts.id, next.cashAccountId));
+  if (!acc) throw new HTTPException(400, { message: "Akun kas tujuan tidak ditemukan" });
+  if (!acc.active) throw new HTTPException(400, { message: "Akun kas tujuan sedang nonaktif" });
+  if (acc.type === "cash") throw new HTTPException(400, { message: "Akun kas tujuan harus rekening bank / e-wallet, bukan kas tunai" });
 }

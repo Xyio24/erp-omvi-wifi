@@ -209,6 +209,9 @@ importers:
       '@omvi/mikrotik':
         specifier: workspace:*
         version: link:../../packages/mikrotik
+      '@omvi/payment-gateway':
+        specifier: workspace:*
+        version: link:../../packages/payment-gateway
       '@omvi/waha':
         specifier: workspace:*
         version: link:../../packages/waha
@@ -377,6 +380,9 @@ importers:
       '@omvi/mikrotik':
         specifier: workspace:*
         version: link:../../packages/mikrotik
+      '@omvi/payment-gateway':
+        specifier: workspace:*
+        version: link:../../packages/payment-gateway
       '@omvi/waha':
         specifier: workspace:*
         version: link:../../packages/waha
@@ -470,6 +476,25 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/mikrotik:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/payment-gateway:
+    dependencies:
+      '@omvi/core':
+        specifier: workspace:*
+        version: link:../core
+      '@omvi/db':
+        specifier: workspace:*
+        version: link:../db
     devDependencies:
       '@types/node':
         specifier: ^26.6.12

@@ -481,7 +481,7 @@ async function confirmationMode(): Promise<"auto" | "manual"> {
  * pembayaran commit; kegagalan (mis. nomor WhatsApp kosong) dikembalikan sebagai { ok: false }
  * tanpa membatalkan pembayaran.
  */
-export async function sendPaymentConfirmation(c: Context<AuthedEnv>, paymentId: string): Promise<PaymentConfirmation> {
+export async function sendPaymentConfirmation(c: Context<AuthedEnv> | null, paymentId: string): Promise<PaymentConfirmation> {
   try {
     const [row] = await db
       .select({
@@ -520,7 +520,7 @@ export async function sendPaymentConfirmation(c: Context<AuthedEnv>, paymentId: 
           mode,
           dedupeKey: `payment:${p.id}:konfirmasi`,
         },
-        { tx, c },
+        { tx, c: c ?? undefined },
       ),
     );
     return {

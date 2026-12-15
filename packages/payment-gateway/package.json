@@ -1,0 +1,24 @@
+{
+  "name": "@omvi/payment-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Adapter payment gateway (simulator, Midtrans, Xendit) dan job latar belakang (kedaluwarsa, polling, rekonsiliasi) untuk API & worker OMVI ERP",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./jobs": "./src/jobs.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

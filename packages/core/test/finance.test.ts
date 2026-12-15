@@ -187,6 +187,8 @@ describe("kategori", () => {
       "Transfer Antar Akun",
       "Operasional",
       "Voucher hotspot",
+      "Biaya Payment Gateway",
+      "Biaya Admin Pembayaran Online",
     ]);
   });
 });

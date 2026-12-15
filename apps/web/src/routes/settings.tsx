@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
 import { GenieacsSettingsCard } from "../components/settings/genieacs-card";
+import { PaymentGatewayCard } from "../components/settings/payment-gateway-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
@@ -443,6 +444,7 @@ export function SettingsPage() {
             );
           })}
           <GenieacsSettingsCard key={JSON.stringify(settings.data.genieacs ?? null)} value={settings.data.genieacs} canEdit={canEdit} />
+          <PaymentGatewayCard key={JSON.stringify(settings.data.payment_gateway ?? null)} value={settings.data.payment_gateway} canEdit={canEdit} />
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
           <HotspotSettingsCard key={JSON.stringify(settings.data.hotspot ?? null)} value={settings.data.hotspot} canEdit={canEdit} routers={routers.data ?? []} />
           <AlarmSettingsCard key={JSON.stringify(settings.data.alarms ?? null)} value={settings.data.alarms} canEdit={canEdit} />

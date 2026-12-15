@@ -1,5 +1,5 @@
 /** Parameter URL halaman Keuangan (dipisah dari halaman supaya halaman bisa dimuat lazy). */
-export const FINANCE_TABS = ["ringkasan", "kas", "transfer", "kategori", "fee", "kasbon", "laporan"] as const;
+export const FINANCE_TABS = ["ringkasan", "kas", "transfer", "kategori", "fee", "kasbon", "online", "laporan"] as const;
 export type FinanceTab = (typeof FINANCE_TABS)[number];
 
 export interface FinanceSearch {

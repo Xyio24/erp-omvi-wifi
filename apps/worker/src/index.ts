@@ -8,6 +8,8 @@
  *   otomatis), reminder H-n, dan penghitungan kandidat cabut; riwayatnya di tabel job_runs.
  * - antrean aksi OLT ZTE ("olt-actions": provisioning ONU, reboot/WiFi/hapus ONU, rotasi password PPPoE), dry-run
  *   sampai pemilik mengaktifkan live (pengaturan zte + live per OLT).
+ * - antrean aksi GenieACS (TR-069: "acs-actions", sinkron perangkat ONT berkala, reboot/ganti WiFi), mati sampai pemilik
+ *   mengaktifkannya di Pengaturan; tugas tulis dry-run sampai liveWrites dinyalakan.
  * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
@@ -18,6 +20,8 @@ import { createDb } from "@omvi/db";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
 import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
+import { createAcsActionProcessor, describeAcsOutcome } from "./acs-actions";
+import { startAcsActionRunner } from "./acs-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
 import { createHeartbeat } from "./heartbeat";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
@@ -110,8 +114,22 @@ const oltRunner = await startOltActionRunner({
   onError: (e) => console.error("[olt] Aksi OLT gagal:", e),
 });
 
+// GenieACS (TR-069): sinkron perangkat ONT + aksi reboot/WiFi. Integrasi mati bawaan; tidak ada permintaan jaringan sebelum dinyalakan.
+const acsProcessor = createAcsActionProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null });
+const acsRunner = await startAcsActionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  process: async (data) => {
+    heartbeat.beat();
+    return acsProcessor.process(data);
+  },
+  onOutcome: (data, outcome) => console.log(describeAcsOutcome(data, outcome)),
+  onError: (e) => console.error("[acs] Aksi GenieACS gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, dan aksi OLT aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, dan antrean GenieACS aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -120,7 +138,7 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), acsRunner.close()]);
     await networkProducer.close();
     await pool.end();
   } finally {

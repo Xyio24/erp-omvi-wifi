@@ -84,8 +84,9 @@ ketika pelanggan bertambah.
 - **Laporan lanjutan**: pendapatan, piutang, churn, kinerja teknisi, keuangan, stok, ekspor CSV/XLSX beraudit.
 - **Alat parallel run**: `corepack pnpm migrate:sheets compare` membandingkan ERP dengan spreadsheet ([panduan](docs/parallel-run.md));
   kunci sesi OLT lintas proses dan penyapu aksi OLT macet.
+- **Uji E2E Playwright**: 12 alur utama di Chromium, database terpisah, tanpa panggilan ke WhatsApp/MikroTik/OLT ([panduan](docs/e2e.md)).
 
-**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh, panduan pengguna per peran,
+**Direncanakan (gelombang 5)**: review keamanan menyeluruh, panduan pengguna per peran,
 checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
 
 ## Stack
@@ -188,6 +189,7 @@ diisi di `.env`.
 |---|---|
 | `corepack pnpm test` | Semua tes. Tes API memakai database terpisah `<db>_test` yang dibuat otomatis |
 | `corepack pnpm typecheck` | Pemeriksaan tipe seluruh workspace |
+| `corepack pnpm e2e` | Uji E2E Playwright (browser sungguhan, database `<db>_e2e` terpisah, port 3211/5211). Lihat [docs/e2e.md](docs/e2e.md) |
 | `corepack pnpm db:generate` | Buat migrasi dari perubahan skema di `packages/db/src/schema` |
 | `corepack pnpm db:studio` | Drizzle Studio (lihat isi database) |
 | `corepack pnpm --filter @omvi/worker dev` | Jalankan worker saja (antrean WhatsApp); `corepack pnpm dev` sudah termasuk worker |

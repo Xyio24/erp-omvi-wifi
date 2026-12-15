@@ -41,6 +41,7 @@ import { env } from "../src/env";
 import { setRateLimitStore, MemoryRateLimitStore } from "../src/lib/rate-limit";
 import { createSecretBox } from "../src/lib/secrets";
 import { memoryOltTransport, type MemoryOltTransport } from "../src/services/olt-actions";
+import { portalTiming } from "../src/routes/portal";
 import { sweepPortal } from "../src/services/portal-auth";
 import { loginAs, ORIGIN, peer, type Client } from "./auth-helpers";
 
@@ -412,6 +413,30 @@ describe("login OTP", () => {
     expect((await portal("/otp/verify", { method: "POST", body: { customerCode: "X1", code: "12345" } })).status).toBe(400);
   });
 
+  it("permintaan OTP selalu selambat waktu minimum: ID ada dan tidak ada tidak dibedakan lewat waktu respons", async () => {
+    const f = await makeCustomer();
+    const saved = { ...portalTiming };
+    portalTiming.otpRequestMinMs = 250;
+    portalTiming.otpRequestJitterMs = 0;
+    try {
+      for (const code of [f.code, "TIDAKADA-WAKTU"]) {
+        const t0 = Date.now();
+        expect((await requestOtp(code)).status).toBe(200);
+        expect(Date.now() - t0).toBeGreaterThanOrEqual(240);
+      }
+    } finally {
+      Object.assign(portalTiming, saved);
+    }
+  });
+
+  it("IP klien tidak terbaca: ditolak 503 (tidak ada keranjang batas laju bersama)", async () => {
+    const res = await app.request(
+      "/api/portal/otp/request",
+      { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json" }, body: JSON.stringify({ customerCode: "ABC123" }) },
+    );
+    expect(res.status).toBe(503);
+  });
+
   it("batas laju: per ID, per IP, dan verifikasi per IP -> 429 + Retry-After", async () => {
     const f = await makeCustomer();
     // Per ID pelanggan (dari IP berbeda-beda)
@@ -656,6 +681,27 @@ describe("lapor gangguan (tiket)", () => {
     // Staf melihat saluran "portal"
     const staffView = await j(owner(`/api/tickets/${t!.id}`));
     expect(JSON.stringify(staffView)).toContain("portal");
+  });
+
+  it("balasan pelanggan pada tiket 'menunggu pelanggan' mengembalikannya ke 'diproses'", async () => {
+    const f = await makeCustomer();
+    const cookie = await loginWithLink(f).then((x) => x.cookie);
+    const { ticketId } = await j(portal("/tickets", { method: "POST", cookie, body: { subscriptionId: f.subId, category: "lambat", description: "Internet terasa lambat sore hari" } }));
+    expect((await admin(`/api/tickets/${ticketId}/status`, { method: "POST", body: { status: "waiting_customer", note: "tanya jam kejadian" } })).status).toBeLessThan(300);
+
+    // Komentar langsung
+    expect((await portal(`/tickets/${ticketId}/comments`, { method: "POST", cookie, body: { body: "Biasanya jam 7 malam" } })).status).toBeLessThan(300);
+    let [t] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
+    expect(t!.status).toBe("in_progress");
+    const events = await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, ticketId));
+    expect(events.some((e) => e.kind === "status" && e.fromStatus === "waiting_customer" && e.toStatus === "in_progress")).toBe(true);
+
+    // Laporan baru yang digabung ke tiket yang sama (dedupe) juga membalas
+    expect((await admin(`/api/tickets/${ticketId}/status`, { method: "POST", body: { status: "waiting_customer", note: "tunggu info" } })).status).toBeLessThan(300);
+    const again = await portal("/tickets", { method: "POST", cookie, body: { subscriptionId: f.subId, category: "lambat", description: "Masih lambat tiap malam" } });
+    expect((await j(again)).deduped).toBe(true);
+    [t] = await db.select().from(tickets).where(eq(tickets.id, ticketId));
+    expect(t!.status).toBe("in_progress");
   });
 
   it("pelanggan hanya melihat status & komentar berlabel pelanggan; catatan internal tidak pernah keluar", async () => {

@@ -13,7 +13,7 @@ Pengaturan › **Portal pelanggan** (owner / super admin):
 
 | Opsi | Bawaan | Arti |
 | --- | --- | --- |
-| Portal pelanggan aktif | **mati** | Mati = `/portal` dan `/api/portal/*` menjawab 404 |
+| Portal pelanggan aktif | **mati** | Mati = `/api/portal/*` menjawab 404 dan halaman `/portal` (kerangka web statis, selalu 200) langsung menampilkan halaman "404 Halaman tidak ditemukan" |
 | Kirim kode login (OTP) lewat WhatsApp | ya | Tetap perlu kirim otomatis WhatsApp (lihat bawah) |
 | Pelanggan boleh lapor gangguan | ya | Membuat tiket dengan saluran *Portal pelanggan* |
 | Pelanggan boleh ganti nama/password WiFi | ya | Membuat aksi OLT `onu_wifi` (dry-run sampai OLT live) |
@@ -35,6 +35,11 @@ Template pesan baru (otomatis di-seed, bisa diedit di *Template Pesan*): `PORTAL
 
 Semua jawaban kegagalan login seragam (ID tidak ada, nomor kosong, kode salah, kedaluwarsa, terkunci) sehingga
 akun tidak bisa dienumerasi. Batas laju: per IP, per ID pelanggan, dan pasangan (ID, IP).
+Permintaan kode OTP selalu dijawab paling cepat ~0,6 detik (ditambah jitter) sehingga waktu respons tidak
+membedakan ID yang ada dan yang tidak. Bila IP klien tidak terbaca (konfigurasi proxy salah), semua jalur portal
+menjawab 503 dan mencatat kesalahan konfigurasi, tidak memakai keranjang batas laju bersama. Catatan: batas
+per ID (3 kode / 10 menit) sengaja berlaku untuk ID yang ada maupun tidak (agar tidak bisa dienumerasi), sehingga
+pihak ketiga dapat menghabiskan jatah ID tertentu; pelanggan yang terkena tetap bisa masuk lewat tautan login dari staf.
 
 Sesi: token acak 256 bit di cookie `HttpOnly`, `SameSite=Lax`, `Secure` + awalan `__Host-` di produksi
 (`__Host-omvi_portal`; `omvi_portal` di dev). Hanya hash-nya di tabel `portal_sessions`. Berlaku 30 hari dan

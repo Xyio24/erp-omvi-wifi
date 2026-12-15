@@ -36,7 +36,13 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
 });
 
 export const requireAuth = createMiddleware<AuthedEnv>(async (c, next) => {
-  if (!c.get("user")) throw new HTTPException(401, { message: "Silakan login terlebih dahulu" });
+  const user = c.get("user");
+  if (!user) throw new HTTPException(401, { message: "Silakan login terlebih dahulu" });
+  // Akun tanpa role (mis. semua role dicabut) praktis dinonaktifkan: hanya /api/me yang menjawab, supaya aplikasi bisa
+  // menampilkan pesannya. Tanpa ini, route "cukup login" (daftar paket, peta, pengaturan, ...) tetap terbuka baginya.
+  if (user.roles.length === 0 && !(c.req.method === "GET" && c.req.path === "/api/me")) {
+    throw new HTTPException(403, { message: "Akun Anda belum diberi role. Hubungi owner atau admin." });
+  }
   await next();
 });
 

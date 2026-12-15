@@ -424,6 +424,11 @@ async function requireHandler(tx: DbOrTx, staffId: string) {
 // ---------------------------------------------------------------------------
 
 export const ticketRoutes = new Hono<AuthedEnv>()
+  // Pagar menu: role tanpa akses Tiket ditolak SEBELUM validasi masukan
+  .use("*", async (c, next) => {
+    actorOf(c);
+    await next();
+  })
   .get("/", v("query", ListQuery), async (c) => {
     const a = actorOf(c);
     const f = c.req.valid("query");

@@ -25,6 +25,7 @@ import { onuAssetRoutes } from "./routes/onu-assets";
 import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
 import { packageRoutes } from "./routes/packages";
+import { paymentGatewayRoutes } from "./routes/payment-gateway";
 import { publicRoutes } from "./routes/public";
 import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
@@ -64,7 +65,7 @@ base
     await db.execute(sql`select 1`);
     return c.json({ ok: true, time: new Date().toISOString() });
   })
-  // Webhook dari layanan luar (WAHA): tanpa sesi, diverifikasi dengan HMAC di route-nya
+  // Webhook dari layanan luar (WAHA, payment gateway): tanpa sesi, diverifikasi tanda tangan/rahasia di route-nya
   .route("/api/webhooks", webhookRoutes)
   // Halaman publik (isolir & cek tagihan): tanpa sesi, data minimal, dibatasi laju (routes/public.ts)
   .route("/api/public", publicRoutes)
@@ -97,6 +98,7 @@ const api = new Hono<AuthedEnv>()
   .route("/billing", billingRoutes)
   .route("/cashier", cashierRoutes)
   .route("/payments", paymentRoutes)
+  .route("/payment-gateway", paymentGatewayRoutes)
   .route("/noc", nocRoutes)
   .route("/dashboard", dashboardRoutes)
   .route("/tickets", ticketRoutes)

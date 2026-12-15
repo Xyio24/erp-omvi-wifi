@@ -147,6 +147,8 @@ describe("kategori", () => {
         "Pengembalian Kasbon",
         "Pembelian Barang",
         "Transfer Antar Akun",
+        "Biaya Payment Gateway",
+        "Biaya Admin Pembayaran Online",
         "Operasional",
       ].sort(),
     );

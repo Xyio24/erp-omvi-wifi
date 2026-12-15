@@ -16,6 +16,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { db } from "../db";
 import { clientIp } from "../lib/audit";
+import { handleGatewayWebhook } from "../services/payment-gateway";
 import { webhookHmacKey } from "../lib/whatsapp";
 import type { AppEnv } from "../types";
 
@@ -23,7 +24,28 @@ import type { AppEnv } from "../types";
 export const WAHA_WEBHOOK_MAX_BYTES = 256 * 1024;
 export const ACK_ERROR_MESSAGE = "WhatsApp melaporkan pesan gagal terkirim (ack ERROR)";
 
-export const webhookRoutes = new Hono<AppEnv>().post(
+/** Notifikasi payment gateway kecil (satu transaksi); batasi supaya tidak bisa dibanjiri badan besar. */
+export const GATEWAY_WEBHOOK_MAX_BYTES = 64 * 1024;
+
+export const webhookRoutes = new Hono<AppEnv>()
+  /**
+   * Payment gateway: POST /api/webhooks/payments/:provider (simulator | midtrans | xendit). Publik, tanpa sesi;
+   * tanda tangan diverifikasi di services/payment-gateway.ts (SHA-512 Midtrans, x-callback-token Xendit, HMAC simulator).
+   * Selalu 200 untuk notifikasi sah (juga duplikat) supaya provider berhenti mengulang; 401 untuk tanda tangan salah.
+   */
+  .post(
+    "/payments/:provider",
+    bodyLimit({ maxSize: GATEWAY_WEBHOOK_MAX_BYTES, onError: (c) => c.json({ error: "Badan permintaan terlalu besar" }, 413) }),
+    async (c) => {
+      const raw = new Uint8Array(await c.req.arrayBuffer());
+      const res = await handleGatewayWebhook(c.req.param("provider"), raw, (name) => c.req.header(name), {
+        ip: clientIp(c),
+        userAgent: c.req.header("user-agent") ?? null,
+      });
+      return c.json(res.body, res.status);
+    },
+  )
+  .post(
   "/waha",
   bodyLimit({ maxSize: WAHA_WEBHOOK_MAX_BYTES, onError: (c) => c.json({ error: "Badan permintaan terlalu besar" }, 413) }),
   async (c) => {

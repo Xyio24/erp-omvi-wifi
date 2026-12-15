@@ -2,7 +2,7 @@
  * Klien API portal pelanggan (/api/portal/*). Sesi ada di cookie HttpOnly (tidak terbaca JavaScript);
  * semua permintaan same-origin dan membawa cookie itu. Tanpa pustaka tambahan (paket kecil).
  */
-import type { PaymentInstructions, PublicBill } from "../public/client";
+import { NETWORK_ERROR_TEXT, type PaymentInstructions, type PublicBill } from "../public/client";
 
 /** Dikirim bila API menjawab 404 "Tidak ditemukan" (portal dinonaktifkan): halaman portal tampil sebagai 404. */
 export const PORTAL_DISABLED_EVENT = "omvi:portal-disabled";
@@ -22,6 +22,8 @@ async function call<T>(path: string, init: { method?: "GET" | "POST" | "DELETE";
     credentials: "same-origin",
     headers: init.body === undefined ? undefined : { "content-type": "application/json" },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  }).catch(() => {
+    throw new PortalApiError(NETWORK_ERROR_TEXT, 0);
   });
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {

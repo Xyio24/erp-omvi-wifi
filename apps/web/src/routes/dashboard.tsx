@@ -67,6 +67,12 @@ function growthOption(d: Dashboard) {
   };
 }
 
+/** Sumbu rupiah; tanpa data sama sekali dipakai rentang tetap supaya label tidak berupa pecahan ("Rp 0,2"). */
+function rupiahAxis(...series: number[][]) {
+  const empty = series.every((s) => s.every((v) => v === 0));
+  return { type: "value" as const, ...(empty ? { min: 0, max: 100_000 } : {}), axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE };
+}
+
 function revenueOption(d: Dashboard) {
   const r = d.revenue!;
   const bar = (name: string, data: number[]) => ({
@@ -87,7 +93,7 @@ function revenueOption(d: Dashboard) {
       },
     },
     xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
+    yAxis: rupiahAxis(r.revenueByMethod.cash, r.revenueByMethod.transfer, r.revenueByMethod.gateway),
     series: [bar("Tunai", r.revenueByMethod.cash), bar("Transfer", r.revenueByMethod.transfer), bar("Gateway", r.revenueByMethod.gateway)],
   };
 }
@@ -137,7 +143,7 @@ function profitOption(d: Dashboard) {
     legend: { data: ["Kas masuk", "Kas keluar", "Laba kas"] },
     tooltip: { valueFormatter: (v: number) => fmtRupiah(v) },
     xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
+    yAxis: rupiahAxis(c.incomePerMonth, c.expensePerMonth, c.profitPerMonth),
     series: [
       { name: "Kas masuk", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.incomePerMonth },
       { name: "Kas keluar", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.expensePerMonth },

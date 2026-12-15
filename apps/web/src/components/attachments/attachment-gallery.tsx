@@ -13,7 +13,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ExternalLink, FileText, ImageOff, Images, Lock, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
-import { api } from "../../lib/api";
+import { api, errorMessage } from "../../lib/api";
 import { attachmentsKey, attachmentsQuery, formatBytes, type Attachment } from "../../lib/attachments";
 import { meQuery, useApiMutation } from "../../lib/queries";
 import { cn } from "../../lib/utils";
@@ -311,7 +311,7 @@ export function AttachmentGallery({
         </div>
       ) : list.isError ? (
         <div className="flex flex-wrap items-center gap-2 text-sm text-red-700">
-          Gagal memuat foto: {list.error.message}
+          Gagal memuat foto: {errorMessage(list.error)}
           <Button size="sm" variant="outline" onClick={() => void list.refetch()}>
             Coba lagi
           </Button>

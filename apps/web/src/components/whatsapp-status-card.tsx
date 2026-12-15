@@ -6,7 +6,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, CircleAlert, RefreshCw, Smartphone } from "lucide-react";
 import type { ReactNode } from "react";
-import { ApiError } from "../lib/api";
+import { ApiError, errorMessage } from "../lib/api";
 import { whatsappStatusQuery } from "../lib/queries";
 import type { WhatsappStatus } from "../lib/types";
 import { formatNumber } from "../lib/utils";
@@ -81,7 +81,7 @@ export function WhatsappStatusCard() {
             <Spinner /> Mengecek WAHA…
           </div>
         ) : q.isError ? (
-          <p className="text-sm text-red-700">{q.error.message}</p>
+          <p className="text-sm text-red-700">{errorMessage(q.error)}</p>
         ) : (
           <StatusDetails s={q.data} />
         )}

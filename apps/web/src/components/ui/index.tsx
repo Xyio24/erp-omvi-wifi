@@ -15,6 +15,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { errorMessage } from "../../lib/api";
 import { cn } from "../../lib/cn";
 
 // ---------------------------------------------------------------------------
@@ -205,7 +206,7 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
 }
 
 export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const msg = error instanceof Error ? error.message : "Gagal memuat data";
+  const msg = error instanceof Error ? errorMessage(error) : "Gagal memuat data";
   return (
     <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
       <p className="font-medium">Gagal memuat data</p>

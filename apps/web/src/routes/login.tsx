@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input } from "../components/ui";
+import { NETWORK_ERROR_MESSAGE } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { meQuery } from "../lib/queries";
 import { landingPath } from "../pwa/landing";
@@ -40,7 +41,7 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
     const { error: err } = await authClient.signIn.email({ email, password });
     setLoading(false);
     if (err) {
-      setError(err.status === 401 ? "Email atau password salah" : (err.message ?? "Gagal masuk"));
+      setError(err.status === 401 ? "Email atau password salah" : /fetch|network/i.test(err.message ?? "") ? NETWORK_ERROR_MESSAGE : (err.message ?? "Gagal masuk"));
       return;
     }
     await qc.invalidateQueries({ queryKey: ["me"] });

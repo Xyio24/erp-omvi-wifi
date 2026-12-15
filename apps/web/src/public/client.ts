@@ -37,8 +37,13 @@ export class PublicApiError extends Error {
   }
 }
 
+/** Pesan untuk kegagalan jaringan (fetch melempar TypeError berbahasa Inggris). */
+export const NETWORK_ERROR_TEXT = "Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.";
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/public${path}`, { credentials: "omit", ...init });
+  const res = await fetch(`/api/public${path}`, { credentials: "omit", ...init }).catch(() => {
+    throw new PublicApiError(NETWORK_ERROR_TEXT, 0);
+  });
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const d = (data ?? {}) as { error?: string; issues?: { message: string }[] };

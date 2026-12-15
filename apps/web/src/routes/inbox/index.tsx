@@ -10,7 +10,7 @@ import { ArrowLeft, CheckCheck, Copy, Download, ExternalLink, Inbox as InboxIcon
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Spinner, Textarea } from "../../components/ui";
 import { Page } from "../../components/layout/app-shell";
-import { api } from "../../lib/api";
+import { api, errorMessage } from "../../lib/api";
 import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
 import { ticketOptionsQuery, useApiMutation } from "../../lib/queries";
 import { cn, formatDateTime, formatPhone } from "../../lib/utils";
@@ -367,7 +367,7 @@ function ExportButton({ id, msisdn }: { id: string; msisdn: string }) {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      window.alert(e instanceof Error ? e.message : "Gagal mengunduh");
+      window.alert(e instanceof Error ? errorMessage(e) : "Gagal mengunduh");
     } finally {
       setBusy(false);
     }

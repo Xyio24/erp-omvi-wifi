@@ -37,6 +37,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { logoutWarning, performLogout } from "../../pwa/logout";
+import { errorMessage } from "../../lib/api";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
 import { AlarmNavBadge } from "../../routes/alarms/common";
 import { InboxNavBadge } from "../../routes/inbox/badge";
@@ -198,7 +199,7 @@ export function AppShell() {
     try {
       await performLogout();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal keluar");
+      toast.error(e instanceof Error ? errorMessage(e) : "Gagal keluar");
       return;
     }
     qc.clear();

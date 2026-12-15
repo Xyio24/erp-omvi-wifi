@@ -28,6 +28,12 @@ Jalankan berurutan. Tiap langkah memeriksa isi database hasil langkah sebelumnya
 
 Langkah 5-7 mengubah angka keuangan dan stok, jadi tidak dijalankan `--apply` sebelum pemilik menyetujui (pertanyaan #37 di `ROADMAP.md`).
 
+## Parallel run (`compare`)
+
+Setelah migrasi diterapkan, perintah `compare` membandingkan export terbaru dengan database ERP (status & jatuh tempo pelanggan, pembayaran per periode,
+total kas per akun, stok barang dan ONT) dan menulis laporan selisih beserta dugaan penyebab ke `data/reports/`. Perintah ini hanya membaca (tanpa `--apply`).
+Prosedur harian/mingguan dan daftar periksa cutover ada di [parallel-run.md](parallel-run.md).
+
 ## Lead (`leads`)
 
 Sumber: tab **F. Pem Baru** (jawaban form sales/AE). Baris contoh ("Jangan di hapus") dan baris tanpa Timestamp dilewati;

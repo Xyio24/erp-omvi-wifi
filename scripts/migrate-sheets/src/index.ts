@@ -10,6 +10,7 @@
  *   corepack pnpm migrate:sheets payments             # riwayat pembayaran LOG Payment (butuh pelanggan)
  *   corepack pnpm migrate:sheets cash                 # buku kas CASH & TRANSFER (setelah payments)
  *   corepack pnpm migrate:sheets stock                # model ONT, ONT, barang, saldo awal, barang keluar, RAB
+ *   corepack pnpm migrate:sheets compare              # parallel run: bandingkan export terbaru dengan ERP (HANYA BACA)
  *
  * Urutan: topology -> customers -> leads -> work-orders -> payments -> cash -> stock (lihat docs/migrasi.md).
  * Semua perintah dry-run kecuali --apply.
@@ -18,6 +19,9 @@
  *   --dir <folder>    folder berisi export .xlsx (default: data/sheets)
  *   --update          timpa data yang sudah ada di database dengan nilai dari sheet
  *   --olt "<nama>"    (topology) OLT tujuan (default: satu-satunya OLT, atau dibuat "OLT Utama")
+ *   --from/--to <YYYY-MM-DD>  (compare) periode pembayaran & kas (default: 7 hari terakhir sampai hari ini)
+ *   --today <YYYY-MM-DD>      (compare) tanggal acuan status pelanggan (default: hari ini WIB)
+ *   --strict                  (compare) kode keluar 2 bila ada selisih (untuk skrip/CI)
  *
  * Environment:
  *   LEGACY_PPPOE_PASSWORD   (customers) password PPPoE lama untuk semua layanan (disimpan terenkripsi
@@ -31,11 +35,15 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { parseCoordinate, todayLocal, type LatLng } from "@omvi/core";
+import { isLocalDate, parseCoordinate, todayLocal, type LatLng, type LocalDate } from "@omvi/core";
 import { createDb, createSecretBox } from "@omvi/db";
 import { applyCash, type CashApplyResult } from "./cash/apply";
 import { extractCash } from "./cash/extract";
 import * as cashReport from "./cash/report";
+import { compareAll, countDiffs } from "./compare/run";
+import { readOnly } from "./compare/erp";
+import * as compareReport from "./compare/report";
+import { defaultRange } from "./compare/compare";
 import { applyCustomers, type CustomerApplyResult } from "./customers/apply";
 import { extractCustomers } from "./customers/extract";
 import * as customerReport from "./customers/report";
@@ -71,6 +79,7 @@ const USAGE = [
   "  corepack pnpm migrate:sheets payments  [--apply] [--update] [--dir data/sheets]",
   "  corepack pnpm migrate:sheets cash      [--apply] [--update] [--dir data/sheets]",
   "  corepack pnpm migrate:sheets stock     [--apply] [--update] [--dir data/sheets]",
+  "  corepack pnpm migrate:sheets compare   [--from 2026-06-01 --to 2026-06-07] [--today 2026-06-07] [--strict] [--dir data/sheets]   (HANYA BACA)",
   "",
   "Tanpa --apply hanya simulasi (dry-run). Urutan: topology -> customers -> leads -> work-orders -> payments -> cash -> stock.",
 ].join("\n");
@@ -79,6 +88,10 @@ interface Args {
   apply: boolean;
   update: boolean;
   olt: string | null;
+  from: string | null;
+  to: string | null;
+  today: string | null;
+  strict: boolean;
   dir: string;
   baseDir: string;
 }
@@ -91,11 +104,15 @@ async function main(): Promise<number> {
       update: { type: "boolean", default: false },
       dir: { type: "string" },
       olt: { type: "string" },
+      from: { type: "string" },
+      to: { type: "string" },
+      today: { type: "string" },
+      strict: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
   });
   const command = positionals[0];
-  const commands = ["topology", "customers", "leads", "work-orders", "payments", "cash", "stock"];
+  const commands = ["topology", "customers", "leads", "work-orders", "payments", "cash", "stock", "compare"];
   if (values.help || !command || !commands.includes(command)) {
     console.log(USAGE);
     return values.help ? 0 : 1;
@@ -108,7 +125,21 @@ async function main(): Promise<number> {
     console.error(`Folder ${dir} tidak ada. Download spreadsheet lama sebagai .xlsx ke folder itu.`);
     return 1;
   }
-  const args: Args = { apply: values.apply, update: values.update, olt: values.olt ?? null, dir, baseDir };
+  if (command === "compare" && (values.apply || values.update)) {
+    console.error("Perintah compare hanya membaca: --apply dan --update tidak berlaku.");
+    return 1;
+  }
+  const args: Args = {
+    apply: values.apply,
+    update: values.update,
+    olt: values.olt ?? null,
+    from: values.from ?? null,
+    to: values.to ?? null,
+    today: values.today ?? null,
+    strict: values.strict,
+    dir,
+    baseDir,
+  };
   switch (command) {
     case "topology":
       return runTopology(args);
@@ -122,6 +153,8 @@ async function main(): Promise<number> {
       return runPayments(args);
     case "cash":
       return runCash(args);
+    case "compare":
+      return runCompare(args);
     default:
       return runStock(args);
   }
@@ -376,6 +409,38 @@ async function runStock(args: Args): Promise<number> {
   );
   console.log(stockReport.consoleSummary(plan, issues, result));
   return finish(args, reportPath, failure, result?.dryRun ?? false);
+}
+
+/** Parallel run: bandingkan export terbaru dengan ERP. Murni baca (transaksi read-only), tidak ada --apply. */
+async function runCompare(args: Args): Promise<number> {
+  const today: LocalDate = args.today ?? todayLocal();
+  const range = defaultRange(today);
+  const from = args.from ?? range.from;
+  const to = args.to ?? (args.from ? today : range.to);
+  for (const [name, value] of [["--today", today], ["--from", from], ["--to", to]] as const) {
+    if (!isLocalDate(value)) {
+      console.error(`${name} harus berbentuk YYYY-MM-DD (nilai: ${value}).`);
+      return 1;
+    }
+  }
+  if (from > to) {
+    console.error("--from tidak boleh setelah --to.");
+    return 1;
+  }
+  const books = await loadWorkbooks(args.dir);
+  const { db, pool } = createDb({ max: 1, applicationName: "omvi-migrate-sheets-compare" });
+  try {
+    const result = await readOnly(db, (tx) => compareAll(tx, { today, range: { from, to }, books, reference: mapCenterFromEnv() }));
+    const reportPath = await writeReport("perbandingan-parallel-run", compareReport.markdownReport(result, { generatedAt: new Date() }));
+    console.log(compareReport.consoleSummary(result));
+    console.log(`\nLaporan lengkap: ${relative(args.baseDir, reportPath)}`);
+    return args.strict && countDiffs(result).total > 0 ? 2 : 0;
+  } catch (e) {
+    console.error(`Gagal membandingkan: ${(e as Error).message}. Tidak ada yang diubah.`);
+    return 1;
+  } finally {
+    await pool.end();
+  }
 }
 
 function finish(args: Args, reportPath: string, failure: string | null, dryRun: boolean): number {

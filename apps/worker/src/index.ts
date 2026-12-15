@@ -203,7 +203,10 @@ const inboxRetentionRunner = await startInboxRetentionRunner({
   connection: redisConnection(env.REDIS_URL),
   prefix: env.WORKER_QUEUE_PREFIX,
   db,
-  onResult: (r) => console.log(describeInboxRetention(r)),
+  onResult: (r) => {
+    heartbeat.beat();
+    console.log(describeInboxRetention(r));
+  },
   onError: (e) => console.error("[kotak-masuk] Job retensi gagal:", e),
 });
 
@@ -224,7 +227,7 @@ const gatewayRunner = await startGatewayRunner({
 });
 
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, voucher hotspot, dan antrean GenieACS aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT (+ penyapu), voucher hotspot, GenieACS, mesin alarm NOC, retensi Kotak Masuk, dan payment gateway aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {

@@ -25,8 +25,9 @@ import {
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const gw = vi.hoisted(() => ({ enabled: false, calls: [] as unknown[] }));
-vi.mock("../src/services/payment-gateway", () => ({
-  getGatewaySettingsPublic: async () => ({ enabled: gw.enabled, channels: gw.enabled ? ["qris", "va"] : [], banks: gw.enabled ? ["BCA"] : [] }),
+vi.mock("../src/services/payment-gateway", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/payment-gateway")>()),
+  getGatewaySettingsPublic: async () => ({ enabled: gw.enabled, channels: gw.enabled ? ["qris", "va"] : [], banks: gw.enabled ? [{ code: "BCA", name: "BCA" }] : [] }),
   createGatewayCheckout: async (input: unknown) => {
     gw.calls.push(input);
     return { checkoutId: "chk-uji-1", provider: "uji", channel: "qris", amount: 150_000, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), qrString: "00020101UJI" };
@@ -890,7 +891,7 @@ describe("bayar online (kontrak gateway)", () => {
     expect(gw.calls).toHaveLength(0);
 
     gw.enabled = true;
-    expect((await j(portal("/home", { cookie }))).gateway).toEqual({ enabled: true, channels: ["qris", "va"], banks: ["BCA"] });
+    expect((await j(portal("/home", { cookie }))).gateway).toEqual({ enabled: true, channels: ["qris", "va"], banks: [{ code: "BCA", name: "BCA" }] });
     const res = await portal("/checkout", { method: "POST", cookie, body });
     expect(res.status).toBe(201);
     expect(await j(res)).toMatchObject({ checkoutId: "chk-uji-1", channel: "qris", amount: 150_000, qrString: "00020101UJI" });

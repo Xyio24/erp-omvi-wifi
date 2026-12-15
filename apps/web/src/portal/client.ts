@@ -49,7 +49,7 @@ export interface PortalService {
 export interface GatewayPublic {
   enabled: boolean;
   channels: string[];
-  banks: string[];
+  banks: { code: string; name: string }[];
 }
 
 export interface PortalHome {

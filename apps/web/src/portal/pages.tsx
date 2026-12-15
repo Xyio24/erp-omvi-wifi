@@ -75,7 +75,7 @@ function OnlinePay({ home }: { home: PortalHome }) {
   const [subscriptionId, setSubscriptionId] = useState(payable[0]?.id ?? "");
   const [periods, setPeriods] = useState(1);
   const [channel, setChannel] = useState<"qris" | "va">(channels.includes("qris") ? "qris" : "va");
-  const [bankCode, setBankCode] = useState(banks[0] ?? "");
+  const [bankCode, setBankCode] = useState(banks[0]?.code ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<GatewayCheckout | null>(null);
@@ -137,8 +137,8 @@ function OnlinePay({ home }: { home: PortalHome }) {
             {(id) => (
               <Select id={id} value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
                 {banks.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
+                  <option key={b.code} value={b.code}>
+                    {b.name}
                   </option>
                 ))}
               </Select>

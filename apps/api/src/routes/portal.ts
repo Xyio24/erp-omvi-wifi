@@ -435,7 +435,7 @@ export const portalRoutes = new Hono<PortalEnv>()
     const gateway = await getGatewaySettingsPublic();
     if (!gateway.enabled) throw new HTTPException(409, { message: "Pembayaran online belum aktif. Gunakan cara bayar yang tersedia." });
     if (!gateway.channels.includes(body.channel)) throw new HTTPException(409, { message: "Metode pembayaran ini belum tersedia" });
-    if (body.channel === "va" && (!body.bankCode || !gateway.banks.includes(body.bankCode))) throw new HTTPException(400, { message: "Pilih bank untuk virtual account" });
+    if (body.channel === "va" && (!body.bankCode || !gateway.banks.some((b) => b.code === body.bankCode))) throw new HTTPException(400, { message: "Pilih bank untuk virtual account" });
     if (sub.isFasum) throw new HTTPException(409, { message: "Layanan ini tidak ditagih" });
     const actor = portalActor({ code: s.customerCode }, { ip: clientIp(c), userAgent: c.req.header("user-agent") });
     const checkout = await createGatewayCheckout({
@@ -443,7 +443,7 @@ export const portalRoutes = new Hono<PortalEnv>()
       periods: body.periods,
       channel: body.channel,
       bankCode: body.channel === "va" ? body.bankCode : undefined,
-      actor,
+      actor: { ...actor, requestSource: "portal" },
     });
     await writeAudit(db, actor, {
       action: "portal.checkout",

@@ -1,4 +1,5 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import type { GoLiveReport } from "@omvi/core";
 import { toast } from "sonner";
 import { api, ApiError, errorMessage } from "./api";
 import type {
@@ -256,6 +257,14 @@ export const whatsappStatusQuery = queryOptions({
 // ---------------------------------------------------------------------------
 // Status server (backup ke NAS, reboot setelah update kernel)
 // ---------------------------------------------------------------------------
+export const goLiveQuery = queryOptions({
+  queryKey: ["go-live"],
+  queryFn: () => api<GoLiveReport & { checkedAt: string }>("/go-live"),
+  // Hanya dibaca saat dibuka atau diperiksa ulang; tidak perlu polling
+  staleTime: 0,
+  retry: false,
+});
+
 export const systemStatusQuery = queryOptions({
   queryKey: ["system", "status"],
   queryFn: () => api<SystemStatus>("/system/status"),

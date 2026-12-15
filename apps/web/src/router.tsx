@@ -25,6 +25,7 @@ import { ReconciliationPage } from "./routes/network/reconciliation";
 import { RoutersPage } from "./routes/network/routers";
 import { SettingsPage } from "./routes/settings";
 import { StaffPage } from "./routes/staff";
+import { GoLivePage } from "./routes/go-live";
 import { SystemPage } from "./routes/system";
 import { WorkOrderDetailPage } from "./routes/work-orders/detail";
 import { WorkOrdersPage } from "./routes/work-orders/index";
@@ -345,6 +346,7 @@ const financeRoute = createRoute({
 });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
+const goLiveRoute = createRoute({ getParentRoute: () => appRoute, path: "/go-live", component: GoLivePage });
 
 const routersRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/routers", component: RoutersPage });
 const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/reconciliation", component: ReconciliationPage });
@@ -390,6 +392,7 @@ const routeTree = rootRoute.addChildren([
     staffRoute,
     settingsRoute,
     systemRoute,
+    goLiveRoute,
   ]),
   printRoute.addChildren([receiptRoute, hotspotPrintRoute]),
 ]);

@@ -39,3 +39,6 @@ export * from "./acs";
 export * from "./inbox";
 export * from "./payment-gateway";
 export * from "./portal";
+export * from "./safe-log";
+export * from "./password-policy";
+export * from "./device-host";

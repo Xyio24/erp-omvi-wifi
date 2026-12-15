@@ -225,11 +225,15 @@ describe("docker-compose.prod.yml", () => {
     expect(envExample.values.get("ACS_CWMP_BIND") ?? "127.0.0.1").not.toMatch(/0\.0\.0\.0/);
   });
 
-  it("GenieACS: MongoDB hanya di jaringan internal; NBI hanya dijangkau worker (jaringan acs)", () => {
-    expect(services.mongodb!.networks).toEqual(["data"]);
-    for (const name of ["genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) expect(services[name]!.networks, name).toEqual(["data", "acs"]);
+  it("GenieACS: MongoDB hanya di jaringan internal acsdb; NBI hanya dijangkau worker (jaringan acs), tidak dari api/poller/postgres", () => {
+    expect(services.mongodb!.networks).toEqual(["acsdb"]);
+    for (const name of ["genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) expect(services[name]!.networks, name).toEqual(["acsdb", "acs"]);
     expect(services.worker!.networks).toContain("acs");
     for (const name of ["api", "caddy", "poller", "waha"]) expect(services[name]!.networks ?? ["edge"], name).not.toContain("acs");
+    // GenieACS tidak berbagi jaringan dengan api/postgres/valkey: NBI tanpa otentikasi tidak terjangkau dari api yang dibobol
+    expect(compose.networks.acsdb?.internal).toBe(true);
+    for (const name of ["api", "poller", "postgres", "valkey", "caddy"]) expect(services[name]!.networks ?? ["edge"], name).not.toContain("acsdb");
+    for (const name of ["mongodb", "genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"]) expect(services[name]!.networks, name).not.toContain("data");
     expect(compose.networks.acs?.internal).not.toBe(true); // port CWMP harus bisa dipublikasikan
   });
 

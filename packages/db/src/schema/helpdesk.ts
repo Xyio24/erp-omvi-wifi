@@ -5,7 +5,7 @@ import { customers, subscriptions } from "./customers";
 import { staff } from "./system";
 import { workOrders } from "./workorders";
 
-export const ticketChannel = pgEnum("ticket_channel", ["whatsapp", "telepon", "datang", "sistem", "alarm"]);
+export const ticketChannel = pgEnum("ticket_channel", ["whatsapp", "telepon", "datang", "sistem", "alarm", "portal"]);
 
 export const ticketCategory = pgEnum("ticket_category", [
   "internet_mati",

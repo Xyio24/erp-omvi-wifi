@@ -10,6 +10,7 @@ import {
   DEFAULT_HELPDESK_SETTINGS,
   DEFAULT_ISOLATION_MODE,
   DEFAULT_MESSAGE_TEMPLATES,
+  DEFAULT_PORTAL_SETTINGS,
   DEFAULT_NOC_SETTINGS,
   DEFAULT_PAYMENT_INSTRUCTIONS,
   DEFAULT_SSID_TEMPLATE,
@@ -123,6 +124,8 @@ const SETTINGS: Record<string, unknown> = {
   noc: { ...DEFAULT_NOC_SETTINGS },
   /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */
   noc_snmp_profile: {},
+  /** Portal pelanggan: mati sampai pemilik menyalakannya (404 untuk /portal dan /api/portal/*). */
+  portal: { ...DEFAULT_PORTAL_SETTINGS },
   /** Helpdesk: jam SLA per prioritas (24/7). */
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
 };

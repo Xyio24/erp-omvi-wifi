@@ -5,6 +5,7 @@ import { env } from "./env";
 import { startHostWatcher } from "./services/host-notify";
 import { closeBillingJobTransport } from "./services/billing-jobs";
 import { closeNetworkJobTransport } from "./services/network-actions";
+import { closeHotspotJobTransport } from "./services/hotspot-queue";
 import { closeOltJobTransport } from "./services/olt-actions";
 import { closeNocValkey } from "./lib/noc-status";
 
@@ -23,7 +24,7 @@ function shutdown(signal: string) {
   stopHostWatcher?.();
   server.close(() => {
     closeNocValkey();
-    void Promise.all([closeNetworkJobTransport(), closeBillingJobTransport(), closeOltJobTransport()])
+    void Promise.all([closeNetworkJobTransport(), closeBillingJobTransport(), closeOltJobTransport(), closeHotspotJobTransport()])
       .catch(() => {})
       .then(() => pool.end())
       .then(() => process.exit(0));

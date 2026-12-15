@@ -1,4 +1,4 @@
-import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, hotspotSettingsSchema, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -147,6 +147,8 @@ export const SETTING_SCHEMAS = {
       })
       .refine((s) => s.urgent <= s.high && s.high <= s.normal && s.normal <= s.low, "jam SLA harus makin longgar: mendesak ≤ tinggi ≤ normal ≤ rendah"),
   }),
+  /** Voucher hotspot: router bawaan, URL login/DNS untuk kartu, izin jual sebelum tersinkron, komisi reseller. */
+  hotspot: hotspotSettingsSchema,
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),

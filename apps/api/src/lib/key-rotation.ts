@@ -11,6 +11,7 @@
  */
 import { auditLogs, type DbOrTx, sql, type Db } from "@omvi/db";
 import { createSecretBox, type SecretBox } from "./secrets";
+import { voucherCodeHash } from "./voucher-hash";
 
 export interface EncryptedColumn {
   table: string;
@@ -85,6 +86,19 @@ async function rotateColumn(tx: DbOrTx, col: EncryptedColumn, oldBox: SecretBox,
   return report;
 }
 
+/**
+ * Hash kode voucher memakai kunci turunan OMVI_ENCRYPTION_KEY; setelah kode dienkripsi ulang, hash dihitung
+ * ulang dengan kunci baru supaya pencarian kode tetap bekerja. Dipanggil SETELAH kolom *_enc dirotasi.
+ */
+async function rehashVouchers(tx: DbOrTx, newBox: SecretBox, newKey: string): Promise<number> {
+  const { rows } = await tx.execute<{ row_ref: string; code_enc: string }>(sql`SELECT ctid::text AS row_ref, code_enc FROM vouchers FOR UPDATE`);
+  for (const row of rows) {
+    const code = newBox.decrypt(row.code_enc);
+    await tx.execute(sql`UPDATE vouchers SET code_hash = ${voucherCodeHash(newKey, code)} WHERE ctid = ${row.row_ref}::tid`);
+  }
+  return rows.length;
+}
+
 export async function rotateEncryptionKey(
   db: Db,
   keys: { oldKey: string; newKey: string },
@@ -101,6 +115,7 @@ export async function rotateEncryptionKey(
     await db.transaction(async (tx) => {
       const columns: ColumnReport[] = [];
       for (const col of await findEncryptedColumns(tx)) columns.push(await rotateColumn(tx, col, oldBox, newBox));
+      await rehashVouchers(tx, newBox, keys.newKey);
       report = {
         applied: options.apply,
         columns,

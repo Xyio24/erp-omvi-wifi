@@ -166,7 +166,7 @@ function overdueOption(d: Dashboard) {
 
 function ChartCard({ title, hint, children, className }: { title: string; hint?: string; children: ReactNode; className?: string }) {
   return (
-    <Card className={className}>
+    <Card className={cn("min-w-0", className)}>
       <CardHeader>
         <div>
           <CardTitle>{title}</CardTitle>

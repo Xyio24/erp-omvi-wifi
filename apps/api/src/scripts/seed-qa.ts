@@ -237,7 +237,8 @@ async function main() {
   // --- pembayaran (lewat API kasir) + riwayat bulan lalu untuk laporan
   const k = await login(credentials.kasir!.email, credentials.kasir!.password);
   let n = 0;
-  for (const key of ["Aktif A", "Aktif B", "Aktif C", "Jatuh Tempo", "Isolir"]) {
+  // "Jatuh Tempo" dan "Isolir" sengaja TIDAK dibayar: tetap jadi kandidat isolir / contoh layanan terisolir
+  for (const key of ["Aktif A", "Aktif B", "Aktif C", "Aktif D"]) {
     if (!subs[key]) continue;
     n++;
     const before = (await db.select().from(subscriptions).where(eq(subscriptions.id, subs[key]!.subscriptionId)))[0]!;

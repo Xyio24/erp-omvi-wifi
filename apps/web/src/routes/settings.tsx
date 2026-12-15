@@ -8,6 +8,7 @@ import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
+import { PaymentGatewayCard } from "../components/settings/payment-gateway-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HelpdeskSettingsCard } from "./tickets/settings-card";
@@ -438,6 +439,7 @@ export function SettingsPage() {
               </div>
             );
           })}
+          <PaymentGatewayCard key={JSON.stringify(settings.data.payment_gateway ?? null)} value={settings.data.payment_gateway} canEdit={canEdit} />
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />

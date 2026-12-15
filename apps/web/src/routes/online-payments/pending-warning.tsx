@@ -1,0 +1,49 @@
+/**
+ * Halaman kasir: peringatan bila layanan punya tagihan online (QRIS/VA) yang masih menunggu bayar
+ * (hindari pembayaran ganda) + tombol membuat QR/VA baru. Tidak menampilkan apa pun bila gateway mati.
+ */
+import { formatRupiah } from "@omvi/core";
+import { useQuery } from "@tanstack/react-query";
+import { QrCode as QrIcon, TriangleAlert } from "lucide-react";
+import { useState } from "react";
+import { Button } from "../../components/ui";
+import { formatDateTime } from "../../lib/utils";
+import { CheckoutDialog } from "./checkout-dialog";
+import { channelText } from "./charge-view";
+import { pendingChargesQuery, publicSettingsQuery } from "./queries";
+
+export function OnlineChargeNotice({ subscriptionId, payable, unitPrice, packageLabel }: { subscriptionId: string; payable: boolean; unitPrice?: number; packageLabel?: string }) {
+  const settings = useQuery(publicSettingsQuery);
+  const pending = useQuery({ ...pendingChargesQuery(subscriptionId), refetchInterval: 20_000 });
+  const [open, setOpen] = useState(false);
+  const items = pending.data?.items ?? [];
+  if (!settings.data?.enabled && items.length === 0) return null;
+  return (
+    <div className="space-y-2">
+      {items.length > 0 && (
+        <div role="alert" className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
+          <div>
+            <p className="font-medium">Ada tagihan online yang menunggu pembayaran</p>
+            <ul className="mt-0.5 text-xs">
+              {items.map((c) => (
+                <li key={c.id}>
+                  {channelText(c)} · {formatRupiah(c.amount)} · berlaku sampai {formatDateTime(c.expiresAt)}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs">Pastikan pelanggan belum membayar lewat QR/VA sebelum mencatat pembayaran di kasir, supaya tidak terbayar dua kali.</p>
+          </div>
+        </div>
+      )}
+      {payable && settings.data?.enabled && (
+        <>
+          <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+            <QrIcon className="size-3.5" /> Buat QR / VA
+          </Button>
+          {open && <CheckoutDialog subscriptionId={subscriptionId} unitPrice={unitPrice} packageLabel={packageLabel} onClose={() => setOpen(false)} />}
+        </>
+      )}
+    </div>
+  );
+}

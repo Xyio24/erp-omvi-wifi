@@ -38,6 +38,7 @@ import type { CashierCustomer, CashierSubscription, PaymentCreated, PaymentPrevi
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate, formatDateTime, formatPhone } from "../../lib/utils";
 import { DueDate, SubscriptionStatusBadge } from "../customers/shared";
+import { OnlineChargeNotice } from "../online-payments/pending-warning";
 import { CashierTabs, confirmationFromDetail, NoCashierAccess, SummaryRow, useCashierPermissions, WhatsappConfirmation } from "./shared";
 
 /** Kunci idempoten per percobaan bayar; cadangan getRandomValues untuk akses http di jaringan lokal. */
@@ -331,6 +332,7 @@ function PaymentForm({
           <CardTitle>Pembayaran</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
+          <OnlineChargeNotice subscriptionId={sub.id} payable={sub.payable} unitPrice={sub.package?.price} packageLabel={sub.package?.name} />
           {!sub.payable ? (
             <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">{sub.blockedReason ?? "Layanan ini tidak bisa dibayar."}</p>
           ) : (

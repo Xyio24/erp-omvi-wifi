@@ -6,6 +6,7 @@ import { AdvancesTab } from "./advances";
 import { CategoriesTab } from "./categories";
 import { CommissionsTab } from "./commissions";
 import { LedgerTab } from "./ledger";
+import { OnlinePaymentsTab } from "../online-payments";
 import { ReportsTab } from "./reports";
 import { FINANCE_TABS, type FinanceSearch, type FinanceTab } from "./search";
 import { useFinanceRole } from "./shared";
@@ -19,6 +20,7 @@ const TAB_LABELS: Record<FinanceTab, string> = {
   kategori: "Kategori",
   fee: "Fee & Cashback",
   kasbon: "Kasbon",
+  online: "Pembayaran Online",
   laporan: "Laporan",
 };
 
@@ -57,6 +59,7 @@ export function FinancePage() {
       {active === "kategori" && <CategoriesTab />}
       {active === "fee" && isManager && <CommissionsTab />}
       {active === "kasbon" && isManager && <AdvancesTab />}
+      {active === "online" && <OnlinePaymentsTab />}
       {active === "laporan" && <ReportsTab />}
     </Page>
   );

@@ -24,6 +24,7 @@ const QUEUE_PREFIX = vi.hoisted(() => {
 
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
+import { ROLELESS_ALLOWED } from "../src/middleware/auth";
 import { env } from "../src/env";
 import type { StaffRole } from "../src/types";
 import { AUTHZ, type AuthzRule } from "./authz-table";
@@ -144,7 +145,7 @@ describe("matriks otorisasi: role x route", () => {
   const routes = registeredRoutes();
   const staffRoutes = routes.filter((r) => AUTHZ[r.key]?.kind === "staff");
 
-  it("route sesi staf: anonim 401, akun tanpa role 403 (kecuali GET /api/me), role sesuai tabel", async () => {
+  it("route sesi staf: anonim 401, akun tanpa role 403 (kecuali ROLELESS_ALLOWED: /api/me dan peta), role sesuai tabel", async () => {
     const wrong: string[] = [];
     for (const r of staffRoutes) {
       const rule = AUTHZ[r.key] as Extract<AuthzRule, { kind: "staff" }>;
@@ -152,7 +153,7 @@ describe("matriks otorisasi: role x route", () => {
       if (anon !== 401) wrong.push(`${r.key}: anonim ${anon}, seharusnya 401`);
 
       const none = (await clients.none(r.url, { method: r.method, body: isMutating(r.method) ? {} : undefined })).status;
-      const noneAllowed = r.key === "GET /api/me";
+      const noneAllowed = ROLELESS_ALLOWED.includes(r.key);
       if (noneAllowed ? none !== 200 : none !== 403) wrong.push(`${r.key}: akun tanpa role ${none}`);
 
       for (const role of STAFF_ROLES) {

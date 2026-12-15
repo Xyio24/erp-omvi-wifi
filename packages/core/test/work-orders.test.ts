@@ -12,6 +12,7 @@ import {
   isWoEditable,
   isWoSubmissionComplete,
   isOltProvisioned,
+  oltLockedPaths,
   locationVariables,
   mergeWoSubmission,
   parseWoCode,
@@ -258,6 +259,17 @@ describe("skema submission", () => {
     const manual = mergeWoSubmission("psb", {}, { stage1: { ontSn: "ZTEG00000003", oltProvisioned: true } });
     expect(manual.stage1).toEqual({ ontSn: "ZTEG00000003" });
     expect(isOltProvisioned(manual)).toBe(false);
+  });
+
+  it("oltLockedPaths: PON, SN ONT, dan nomor ONU terkunci hanya untuk WO bertahap yang sudah diprovisioning (juga bagi admin)", () => {
+    const provisioned = { stage1: { oltPonCode: "1.1.2", ontSn: "ZTEG00000002", onuIndex: 5, oltProvisioned: true } };
+    expect(oltLockedPaths("psb", provisioned)).toEqual(["stage1.oltPonCode", "stage1.ontSn", "stage1.onuIndex"]);
+    expect(oltLockedPaths("relocate", provisioned)).toHaveLength(3);
+    // model ONT dan redaman tetap boleh diisi
+    expect(oltLockedPaths("psb", provisioned)).not.toContain("stage1.ontModelId");
+    expect(oltLockedPaths("psb", { stage1: { ontSn: "ZTEG00000002" } })).toEqual([]);
+    expect(oltLockedPaths("psb", null)).toEqual([]);
+    expect(oltLockedPaths("gangguan", provisioned)).toEqual([]);
   });
 
   it("rujukan submission untuk dicek API", () => {

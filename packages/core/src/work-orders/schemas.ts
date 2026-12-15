@@ -315,6 +315,15 @@ export function isOltProvisioned(submission: unknown): boolean {
 }
 
 /**
+ * Jalur isian tahap 1 (PON, SN ONT, nomor ONU) yang diisi provisioning OLT dan tidak bisa diubah siapa pun,
+ * termasuk admin (server mengabaikan perubahannya). Kosong bila WO belum diprovisioning atau bukan jenis bertahap.
+ */
+export function oltLockedPaths(type: WoType, submission: unknown): readonly string[] {
+  if (!WO_STAGED_TYPES.includes(type) || !isOltProvisioned(submission)) return [];
+  return WO_OLT_PROVISIONED_KEYS.filter((k) => k !== "oltProvisioned").map((k) => `stage1.${k}`);
+}
+
+/**
  * Gabungkan simpanan sebagian ke submission yang sudah ada. Kunci yang tidak dikirim tetap;
  * untuk PSB/pindah alamat, isian di dalam stage1/stage2/final digabung per kunci juga.
  */

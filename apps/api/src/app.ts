@@ -1,5 +1,6 @@
 import { sql } from "@omvi/db";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
@@ -9,6 +10,8 @@ import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
+import { csrfGuard } from "./middleware/csrf";
+import { loginThrottle, LOGIN_BODY_MAX_BYTES } from "./middleware/login-throttle";
 import { acsRoutes } from "./routes/acs";
 import { alarmRoutes } from "./routes/alarms";
 import { attachmentRoutes } from "./routes/attachments";
@@ -56,6 +59,12 @@ if (env.NODE_ENV === "development") base.use("*", logger());
 
 base
   .use("*", secureHeaders())
+  // Respons API memuat data pelanggan/keuangan: tanpa Cache-Control eksplisit, jangan disimpan cache browser/proxy
+  // (berkas lampiran dan halaman publik menetapkan Cache-Control sendiri).
+  .use("/api/*", async (c, next) => {
+    await next();
+    if (!c.res.headers.has("cache-control")) c.header("Cache-Control", "no-store");
+  })
   .use(
     "/api/*",
     cors({
@@ -65,6 +74,12 @@ base
       allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
       maxAge: 600,
     }),
+  )
+  // Login: badan kecil + pembatas percobaan per akun (middleware/login-throttle.ts)
+  .use(
+    "/api/auth/sign-in/email",
+    bodyLimit({ maxSize: LOGIN_BODY_MAX_BYTES, onError: (c) => c.json({ error: "Badan permintaan terlalu besar" }, 413) }),
+    loginThrottle,
   )
   // Publik: login/logout/session (better-auth) & health check
   .on(["GET", "POST"], "/api/auth/*", (c) => auth.handler(requestForAuth(c)))
@@ -78,8 +93,8 @@ base
   .route("/api/public", publicRoutes)
   // Portal pelanggan: sesi pelanggan sendiri (cookie terpisah dari staf), 404 bila dinonaktifkan (routes/portal.ts)
   .route("/api/portal", portalRoutes)
-  // Semua route di bawah ini wajib login
-  .use("/api/*", sessionMiddleware, requireAuth);
+  // Semua route di bawah ini wajib login (dan, bila mengubah data, lolos pemeriksaan CSRF: middleware/csrf.ts)
+  .use("/api/*", csrfGuard, sessionMiddleware, requireAuth);
 
 const api = new Hono<AuthedEnv>()
   .route("/me", meRoutes)

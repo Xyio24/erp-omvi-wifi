@@ -1,4 +1,5 @@
 /** Pegawai & akun login. Teknisi boleh tanpa akun (tetap bisa ditugaskan ke WO). */
+import { PASSWORD_MAX_LENGTH } from "@omvi/core";
 import { asc, eq, staff, staffRole, staffRoles, user as userTable } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -6,7 +7,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { createLoginAccount, setLoginPassword } from "../lib/accounts";
 import { audit } from "../lib/audit";
-import { optionalText, uuidParam, v } from "../lib/validate";
+import { optionalText, patchSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import type { AuthedEnv, StaffRole } from "../types";
 
@@ -18,7 +19,7 @@ const StaffInput = z.object({
   roles: roles.default([]),
   active: z.boolean().default(true),
   notes: optionalText,
-  login: z.object({ email: z.email(), password: z.string().min(8) }).optional(),
+  login: z.object({ email: z.email(), password: z.string().max(PASSWORD_MAX_LENGTH, "Password terlalu panjang") }).optional(),
 });
 
 async function listStaff() {
@@ -56,6 +57,17 @@ function assertCanGrant(actorRoles: StaffRole[], wanted: StaffRole[], current: S
   }
 }
 
+/**
+ * Mereset password atau menonaktifkan akun berperan owner/super_admin hanya boleh dilakukan yang setara atau di atasnya:
+ * admin tidak boleh mereset password owner lalu masuk sebagai owner (eskalasi hak akses) atau mengunci owner. Owner hanya
+ * oleh owner; super_admin oleh owner atau super_admin. Mengubah data biasa (telepon, catatan) tetap boleh oleh admin.
+ */
+export function assertCanModifyAccess(actorRoles: StaffRole[], targetRoles: StaffRole[]) {
+  if (actorRoles.includes("owner")) return;
+  const blocked = targetRoles.includes("owner") || (targetRoles.includes("super_admin") && !actorRoles.includes("super_admin"));
+  if (blocked) throw new HTTPException(403, { message: "Password/status akun owner atau super admin hanya bisa diubah oleh owner atau super admin" });
+}
+
 export const meRoutes = new Hono<AuthedEnv>().get("/", (c) => c.json(c.get("user")));
 
 export const staffRoutes = new Hono<AuthedEnv>()
@@ -81,17 +93,16 @@ export const staffRoutes = new Hono<AuthedEnv>()
     "/:id",
     requireRole("admin"),
     v("param", uuidParam),
-    v("json", StaffInput.omit({ login: true }).partial().extend({ password: z.string().min(8).optional() })),
+    v("json", patchSchema(StaffInput.omit({ login: true })).extend({ password: z.string().max(PASSWORD_MAX_LENGTH, "Password terlalu panjang").optional() })),
     async (c) => {
       const { id } = c.req.valid("param");
       const { roles: wanted, password, ...input } = c.req.valid("json");
       const actor = c.get("user");
       const [before] = await db.select().from(staff).where(eq(staff.id, id));
       if (!before) throw new HTTPException(404, { message: "Pegawai tidak ditemukan" });
-      if (wanted) {
-        const current = (await db.select({ role: staffRoles.role }).from(staffRoles).where(eq(staffRoles.staffId, id))).map((r) => r.role);
-        assertCanGrant(actor.roles, wanted, current);
-      }
+      const current = (await db.select({ role: staffRoles.role }).from(staffRoles).where(eq(staffRoles.staffId, id))).map((r) => r.role);
+      if (password !== undefined || input.active === false) assertCanModifyAccess(actor.roles, current);
+      if (wanted) assertCanGrant(actor.roles, wanted, current);
       if (before.id === actor.staffId && (input.active === false || (wanted && !wanted.length))) {
         throw new HTTPException(400, { message: "Tidak bisa menonaktifkan/menghapus role akun sendiri" });
       }

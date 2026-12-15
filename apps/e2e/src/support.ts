@@ -113,3 +113,23 @@ export async function makeJpeg(page: Page, label = 1): Promise<{ name: string; m
   }, label);
   return { name: `foto-uji-${label}.jpg`, mimeType: "image/jpeg", buffer: Buffer.from(b64, "base64") };
 }
+
+/** Hapus penghitung pembatas laju (rate limit) milik E2E di Valkey, supaya halaman publik bisa dites berulang. */
+export async function clearRateLimits(): Promise<void> {
+  const { Redis } = await import("ioredis");
+  const { QUEUE_PREFIX, loadRootEnv } = await import("./env");
+  loadRootEnv();
+  const redis = new Redis(process.env.REDIS_URL ?? "redis://localhost:6379", { lazyConnect: true, maxRetriesPerRequest: 1, connectTimeout: 3000 });
+  redis.on("error", () => {});
+  try {
+    await redis.connect();
+    let cursor = "0";
+    do {
+      const [next, keys] = await redis.scan(cursor, "MATCH", `${QUEUE_PREFIX}:ratelimit:*`, "COUNT", 500);
+      cursor = next;
+      if (keys.length) await redis.del(...keys);
+    } while (cursor !== "0");
+  } finally {
+    redis.disconnect();
+  }
+}

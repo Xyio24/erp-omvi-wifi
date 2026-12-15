@@ -65,9 +65,10 @@ const anyOf =
   (roles: readonly StaffRole[]) =>
     roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
 
-// Urutan menu: Dashboard, Pelanggan, Lead, Work Order (+ Menunggu Validasi), Tiket, Kasir, Penagihan, Voucher Hotspot, Keuangan, Inventaris, Topologi, Peta, NOC, Pesan WhatsApp,
-// Template Pesan, Pegawai, Pengaturan. Menu pendukung (Tugas Saya, Aplikasi Teknisi, Provisioning ONU, Router/Rekonsiliasi MikroTik, Status Server)
-// diletakkan di dekat menu induknya.
+// Urutan menu: Dashboard; Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Tugas Saya, Aplikasi Teknisi (HP),
+// Kasir, Penagihan, Keuangan (termasuk Pembayaran Online), Inventaris, Laporan; Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU,
+// Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik; Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan,
+// Status Server. Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
 const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Utama",
@@ -81,12 +82,12 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
       { to: "/work-orders/validation", label: "Menunggu Validasi", icon: ClipboardCheck, visible: anyOf("admin"), badge: <ValidationNavBadge /> },
       { to: "/tickets", label: "Tiket", icon: LifeBuoy, counter: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
+      { to: "/inbox", label: "Inbox WhatsApp", icon: Inbox, visible: anyOf("admin", "kasir", "noc"), badge: <InboxNavBadge /> },
       { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
       // Area teknisi di HP (PWA, bisa dipakai tanpa sinyal) dengan tata letak sendiri
       { to: "/teknisi", label: "Aplikasi Teknisi (HP)", icon: Smartphone, visible: (roles) => roles.includes("teknisi") },
       { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
       { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
-      { to: "/voucher-hotspot", label: "Voucher Hotspot", icon: Ticket, visible: anyOf("admin", "noc", "kasir") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
       { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
       { to: "/laporan", label: "Laporan", icon: BarChart3, visible: (roles) => accessibleReports(roles).length > 0 },
@@ -98,17 +99,17 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/topology", label: "Topologi FTTH", icon: Network },
       { to: "/map", label: "Peta Jaringan", icon: MapIcon },
       { to: "/noc", label: "NOC", icon: RadioTower, visible: anyOf("admin", "noc") },
-      { to: "/noc/alarms", label: "Alarm NOC", icon: Siren, visible: anyOf("admin", "noc"), badge: <AlarmNavBadge /> },
+      { to: "/noc/alarms", label: "Alarm", icon: Siren, visible: anyOf("admin", "noc"), badge: <AlarmNavBadge /> },
       { to: "/noc/provisioning", label: "Provisioning ONU", icon: PlugZap, visible: anyOf("admin", "noc") },
       { to: "/noc/acs", label: "Perangkat ACS", icon: Cpu, visible: anyOf("admin", "noc") },
       { to: "/network/routers", label: "Router MikroTik", icon: RouterIcon, visible: anyOf("admin", "noc") },
+      { to: "/voucher-hotspot", label: "Voucher Hotspot", icon: Ticket, visible: anyOf("admin", "noc", "kasir") },
       { to: "/network/reconciliation", label: "Rekonsiliasi MikroTik", icon: Scale, visible: anyOf("admin", "noc") },
     ],
   },
   {
     section: "Sistem",
     items: [
-      { to: "/inbox", label: "Kotak Masuk WA", icon: Inbox, visible: anyOf("admin", "kasir", "noc"), badge: <InboxNavBadge /> },
       { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },

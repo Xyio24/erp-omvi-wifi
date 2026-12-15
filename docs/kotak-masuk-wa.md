@@ -1,6 +1,6 @@
 # Kotak Masuk WhatsApp
 
-Pesan pelanggan yang masuk ke WhatsApp kantor (WAHA) disimpan di menu **Kotak Masuk WA**, bisa dibalas staf,
+Pesan pelanggan yang masuk ke WhatsApp kantor (WAHA) disimpan di menu **Inbox WhatsApp** (Kotak Masuk WA), bisa dibalas staf,
 dan (opsional) dijawab otomatis berdasarkan kata kunci. Tiket gangguan bisa dibuat dari pesan.
 
 ## Alur

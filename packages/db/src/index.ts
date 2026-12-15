@@ -30,7 +30,20 @@ export { schema };
 export * from "./schema";
 export { seedDatabase } from "./seed-data";
 export { purgeInboxBefore } from "./inbox-retention";
+export {
+  insertTicketEvent,
+  insertTicketWithEvents,
+  nextCounterValue,
+  nextTicketCode,
+  writeTicketStatusChange,
+  type ApplyStatusInput,
+  type InsertTicketInput,
+  type TicketActor,
+  type TicketEventRecord,
+  type TicketRowShared,
+} from "./tickets";
 export { MIGRATIONS_FOLDER, runMigrations } from "./migrator";
+export { restoreSettings, snapshotSettings, type SettingsSnapshot } from "./test-support";
 export { createSecretBox, isSet, type SecretBox } from "./secrets";
 
 // Operator query di-re-export supaya seluruh workspace memakai SATU instance drizzle-orm

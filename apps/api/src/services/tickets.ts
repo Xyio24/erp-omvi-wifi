@@ -300,13 +300,13 @@ export interface TicketNotifyResult {
   error?: string;
 }
 
-const fmtDateTime = (d: Date) => `${formatDateId(todayLocal(d))} ${d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).replace(".", ":")}`;
+export const fmtDateTime = (d: Date) => `${formatDateId(todayLocal(d))} ${d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Jakarta" }).replace(".", ":")}`;
 
 /**
  * Mode kirim: template manual/auto dihormati; template "both" otomatis hanya bila kirim otomatis
  * dinyalakan di Pengaturan dan WAHA siap, selain itu manual (teks + wa.me untuk dikirim manusia).
  */
-async function ticketMessageMode(templateKey: string): Promise<"auto" | "manual"> {
+export async function ticketMessageMode(templateKey: string): Promise<"auto" | "manual"> {
   const [template] = await db.select({ sendMode: messageTemplates.sendMode }).from(messageTemplates).where(eq(messageTemplates.key, templateKey));
   if (!template) throw new HTTPException(404, { message: `Template ${templateKey} tidak ditemukan` });
   if (template.sendMode === "manual") return "manual";

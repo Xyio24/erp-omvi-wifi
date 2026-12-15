@@ -14,6 +14,7 @@ import { billingRoutes } from "./routes/billing";
 import { cableRoutes } from "./routes/cables";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
 import { dashboardRoutes } from "./routes/dashboard";
+import { inboxRoutes } from "./routes/inbox";
 import { inventoryRoutes } from "./routes/inventory";
 import { financeRoutes } from "./routes/finance";
 import { leadRoutes } from "./routes/leads";
@@ -100,6 +101,7 @@ const api = new Hono<AuthedEnv>()
   .route("/noc", nocRoutes)
   .route("/dashboard", dashboardRoutes)
   .route("/tickets", ticketRoutes)
+  .route("/inbox", inboxRoutes)
   .route("/olt", oltRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);

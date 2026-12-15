@@ -26,6 +26,7 @@ export * from "./customer-access";
 export * from "./pppoe-password";
 export * from "./hotspot-ssid";
 export * from "./noc";
+export * from "./alarms";
 export * from "./optical";
 export * from "./dashboard";
 export * from "./tickets";

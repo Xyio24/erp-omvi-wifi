@@ -133,3 +133,26 @@ export async function clearRateLimits(): Promise<void> {
     redis.disconnect();
   }
 }
+
+let wahaSeq = 0;
+/** Kirim webhook WAHA "message" bertanda tangan HMAC (kunci acak run ini) ke API. Pesan masuk dari pelanggan palsu. */
+export async function sendWahaMessage(msisdn: string, body: string): Promise<{ status: number; json: any }> {
+  const { signWahaWebhook, WAHA_HMAC_ALGORITHM_HEADER, WAHA_HMAC_HEADER } = await import("@omvi/waha");
+  wahaSeq += 1;
+  const raw = JSON.stringify({
+    event: "message",
+    session: "default",
+    payload: { id: `false_${msisdn}@c.us_E2E${Date.now()}${wahaSeq}`, from: `${msisdn}@c.us`, fromMe: false, body, hasMedia: false, timestamp: Math.floor(Date.now() / 1000) },
+  });
+  const ctx = await pwRequest.newContext({ baseURL: API_ORIGIN });
+  try {
+    const res = await ctx.post("/api/webhooks/waha", {
+      data: raw,
+      headers: { "content-type": "application/json", [WAHA_HMAC_HEADER]: signWahaWebhook(raw, loadRunState().wahaHmacKey), [WAHA_HMAC_ALGORITHM_HEADER]: "sha512" },
+    });
+    const text = await res.text();
+    return { status: res.status(), json: text ? JSON.parse(text) : null };
+  } finally {
+    await ctx.dispose();
+  }
+}

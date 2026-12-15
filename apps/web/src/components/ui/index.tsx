@@ -294,6 +294,7 @@ export function Dialog({
   bodyClassName?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -304,6 +305,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       onClose={(e) => {
         // Event "close" milik <dialog> lain di dalamnya (mis. pemilih peta di dalam form) ikut diteruskan
         // React ke handler dialog induk: hanya tanggapi close milik dialog ini sendiri.
@@ -321,7 +323,7 @@ export function Dialog({
         <div className="flex max-h-[85vh] flex-col">
           <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+              <h2 id={titleId} className="text-base font-semibold text-slate-900">{title}</h2>
               {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
             </div>
             <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup">

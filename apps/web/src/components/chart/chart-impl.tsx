@@ -45,5 +45,11 @@ export default function ChartImpl({ option, height, ariaLabel }: { option: Chart
     chart.current?.setOption(mergeOption(option) as never, { notMerge: true });
   }, [option]);
 
-  return <div ref={host} role="img" aria-label={ariaLabel} style={{ height, width: "100%" }} />;
+  // Kanvas ECharts diposisikan absolut di dalam pembungkus: lebar pikselnya tidak ikut menentukan lebar minimum
+  // kartu (tanpa ini kartu di grid 1 kolom melebar melewati layar HP dan grafik terpotong di kanan).
+  return (
+    <div role="img" aria-label={ariaLabel} className="relative w-full min-w-0" style={{ height }}>
+      <div ref={host} className="absolute inset-0" />
+    </div>
+  );
 }

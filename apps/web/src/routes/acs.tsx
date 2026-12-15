@@ -197,7 +197,7 @@ export function AcsDevicesPage() {
             </div>
           )}
           <Tabs items={tabs} value={scope} onChange={setScope} />
-          <Input placeholder="Cari SN, model, ID/nama pelanggan, atau username PPPoE" value={term} onChange={(e) => setTerm(e.target.value)} className="max-w-md" />
+          <Input aria-label="Cari perangkat ACS" placeholder="Cari SN, model, ID/nama pelanggan, atau username PPPoE" value={term} onChange={(e) => setTerm(e.target.value)} className="max-w-md" />
           <DevicesTable scope={scope} term={q} />
         </div>
       )}

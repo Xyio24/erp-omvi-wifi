@@ -22,6 +22,15 @@ export class ApiError extends Error {
 
 export const isUnauthorized = (e: unknown) => e instanceof ApiError && e.status === 401;
 
+/**
+ * Kebijakan ulang bawaan query: galat 4xx (tidak punya akses, tidak ditemukan, input salah) tidak akan
+ * berubah bila diulang, jadi langsung ditampilkan; hanya gangguan jaringan/5xx yang dicoba ulang (2 kali).
+ */
+export function shouldRetryQuery(failureCount: number, e: unknown): boolean {
+  if (e instanceof ApiError && e.status >= 400 && e.status < 500) return false;
+  return failureCount < 2;
+}
+
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export async function api<T>(

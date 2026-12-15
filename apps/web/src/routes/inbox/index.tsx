@@ -174,11 +174,11 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
   return (
     <div className="flex min-h-[32rem] flex-col rounded-xl border border-slate-200 bg-white">
       <div className="space-y-2 border-b border-slate-200 p-4">
-        <div className="flex items-start gap-3">
+        <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
           <Button size="icon" variant="ghost" className="lg:hidden" onClick={onBack} aria-label="Kembali ke daftar">
             <ArrowLeft className="size-4" />
           </Button>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-40">
             <h2 className="truncate text-base font-semibold text-slate-900">{displayName(c)}</h2>
             <p className="text-xs text-slate-500">
               {formatPhone(c.msisdn)} · {MATCH_LABELS[c.matchState]}
@@ -192,7 +192,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
               )}
             </p>
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
             <Button size="sm" variant="outline" onClick={() => setLinkOpen(true)}>
               <Link2 className="size-3.5" /> {c.customerId ? "Ganti pelanggan" : "Tautkan pelanggan"}
             </Button>
@@ -345,7 +345,7 @@ function ReplyBox({ id }: { id: string }) {
         </div>
       )}
       <div className="flex items-end gap-2">
-        <Textarea rows={2} className="min-h-[2.5rem] flex-1" maxLength={2000} placeholder="Tulis balasan…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Isi balasan" />
+        <Textarea rows={2} className="min-h-[2.5rem] min-w-0 flex-1" maxLength={2000} placeholder="Tulis balasan…" value={text} onChange={(e) => setText(e.target.value)} aria-label="Isi balasan" />
         <Button disabled={!text.trim()} loading={send.isPending} onClick={() => send.mutate(undefined)}>
           <Send className="size-4" /> Balas
         </Button>

@@ -3,7 +3,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
-import { isUnauthorized } from "./lib/api";
+import { isUnauthorized, shouldRetryQuery } from "./lib/api";
 import { clearApiCache } from "./pwa/register";
 import { createAppRouter } from "./router";
 import "./styles.css";
@@ -24,7 +24,7 @@ const queryClient = new QueryClient({
     queries: {
       staleTime: 30_000,
       refetchOnWindowFocus: false,
-      retry: (count, e) => !isUnauthorized(e) && count < 2,
+      retry: shouldRetryQuery,
     },
   },
 });

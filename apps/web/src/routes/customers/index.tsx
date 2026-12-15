@@ -226,8 +226,8 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                 <th className="px-4 py-2.5">Pelanggan</th>
                 <th className="hidden px-4 py-2.5 md:table-cell">Paket</th>
                 <th className="hidden px-4 py-2.5 lg:table-cell">ODP · port</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Jatuh tempo</th>
+                <th className="hidden px-4 py-2.5 sm:table-cell">Status</th>
+                <th className="hidden px-4 py-2.5 sm:table-cell">Jatuh tempo</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -247,7 +247,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                       {c.code}
                     </Link>
                   </td>
-                  <td className="max-w-xs px-4 py-3 align-top">
+                  <td className="max-w-[16rem] px-4 py-3 align-top sm:max-w-xs">
                     <p className="flex items-center gap-1 font-medium text-slate-900">
                       {c.name}
                       {!c.hasLocation && (
@@ -260,6 +260,10 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                       {c.phone ? formatPhone(c.phone) : "Tanpa no. HP"}
                       {c.address ? ` · ${c.address}` : ""}
                     </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
+                      <SubscriptionStatusBadge status={c.main?.status} isFasum={c.main?.isFasum} deferredUntil={c.main?.isolationDeferred ? c.main.isolationDeferredUntil : null} />
+                      {c.main && <DueDate date={c.main.nextDueDate} state={c.main.dueState} today={list.data.today} compact />}
+                    </div>
                   </td>
                   <td className="hidden whitespace-nowrap px-4 py-3 align-top md:table-cell">{c.main?.packageName ?? "–"}</td>
                   <td className="hidden whitespace-nowrap px-4 py-3 align-top lg:table-cell">
@@ -274,13 +278,13 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
                       "–"
                     )}
                   </td>
-                  <td className="px-4 py-3 align-top">
+                  <td className="hidden px-4 py-3 align-top sm:table-cell">
                     <SubscriptionStatusBadge status={c.main?.status} isFasum={c.main?.isFasum} deferredUntil={c.main?.isolationDeferred ? c.main.isolationDeferredUntil : null} />
                     {c.liveSubscriptionCount > 1 && (
                       <span className="mt-0.5 block text-xs text-slate-500">{c.liveSubscriptionCount} layanan aktif</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 align-top">
+                  <td className="hidden whitespace-nowrap px-4 py-3 align-top sm:table-cell">
                     {c.main ? <DueDate date={c.main.nextDueDate} state={c.main.dueState} today={list.data.today} compact /> : "–"}
                   </td>
                 </tr>

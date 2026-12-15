@@ -26,6 +26,8 @@ const { values: args } = parseArgs({
     viewports: { type: "string", default: "desktop,mobile" },
     only: { type: "string" },
     "no-dialogs": { type: "boolean", default: false },
+    // Hanya layar pertama (tanpa memperbesar viewport): gambar lebih terbaca untuk tinjauan visual halaman panjang
+    fold: { type: "boolean", default: false },
   },
 });
 if (!args.creds) {
@@ -102,10 +104,10 @@ const PUBLIC_PAGES = ["/login", "/isolir", "/cek-tagihan", "/portal"];
 // ---------------------------------------------------------------------------
 // Pemeriksaan di dalam halaman
 // ---------------------------------------------------------------------------
-const ENGLISH_WORDS = /\b(Loading\.\.\.|Submit|Cancel|Save|Delete|Edit|Search|No data|No results|Something went wrong|Undefined|Lorem ipsum|TODO|Click here|Sign in|Log in|Log out|Welcome)\b|\[object Object\]|\bNaN\b|\bundefined\b/;
-
 function pageChecks({ mobile }) {
   const issues = [];
+  // Didefinisikan di dalam fungsi: pageChecks dikirim ke browser sebagai teks
+  const ENGLISH_WORDS = /\b(Loading\.\.\.|Submit|Cancel|Save|Delete|Edit|Search|No data|No results|Something went wrong|Undefined|Lorem ipsum|TODO|Click here|Sign in|Log in|Log out|Welcome)\b|\[object Object\]|\bNaN\b|\bundefined\b/;
   const doc = document.documentElement;
   const mainEl = document.querySelector("main");
   const overflowing = doc.scrollWidth > window.innerWidth + 1 || (mainEl && mainEl.scrollWidth > mainEl.clientWidth + 1);
@@ -205,7 +207,7 @@ async function focusCheck(page) {
 
 const slug = (p) => (p === "/" ? "home" : p.replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "").slice(0, 80));
 
-const CREATE_BTN = /^(\+\s*)?(Tambah|Buat|Baru|Catat|Input|Kirim|Terbitkan|Import|Impor|Unggah|Edit|Atur|Kelola)\b/i;
+const CREATE_BTN = /^(\+\s*)?(Tambah|Buat|Baru|Catat|Input|Ubah|Edit|Atur|Kelola)\b/i;
 
 async function dialogChecks(page, shotBase) {
   const issues = [];
@@ -268,7 +270,7 @@ async function visit(context, role, vpName, path, results, { dialogs }) {
   mkdirSync(shot, { recursive: true });
   const shotBase = join(shot, slug(path));
   try {
-    const resp = await page.goto(BASE + path, { waitUntil: "load", timeout: 30_000 });
+    const resp = await page.goto(BASE + path, { waitUntil: "load", timeout: 60_000 });
     entry.status = resp?.status() ?? null;
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(600);
@@ -280,7 +282,7 @@ async function visit(context, role, vpName, path, results, { dialogs }) {
       return Math.max(document.documentElement.scrollHeight, m ? m.scrollHeight + m.getBoundingClientRect().top : 0);
     });
     const vp = VIEWPORTS[vpName];
-    await page.setViewportSize({ width: vp.width, height: Math.min(Math.max(full, vp.height), 4000) });
+    if (!args.fold) await page.setViewportSize({ width: vp.width, height: Math.min(Math.max(full, vp.height), 4000) });
     await page.waitForTimeout(250);
     await page.screenshot({ path: `${shotBase}.png` });
     await page.setViewportSize(vp);

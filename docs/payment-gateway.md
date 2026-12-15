@@ -100,7 +100,9 @@ Simulator tidak memanggil jaringan apa pun dan tidak butuh kunci.
 5. Ulangi tombol yang sama: hasilnya `duplicate`, tidak ada pembayaran kedua.
 
 Simulator juga dipakai untuk demo ke pengelola tanpa uang sungguhan. Ganti ke provider sungguhan sebelum
-dipakai pelanggan.
+dipakai pelanggan. Sistem menegakkannya: Simulator hanya boleh dengan lingkungan **sandbox**; menyimpannya dengan
+lingkungan production ditolak, dan bila nilai lama terlanjur tersimpan, portal tidak menawarkan QR/VA, checkout
+ditolak, dan tombol simulasi menolak tagihan production.
 
 ## 5. Aturan pencatatan
 

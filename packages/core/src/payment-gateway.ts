@@ -161,7 +161,8 @@ export function gatewayPublicSettings(settings: PaymentGatewaySettings, credenti
   const ready =
     settings.provider !== "none" &&
     settings.cashAccountId !== null &&
-    (settings.provider === "simulator" || credentialsReady);
+    // Simulator tidak pernah tampil ke pelanggan di production (QR/VA palsu)
+    (settings.provider === "simulator" ? settings.environment !== "production" : credentialsReady);
   const channels: GatewayChannel[] = [];
   if (ready && settings.channels.qris) channels.push("qris");
   const banks = ready && settings.channels.va ? GATEWAY_BANKS.filter((b) => settings.banks.includes(b.code)).map((b) => ({ code: b.code, name: b.name })) : [];

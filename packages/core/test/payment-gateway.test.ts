@@ -33,6 +33,12 @@ describe("pengaturan payment_gateway", () => {
     expect(paymentGatewaySettingsSchema.safeParse({ ...base, channels: { qris: true, va: false }, banks: [] }).success).toBe(true);
   });
 
+  it("tidak menampilkan simulator di production ke pelanggan", () => {
+    const sim = { ...DEFAULT_PAYMENT_GATEWAY_SETTINGS, provider: "simulator" as const, cashAccountId: "00000000-0000-4000-8000-000000000001" };
+    expect(gatewayPublicSettings({ ...sim, environment: "production" }, true).enabled).toBe(false);
+    expect(gatewayPublicSettings({ ...sim, environment: "sandbox" }, true).enabled).toBe(true);
+  });
+
   it("membatasi masa berlaku, biaya admin, dan kode bank", () => {
     expect(paymentGatewaySettingsSchema.safeParse({ expiryMinutes: 1 }).success).toBe(false);
     expect(paymentGatewaySettingsSchema.safeParse({ adminFee: -1 }).success).toBe(false);

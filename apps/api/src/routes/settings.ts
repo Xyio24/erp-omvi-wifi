@@ -331,6 +331,11 @@ async function checkMikrotikSetting(tx: DbOrTx, user: CurrentUser, before: unkno
 
 /** Pengaman pengaturan "payment_gateway": akun kas tujuan harus rekening bank/e-wallet yang aktif (bukan kas tunai). */
 async function checkPaymentGatewaySetting(tx: DbOrTx, next: SettingValue<"payment_gateway">) {
+  // Simulator hanya untuk sandbox: di production ia akan menampilkan QR/VA palsu dan mengizinkan pembayaran tanpa uang.
+  // Pemeriksaan ada di sini (bukan di skema) agar nilai lama yang sudah tersimpan tetap terbaca dan dinonaktifkan oleh layanan.
+  if (next.provider === "simulator" && next.environment === "production") {
+    throw new HTTPException(400, { message: "Simulator hanya untuk lingkungan sandbox; pilih provider sungguhan untuk production" });
+  }
   if (!next.cashAccountId) return;
   const [acc] = await tx.select({ type: cashAccounts.type, active: cashAccounts.active }).from(cashAccounts).where(eq(cashAccounts.id, next.cashAccountId));
   if (!acc) throw new HTTPException(400, { message: "Akun kas tujuan tidak ditemukan" });

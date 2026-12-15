@@ -893,6 +893,29 @@ describe("simulasi, daftar, dan rekonsiliasi", () => {
     expect((await admin(`/api/payment-gateway/charges/${randomUUID()}/simulate`, { method: "POST", body: {} })).status).toBe(404);
   });
 
+  it("simulator ditolak di lingkungan production: pengaturan, checkout, dan tombol simulasi", async () => {
+    const s = await makeSubscription();
+    const charge = await newCharge(s.subscriptionId);
+    // Pengaturan baru ditolak
+    const put = await owner("/api/settings/payment_gateway", { method: "PUT", body: { provider: "simulator", environment: "production", cashAccountId: gwAccount } });
+    expect(put.status).toBe(400);
+    // Sisa pengaturan lama (simulator + production) tidak aktif untuk portal dan checkout
+    const [row] = await db.select().from(settings).where(eq(settings.key, "payment_gateway"));
+    await db.update(settings).set({ value: { ...(row!.value as object), environment: "production" } }).where(eq(settings.key, "payment_gateway"));
+    try {
+      expect((await getGatewaySettingsPublic()).enabled).toBe(false);
+      const res = await checkout(kasir, s.subscriptionId);
+      expect(res.res.status).toBe(409);
+    } finally {
+      await putGateway();
+    }
+    // Tagihan simulator yang berasal dari production tidak bisa disimulasikan
+    await db.update(paymentGatewayCharges).set({ environment: "production" }).where(eq(paymentGatewayCharges.id, charge.id));
+    const sim = await admin(`/api/payment-gateway/charges/${charge.id}/simulate`, { method: "POST", body: {} });
+    expect(sim.status).toBe(409);
+    expect(await paymentsOf(s.subscriptionId)).toHaveLength(0);
+  });
+
   it("simulasi nominal salah masuk tinjauan", async () => {
     const s = await makeSubscription();
     const charge = await newCharge(s.subscriptionId);

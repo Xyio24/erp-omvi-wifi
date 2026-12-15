@@ -130,7 +130,7 @@ export async function ensureSimulatorSecret(environment: GatewayEnvironment): Pr
 /** Kunci tersimpan dan siap dipakai untuk provider & lingkungan terpilih? */
 async function credentialsReady(cfg: PaymentGatewaySettings): Promise<boolean> {
   if (cfg.provider === "none") return false;
-  if (cfg.provider === "simulator") return true;
+  if (cfg.provider === "simulator") return cfg.environment !== "production";
   const creds = await loadGatewayCredentials(cfg.provider, cfg.environment);
   if (!creds?.apiKey) return false;
   // Xendit memverifikasi webhook dengan callback token: tanpa itu pembayaran tidak akan pernah terposting
@@ -210,6 +210,7 @@ export async function createGatewayCheckout(input: CreateCheckoutInput): Promise
   const cfg = await getGatewaySettings();
   if (cfg.provider === "none") throw new HTTPException(409, { message: "Pembayaran online belum diaktifkan" });
   const provider = cfg.provider;
+  if (provider === "simulator" && cfg.environment === "production") throw new HTTPException(409, { message: "Simulator tidak boleh dipakai di lingkungan production" });
   if (!(await credentialsReady(cfg))) throw new HTTPException(409, { message: "Kunci API payment gateway belum disimpan" });
   if (!cfg.cashAccountId) throw new HTTPException(409, { message: "Akun kas tujuan pembayaran online belum dipilih di Pengaturan" });
   if (!cfg.channels[input.channel]) throw new HTTPException(400, { message: "Kanal pembayaran ini tidak diaktifkan" });
@@ -659,6 +660,7 @@ export async function simulateGatewayPayment(chargeId: string, opts: { amount?: 
   const [charge] = await db.select().from(paymentGatewayCharges).where(eq(paymentGatewayCharges.id, chargeId));
   if (!charge) throw new HTTPException(404, { message: "Tagihan online tidak ditemukan" });
   if (charge.provider !== "simulator") throw new HTTPException(409, { message: "Hanya tagihan simulator yang bisa disimulasikan" });
+  if (charge.environment !== "sandbox") throw new HTTPException(409, { message: "Simulasi hanya untuk tagihan sandbox, bukan production" });
   const secret = await ensureSimulatorSecret(charge.environment);
   const { body, signature } = buildSimulatorWebhook(
     { eventId: opts.eventId ?? `sim-${randomBytes(8).toString("hex")}`, externalId: charge.externalId, status: "paid", amount: opts.amount ?? charge.amount, paidAt: new Date() },

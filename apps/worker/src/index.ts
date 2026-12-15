@@ -12,6 +12,8 @@
  *   tulis, tidak pernah dikirim ulang) atau diulang (aksi baca saja).
  * - antrean voucher hotspot ("hotspot-actions": kirim/tarik voucher, baca pemakaian berkala), dry-run sampai pemilik
  *   mengaktifkan live pada router (pengaturan mikrotik + live per router).
+ * - antrean aksi GenieACS (TR-069: "acs-actions", sinkron perangkat ONT berkala, reboot/ganti WiFi), mati sampai pemilik
+ *   mengaktifkannya di Pengaturan; tugas tulis dry-run sampai liveWrites dinyalakan.
  * Sesi CLI per OLT dijaga kunci Valkey (olt-lock.ts) sehingga dua instance worker tidak membuka sesi paralel ke OLT.
  * Jeda antar pesan WhatsApp dihitung per proses: untuk pengiriman WhatsApp tetap jalankan satu instance.
  *
@@ -23,6 +25,8 @@ import { createDb } from "@omvi/db";
 import { createWahaClient, wahaConfigFromEnv } from "@omvi/waha";
 import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
+import { createAcsActionProcessor, describeAcsOutcome } from "./acs-actions";
+import { startAcsActionRunner } from "./acs-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
 import { createHeartbeat } from "./heartbeat";
 import { createHotspotActionProcessor, describeHotspotOutcome } from "./hotspot-actions";
@@ -145,8 +149,22 @@ const hotspotRunner = await startHotspotActionRunner({
   onError: (e) => console.error("[hotspot] Aksi voucher hotspot gagal:", e),
 });
 
+// GenieACS (TR-069): sinkron perangkat ONT + aksi reboot/WiFi. Integrasi mati bawaan; tidak ada permintaan jaringan sebelum dinyalakan.
+const acsProcessor = createAcsActionProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null });
+const acsRunner = await startAcsActionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  process: async (data) => {
+    heartbeat.beat();
+    return acsProcessor.process(data);
+  },
+  onOutcome: (data, outcome) => console.log(describeAcsOutcome(data, outcome)),
+  onError: (e) => console.error("[acs] Aksi GenieACS gagal:", e),
+});
+
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, dan voucher hotspot aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT, voucher hotspot, dan antrean GenieACS aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -156,7 +174,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close()]);
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();
   } finally {

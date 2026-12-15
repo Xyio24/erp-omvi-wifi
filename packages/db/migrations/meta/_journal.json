@@ -127,6 +127,13 @@
       "when": 1797313432607,
       "tag": "0017_hotspot_kategori_kas",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797316721108,
+      "tag": "0018_workable_chameleon",
+      "breakpoints": true
     }
   ]
 }

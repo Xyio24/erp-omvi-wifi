@@ -29,6 +29,7 @@ import { audit, auditActor } from "../lib/audit";
 import { createSecretBox, isSet } from "../lib/secrets";
 import { uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
+import { loadAcsSettings } from "../services/acs";
 import { enqueueNetworkJob } from "../services/network-actions";
 import { createOltRun, enqueueOltRun, type OltSecretPayload } from "../services/olt-actions";
 import {
@@ -382,6 +383,11 @@ export const oltRoutes = new Hono<AuthedEnv>()
   .post("/subscriptions/:id/onu/wifi", canOperate, v("param", uuidParam), v("json", WifiBody), async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
+    // Hanya satu jalur ganti WiFi aktif: bila dipindah ke ACS (Pengaturan > GenieACS), CLI OLT ditutup
+    const acs = await loadAcsSettings();
+    if (acs.enabled && acs.wifiChangeVia === "acs") {
+      throw new HTTPException(409, { message: "Ganti WiFi saat ini lewat ACS (GenieACS): pakai kartu Perangkat (ACS) di profil pelanggan, atau ubah jalurnya di Pengaturan" });
+    }
     const t = await loadOnuTarget(db, id);
     const payload = wifiPlan(t, body);
     const { run } = await requestRun(c, {

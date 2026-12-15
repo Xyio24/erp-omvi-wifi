@@ -8,6 +8,7 @@ import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
+import { GenieacsSettingsCard } from "../components/settings/genieacs-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
@@ -439,6 +440,7 @@ export function SettingsPage() {
               </div>
             );
           })}
+          <GenieacsSettingsCard key={JSON.stringify(settings.data.genieacs ?? null)} value={settings.data.genieacs} canEdit={canEdit} />
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
           <HotspotSettingsCard key={JSON.stringify(settings.data.hotspot ?? null)} value={settings.data.hotspot} canEdit={canEdit} routers={routers.data ?? []} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}

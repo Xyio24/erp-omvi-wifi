@@ -9,6 +9,7 @@ import { env, webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
+import { acsRoutes } from "./routes/acs";
 import { attachmentRoutes } from "./routes/attachments";
 import { billingRoutes } from "./routes/billing";
 import { cableRoutes } from "./routes/cables";
@@ -104,7 +105,8 @@ const api = new Hono<AuthedEnv>()
   .route("/reports", reportRoutes)
   .route("/tickets", ticketRoutes)
   .route("/olt", oltRoutes)
-  .route("/hotspot", hotspotRoutes);
+  .route("/hotspot", hotspotRoutes)
+  .route("/acs", acsRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

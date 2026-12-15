@@ -12,3 +12,4 @@ export * from "./noc";
 export * from "./helpdesk";
 export * from "./olt-actions";
 export * from "./hotspot";
+export * from "./acs";

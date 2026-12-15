@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Handshake,
+  Inbox,
   LifeBuoy,
   Landmark,
   LayoutDashboard,
@@ -33,6 +34,7 @@ import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { logoutWarning, performLogout } from "../../pwa/logout";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
+import { InboxNavBadge } from "../../routes/inbox/badge";
 import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
@@ -97,6 +99,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Sistem",
     items: [
+      { to: "/inbox", label: "Kotak Masuk WA", icon: Inbox, visible: anyOf("admin", "kasir", "noc"), badge: <InboxNavBadge /> },
       { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
       { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },

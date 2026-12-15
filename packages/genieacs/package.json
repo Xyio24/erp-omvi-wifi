@@ -1,0 +1,23 @@
+{
+  "name": "@omvi/genieacs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Klien NBI GenieACS (TR-069) untuk ONT: baca perangkat, peta parameter TR-098/TR-181, tugas reboot/WiFi (opsional), dan simulator NBI untuk tes",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

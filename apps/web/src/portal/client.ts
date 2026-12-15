@@ -4,6 +4,9 @@
  */
 import type { PaymentInstructions, PublicBill } from "../public/client";
 
+/** Dikirim bila API menjawab 404 "Tidak ditemukan" (portal dinonaktifkan): halaman portal tampil sebagai 404. */
+export const PORTAL_DISABLED_EVENT = "omvi:portal-disabled";
+
 export class PortalApiError extends Error {
   constructor(
     message: string,
@@ -23,6 +26,7 @@ async function call<T>(path: string, init: { method?: "GET" | "POST" | "DELETE";
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const d = (data ?? {}) as { error?: string; issues?: { message: string }[] };
+    if (res.status === 404 && d.error === "Tidak ditemukan") window.dispatchEvent(new Event(PORTAL_DISABLED_EVENT));
     throw new PortalApiError(d.issues?.[0]?.message ?? d.error ?? "Terjadi gangguan. Coba lagi nanti.", res.status);
   }
   return data as T;

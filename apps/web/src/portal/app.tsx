@@ -1,11 +1,11 @@
 /** Portal pelanggan: kerangka, navigasi, dan pemilihan halaman berdasarkan path (/portal/*). */
 import { formatDateId, formatRupiah } from "@omvi/core/public";
 import { CreditCard, FileText, Home, LifeBuoy, LogOut, User, Wifi } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, ErrorBlock, LoadingBlock } from "../components/ui";
 import { cn } from "../lib/cn";
 import { BillCard, PublicLayout, WhatsappButton } from "../public/components";
-import { portalApi, type PortalHome } from "./client";
+import { PORTAL_DISABLED_EVENT, portalApi, type PortalHome } from "./client";
 import { LOGIN_PATH, linkProps, navigate, useLoad, usePath } from "./hooks";
 import { LoginPage } from "./login";
 import { PayPage, PaymentsPage, ProfilePage, ReceiptPage, TicketsPage, WifiPage } from "./pages";
@@ -19,8 +19,28 @@ const NAV = [
   { path: "/portal/profil", label: "Akun", icon: User },
 ] as const;
 
+/** Portal dimatikan: tampil seperti halaman yang tidak ada (tanpa menu, tanpa petunjuk bahwa portal ada). */
+function NotFoundPage() {
+  useEffect(() => {
+    document.title = "Halaman tidak ditemukan";
+  }, []);
+  return (
+    <div className="mx-auto max-w-lg px-4 py-16 text-center">
+      <h1 className="text-xl font-semibold text-slate-800">404</h1>
+      <p className="mt-2 text-sm text-slate-600">Halaman tidak ditemukan.</p>
+    </div>
+  );
+}
+
 export function PortalApp() {
   const path = usePath();
+  const [disabled, setDisabled] = useState(false);
+  useEffect(() => {
+    const on = () => setDisabled(true);
+    window.addEventListener(PORTAL_DISABLED_EVENT, on);
+    return () => window.removeEventListener(PORTAL_DISABLED_EVENT, on);
+  }, []);
+  if (disabled) return <NotFoundPage />;
   if (path === LOGIN_PATH) return <LoginPage />;
   // Kuitansi: halaman cetak tanpa menu
   const receipt = /^\/portal\/kuitansi\/([0-9a-f-]{36})$/.exec(path);

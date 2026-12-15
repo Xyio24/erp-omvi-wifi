@@ -32,7 +32,26 @@ beforeAll(async () => {
 });
 
 afterEach(() => setRateLimitStore(new MemoryRateLimitStore()));
-afterAll(() => pool.end());
+const startedAt = new Date();
+
+/**
+ * Tes lain (api.test.ts, dll.) mengandalkan data awal yang bersih di database uji bersama: hapus yang dibuat di sini
+ * (nama-nama fiktif di bawah) dan jejak auditnya. Berkas tes berjalan berurutan (fileParallelism: false).
+ */
+afterAll(async () => {
+  const q = (text: string, params: unknown[] = []) => pool.query(text, params);
+  await q("DELETE FROM odps WHERE rk_port_id IN (SELECT p.id FROM rk_ports p JOIN rks r ON r.id = p.rk_id JOIN areas a ON a.id = r.area_id WHERE a.short_code = 'PTCH')");
+  await q("DELETE FROM rks WHERE area_id IN (SELECT id FROM areas WHERE short_code = 'PTCH')");
+  await q("DELETE FROM areas WHERE short_code = 'PTCH'");
+  await q("DELETE FROM pon_ports WHERE olt_id IN (SELECT id FROM olts WHERE name LIKE 'OLT RK Patch' OR name LIKE 'OLT Patch' OR name LIKE 'OLT Sec %')");
+  await q("DELETE FROM olts WHERE name = 'OLT RK Patch' OR name = 'OLT Patch' OR name LIKE 'OLT Sec %'");
+  await q("DELETE FROM packages WHERE name = 'Paket Patch'");
+  await q("DELETE FROM items WHERE name = 'Barang Patch'");
+  await q("DELETE FROM network_devices WHERE name = 'Router Contoh Sec'");
+  await q("DELETE FROM staff WHERE name = 'Pegawai Patch'");
+  await q("DELETE FROM audit_logs WHERE at >= $1", [startedAt]);
+  await pool.end();
+});
 
 const signIn = (email: string, password: string, headers: Record<string, string> = {}) =>
   app.request(
@@ -229,10 +248,13 @@ describe("PATCH parsial tidak mengisi default (regresi: field ber-default ikut t
   });
 
   it("template pesan: mengubah deskripsi tidak mengaktifkan kembali template yang dinonaktifkan", async () => {
+    const originalDescription = (await j(admin("/api/message-templates"))).find((t: { key: string }) => t.key === "REMINDER_H1")?.description ?? null;
     expect((await admin("/api/message-templates/REMINDER_H1", { method: "PUT", body: { active: false } })).status).toBe(200);
     const patched = await j(admin("/api/message-templates/REMINDER_H1", { method: "PUT", body: { description: "Uji patch keamanan" } }));
     expect(patched).toMatchObject({ description: "Uji patch keamanan", active: false });
     expect((await admin("/api/message-templates/REMINDER_H1", { method: "PUT", body: { active: true } })).status).toBe(200);
+    // kembalikan deskripsi asli (data awal dipakai tes lain)
+    expect((await admin("/api/message-templates/REMINDER_H1", { method: "PUT", body: { description: originalDescription } })).status).toBe(200);
   });
 
   it("OLT: mengubah catatan tidak mereset vendor, model, SNMP, dan protokol CLI", async () => {
@@ -351,5 +373,22 @@ describe("audit: aksi sensitif tercatat", () => {
 describe("lingkungan tes", () => {
   it("NODE_ENV test dan WEB_ORIGIN dikenal", () => {
     expect(env.NODE_ENV).toBe("test");
+  });
+});
+
+describe("rahasia: konvensi kolom", () => {
+  it("kolom berisi rahasia berakhiran _enc (terenkripsi) atau _hash; selain daftar putih yang disengaja", async () => {
+    const { rows } = await pool.query<{ table_name: string; column_name: string }>(
+      `SELECT table_name, column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND column_name ~* '(password|secret|token|api_?key|credential|private_?key)'`,
+    );
+    // Milik better-auth: session.token (token sesi opak), account.password (hash scrypt), token OAuth (tidak dipakai: tanpa login sosial); kolom *_at hanya cap waktu
+    const allowed = new Set(["session.token", "account.password", "account.access_token", "account.refresh_token", "account.id_token"]);
+    const bad = rows
+      .map((r) => `${r.table_name}.${r.column_name}`)
+      .filter((n) => !allowed.has(n) && !/(_enc|_hash|_at)$/.test(n));
+    expect(bad, `kolom rahasia tanpa enkripsi/hash: ${bad.join(", ")}`).toEqual([]);
+    // Kolom terenkripsi memang ada (rotasi kunci menemukannya otomatis)
+    expect(rows.some((r) => r.column_name.endsWith("_enc"))).toBe(true);
   });
 });

@@ -13,6 +13,7 @@ import { DashboardPage } from "./routes/dashboard";
 import { parseInventorySearch } from "./routes/inventory/search";
 import { parseFinanceSearch } from "./routes/finance/search";
 import { parseBillingSearch } from "./routes/billing/search";
+import { parseReportsSearch } from "./routes/reports/search";
 import { parseCashierSearch, parsePaymentHistorySearch, parseReceiptSearch, parseRecapSearch } from "./routes/kasir/search";
 import { LeadDetailPage } from "./routes/leads/detail";
 import { LeadsPage } from "./routes/leads/index";
@@ -259,6 +260,13 @@ const billingRoute = createRoute({
   validateSearch: parseBillingSearch,
   component: lazyRouteComponent(() => import("./routes/billing/index"), "BillingPage"),
 });
+// Laporan lanjutan & ekspor dimuat terpisah saat dibuka
+const reportsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/laporan",
+  validateSearch: parseReportsSearch,
+  component: lazyRouteComponent(() => import("./routes/reports/index"), "ReportsPage"),
+});
 const paymentHistoryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/kasir/riwayat",
@@ -330,6 +338,7 @@ const routeTree = rootRoute.addChildren([
     inventoryRoute,
     cashierRoute,
     billingRoute,
+    reportsRoute,
     paymentHistoryRoute,
     paymentRecapRoute,
     nocRoute,

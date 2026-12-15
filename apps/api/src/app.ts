@@ -26,6 +26,7 @@ import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
 import { packageRoutes } from "./routes/packages";
 import { publicRoutes } from "./routes/public";
+import { reportRoutes } from "./routes/reports";
 import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
@@ -99,6 +100,7 @@ const api = new Hono<AuthedEnv>()
   .route("/payments", paymentRoutes)
   .route("/noc", nocRoutes)
   .route("/dashboard", dashboardRoutes)
+  .route("/reports", reportRoutes)
   .route("/tickets", ticketRoutes)
   .route("/olt", oltRoutes);
 

@@ -1,8 +1,9 @@
-import { canReadCustomers, canUseTickets, canUseWorkOrders, leadScopeForRoles, ticketPermissions, woPermissions } from "@omvi/core";
+import { accessibleReports, canReadCustomers, canUseTickets, canUseWorkOrders, leadScopeForRoles, ticketPermissions, woPermissions } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate } from "@tanstack/react-router";
 import {
   Banknote,
+  BarChart3,
   BellRing,
   Boxes,
   ClipboardCheck,
@@ -81,6 +82,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
       { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
       { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
+      { to: "/laporan", label: "Laporan", icon: BarChart3, visible: (roles) => accessibleReports(roles).length > 0 },
     ],
   },
   {

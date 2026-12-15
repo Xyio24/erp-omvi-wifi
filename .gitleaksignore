@@ -1,3 +1,10 @@
 # Temuan gitleaks yang sudah diperiksa: nilai uji fiktif, bukan rahasia (format: commit:file:rule:line).
 # Password PPPoE contoh di tes API aksi jaringan (gelombang 2).
 9c9a8b4212706252b8377d0ea79322c12d2f874f273a89ef956084402ee36d72:apps/api/test/network.test.ts:generic-api-key:497
+# Rahasia webhook fiktif (validasi panjang minimum) di tes API payment gateway (gelombang 4).
+5b98af28a8a2f053d343298c345863dbc7884a1441575920e38e7d748c7582b7:apps/api/test/payment-gateway.test.ts:generic-api-key:619
+# Password WiFi contoh ("sandi-2g-contoh"/"sandi-5g-contoh") di simulator NBI GenieACS untuk tes (gelombang 4).
+f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:99
+f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:105
+f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:149
+f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:152

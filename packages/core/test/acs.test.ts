@@ -17,7 +17,7 @@ import {
 } from "../src";
 
 describe("acsNbiUrlIssue: NBI hanya di jaringan lokal", () => {
-  it.each(["http://127.0.0.1:7557", "http://localhost:7557", "http://genieacs:7557", "http://10.5.5.30:7557", "http://192.168.1.5:7557", "http://172.20.0.4:7557", "http://acs.lan:7557", "http://[::1]:7557", "https://192.0.2.10:7557"])(
+  it.each(["http://127.0.0.1:7557", "http://localhost:7557", "http://genieacs:7557", "http://10.20.30.40:7557", "http://192.168.1.5:7557", "http://172.20.0.4:7557", "http://acs.lan:7557", "http://[::1]:7557", "https://192.0.2.10:7557"])(
     "%s sah",
     (url) => {
       expect(acsNbiUrlIssue(url)).toBeNull();

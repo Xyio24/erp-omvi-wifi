@@ -6,11 +6,32 @@
  * TIKET_SELESAI diantrekan (mode manual dihormati; kegagalan pesan hanya dicatat, tidak membatalkan apa pun).
  */
 import type { WoType } from "@omvi/core";
-import { registerValidatedHook } from "./work-order-validation";
-import { notifyTicketsResolved, resolveTicketForWorkOrder, type ResolveForWorkOrderResult } from "./tickets";
+import { registerValidatedHook, type ValidationMessageReport } from "./work-order-validation";
+import { notifyTicketsResolved, resolveTicketForWorkOrder, type ResolveForWorkOrderResult, type TicketNotifyResult } from "./tickets";
 
 /** Jenis WO yang dibuat dari tiket ("Buat WO gangguan"); jenis lain tidak pernah tertaut ke tiket. */
 const TICKET_WO_TYPES: readonly WoType[] = ["gangguan"];
+
+/**
+ * Laporan pesan TIKET_SELESAI untuk dialog hasil validasi, bentuknya sama dengan pesan aktivasi: teks + wa.me bila
+ * pesan harus dikirim manual (mode manual atau ditahan karena kirim otomatis mati).
+ */
+export function ticketResolvedMessageReport(ticketCode: string, r: TicketNotifyResult): ValidationMessageReport {
+  const label = `Pesan tiket selesai untuk pelanggan (${ticketCode})`;
+  if (!r.ok || !r.message || r.text === undefined) {
+    return { ok: false, templateKey: "TIKET_SELESAI", label, error: r.error ?? "Pesan gagal diantrekan" };
+  }
+  return {
+    ok: true,
+    templateKey: "TIKET_SELESAI",
+    label,
+    mode: r.message.channel === "manual" || r.message.status === "held" ? "manual" : "auto",
+    status: r.message.status,
+    text: r.text,
+    waMeLink: r.waMeLink ?? null,
+    messageId: r.message.id,
+  };
+}
 
 /** Tiket yang diselesaikan di transaksi validasi, diteruskan ke langkah setelah commit (per ID WO). */
 const resolvedByWorkOrder = new Map<string, ResolveForWorkOrderResult["resolved"]>();
@@ -35,6 +56,7 @@ export function registerWorkOrderValidationHooks(): () => void {
           const results = await notifyTicketsResolved(rows, actor);
           const failed = results.filter((x) => !x.ok);
           if (failed.length > 0) console.warn(`[tiket] ${failed.length} pesan TIKET_SELESAI tidak diantrekan setelah validasi WO ${workOrder.code}`);
+          return { messages: results.map((r, i) => ticketResolvedMessageReport(rows[i]!.code, r)) };
         },
       }),
     );

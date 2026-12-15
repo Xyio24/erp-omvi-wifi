@@ -1237,8 +1237,14 @@ export interface WoValidationResult {
       | { ok: false; error: string }
       | null;
     hooks: { ok: boolean; error?: string }[];
+    /** Pesan WhatsApp lain dari hook validasi (mis. TIKET_SELESAI), diperlakukan seperti pesan aktivasi. */
+    messages?: WoValidationMessage[];
   };
 }
+
+export type WoValidationMessage =
+  | { ok: true; templateKey: string; label: string; mode: "auto" | "manual"; status: string; text: string; waMeLink: string | null; messageId: string }
+  | { ok: false; templateKey: string; label: string; error: string };
 
 export interface WoPendingValidationItem {
   id: string;

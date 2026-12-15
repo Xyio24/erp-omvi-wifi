@@ -1261,6 +1261,14 @@ describe("sambungan helpdesk: WO gangguan tervalidasi menyelesaikan tiketnya", (
     expect(events.some((e) => e.kind === "work_order" && e.workOrderId === w.woId)).toBe(true);
     const msgs = await db.select().from(messageOutbox).where(and(eq(messageOutbox.refType, "ticket"), eq(messageOutbox.refId, open)));
     expect(msgs.map((m) => m.templateKey)).toEqual(["TIKET_SELESAI"]);
+
+    // Dialog hasil validasi menampilkan pesan tiket selesai seperti pesan aktivasi: teks + status (ditahan = kirim manual)
+    const reported = body.validation.afterCommit.messages as { ok: boolean; templateKey: string; mode: string; status: string; text: string; messageId: string; waMeLink: string | null }[];
+    expect(reported).toHaveLength(1);
+    expect(reported[0]).toMatchObject({ ok: true, templateKey: "TIKET_SELESAI", messageId: msgs[0]!.id, status: msgs[0]!.status });
+    expect(reported[0]!.mode).toBe("manual"); // kirim otomatis WhatsApp masih mati: pesan ditahan, dikirim manusia lewat wa.me / salin
+    expect(reported[0]!.text).toContain("TKT-UJIVL"); // teks sudah dirender (kode tiket terisi), bukan templat mentah
+    expect(reported[0]!.text).not.toContain("{{");
   });
 
   it("validasi yang gagal membatalkan penyelesaian tiket", async () => {

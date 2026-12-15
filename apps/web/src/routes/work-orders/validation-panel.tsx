@@ -170,9 +170,11 @@ function ChecklistView({ wo }: { wo: WoDetail }) {
   );
 }
 
-/** Hasil setelah validasi: aksi router & pesan aktivasi untuk pelanggan (salin / wa.me bila mode manual). */
-export function ValidationResultDialog({ result, onClose }: { result: WoValidationResult; onClose: () => void }) {
-  const msg = result.afterCommit.activationMessage;
+/**
+ * Satu pesan WhatsApp untuk pelanggan hasil validasi (aktivasi, tiket selesai): teks + salin / wa.me bila mode manual
+ * (termasuk pesan yang ditahan karena kirim otomatis mati), atau keterangan diantrekan; gagal dibuat = peringatan.
+ */
+export function ValidationMessageBlock({ title, message }: { title: string; message: { ok: true; mode: "auto" | "manual"; text: string; waMeLink: string | null } | { ok: false; error: string } }) {
   async function copy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -182,6 +184,43 @@ export function ValidationResultDialog({ result, onClose }: { result: WoValidati
     }
   }
   return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+      {message.ok ? (
+        <>
+          <WhatsAppBubble text={message.text} />
+          {message.mode === "manual" ? (
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void copy(message.text)}>
+                <Copy className="size-3.5" /> Salin teks
+              </Button>
+              {message.waMeLink && (
+                <a
+                  href={message.waMeLink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  <ExternalLink className="size-3.5" /> Buka WhatsApp
+                </a>
+              )}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Diantrekan untuk dikirim otomatis.</p>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-amber-700">Pesan belum dibuat: {message.error}</p>
+      )}
+    </div>
+  );
+}
+
+/** Hasil setelah validasi: aksi router & pesan untuk pelanggan (aktivasi, tiket selesai; salin / wa.me bila mode manual). */
+export function ValidationResultDialog({ result, onClose }: { result: WoValidationResult; onClose: () => void }) {
+  const msg = result.afterCommit.activationMessage;
+  const extra = result.afterCommit.messages ?? [];
+  return (
     <Dialog open onClose={onClose} title="Work order tervalidasi" description="Semua efek tersimpan dan work order ditutup otomatis." footer={<Button onClick={onClose}>Selesai</Button>}>
       <div className="space-y-4">
         <EffectsList effects={result.effects} />
@@ -190,37 +229,10 @@ export function ValidationResultDialog({ result, onClose }: { result: WoValidati
             Aksi router diantrekan ({result.afterCommit.network[0]!.mode === "dry_run" ? "dry-run: hanya dicatat" : "live"}).
           </p>
         )}
-        {msg && (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Pesan aktivasi untuk pelanggan</p>
-            {msg.ok ? (
-              <>
-                <WhatsAppBubble text={msg.text} />
-                {msg.mode === "manual" ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => void copy(msg.text)}>
-                      <Copy className="size-3.5" /> Salin teks
-                    </Button>
-                    {msg.waMeLink && (
-                      <a
-                        href={msg.waMeLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-                      >
-                        <ExternalLink className="size-3.5" /> Buka WhatsApp
-                      </a>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-slate-500">Diantrekan untuk dikirim otomatis.</p>
-                )}
-              </>
-            ) : (
-              <p className="text-sm text-amber-700">Pesan aktivasi belum dibuat: {msg.error}</p>
-            )}
-          </div>
-        )}
+        {msg && <ValidationMessageBlock title="Pesan aktivasi untuk pelanggan" message={msg} />}
+        {extra.map((m, i) => (
+          <ValidationMessageBlock key={m.ok ? m.messageId : `${m.templateKey}-${i}`} title={m.label} message={m} />
+        ))}
       </div>
     </Dialog>
   );

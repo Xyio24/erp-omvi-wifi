@@ -177,6 +177,18 @@ export interface AfterCommitReport {
     | { ok: false; error: string }
     | null;
   hooks: { ok: boolean; error?: string }[];
+  /** Pesan WhatsApp lain yang dibuat hook setelah commit (mis. TIKET_SELESAI); ditampilkan seperti pesan aktivasi. */
+  messages: ValidationMessageReport[];
+}
+
+/** Satu pesan WhatsApp untuk pelanggan yang dibuat hook validasi: teks + wa.me bila harus dikirim manual. */
+export type ValidationMessageReport =
+  | { ok: true; templateKey: string; label: string; mode: "auto" | "manual"; status: string; text: string; waMeLink: string | null; messageId: string }
+  | { ok: false; templateKey: string; label: string; error: string };
+
+/** Hasil opsional hook setelah commit. */
+export interface ValidatedHookAfterCommitResult {
+  messages?: ValidationMessageReport[];
 }
 
 export interface ValidationResult {
@@ -195,7 +207,7 @@ export interface ValidatedHookContext {
 
 export interface ValidatedHook {
   inTransaction?: (ctx: ValidatedHookContext) => Promise<void>;
-  afterCommit?: (ctx: Omit<ValidatedHookContext, "tx">) => Promise<void>;
+  afterCommit?: (ctx: Omit<ValidatedHookContext, "tx">) => Promise<ValidatedHookAfterCommitResult | void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -1093,7 +1105,7 @@ async function runAfterCommit(
   active: ValidatedHook[],
   hookContext: Omit<ValidatedHookContext, "tx">,
 ): Promise<AfterCommitReport> {
-  const report: AfterCommitReport = { network: [], activationMessage: null, hooks: [] };
+  const report: AfterCommitReport = { network: [], activationMessage: null, hooks: [], messages: [] };
   const actorUserId = c.get("user").id;
 
   if (plan.payment) await afterPaymentCommitted(plan.payment, actorUserId);
@@ -1142,7 +1154,8 @@ async function runAfterCommit(
   for (const h of active) {
     if (!h.afterCommit) continue;
     try {
-      await h.afterCommit(hookContext);
+      const hookResult = await h.afterCommit(hookContext);
+      if (hookResult?.messages) report.messages.push(...hookResult.messages);
       report.hooks.push({ ok: true });
     } catch (e) {
       console.error("[validasi-wo] Hook setelah commit gagal:", e instanceof Error ? e.message : e);

@@ -35,7 +35,7 @@ export async function inprocLogin(email: string, password: string): Promise<Inpr
     .headers.getSetCookie()
     .map((c) => c.split(";")[0])
     .join("; ");
-  const raw = (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
+  const raw = async (path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}) =>
     app.request(path, {
       method: init.method ?? "GET",
       headers: { cookie, origin: WEB_ORIGIN, "content-type": "application/json", ...init.headers },

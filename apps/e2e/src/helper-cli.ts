@@ -31,7 +31,7 @@ const handlers: Record<string, () => Promise<unknown>> = {
 
   async "alarm-scenario"() {
     const { runAlarmScenario } = await import("./scenarios/alarms");
-    return runAlarmScenario(args as { subscriptionIds: string[] });
+    return runAlarmScenario(args as Parameters<typeof runAlarmScenario>[0]);
   },
 };
 

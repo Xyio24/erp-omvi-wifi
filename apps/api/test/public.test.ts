@@ -356,7 +356,7 @@ describe("POST /api/public/cek-tagihan", () => {
 });
 
 describe("hanya route publik yang terbuka tanpa sesi", () => {
-  const OPEN_PREFIXES = ["/api/auth", "/api/health", "/api/webhooks", "/api/public"];
+  const OPEN_PREFIXES = ["/api/auth", "/api/health", "/api/webhooks", "/api/public", "/api/portal"];
 
   it("setiap route lain menjawab 401 tanpa sesi login", async () => {
     const routes = app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api") && !OPEN_PREFIXES.some((p) => r.path === p || r.path.startsWith(`${p}/`)));

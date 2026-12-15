@@ -945,3 +945,18 @@ describe("IDOR: semua data dibatasi ke pelanggan pemilik sesi", () => {
     expect(UUID_RE.test(JSON.stringify(home.customer))).toBe(false);
   });
 });
+
+describe("daftar route terbuka", () => {
+  it("hanya config, OTP, dan tautan login yang terbuka tanpa sesi; selainnya 401", async () => {
+    const OPEN = ["GET /api/portal/config", "POST /api/portal/otp/request", "POST /api/portal/otp/verify", "POST /api/portal/link/consume"];
+    const routes = [...new Set(app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/portal")).map((r) => `${r.method} ${r.path}`))];
+    expect(routes.length).toBeGreaterThan(12);
+    for (const key of OPEN) expect(routes).toContain(key);
+    for (const key of routes.filter((r) => !OPEN.includes(r))) {
+      const [method, rawPath] = key.split(" ") as [string, string];
+      const path = rawPath.replace(/:[A-Za-z]+(\{[^}]*\})?/g, "00000000-0000-4000-8000-000000000000");
+      const res = await portal(path.slice("/api/portal".length), { method, body: method === "GET" || method === "DELETE" ? undefined : {} });
+      expect(res.status, key).toBe(401);
+    }
+  });
+});

@@ -24,22 +24,21 @@ import {
   maskCustomerName,
   normalizeMsisdn,
   publicBill,
-  TICKET_ACTIVE_STATUSES,
   TICKET_CATEGORY_LABELS,
   todayLocal,
   type AutoReplyAction,
   type InboxSettings,
   type PhoneMatch,
 } from "@omvi/core";
-import { and, count, desc, eq, gt, inArray, sql, type DbOrTx } from "@omvi/db";
-import { customers, inboxConversations, inboxMessages, messageOutbox, packages, subscriptions, tickets } from "@omvi/db/schema";
+import { and, count, eq, gt, inArray, sql, type DbOrTx } from "@omvi/db";
+import { customers, inboxConversations, inboxMessages, messageOutbox, packages, subscriptions } from "@omvi/db/schema";
 import type { WahaIncomingMessage } from "@omvi/waha";
 import { db } from "../db";
 import { type AuditActor, writeAudit } from "../lib/audit";
 import { wahaConfigured } from "../lib/whatsapp";
 import { getSetting, getSettingOrDefault } from "../routes/settings";
 import { enqueueTemplateMessage } from "./messages";
-import { createTicket, fmtDateTime, lockTicket, recordTicketEvent, ticketMessageMode, type TicketRow } from "./tickets";
+import { createTicket, findActiveCustomerTicket, fmtDateTime, recordTicketEvent, ticketMessageMode, type TicketRow } from "./tickets";
 
 export type ConversationRow = typeof inboxConversations.$inferSelect;
 export type InboxMessageRow = typeof inboxMessages.$inferSelect;
@@ -237,7 +236,7 @@ async function runAutoReply(tx: DbOrTx, i: AutoReplyInput): Promise<{ action: Au
         await reply("INBOX_TIDAK_DIKENAL", {});
         return { action: "unknown_sender", ticketId: null };
       }
-      // Info rekening dari Pengaturan › Perusahaan; bila kosong, arahkan ke admin (variabel kosong membuat pesan ditolak).
+      // Info rekening dari Pengaturan > Perusahaan; bila kosong, arahkan ke admin (variabel kosong membuat pesan ditolak).
       const company = await getSetting("company");
       await reply(
         "INBOX_TAGIHAN",
@@ -301,21 +300,11 @@ export async function reportOutage(
   if (!live.length) return null;
   const subscriptionId = live.length === 1 ? live[0]!.id : null;
 
-  const [active] = await tx
-    .select({ id: tickets.id })
-    .from(tickets)
-    .where(
-      and(
-        eq(tickets.customerId, i.customerId),
-        subscriptionId ? eq(tickets.subscriptionId, subscriptionId) : sql`true`,
-        inArray(tickets.status, [...TICKET_ACTIVE_STATUSES]),
-      ),
-    )
-    .orderBy(desc(tickets.createdAt))
-    .limit(1);
+  // Satu tiket aktif per layanan (aturan bersama dengan portal pelanggan)
+  const active = await findActiveCustomerTicket(tx, i.customerId, subscriptionId);
   const text = i.body.trim().slice(0, 500);
   if (active) {
-    const ticket = await lockTicket(tx, active.id);
+    const ticket = active;
     await recordTicketEvent(tx, WHATSAPP_ACTOR, {
       ticketId: ticket.id,
       kind: "comment",

@@ -14,6 +14,7 @@ import {
   formatDateId,
   formatTicketCode,
   slaDueAt,
+  TICKET_ACTIVE_STATUSES,
   TICKET_CATEGORY_LABELS,
   ticketCounterKey,
   TicketTransitionError,
@@ -27,8 +28,8 @@ import {
   type TicketStatus,
   type TicketVisibility,
 } from "@omvi/core";
-import { and, eq, inArray, type DbOrTx } from "@omvi/db";
-import { customers, messageTemplates, ticketEvents, tickets } from "@omvi/db/schema";
+import { and, desc, eq, inArray, type DbOrTx } from "@omvi/db";
+import { customers, messageTemplates, subscriptions, ticketEvents, tickets } from "@omvi/db/schema";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db";
 import { writeAudit, type AuditActor } from "../lib/audit";
@@ -68,6 +69,29 @@ export async function lockTicket(tx: DbOrTx, id: string): Promise<TicketRow> {
   const [row] = await tx.select().from(tickets).where(eq(tickets.id, id)).for("update");
   if (!row) throw new HTTPException(404, { message: "Tiket tidak ditemukan" });
   return row;
+}
+
+/**
+ * Aturan "satu tiket aktif per layanan" untuk laporan pelanggan (Kotak Masuk WA dan portal): tiket aktif
+ * terbaru milik pelanggan untuk layanan itu, dikunci FOR UPDATE; null bila tidak ada. Baris layanan dikunci
+ * dulu supaya dua laporan bersamaan untuk layanan yang sama tidak membuat dua tiket. subscriptionId null
+ * (pelanggan dengan beberapa layanan, layanan belum jelas) = tiket aktif mana pun milik pelanggan.
+ */
+export async function findActiveCustomerTicket(tx: DbOrTx, customerId: string, subscriptionId: string | null): Promise<TicketRow | null> {
+  if (subscriptionId) await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.id, subscriptionId)).for("update");
+  const [active] = await tx
+    .select({ id: tickets.id })
+    .from(tickets)
+    .where(
+      and(
+        eq(tickets.customerId, customerId),
+        subscriptionId ? eq(tickets.subscriptionId, subscriptionId) : undefined,
+        inArray(tickets.status, [...TICKET_ACTIVE_STATUSES]),
+      ),
+    )
+    .orderBy(desc(tickets.createdAt))
+    .limit(1);
+  return active ? lockTicket(tx, active.id) : null;
 }
 
 export interface TicketEventInput {

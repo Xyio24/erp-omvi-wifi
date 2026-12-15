@@ -12,11 +12,11 @@ import {
   customerTicketTimeline,
   type TicketCategory,
 } from "@omvi/core";
-import { and, asc, desc, eq, inArray, ne, subscriptions, ticketEvents, tickets } from "@omvi/db";
+import { and, asc, desc, eq, ne, subscriptions, ticketEvents, tickets } from "@omvi/db";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db";
 import { writeAudit, type AuditActor } from "../lib/audit";
-import { createTicket, lockTicket, recordTicketEvent, type TicketRow } from "./tickets";
+import { createTicket, findActiveCustomerTicket, lockTicket, recordTicketEvent, type TicketRow } from "./tickets";
 
 /** Tiket untuk daftar & detail pelanggan: tanpa penanggung jawab, prioritas, SLA, atau work order. */
 function ticketPublic(t: TicketRow) {
@@ -71,16 +71,10 @@ export interface PortalReport {
 export async function reportFromPortal(customerId: string, actor: AuditActor, input: PortalReport) {
   await ownSubscription(customerId, input.subscriptionId);
   const result = await db.transaction(async (tx) => {
-    // Kunci baris layanan: dua laporan bersamaan untuk layanan yang sama tidak membuat dua tiket
-    await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.id, input.subscriptionId)).for("update");
-    const [active] = await tx
-      .select()
-      .from(tickets)
-      .where(and(eq(tickets.customerId, customerId), eq(tickets.subscriptionId, input.subscriptionId), inArray(tickets.status, [...TICKET_ACTIVE_STATUSES])))
-      .orderBy(desc(tickets.createdAt))
-      .limit(1);
+    // Satu tiket aktif per layanan (aturan bersama dengan Kotak Masuk WA); baris layanan ikut dikunci
+    const active = await findActiveCustomerTicket(tx, customerId, input.subscriptionId);
     if (active) {
-      const locked = await lockTicket(tx, active.id);
+      const locked = active;
       await addCustomerComment(tx, actor, locked, input.description, { category: input.category, dedupe: true });
       return { ticket: locked, deduped: true };
     }

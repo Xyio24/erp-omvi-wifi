@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRightLeft, BadgeCheck, Banknote, CalendarClock, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
+import { AcsPanel } from "../../components/acs/acs-panel";
 import { OnuRemotePanel } from "../../components/olt/onu-remote-panel";
 import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
@@ -412,6 +413,7 @@ export function DevicesTab({ data }: { data: CustomerProfile }) {
             {canOlt && s.status !== "terminated" && (
               <div className="mt-3 border-t border-slate-100 pt-3">
                 <OnuRemotePanel subscriptionId={s.id} customerCode={data.customer.code} canReveal={canReveal} />
+                <div className="mt-3 border-t border-slate-100 pt-3 empty:hidden"><AcsPanel subscriptionId={s.id} /></div>
               </div>
             )}
           </CardContent>

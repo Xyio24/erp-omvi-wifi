@@ -36,6 +36,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { env, webOrigins } from "../env";
 import { writeAudit } from "../lib/audit";
+import { withMinDuration } from "../lib/min-duration";
 import { shortHash } from "../lib/portal-crypto";
 import { rateLimitStore } from "../lib/rate-limit";
 import { clientIp } from "../lib/request-ip";
@@ -91,7 +92,27 @@ function tooMany(c: Context, retryAfter: number) {
   return c.json({ error: "Terlalu banyak permintaan. Coba lagi beberapa saat lagi." }, 429);
 }
 
-const ip = (c: Context) => clientIp(c) ?? "tak-dikenal";
+let lastIpWarn = 0;
+
+/**
+ * IP klien untuk batas laju. Bila tidak terbaca (konfigurasi proxy salah), permintaan DITOLAK (503) dan
+ * kesalahan dicatat, bukan digabung ke satu keranjang bersama yang bisa dihabiskan satu pihak untuk semua pelanggan.
+ */
+const ip = (c: Context): string => {
+  const addr = clientIp(c);
+  if (addr) return addr;
+  if (Date.now() - lastIpWarn > 60_000) {
+    lastIpWarn = Date.now();
+    console.error(JSON.stringify({ evt: "portal.ip_tidak_terbaca", hint: "periksa API_TRUSTED_PROXIES dan proxy di depan API", at: new Date().toISOString() }));
+  }
+  throw new HTTPException(503, { message: "Layanan sedang tidak tersedia. Coba lagi nanti." });
+};
+
+/**
+ * Waktu respons minimum permintaan OTP, supaya selisih kerja (ID ada + transaksi vs ID tidak ada) tidak
+ * bisa dipakai menebak ID pelanggan. Diubah hanya oleh tes (0 di lingkungan test).
+ */
+export const portalTiming = { otpRequestMinMs: env.NODE_ENV === "test" ? 0 : 600, otpRequestJitterMs: 150 };
 
 /** Portal nonaktif -> 404 seperti path yang tidak ada. Berlaku juga sebelum login. */
 const portalEnabled = createMiddleware(async (c, next) => {
@@ -276,9 +297,14 @@ export const portalRoutes = new Hono<PortalEnv>()
       const r = await limited(key, cfg);
       if (r.over) return tooMany(c, r.retryAfter);
     }
-    if (await otpAvailable()) {
-      await requestOtp(customerCode, { ip: clientIp(c), userAgent: c.req.header("user-agent") ?? null });
-    }
+    const meta = { ip: addr, userAgent: c.req.header("user-agent") ?? null };
+    await withMinDuration(
+      portalTiming.otpRequestMinMs,
+      async () => {
+        if (await otpAvailable()) await requestOtp(customerCode, meta);
+      },
+      portalTiming.otpRequestJitterMs,
+    );
     // Jawaban sama untuk ID yang ada maupun tidak
     return c.json({ ok: true, message: PORTAL_OTP_REQUESTED_MESSAGE });
   })

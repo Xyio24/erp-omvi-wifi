@@ -8,6 +8,7 @@
  *   otomatis), reminder H-n, dan penghitungan kandidat cabut; riwayatnya di tabel job_runs.
  * - antrean aksi OLT ZTE ("olt-actions": provisioning ONU, reboot/WiFi/hapus ONU, rotasi password PPPoE), dry-run
  *   sampai pemilik mengaktifkan live (pengaturan zte + live per OLT).
+ * - retensi Kotak Masuk WhatsApp (antrean "inbox-retention"): hapus pesan pelanggan yang lewat masa simpan, tiap malam 03:30 WIB.
  * Jalankan satu instance saja (jeda antar pesan dihitung per proses, aksi jaringan berurutan).
  *
  *   corepack pnpm --filter @omvi/worker dev     # development (ikut "corepack pnpm dev")
@@ -20,6 +21,7 @@ import { loadWorkerEnv } from "./env";
 import { startBillingJobsRunner } from "./billing-queue";
 import { createBillingJobsProcessor, describeBillingReports } from "./billing-jobs";
 import { createHeartbeat } from "./heartbeat";
+import { describeInboxRetention, startInboxRetentionRunner } from "./inbox-retention";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
 import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
@@ -110,6 +112,15 @@ const oltRunner = await startOltActionRunner({
   onError: (e) => console.error("[olt] Aksi OLT gagal:", e),
 });
 
+// Retensi Kotak Masuk WhatsApp: hapus pesan pelanggan yang lewat masa simpan (pengaturan inbox) tiap malam
+const inboxRetentionRunner = await startInboxRetentionRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  db,
+  onResult: (r) => console.log(describeInboxRetention(r)),
+  onError: (e) => console.error("[kotak-masuk] Job retensi gagal:", e),
+});
+
 heartbeat.beat();
 console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, dan aksi OLT aktif (${env.NODE_ENV})`);
 
@@ -120,7 +131,7 @@ async function shutdown(signal: string) {
   console.log(`${signal} diterima, menghentikan worker...`);
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), inboxRetentionRunner.close()]);
     await networkProducer.close();
     await pool.end();
   } finally {

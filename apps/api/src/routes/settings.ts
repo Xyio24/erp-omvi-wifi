@@ -1,4 +1,4 @@
-import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -156,6 +156,8 @@ export const SETTING_SCHEMAS = {
     snmpTimeoutMs: nocInt("snmpTimeoutMs"),
     maxConcurrentDevices: nocInt("maxConcurrentDevices"),
   }),
+  /** Alarm NOC (mesin apps/worker): debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC. docs/alarm-noc.md */
+  alarms: alarmSettingsSchema,
   /**
    * Koreksi profil OID SNMP ZTE hasil verifikasi NOC (docs/noc-verifikasi-snmp.md), per model OLT:
    * { "C320": { "onuRxPower": { "scale": 0.002 }, "verified": true } }. Kosong = profil bawaan.

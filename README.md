@@ -10,7 +10,7 @@ work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik
 Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
 ketika pelanggan bertambah.
 
-> Status: **dalam pengembangan aktif** (gelombang 3 selesai, gelombang 4 berikutnya). Lihat [Roadmap](#roadmap).
+> Status: **dalam pengembangan aktif** (gelombang 4 selesai, gelombang 5 berikutnya: E2E, review keamanan, UAT & persiapan produksi). Lihat [Roadmap](#roadmap).
 
 ## Fitur
 
@@ -71,8 +71,22 @@ ketika pelanggan bertambah.
 - **Siap deploy on-prem**: image Docker, compose produksi, Nginx Proxy Manager, hardening server,
   backup harian ke NAS + uji restore, notifikasi reboot ke NOC ([panduan](docs/deploy.md)).
 
-**Direncanakan (gelombang 4)**: alarm & korelasi root cause dengan tiket otomatis, portal pelanggan,
-payment gateway QRIS/VA, voucher hotspot, GenieACS (TR-069), laporan lanjutan.
+- **Alarm NOC**: debounce dan korelasi root cause (ONU → ODP → RK → PON → OLT), tiket otomatis, notifikasi
+  grup NOC (held selama kirim otomatis mati); aktif bila poller NOC aktif ([panduan](docs/alarm-noc.md)).
+- **Inbox WhatsApp**: pesan masuk WAHA, balas lewat outbox, tautkan pelanggan, buat tiket; balasan otomatis
+  kata kunci mati bawaan ([panduan](docs/kotak-masuk-wa.md)).
+- **Portal pelanggan** (mati bawaan): login OTP atau tautan dari staf, riwayat & kuitansi, lapor gangguan,
+  ganti WiFi, Bayar online ([panduan](docs/portal-pelanggan.md)).
+- **Payment gateway QRIS/VA**: simulator, Midtrans, Xendit; webhook bertanda tangan & idempoten, tinjauan,
+  rekonsiliasi harian. Provider "Tidak dipakai" bawaan; live menunggu akun & kunci owner ([panduan](docs/payment-gateway.md)).
+- **Voucher hotspot MikroTik**: batch, cetak A4 dengan QR, penjualan idempoten + kas; sinkron router dry-run ([panduan](docs/hotspot-voucher.md)).
+- **GenieACS (TR-069)** opsional untuk ONT multi-merk: mati bawaan (profil compose `acs`), tulis dry-run ([panduan](docs/genieacs.md)).
+- **Laporan lanjutan**: pendapatan, piutang, churn, kinerja teknisi, keuangan, stok, ekspor CSV/XLSX beraudit.
+- **Alat parallel run**: `corepack pnpm migrate:sheets compare` membandingkan ERP dengan spreadsheet ([panduan](docs/parallel-run.md));
+  kunci sesi OLT lintas proses dan penyapu aksi OLT macet.
+
+**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh, panduan pengguna per peran,
+checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
 
 ## Stack
 
@@ -228,11 +242,11 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 | 0 | Fondasi | ✅ selesai |
 | 1 | Topologi & peta | ✅ selesai |
 | 2 | Operasional PSB (lead, WO, PWA teknisi, WhatsApp) | ✅ selesai |
-| 3 | Billing & isolir MikroTik | 🔄 90% (isolir masih dry-run) |
+| 3 | Billing & isolir MikroTik | 🔄 90% (isolir masih dry-run; parallel run menunggu owner) |
 | 4 | Inventaris & aset ONT | ✅ selesai |
-| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | 🔄 77% (provisioning dry-run; alarm gelombang 4) |
-| 6 | Helpdesk, portal pelanggan, payment gateway | 🔄 16% (helpdesk dasar siap) |
-| – | Deploy & operasional | 🔄 28% (artefak siap, belum di server) |
+| 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | ✅ selesai (poller & live OLT menunggu owner) |
+| 6 | Fitur lanjutan (helpdesk, portal, gateway, hotspot, GenieACS, laporan) | ✅ selesai (gateway, hotspot & ACS mati/dry-run) |
+| – | Deploy & operasional | 🔄 16% (artefak siap, belum di server) |
 
 ## Lisensi
 

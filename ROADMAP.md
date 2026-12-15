@@ -17,9 +17,9 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 | 3 | Billing & isolir (cutover dari spreadsheet) | █████████░ 90% | 9/10 🔄 |
 | 4 | Inventaris & aset ONT | ██████████ 100% | 5/5 ✅ |
 | 5 | NOC (MikroTik, OLT ZTE, ONT) | ██████████ 100% | 9/9 ✅ |
-| 6 | Fitur lanjutan | ██████████ 100% | 6/6 ✅ |
-| – | Deploy & operasional | ███░░░░░░░ 28% | 2/7 |
-| | **Total** | █████████░ **89%** | **57/64** |
+| 6 | Fitur lanjutan | ██████████ 100% | 7/7 ✅ |
+| – | Deploy & operasional | ██░░░░░░░░ 16% | 1/6 |
+| | **Total** | █████████░ **90%** | **58/64** |
 
 ## Sedang dikerjakan
 
@@ -38,18 +38,18 @@ konfigurasi deploy on-prem, skrip migrasi pembayaran/kas/stok (dry-run). Rincian
 job isolir & reminder, halaman isolir pelanggan, helpdesk/tiket dasar, provisioning & remote ONU (dry-run),
 dashboard bisnis & NOC dengan grafik traffic live, skrip migrasi lead & WO terbuka (dry-run).
 
-✅ **Gelombang 4 selesai** (digabung, belum direview penuh): alarm NOC dengan korelasi root cause + tiket otomatis,
-Inbox WhatsApp (tiket dari WA), portal pelanggan, payment gateway QRIS/VA (mati bawaan), voucher hotspot
-(dry-run), GenieACS opsional, laporan lanjutan & ekspor CSV/XLSX, kunci sesi OLT lintas proses + penyapu,
+✅ **Gelombang 4 selesai**: alarm NOC dengan korelasi root cause + tiket otomatis, Inbox WhatsApp (tiket dari WA),
+portal pelanggan, payment gateway QRIS/VA (mati bawaan; live menunggu akun & kunci provider owner), voucher hotspot
+(dry-run), GenieACS opsional, laporan lanjutan & ekspor CSV/XLSX, kunci sesi OLT lintas proses + penyapu aksi macet,
 alat parallel run (`migrate:sheets compare`).
 
-🔄 **Gelombang 4** (berikutnya):
-- Alarm + korelasi root cause (ONU → ODP → RK → PON → OLT) dengan tiket otomatis & notifikasi grup WhatsApp NOC
-- Portal pelanggan
-- Payment gateway QRIS / virtual account
-- Voucher hotspot
-- GenieACS (TR-069)
-- Laporan lanjutan
+🔄 **Gelombang 5 (terakhir)**:
+- Uji E2E Playwright untuk alur utama
+- Review keamanan menyeluruh
+- Panduan pengguna per peran
+- Checklist UAT & cutover
+- Uji restore backup dan uji beban
+- Persiapan deploy produksi
 
 ## Butuh keputusan Anda
 
@@ -128,6 +128,27 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 104 | Status lead hasil migrasi tanpa kecocokan: Dijadwalkan bila tanggal request belum lewat, selain itu Baru. Sesuai? | Pakai aturan tanggal request |
 | 105 | Lead yang cocok dengan pelanggan hasil migrasi otomatis "Jadi pelanggan" hanya untuk kecocokan yakin. Sesuai? | Ya; yang meragukan tidak ditautkan, hanya peringatan di laporan |
 | 106 | WO RK/ODP terbuka hasil migrasi berstatus Ditugaskan tanpa dispatch WhatsApp. Perlu dispatch otomatis? | Tidak; dikirim manual dari menu Work Order |
+| 107 | Payment gateway: provider mana (Midtrans atau Xendit) dan atas nama siapa akunnya? Kunci sandbox sudah siap? | Provider "Tidak dipakai"; adapter Midtrans & Xendit siap, simulator untuk uji (ditolak di production); aktif setelah owner mengisi kunci di Pengaturan |
+| 108 | Akun kas mana yang menerima pencairan dana gateway? | Belum diisi; gateway tidak bisa dipakai sebelum owner memilih akun kas bank/e-wallet |
+| 109 | Biaya admin untuk pelanggan dan biaya provider per kanal? Masa berlaku QR/VA? | Biaya admin Rp 0, biaya provider tidak dicatat; berlaku 1440 menit |
+| 110 | Pembayaran masuk setelah kedaluwarsa langsung diposting? Refund cukup manual lewat dashboard provider? | Diposting; bila periode sudah dibayar di kasir masuk Tinjauan untuk refund manual |
+| 111 | Pilihan jumlah bulan di Bayar online (portal)? | 1, 2, 3, 6 atau 12 bulan; nominal akhir ditentukan gateway |
+| 112 | Login portal pelanggan: OTP WhatsApp atau tautan login dari admin? Siapa boleh membuat tautan? | Keduanya tersedia; selama kirim otomatis mati hanya tautan lewat wa.me (tanpa OTP). Pembuat tautan: admin, kasir, owner, super admin |
+| 113 | Setelah /portal dibuka lewat NPM, halaman staf dikunci ke LAN/VPN sementara portal terbuka? | Belum dipisah; portal ikut host ERP, opsi pemisahan per path di docs/portal-pelanggan.md |
+| 114 | Tiket otomatis dari alarm: level apa dan setelah berapa menit? Ditutup otomatis saat pulih? ONU tunggal dibuatkan tiket? | ODP/RK/PON/OLT setelah 5 menit; ONU tunggal tidak; tiket tidak ditutup otomatis (autoResolveTicket=false) |
+| 115 | Ambang korelasi alarm 80% (min. 2 ONU aktif), debounce 2 siklus naik/pulih, jeda notifikasi 15 menit, digest bila 3 alarm atau lebih? | Dipakai sebagai default; bisa diubah di Pengaturan > Alarm NOC |
+| 116 | Chat ID grup NOC (`noc_group`) sudah siap diisi untuk notifikasi alarm? | Belum diisi: notifikasi dilewati; auto-send mati sehingga pesan berstatus held |
+| 117 | Balasan otomatis WhatsApp (kata kunci TAGIHAN/GANGGUAN) diaktifkan? Balasan staf berstatus held atau manual? | Mati, pesan masuk hanya di Inbox; balasan staf manual (wa.me/salin) selama kirim otomatis mati |
+| 118 | Balasan otomatis boleh memakai pelanggan yang ditautkan manual walau nomor berbeda? Lama simpan pesan? | Ya, tautan manual dianggap pasti; nomor ganda tanpa tautan tidak pernah mendapat data. Disimpan 12 bulan (inbox.retentionMonths) |
+| 119 | Pasang server GenieACS (TR-069)? Jaringan ONT mana yang boleh menjangkau CWMP (7547)? | Opsional, mati (profil compose `acs`); ACS_CWMP_BIND=127.0.0.1 sampai IP diisi dan firewall diatur |
+| 120 | Kapan `liveWrites` GenieACS (reboot, ganti WiFi sungguhan) boleh dinyalakan? Boleh satu kali baca-saja pada satu ONT uji untuk verifikasi nama parameter? | liveWrites=false (dry-run); ganti WiFi tetap lewat OLT; peta parameter dari dokumentasi TR-098/TR-181, belum ada ONT nyata disentuh |
+| 121 | Image GenieACS dibangun sendiri dari npm `genieacs@1.2.13` saat deploy, atau image pihak ketiga? | Dibangun sendiri dengan versi dikunci, read_only/cap_drop |
+| 122 | Profil & harga voucher hotspot? Komisi reseller? Boleh jual voucher yang belum tersinkron ke router? | Belum ada profil (diisi owner); komisi 0%; voucher belum tersinkron tidak boleh dijual (allowSaleUnsynced=false) |
+| 123 | Siapa boleh mengubah Pengaturan > Hotspot, seberapa sering worker membaca pemakaian voucher, dan kapan mode live dinyalakan? | Owner/super admin; tiap 10 menit per router (0 = mati); tetap dry-run sampai owner menyalakan live (docs/hotspot-voucher.md) |
+| 124 | Nilai stok dihitung dari harga penerimaan RAB terakhir per barang. Sudah benar, atau perlu harga rata-rata/manual? | Harga penerimaan RAB terakhir; barang tanpa riwayat harga tidak dinilai |
+| 125 | Laporan: piutang perlu akumulasi seluruh bulan tertunggak? Sales perlu laporan sendiri? | Tidak (satu periode per layanan, #84); sales tidak punya laporan, admin/kasir/NOC sesuai bagian dashboard |
+| 126 | Selama parallel run, pembayaran dicatat siapa dan di mana? Form Log Barang Keluar di sheet stok masih dipakai? | Disarankan kasir mencatat di ERP; Log Barang Keluar dikurangkan seperti migrasi stok (barang bernama unik) |
+| 127 | Batas sapuan aksi OLT macet (running lebih dari 10 menit, queued lebih dari 30 menit) sesuai? | 10 dan 30 menit; aksi baca diulang maksimal 6 kali |
 
 ### Sudah diputuskan
 
@@ -233,7 +254,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Halaman isolir untuk pelanggan
 - [x] Buku kas per akun, fee PSB/AE, cashback, kasbon
 - [x] Migrasi LOG Payment & buku kas: skrip siap (dry-run), apply menunggu persetujuan
-- [ ] Parallel run 1 siklus tagihan, lalu cutover dari spreadsheet (alat `migrate:sheets compare` siap, docs/parallel-run.md; menunggu pelaksanaan)
+- [ ] Parallel run 1 siklus tagihan (alat pembanding siap), lalu cutover (`migrate:sheets compare`, docs/parallel-run.md; menunggu pelaksanaan oleh owner)
 
 ## Fase 4: Inventaris & aset ONT
 
@@ -263,6 +284,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Payment gateway QRIS / virtual account (simulator, Midtrans, Xendit; provider "none" bawaan; docs/payment-gateway.md)
 - [x] GenieACS (TR-069) untuk ONT multi-merk (opsional, mati & hanya-baca bawaan; tugas tulis dry-run sampai liveWrites; panduan docs/genieacs.md)
 - [x] Voucher hotspot (dry-run sampai router live; docs/hotspot-voucher.md)
+- [x] Laporan lanjutan (pendapatan, piutang, churn, kinerja teknisi, keuangan, stok) dengan ekspor CSV/XLSX
 
 ## Deploy & operasional
 
@@ -325,3 +347,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 15 Des 2026 | Gelombang 4 — Laporan lanjutan (pendapatan, piutang, pelanggan, operasional, keuangan, inventaris) + ekspor CSV/XLSX beraudit |
 | 15 Des 2026 | Gelombang 4 — Kunci sesi OLT lintas proses (Valkey) + penyapu aksi OLT macet, alat parallel run `migrate:sheets compare` |
 | 15 Des 2026 | Gelombang 4 — Integrasi 8 paket (migrasi 0018–0023); semua tes lulus (api 906, core 567, worker 208, mikrotik 206, migrasi 218, zte 117, web 108, genieacs 44, poller 43, payment-gateway 20, waha 21, db 10) |
+| 15 Des 2026 | Gelombang 4 — Review & perbaikan; semua tes lulus (api 912, core 568, worker 215, web 110, migrasi 220) dan gelombang 4 ditutup |

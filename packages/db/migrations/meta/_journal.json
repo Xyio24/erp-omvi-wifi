@@ -113,6 +113,20 @@
       "when": 1797289667335,
       "tag": "0015_tired_proudstar",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797313430840,
+      "tag": "0016_motionless_midnight",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797313463012,
+      "tag": "0017_payment_gateway_categories",
+      "breakpoints": true
     }
   ]
 }

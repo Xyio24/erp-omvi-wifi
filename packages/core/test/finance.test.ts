@@ -186,6 +186,8 @@ describe("kategori", () => {
       "Pembelian Barang",
       "Transfer Antar Akun",
       "Operasional",
+      "Biaya Payment Gateway",
+      "Biaya Admin Pembayaran Online",
     ]);
   });
 });

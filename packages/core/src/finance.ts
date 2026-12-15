@@ -67,6 +67,10 @@ export const SYSTEM_CASH_CATEGORIES = {
   purchase: { name: "Pembelian Barang", direction: "out", excludeFromPnl: false, manualEntry: true },
   transfer: { name: "Transfer Antar Akun", direction: "both", excludeFromPnl: true, manualEntry: false },
   operational: { name: "Operasional", direction: "out", excludeFromPnl: false, manualEntry: true },
+  /** Biaya provider payment gateway (perkiraan, dicatat otomatis saat pembayaran online diposting). */
+  gateway_fee: { name: "Biaya Payment Gateway", direction: "out", excludeFromPnl: false, manualEntry: false },
+  /** Biaya admin yang ditagihkan ke pelanggan pada pembayaran online. */
+  gateway_admin_fee: { name: "Biaya Admin Pembayaran Online", direction: "in", excludeFromPnl: false, manualEntry: false },
 } as const satisfies Record<string, SystemCategoryDef>;
 
 export type SystemCategoryKey = keyof typeof SYSTEM_CASH_CATEGORIES;
@@ -93,10 +97,11 @@ export const CASH_REF_TYPE_LABELS: Record<string, string> = {
   staff_advance: "Kasbon",
   advance_repayment: "Pengembalian kasbon",
   cashier_deposit: "Setoran kasir",
+  gateway_charge: "Biaya pembayaran online",
 };
 
 /** Baris yang dikelola modul lain: tidak bisa diubah/dibalik dari buku kas. */
-export const MODULE_MANAGED_REF_TYPES = ["payment", "payment_void", "commission_payout", "staff_advance", "advance_repayment"] as const;
+export const MODULE_MANAGED_REF_TYPES = ["payment", "payment_void", "commission_payout", "staff_advance", "advance_repayment", "gateway_charge"] as const;
 
 const MODULE_CORRECTION_HINT: Record<(typeof MODULE_MANAGED_REF_TYPES)[number], string> = {
   payment: "Baris ini berasal dari pembayaran pelanggan. Koreksi lewat pembatalan pembayaran di menu Kasir.",
@@ -104,6 +109,7 @@ const MODULE_CORRECTION_HINT: Record<(typeof MODULE_MANAGED_REF_TYPES)[number], 
   commission_payout: "Baris ini berasal dari pembayaran fee/cashback. Koreksi lewat Batalkan pembayaran di tab Fee & Cashback.",
   staff_advance: "Baris ini berasal dari kasbon pegawai. Koreksi lewat Batalkan kasbon di tab Kasbon.",
   advance_repayment: "Baris ini berasal dari pengembalian kasbon. Koreksi lewat Batalkan pengembalian di tab Kasbon.",
+  gateway_charge: "Baris ini dicatat otomatis dari pembayaran online. Pembatalan pembayaran di Kasir tidak membalik baris biaya ini; koreksi lewat pengeluaran atau pemasukan manual.",
 };
 
 export function isModuleManagedRefType(refType: string | null | undefined): refType is (typeof MODULE_MANAGED_REF_TYPES)[number] {

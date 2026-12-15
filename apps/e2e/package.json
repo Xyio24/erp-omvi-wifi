@@ -1,0 +1,31 @@
+{
+  "name": "@omvi/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Uji end-to-end Playwright OMVI ERP: alur bisnis utama lewat UI web + API sungguhan (database sendiri, perangkat dry-run)",
+  "type": "module",
+  "scripts": {
+    "reset": "tsx src/reset-cli.ts",
+    "serve": "tsx src/serve-cli.ts",
+    "down": "tsx src/serve-cli.ts down",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "@omvi/payment-gateway": "workspace:*",
+    "@omvi/waha": "workspace:*",
+    "ioredis": "^6.1.1",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

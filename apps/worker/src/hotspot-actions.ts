@@ -44,6 +44,7 @@ import {
   addVouchers,
   describeError,
   isTransientVoucherError,
+  listVoucherUsers,
   MikrotikApi,
   DryRunExecutor,
   readVoucherUsage,
@@ -387,6 +388,17 @@ export function createHotspotActionProcessor(opts: HotspotActionProcessorOptions
           const r = await retireVoucher(api, { name, server: v.serverName ?? (hotspot.server || null), unsold: v.status === "generated" || v.status === "synced" });
           out.push({ id: v.id, name, status: r.status, detail: r.detail, ok: r.status === "removed" || r.status === "disabled" || r.status === "unchanged" || r.status === "not_found" });
         }
+        // "Tidak ada" pada server yang dituju belum berarti tidak ada di router (server bisa berubah setelah
+        // voucher dikirim): periksa menurut nama di semua server; bila ada, jangan anggap selesai.
+        if (!api.dryRun && out.some((o) => o.status === "not_found")) {
+          const present = new Set((await listVoucherUsers(api)).map((u) => u.name));
+          for (const o of out) {
+            if (o.status === "not_found" && present.has(o.name)) {
+              o.ok = false;
+              o.detail = "tidak ada di server hotspot yang dituju, tetapi user bertanda voucher ERP dengan nama itu masih ada di server lain; tidak disentuh";
+            }
+          }
+        }
         return out;
       });
       if (!attemptRetire.ok) return failExecution(run, mode, attemptRetire.error, attempt, router);
@@ -478,11 +490,19 @@ export function createHotspotActionProcessor(opts: HotspotActionProcessorOptions
     if (!attemptUsage.ok) return failExecution(run, mode, attemptUsage.error, attempt, router);
     const exec = attemptUsage.value;
 
-    // Pemakaian hanyalah hasil BACA; aman disimpan juga pada dry-run
-    for (const ch of exec.result.changes) await db.update(vouchers).set(ch.set).where(eq(vouchers.id, ch.id));
+    // Pemakaian hanyalah hasil BACA; aman disimpan juga pada dry-run. Pengecualian: voucher kedaluwarsa yang
+    // user-nya belum terbukti nonaktif di router tetap "active" supaya dievaluasi lagi pada pemantauan berikutnya
+    // (dry-run atau penonaktifan gagal); status "expired" tidak pernah dipantau lagi.
+    const disabledIds = new Set(exec.mode === "live" ? exec.result.disabled : []);
     const byStatus: Record<string, number> = {};
-    for (const ch of exec.result.changes) byStatus[ch.status] = (byStatus[ch.status] ?? 0) + 1;
-    const detail = `${rows.length} voucher dipantau di '${router.name}': ${exec.result.changes.length} berubah${exec.result.missing ? `, ${exec.result.missing} tidak ditemukan di router` : ""}${exec.result.disabled.length ? `, ${exec.result.disabled.length} kedaluwarsa ${exec.mode === "live" ? "dinonaktifkan" : "akan dinonaktifkan (dry-run)"}` : ""}.`;
+    for (const ch of exec.result.changes) {
+      const pendingDisable = ch.disable !== null && !disabledIds.has(ch.id);
+      const status = pendingDisable ? "active" : ch.status;
+      await db.update(vouchers).set({ ...ch.set, status }).where(eq(vouchers.id, ch.id));
+      byStatus[status] = (byStatus[status] ?? 0) + 1;
+    }
+    const pendingCount = exec.result.changes.filter((c) => c.disable !== null && !disabledIds.has(c.id)).length;
+    const detail = `${rows.length} voucher dipantau di '${router.name}': ${exec.result.changes.length} berubah${exec.result.missing ? `, ${exec.result.missing} tidak ditemukan di router` : ""}${disabledIds.size ? `, ${disabledIds.size} kedaluwarsa dinonaktifkan` : ""}${pendingCount ? `, ${pendingCount} kedaluwarsa belum dinonaktifkan di router (${exec.mode === "live" ? "gagal, dicoba lagi pada pemantauan berikutnya" : "dry-run"})` : ""}.`;
     return finish(run, exec.mode, exec.mode === "dry_run" && exec.writes.length ? "dry_run" : "ok", detail, {
       commands: exec.writes,
       result: { monitored: rows.length, changed: exec.result.changes.length, byStatus, missing: exec.result.missing, router: router.name },

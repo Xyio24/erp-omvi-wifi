@@ -264,6 +264,22 @@ describe("tarik voucher (retire)", () => {
     expect((await reload([b.vouchers[0]!.id]))[0]!.status).toBe("synced");
   });
 
+  it("user ada di server lain (server berubah setelah kirim): tidak dianggap selesai dan tidak disentuh", async () => {
+    const router = await addRouter();
+    const b = await addBatch(router.id, ["VCH22222", "VCH33333"], { voucher: { status: "synced", syncedAt: NOW, retireRequestedAt: NOW } });
+    // VCH22222 ada di server "hs1" (bukan server yang dituju: semua server); VCH33333 memang sudah tidak ada
+    sim.addHotspotUser({ name: "VCH22222", password: "VCH22222", server: "hs1", comment: `omvi-v:${b.batch.code}` });
+    const ids = b.vouchers.map((v) => v.id);
+    const outcome = await processor().process({ runId: (await addRun("retire", router.id, b.batch.id, { voucherIds: ids })).id });
+    expect(outcome.status).toBe("partial");
+    expect(writes()).toEqual([]);
+    expect(sim.items("/ip/hotspot/user").find((u) => u.name === "VCH22222")).toMatchObject({ disabled: "false" });
+    const [stuck, gone] = await reload(ids);
+    expect(stuck!.status).toBe("synced");
+    expect(stuck!.syncError).toBeTruthy();
+    expect(gone!.status).toBe("disabled");
+  });
+
   it("dry-run: yang belum pernah dikirim langsung nonaktif, yang sudah di router hanya dicatat", async () => {
     await setSettings({ dryRun: true });
     const router = await addRouter();
@@ -317,13 +333,30 @@ describe("baca pemakaian (usage)", () => {
     expect(sim.items("/ip/hotspot/user").find((u) => u.name === "TAMU-LAMA")).toMatchObject({ disabled: "false" });
   });
 
-  it("dry-run: status tetap diperbarui (hanya hasil baca), tetapi router tidak dinonaktifkan", async () => {
+  it("dry-run: pemakaian tetap disimpan, tetapi voucher kedaluwarsa tidak ditandai expired sebelum benar-benar dinonaktifkan di router", async () => {
     await setSettings({ dryRun: true });
     const router = await addRouter();
     const b = await synced(router.id, ["VCH22222"], { VCH22222: { uptime: "10m" } }, { status: "active", firstUsedAt: new Date("2026-12-01T00:00:00Z"), expiresAt: new Date("2026-12-08T00:00:00Z") });
     const outcome = await processor().process({ runId: (await addRun("usage", router.id, null)).id });
     expect(outcome.status).toBe("dry_run");
+    const [row] = await reload([b.vouchers[0]!.id]);
+    expect(row).toMatchObject({ status: "active", usedUptimeSec: 600 });
+    expect(writes()).toEqual([]);
+    expect(sim.items("/ip/hotspot/user").find((u) => u.name === "VCH22222")).toMatchObject({ disabled: "false" });
+
+    // Setelah beralih ke live, pemantauan berikutnya masih menemukan voucher itu lalu menonaktifkannya
+    await setSettings({ dryRun: false });
+    await processor().process({ runId: (await addRun("usage", router.id, null)).id });
     expect((await reload([b.vouchers[0]!.id]))[0]!.status).toBe("expired");
+    expect(sim.items("/ip/hotspot/user").find((u) => u.name === "VCH22222")).toMatchObject({ disabled: "true" });
+  });
+
+  it("live: penonaktifan gagal (user tidak bertanda ERP) -> voucher tidak ditandai expired, dicoba lagi berikutnya", async () => {
+    const router = await addRouter();
+    const b = await addBatch(router.id, ["VCH22222"], { voucher: { status: "active", syncedAt: NOW, firstUsedAt: new Date("2026-12-01T00:00:00Z"), expiresAt: new Date("2026-12-08T00:00:00Z") } });
+    sim.addHotspotUser({ name: "VCH22222", password: "x", comment: "dibuat manual", uptime: "10m" });
+    await processor().process({ runId: (await addRun("usage", router.id, null)).id });
+    expect((await reload([b.vouchers[0]!.id]))[0]!.status).toBe("active");
     expect(writes()).toEqual([]);
     expect(sim.items("/ip/hotspot/user").find((u) => u.name === "VCH22222")).toMatchObject({ disabled: "false" });
   });

@@ -12,6 +12,7 @@ import {
   DEFAULT_MESSAGE_TEMPLATES,
   DEFAULT_NOC_SETTINGS,
   DEFAULT_PAYMENT_INSTRUCTIONS,
+  DEFAULT_HOTSPOT_SETTINGS,
   DEFAULT_SSID_TEMPLATE,
   DEFAULT_WORK_ORDER_SETTINGS,
   SYSTEM_CASH_CATEGORIES,
@@ -119,6 +120,8 @@ const SETTINGS: Record<string, unknown> = {
   commissions: { ...DEFAULT_COMMISSION_SETTINGS },
   /** Work order: grup WA teknisi tujuan dispatch & kirim otomatis saat WO ditugaskan. */
   work_orders: { ...DEFAULT_WORK_ORDER_SETTINGS },
+  /** Voucher hotspot: tanpa router/URL login; voucher hanya dijual setelah terbukti ada di router; komisi 0. */
+  hotspot: { ...DEFAULT_HOTSPOT_SETTINGS },
   /** Poller NOC: mati sampai OID SNMP ZTE diverifikasi & perangkat siap dipantau. */
   noc: { ...DEFAULT_NOC_SETTINGS },
   /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */

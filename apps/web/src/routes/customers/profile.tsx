@@ -37,6 +37,7 @@ import { BillingTab, DevicesTab, HistoryTab, ServicesTab, topologyPath, type Sub
 import { NetworkTab } from "./network-tab";
 import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
 import { CustomerTicketsTab } from "../tickets/customer-tab";
+import { PortalLoginLinkButton } from "./portal-login-link";
 
 export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "tiket", "riwayat", "lokasi"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
@@ -136,6 +137,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
         )}
       </div>
 
+      <PortalLoginLinkButton customerId={customerId} />
       <Tabs items={tabs} value={tab} onChange={setTab} className="mb-5" />
 
       {tab === "ringkasan" && <SummaryTab data={data} showNik={perms.canSeeNik} onTab={setTab} />}

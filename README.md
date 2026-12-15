@@ -84,8 +84,10 @@ ketika pelanggan bertambah.
 - **Laporan lanjutan**: pendapatan, piutang, churn, kinerja teknisi, keuangan, stok, ekspor CSV/XLSX beraudit.
 - **Alat parallel run**: `corepack pnpm migrate:sheets compare` membandingkan ERP dengan spreadsheet ([panduan](docs/parallel-run.md));
   kunci sesi OLT lintas proses dan penyapu aksi OLT macet.
+- **Panduan pengguna & menu Bantuan**: panduan Indonesia per peran (owner, super admin, admin/CS, kasir, teknisi, NOC, sales) plus mulai cepat, istilah, dan FAQ
+  di [docs/panduan](docs/panduan/README.md); tampil di menu **Bantuan** (disaring menurut peran, bisa dicari) dengan tautan "?" dari halaman Kasir, Validasi, Penagihan, dan Provisioning.
 
-**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh, panduan pengguna per peran,
+**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh,
 checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
 
 ## Stack

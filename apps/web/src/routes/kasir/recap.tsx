@@ -3,6 +3,7 @@ import { addDays, formatRupiah, todayLocal } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Printer, Wallet } from "lucide-react";
+import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, Input, LoadingBlock, PageHeader, Spinner } from "../../components/ui";
 import { paymentRecapQuery } from "../../lib/queries";
@@ -35,9 +36,12 @@ export function PaymentRecapPage() {
         title="Kasir"
         description="Rekap setoran kasir per hari (pembayaran sah). Pembayaran yang dibatalkan tidak ikut disetor."
         actions={
-          <Button variant="outline" onClick={() => window.print()} className="print:hidden">
-            <Printer className="size-4" /> Cetak rekap
-          </Button>
+          <>
+            <HelpLink target="kasirSetoran" className="print:hidden" />
+            <Button variant="outline" onClick={() => window.print()} className="print:hidden">
+              <Printer className="size-4" /> Cetak rekap
+            </Button>
+          </>
         }
       />
       <div className="print:hidden">

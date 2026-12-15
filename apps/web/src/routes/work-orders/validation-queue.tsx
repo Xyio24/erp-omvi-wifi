@@ -7,6 +7,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ClipboardCheck, FilterX } from "lucide-react";
 import { useState } from "react";
+import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import { Badge, Button, Card, EmptyState, ErrorBlock, LoadingBlock, PageHeader, Select } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -52,7 +53,7 @@ export function ValidationQueuePage() {
 
   return (
     <Page>
-      <PageHeader title="Menunggu validasi" description="Hasil kerja teknisi yang menunggu pemeriksaan. Yang terlama ada di atas." />
+      <PageHeader title="Menunggu validasi" description="Hasil kerja teknisi yang menunggu pemeriksaan. Yang terlama ada di atas." actions={<HelpLink target="validasi" />} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-4">
         <Select aria-label="Jenis WO" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as WoType | "" })}>

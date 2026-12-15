@@ -20,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { AlarmClockOff, CalendarClock, CheckCheck, Copy, ExternalLink, HardHat, Play, ShieldAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import {
   Badge,
@@ -119,11 +120,14 @@ export function BillingPage() {
         title="Penagihan"
         description="Isolir jatuh tempo, reminder H-n, dan kandidat cabut. Job harian dijalankan worker; perintah ke router tetap lewat antrean aman (dry-run sampai mode live dinyalakan)."
         actions={
-          canRun && (
-            <Button onClick={() => setRunOpen(true)}>
-              <Play className="size-4" /> Jalankan sekarang
-            </Button>
-          )
+          <>
+            <HelpLink target={canRun ? "penagihanAdmin" : "penagihanKasir"} />
+            {canRun && (
+              <Button onClick={() => setRunOpen(true)}>
+                <Play className="size-4" /> Jalankan sekarang
+              </Button>
+            )}
+          </>
         }
       />
       {overview.isError && <ErrorBlock error={overview.error} onRetry={() => overview.refetch()} />}

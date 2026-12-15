@@ -12,6 +12,7 @@ import { OnuRemotePanel } from "../components/olt/onu-remote-panel";
 import { RotationBadge } from "../components/olt/onu-remote-panel";
 import { ModeBanner, ProvisionFlow } from "../components/olt/provision-flow";
 import { ModeBadge, RunDialog, RunStatusBadge } from "../components/olt/run-view";
+import { HelpLink } from "../components/help-link";
 import { Page } from "../components/layout/app-shell";
 import { Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorBlock, Input, LoadingBlock, PageHeader, Tabs, type TabItem } from "../components/ui";
 import { api } from "../lib/api";
@@ -279,7 +280,7 @@ export function ProvisioningPage() {
   const { canReveal, isSuper } = useRoles();
   return (
     <Page>
-      <PageHeader title="Provisioning ONU" description="Registrasi ONU, rotasi password PPPoE, dan riwayat aksi OLT. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live." />
+      <PageHeader title="Provisioning ONU" description="Registrasi ONU, rotasi password PPPoE, dan riwayat aksi OLT. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live." actions={<HelpLink target="provisioning" />} />
       <Tabs items={TABS} value={tab} onChange={setTab} className="mb-5" />
       {tab === "antrean" && <QueueTab canReveal={canReveal} />}
       {tab === "rotasi" && <RotationTab canReveal={canReveal} />}

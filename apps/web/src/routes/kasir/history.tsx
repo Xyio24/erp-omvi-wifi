@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Ban, ChevronLeft, ChevronRight, Printer, Receipt, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import { Button, buttonClass, Card, EmptyState, ErrorBlock, Input, LoadingBlock, PageHeader, Select, Spinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
@@ -70,7 +71,7 @@ export function PaymentHistoryPage() {
 
   return (
     <Page>
-      <PageHeader title="Kasir" description="Riwayat pembayaran pelanggan dengan filter & total." />
+      <PageHeader title="Kasir" description="Riwayat pembayaran pelanggan dengan filter & total." actions={<HelpLink target="kasirRiwayat" />} />
       <CashierTabs active="riwayat" />
 
       <Card className="mb-4">

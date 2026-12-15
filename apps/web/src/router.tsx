@@ -3,6 +3,7 @@ import { lazy } from "react";
 import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/layout/app-shell";
 import { isUnauthorized } from "./lib/api";
+import { parseHelpSearch } from "./lib/help-path";
 import { parseMapSearch } from "./lib/map-search";
 import { meQuery } from "./lib/queries";
 import { requireTechnicianSession } from "./pwa/session";
@@ -345,6 +346,13 @@ const financeRoute = createRoute({
 });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
+// Bantuan (panduan per peran, isi markdown dibundel) dimuat terpisah saat dibuka; ?p=<panduan>&b=<bagian>
+const helpRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/bantuan",
+  validateSearch: parseHelpSearch,
+  component: lazyRouteComponent(() => import("./routes/help"), "HelpPage"),
+});
 
 const routersRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/routers", component: RoutersPage });
 const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: "/network/reconciliation", component: ReconciliationPage });
@@ -390,6 +398,7 @@ const routeTree = rootRoute.addChildren([
     staffRoute,
     settingsRoute,
     systemRoute,
+    helpRoute,
   ]),
   printRoute.addChildren([receiptRoute, hotspotPrintRoute]),
 ]);

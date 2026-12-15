@@ -10,6 +10,7 @@ import { ArrowRight, Banknote, CheckCircle2, Paperclip, Printer, RotateCcw, Sear
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
+import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import {
   Badge,
@@ -94,7 +95,7 @@ export function CashierPage() {
 
   return (
     <Page className="max-w-6xl">
-      <PageHeader title="Kasir" description="Catat pembayaran pelanggan. Jatuh tempo baru & nominal dihitung otomatis dari harga paket." />
+      <PageHeader title="Kasir" description="Catat pembayaran pelanggan. Jatuh tempo baru & nominal dihitung otomatis dari harga paket." actions={<HelpLink target="kasir" />} />
       <CashierTabs active="bayar" />
 
       {done ? (

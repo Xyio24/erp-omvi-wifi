@@ -37,6 +37,10 @@ export interface Fixtures {
   customers: Record<string, CustomerFixture>;
 }
 
+/** ODP khusus skenario alarm (indeks di Fixtures.odps) dan jumlah pelanggan di dalamnya. */
+export const ALARM_ODP_INDEX = 6;
+export const ALARM_CUSTOMER_COUNT = 5;
+
 const dayMs = 86_400_000;
 export const isoDay = (offsetDays = 0): string => {
   // Hari ini menurut WIB (UTC+7), sama dengan todayLocal() di core
@@ -170,6 +174,11 @@ export async function buildFixtures(state: RunState): Promise<Fixtures> {
   // Skenario portal & gateway: ONU terdaftar di OLT (nomor ONU + SN) supaya "Ganti WiFi" bisa membuat aksi OLT dry-run
   await makeCustomer("portal", "Pelanggan Contoh Portal", { status: "active", dueOffsetDays: 8, phone: "6281200000501" });
   await makeCustomer("gateway", "Pelanggan Contoh Gateway", { status: "isolated", dueOffsetDays: -9, phone: "6281200000601" });
+
+  // Skenario alarm NOC: lima pelanggan aktif di satu ODP khusus (ODP ke-7), tanpa PON supaya korelasi berhenti di tingkat ODP
+  for (let i = 1; i <= ALARM_CUSTOMER_COUNT; i++) {
+    await makeCustomer(`alarm${i}`, `Pelanggan Contoh Alarm ${i}`, { status: "active", dueOffsetDays: 20, odpPortId: odps[ALARM_ODP_INDEX]!.portIds[i - 1] });
+  }
 
   const [model] = await db.select().from(ontModels).where(sql`${ontModels.prefix} = 'F609V3'`);
   const portal = customers.portal!;

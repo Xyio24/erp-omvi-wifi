@@ -195,6 +195,23 @@ diisi di `.env`.
 | `corepack pnpm --filter @omvi/api rotate-encryption-key` | Enkripsi ulang semua kredensial dengan kunci baru (`OMVI_ENCRYPTION_KEY_NEW`); tanpa `--apply` hanya simulasi. Langkah lengkap di [docs/deploy.md](docs/deploy.md) |
 | `corepack pnpm infra:down` | Matikan container |
 
+### Aturan menulis tes yang stabil
+
+Tes terintegrasi memakai database uji bersama (satu per paket: `<db>_test`, `<db>_worker_test`, `<db>_poller_test`,
+`<db>_migrate_test`) dan Valkey bersama. Supaya hasilnya sama di mesin sibuk, urutan berkas apa pun, dan jam berapa pun:
+
+- **Pengaturan**: tabel `settings` dipulihkan otomatis setelah tiap berkas tes (`test/isolate-settings.ts`). Tetap
+  kembalikan data lain yang Anda ubah, dan pakai kode/SN/nomor HP unik per berkas (`${Date.now() % 1_000_000}${++n}`).
+- **Waktu**: jangan memakai `Date.now()` di dekat batas jam/hari/bulan. Pakai jam tetap (`now` yang diinjeksi, tanggal
+  tetap) atau ratakan ke batas bucket. `todayLocal()` di awal berkas aman karena global setup menunda mulai tes bila
+  kurang dari 10 menit menjelang tengah malam WIB (`OMVI_TEST_CLOCK_GUARD=off` untuk mematikan).
+- **Menunggu**: jangan `setTimeout` lalu berharap; tunggu kondisinya (`waitFor`) dan beri batas waktu longgar. Kurangi
+  pekerjaan yang bisa dihemat (mis. satu pemanggilan `bash` per tes) daripada menaikkan timeout.
+- **Valkey & port**: nama antrean/prefix unik (`randomUUID()` atau `testKeyPrefix()`), port `0` (acak), semua di `127.0.0.1`.
+- **Pola yang bisa cocok kebetulan**: jangan memeriksa respons dengan regex berupa potongan angka pendek (mis. `/3171/`);
+  UUID, kode, dan stempel waktu bisa memuatnya. Periksa nilai utuh atau nama kunci.
+- Periksa kebocoran antar berkas dengan `corepack pnpm --filter @omvi/api exec vitest run --sequence.shuffle.files`.
+
 Produksi (server Ubuntu) memakai `infra/prod.sh` sebagai pembungkus `docker compose`; lihat [docs/deploy.md](docs/deploy.md).
 
 ## Konfigurasi

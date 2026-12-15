@@ -43,7 +43,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
 import { nextCounterValue } from "../lib/counters";
-import { uuidParam, v } from "../lib/validate";
+import { patchSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import { auditHistory, recordStockMovements, stockBalances } from "../services/inventory";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
@@ -99,7 +99,7 @@ const ItemCreate = ItemFields.extend({
   /** Stok awal (dicatat sebagai mutasi masuk). */
   openingQty: z.number().positive().max(MAX_MOVEMENT_QTY).optional(),
 });
-const ItemPatch = ItemFields.partial().refine((p) => Object.keys(p).length > 0, "Tidak ada perubahan");
+const ItemPatch = patchSchema(ItemFields).refine((p) => Object.keys(p).length > 0, "Tidak ada perubahan");
 
 const ItemListQuery = z.object({
   q: z.string().trim().max(100).optional(),

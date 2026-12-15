@@ -16,7 +16,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
-import { v } from "../lib/validate";
+import { patchSchema, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
 import { getSetting } from "./settings";
@@ -96,7 +96,7 @@ export const messageTemplateRoutes = new Hono<AuthedEnv>()
     });
     return c.json(decorate(row), 201);
   })
-  .put("/:key", canEdit, v("param", keyParam), v("json", TemplateInput.partial()), async (c) => {
+  .put("/:key", canEdit, v("param", keyParam), v("json", patchSchema(TemplateInput)), async (c) => {
     const { key } = c.req.valid("param");
     const input = c.req.valid("json");
     const user = c.get("user");

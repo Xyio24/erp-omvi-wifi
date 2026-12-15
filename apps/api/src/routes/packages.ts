@@ -4,7 +4,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
-import { uuidParam, v } from "../lib/validate";
+import { patchSchema, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
 
@@ -31,7 +31,7 @@ export const packageRoutes = new Hono<AuthedEnv>()
     });
     return c.json(row, 201);
   })
-  .patch("/:id", requireRole("admin"), v("param", uuidParam), v("json", PackageInput.partial()), async (c) => {
+  .patch("/:id", requireRole("admin"), v("param", uuidParam), v("json", patchSchema(PackageInput)), async (c) => {
     const { id } = c.req.valid("param");
     const input = c.req.valid("json");
     const row = await db.transaction(async (tx) => {

@@ -2,10 +2,12 @@
  * Topologi FTTH: OLT -> PON (1 PON = 1 area) -> splitter 1:2 -> RK (1..2, 1:8) -> ODP (1:8) -> pelanggan.
  * Kode RK/ODP dibuat otomatis dari aturan sheet lama (packages/core/topology).
  */
+import { isIP } from "node:net";
 import {
   buildAreaPortCode,
   buildOdpCode,
   buildRkCode,
+  deviceHostIssue,
   formatPonCode,
   MAX_CUSTOMERS_PER_PON,
   normalizeAreaShortCode,
@@ -23,7 +25,7 @@ import { audit } from "../lib/audit";
 import { LATLNG } from "../lib/geo-sql";
 import { findNearestOdps, listAvailableOdps } from "../lib/odp-queries";
 import { createSecretBox, isSet } from "../lib/secrets";
-import { latLngSchema, optionalText, uuidParam, v } from "../lib/validate";
+import { latLngSchema, optionalText, patchSchema, uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
 import { createOdpNode, createRkNode } from "../services/topology";
 import type { AuthedEnv } from "../types";
@@ -46,7 +48,22 @@ const OltInput = z.object({
   name: z.string().trim().min(1).max(60),
   vendor: z.string().trim().min(1).default("ZTE"),
   model: z.string().trim().min(1).default("C320"),
-  mgmtHost: optionalText,
+  /** IP/nama host manajemen OLT: hanya alamat (tanpa skema/port/path/spasi) dan bukan link-local/metadata (anti-SSRF). */
+  mgmtHost: z
+    .string()
+    .trim()
+    .max(253)
+    .transform((h) => (h === "" ? null : h))
+    .nullish()
+    .superRefine((h, ctx) => {
+      if (!h) return;
+      if (!(isIP(h) !== 0 || /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/.test(h))) {
+        ctx.addIssue({ code: "custom", message: "Host harus nama host atau alamat IP (tanpa http://, port, atau path)" });
+        return;
+      }
+      const issue = deviceHostIssue(h);
+      if (issue) ctx.addIssue({ code: "custom", message: issue });
+    }),
   snmpVersion: z.enum(["2c", "3"]).default("2c"),
   snmpCommunity: secretInput,
   cliProtocol: z.enum(["telnet", "ssh"]).default("telnet"),
@@ -92,7 +109,7 @@ const nodeFields = {
   notes: optionalText,
 };
 const RkInput = z.object({ areaId: z.uuid(), rkNo: z.number().int().min(1).max(2), ...nodeFields });
-const RkPatch = z.object(nodeFields).partial();
+const RkPatch = patchSchema(z.object(nodeFields));
 const OdpInput = z.object({
   rkId: z.uuid(),
   rkPort: z.number().int().min(1).max(RK_PORT_COUNT),
@@ -100,7 +117,7 @@ const OdpInput = z.object({
   cableNote: optionalText,
   ...nodeFields,
 });
-const OdpPatch = z.object({ ...nodeFields, cableNote: optionalText, parentOdpId: z.uuid().nullish() }).partial();
+const OdpPatch = patchSchema(z.object({ ...nodeFields, cableNote: optionalText, parentOdpId: z.uuid().nullish() }));
 const PortPowerInput = z.object({ outputPowerDbm: z.number().min(-50).max(10).nullable() });
 
 // ---------------------------------------------------------------------------
@@ -144,7 +161,7 @@ export const topologyRoutes = new Hono<AuthedEnv>()
     });
     return c.json(oltPublic(row), 201);
   })
-  .patch("/olts/:id", canEditTopology, v("param", uuidParam), v("json", OltInput.partial()), async (c) => {
+  .patch("/olts/:id", canEditTopology, v("param", uuidParam), v("json", patchSchema(OltInput)), async (c) => {
     const { id } = c.req.valid("param");
     const { snmpCommunity, cliPassword, ...input } = c.req.valid("json");
     const row = await db.transaction(async (tx) => {

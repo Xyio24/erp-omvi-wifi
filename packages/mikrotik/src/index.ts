@@ -62,6 +62,7 @@ export * from "./system";
 export * from "./hotspot";
 export * from "./isolation";
 export * from "./ppp-actions";
+export * from "./voucher-actions";
 export * from "./safety";
 export {
   MikrotikApi,

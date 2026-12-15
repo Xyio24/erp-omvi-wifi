@@ -576,6 +576,12 @@ export class RouterOsSimulator {
     /** Default "all". */
     server?: string;
     limitUptime?: string;
+    limitBytesTotal?: number;
+    /** Pemakaian yang sudah tercatat di router (untuk tes pembacaan pemakaian). */
+    uptime?: string;
+    bytesIn?: number;
+    bytesOut?: number;
+    disabled?: boolean;
     comment?: string;
   }): string {
     return this.#insert("/ip/hotspot/user", {
@@ -584,10 +590,11 @@ export class RouterOsSimulator {
       password: user.password ?? "",
       profile: user.profile ?? "default",
       ...(user.limitUptime !== undefined ? { "limit-uptime": user.limitUptime } : {}),
-      uptime: "0s",
-      "bytes-in": "0",
-      "bytes-out": "0",
-      disabled: "false",
+      ...(user.limitBytesTotal !== undefined ? { "limit-bytes-total": String(user.limitBytesTotal) } : {}),
+      uptime: user.uptime ?? "0s",
+      "bytes-in": String(user.bytesIn ?? 0),
+      "bytes-out": String(user.bytesOut ?? 0),
+      disabled: user.disabled ? "true" : "false",
       ...(user.comment !== undefined ? { comment: user.comment } : {}),
     });
   }

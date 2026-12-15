@@ -293,7 +293,7 @@ describe("hotspotUser", () => {
       profile: "default",
       limitUptime: "3h",
       limitBytesTotal: 1_073_741_824,
-      comment: "Voucher uji",
+      comment: "omvi-v:HV-2612-001",
     });
     expect(id).toMatch(/^\*/);
     const users = await api.hotspotUser.list();
@@ -306,22 +306,25 @@ describe("hotspotUser", () => {
       limitUptime: "3h",
       limitBytesTotal: 1_073_741_824,
       disabled: false,
-      comment: "Voucher uji",
+      comment: "omvi-v:HV-2612-001",
     });
     expect(Object.keys(users[0] ?? {})).not.toContain("password");
     expect(sim.commands("/ip/hotspot/user/print")[0]?.find((w) => w.startsWith("=.proplist="))).not.toContain("password");
     expect((await api.hotspotUser.get("VCR-0001"))?.id).toBe(id);
     expect(await api.hotspotUser.get("TIDAK-ADA")).toBeNull();
 
-    expect(await settle(api.hotspotUser.add({ name: "VCR-0001" }))).toBeInstanceOf(RouterOsTrapError);
-    expect(await settle(api.hotspotUser.add({ name: "VCR-0002", limitBytesTotal: -1 }))).toBeInstanceOf(RouterOsArgumentError);
+    expect(await settle(api.hotspotUser.add({ name: "VCR-0001", comment: "omvi-v:HV-2612-001" }))).toBeInstanceOf(RouterOsTrapError);
+    expect(await settle(api.hotspotUser.add({ name: "VCR-0002", limitBytesTotal: -1, comment: "omvi-v:HV-2612-001" }))).toBeInstanceOf(RouterOsArgumentError);
 
-    // ERP tidak pernah menghapus user hotspot: hanya dinonaktifkan, user tetap ada di router
     expect(await api.hotspotUser.disable("VCR-0001")).toBe(true);
     expect(await api.hotspotUser.disable("TIDAK-ADA")).toBe(false);
     expect(sim.items("/ip/hotspot/user")).toHaveLength(1);
     expect((await api.hotspotUser.get("VCR-0001"))?.disabled).toBe(true);
     expect(sim.commands().some((w) => w[0] === "/ip/hotspot/user/remove")).toBe(false);
+
+    expect(await api.hotspotUser.remove("VCR-0001")).toBe(true);
+    expect(await api.hotspotUser.remove("VCR-0001")).toBe(false);
+    expect(sim.items("/ip/hotspot/user")).toHaveLength(0);
   });
 
   it("nama unik per server: nama ganda tanpa server ditolak, dengan server tepat sasaran", async () => {
@@ -329,7 +332,7 @@ describe("hotspotUser", () => {
     const site1 = sim.addHotspotUser({ name: "VCR-0001", server: "hotspot1" });
     const site2 = sim.addHotspotUser({ name: "VCR-0001", server: "hotspot2" });
     // Simulator mengikuti RouterOS: nama yang sama di server yang sama tetap ditolak.
-    expect(await settle(api.hotspotUser.add({ name: "VCR-0001", server: "hotspot1" }))).toBeInstanceOf(RouterOsTrapError);
+    expect(await settle(api.hotspotUser.add({ name: "VCR-0001", server: "hotspot1", comment: "omvi-v:HV-2612-001" }))).toBeInstanceOf(RouterOsTrapError);
 
     expect(await settle(api.hotspotUser.get("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);
     expect(await settle(api.hotspotUser.disable("VCR-0001"))).toBeInstanceOf(RouterOsArgumentError);

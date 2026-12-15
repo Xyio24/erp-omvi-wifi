@@ -37,15 +37,21 @@ describe("daftar putih tulis", () => {
     ok({ command: "/ppp/secret/enable", attrs: { ".id": "*1" } });
     ok({ command: "/ppp/secret/disable", attrs: { ".id": "*1" } });
     ok({ command: "/ppp/active/remove", attrs: { ".id": "*F" } });
-    ok({ command: "/ip/hotspot/user/add", attrs: { name: "tamu", password: "x", profile: "default" } });
+    ok({ command: "/ip/hotspot/user/add", attrs: { name: "ABCD2345", password: "x", profile: "default", comment: "omvi-v:HV-2612-001" } });
     ok({ command: "/ip/hotspot/user/disable", attrs: { ".id": "*2" } });
+    ok({ command: "/ip/hotspot/user/remove", attrs: { ".id": "*2" } });
   });
 
-  it("user hotspot tidak pernah boleh dihapus atau diubah lewat set/enable (belum ada penanda kepemilikan)", () => {
-    refused({ command: "/ip/hotspot/user/remove", attrs: { ".id": "*2" } });
+  it("user hotspot baru wajib bertanda komentar omvi-v:; set/enable tidak pernah diizinkan", () => {
+    refused({ command: "/ip/hotspot/user/add", attrs: { name: "tamu", password: "x", profile: "default" } });
+    refused({ command: "/ip/hotspot/user/add", attrs: { name: "tamu", password: "x", comment: "tamu hotel" } });
+    refused({ command: "/ip/hotspot/user/add", attrs: { name: "tamu", password: "x", comment: "omvi:PLG-001" } });
+    refused({ command: "/ip/hotspot/user/remove", attrs: { name: "tamu" } });
+    refused({ command: "/ip/hotspot/user/remove", attrs: { ".id": "*2,*3" } });
     refused({ command: "/ip/hotspot/user/set", attrs: { ".id": "*2", disabled: "yes" } });
     refused({ command: "/ip/hotspot/user/enable", attrs: { ".id": "*2" } });
-    expect(ALLOWED_WRITE_PATHS).not.toContain("/ip/hotspot/user/remove");
+    expect(ALLOWED_WRITE_PATHS).toContain("/ip/hotspot/user/remove");
+    expect(ALLOWED_WRITE_PATHS).not.toContain("/ip/hotspot/user/set");
   });
 
   it("path di luar daftar ditolak (jaringan, firewall, interface, sistem, skrip)", () => {

@@ -1,4 +1,4 @@
-/** User hotspot (dasar untuk voucher di fase berikutnya). Aksi per nama memakai .id, sama seperti PPP. */
+/** User hotspot (dasar voucher hotspot, lihat voucher-actions.ts). Aksi per nama memakai .id, sama seperti PPP. */
 import type { RouterOsExecutor, RouterOsRecord } from "./command";
 import { RouterOsArgumentError } from "./errors";
 import { optionalText, parseBool, parseNumber, requireItemId, requireText, yesNo } from "./values";
@@ -114,14 +114,26 @@ export class HotspotUserApi {
   }
 
   /**
-   * Nonaktifkan user (ERP tidak pernah menghapus user hotspot: daftar izin tulis menolak remove).
-   * false bila tidak ditemukan. Nama ganda di beberapa server tanpa `server` -> error.
+   * Nonaktifkan user. false bila tidak ditemukan. Nama ganda di beberapa server tanpa `server` -> error.
+   * Kepemilikan (komentar "omvi-v:") diperiksa pemanggil (voucher-actions.ts), bukan di sini.
    */
   async disable(name: string, server?: string): Promise<boolean> {
     const user = await this.get(name, server);
     if (!user) return false;
     const id = requireItemId(user.id, ".id user hotspot");
     await this.executor.execute({ command: "/ip/hotspot/user/disable", attrs: { ".id": id } });
+    return true;
+  }
+
+  /**
+   * Hapus user. Hanya dipakai untuk voucher ERP yang belum terjual/dipakai (voucher-actions.ts memeriksa
+   * komentar penanda lebih dulu). false bila tidak ditemukan.
+   */
+  async remove(name: string, server?: string): Promise<boolean> {
+    const user = await this.get(name, server);
+    if (!user) return false;
+    const id = requireItemId(user.id, ".id user hotspot");
+    await this.executor.execute({ command: "/ip/hotspot/user/remove", attrs: { ".id": id } });
     return true;
   }
 }

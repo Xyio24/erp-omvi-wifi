@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { acsNbiUrlIssue } from "@omvi/core";
 import { z } from "zod";
 import { parseTrustedProxies } from "./lib/client-ip";
 import { parseIsolirNets } from "./lib/isolir-peer";
@@ -107,6 +108,18 @@ export const EnvSchema = z.object({
       .trim()
       .regex(/^[a-zA-Z0-9_-]{1,40}$/, "huruf, angka, _ atau -")
       .default("omvi"),
+  ),
+  /**
+   * Alamat NBI GenieACS bawaan server (mis. http://genieacs:7557 di compose produksi). Hanya SARAN untuk kolom di
+   * Pengaturan > GenieACS; integrasi tetap mati sampai pemilik mengaktifkannya. Wajib alamat jaringan lokal.
+   */
+  GENIEACS_NBI_URL: z.preprocess(
+    blankToUndefined,
+    z
+      .string()
+      .trim()
+      .refine((u) => acsNbiUrlIssue(u) === null, "harus alamat NBI di jaringan lokal, mis. http://genieacs:7557")
+      .optional(),
   ),
   /** Prefix kunci status NOC di Valkey (harus sama dengan poller). */
   NOC_KEY_PREFIX: z.preprocess(

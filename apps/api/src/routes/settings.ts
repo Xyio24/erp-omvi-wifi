@@ -1,4 +1,4 @@
-import { billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -156,6 +156,8 @@ export const SETTING_SCHEMAS = {
     snmpTimeoutMs: nocInt("snmpTimeoutMs"),
     maxConcurrentDevices: nocInt("maxConcurrentDevices"),
   }),
+  /** GenieACS (TR-069 ACS) untuk ONT. Bawaan mati & hanya-baca; kredensial NBI di baris terpisah (routes/acs.ts). */
+  genieacs: genieacsSettingsSchema,
   /**
    * Koreksi profil OID SNMP ZTE hasil verifikasi NOC (docs/noc-verifikasi-snmp.md), per model OLT:
    * { "C320": { "onuRxPower": { "scale": 0.002 }, "verified": true } }. Kosong = profil bawaan.
@@ -193,7 +195,8 @@ const keyParam = z.object({ key: z.enum(Object.keys(SETTING_SCHEMAS) as [Setting
 export const settingsRoutes = new Hono<AuthedEnv>()
   .get("/", async (c) => {
     const rows = await db.select().from(settings);
-    return c.json(Object.fromEntries(rows.map((r) => [r.key, r.value])));
+    // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS) tidak pernah dikirim ke browser
+    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key)).map((r) => [r.key, r.value])));
   })
   .get("/customer-id-strategies", (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),
@@ -239,6 +242,20 @@ export const settingsRoutes = new Hono<AuthedEnv>()
             entityId: key,
             before: { dryRun: prevDryRun },
             after: { dryRun: nextDryRun },
+          });
+        }
+      }
+      if (key === "genieacs") {
+        const prev = SETTING_SCHEMAS.genieacs.safeParse(before?.value).data ?? { enabled: false, liveWrites: false };
+        const next = value as SettingValue<"genieacs">;
+        if (prev.liveWrites !== next.liveWrites) {
+          // Catatan audit tersendiri: liveWrites menyala = reboot/ganti WiFi benar-benar dikirim ke ONT
+          await audit(c, tx, {
+            action: next.liveWrites ? "genieacs.live_writes_enabled" : "genieacs.live_writes_disabled",
+            entityType: "settings",
+            entityId: key,
+            before: { liveWrites: prev.liveWrites },
+            after: { liveWrites: next.liveWrites },
           });
         }
       }

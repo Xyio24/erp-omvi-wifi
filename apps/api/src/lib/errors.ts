@@ -38,6 +38,7 @@ const CONSTRAINT_MESSAGES: Record<string, string> = {
   areas_name_unique: "Nama area sudah dipakai",
   areas_shortCode_unique: "Singkatan area sudah dipakai",
   areas_ponPortId_unique: "PON port ini sudah dipakai area lain (1 PON = 1 area)",
+  acs_devices_subscription_unique: "Layanan ini sudah tertaut ke perangkat ACS lain",
   olts_name_unique: "Nama OLT sudah dipakai",
   pppoe_rotations_open_per_subscription: "Layanan ini masih punya rotasi password PPPoE yang belum selesai",
   network_devices_name_unique: "Nama router sudah dipakai",

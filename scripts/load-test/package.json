@@ -1,0 +1,25 @@
+{
+  "name": "@omvi/load-test",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Uji beban OMVI ERP: pembangkit data sintetis (ribuan pelanggan) dan pengukur latensi endpoint berat; hanya untuk database *_load",
+  "type": "module",
+  "scripts": {
+    "generate": "tsx src/generate-cli.ts",
+    "bench": "tsx src/bench-cli.ts",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

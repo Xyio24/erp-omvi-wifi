@@ -8,6 +8,7 @@
     "dev": "tsx watch --clear-screen=false src/index.ts",
     "build": "node ../../tools/bundle.mjs src/index.ts --external cpu-features",
     "start": "node --enable-source-maps dist/index.mjs",
+    "bench:jobs": "tsx bench/jobs.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

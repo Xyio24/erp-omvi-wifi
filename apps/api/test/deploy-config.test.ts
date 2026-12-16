@@ -559,6 +559,8 @@ describe("skrip shell infra", () => {
     "infra/server/reboot-watch.sh",
     "infra/backup/backup.sh",
     "infra/backup/restore-test.sh",
+    "infra/backup/restore-drill.sh",
+    "infra/preflight.sh",
   ])(
     "%s memakai bash strict mode",
     (path) => {
@@ -567,6 +569,47 @@ describe("skrip shell infra", () => {
       expect(text).toContain("set -Eeuo pipefail");
     },
   );
+});
+
+describe("preflight produksi", () => {
+  const preflight = read("infra/preflight.sh");
+  const documented = (key: string) => envExample.documented.has(key);
+
+  it("setiap variabel yang diperiksa preflight terdokumentasi di .env.production.example", () => {
+    const keys = new Set<string>();
+    for (const m of preflight.matchAll(/\bval ([A-Z][A-Z0-9_]+)/g)) keys.add(m[1]!);
+    for (const m of preflight.matchAll(/env_value "\$ENV_FILE" ([A-Z][A-Z0-9_]+)/g)) keys.add(m[1]!);
+    for (const m of preflight.matchAll(/(?:for key in|local secret_keys=\()([A-Z0-9_ ()]+?)(?:;|\))/g)) {
+      for (const k of m[1]!.split(/[\s()]+/)) if (/^[A-Z][A-Z0-9_]+$/.test(k)) keys.add(k);
+    }
+    expect(keys.size).toBeGreaterThan(15);
+    const missing = [...keys].filter((k) => !documented(k));
+    expect(missing).toEqual([]);
+  });
+
+  it("dipasang di infra/prod.sh dan di daftar shellcheck CI", () => {
+    expect(read("infra/prod.sh")).toContain("preflight.sh");
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).toContain("infra/preflight.sh");
+    expect(ci).toContain("infra/backup/restore-drill.sh");
+  });
+
+  it("bersifat baca-saja: tidak ada perintah yang mengubah sistem", () => {
+    const code = preflight.replace(/^\s*#.*$/gm, "");
+    expect(code).not.toMatch(/(^|[;&|(]|\$\()\s*(sudo\s+)?(rm|mv|cp|chmod|chown|mkdir|touch|tee|dd|kill)\s/m);
+    expect(code).not.toMatch(/^\s*(sudo\s+)?docker (compose )?(up|down|rm|stop|restart|exec|run|pull|build)\b/m);
+    expect(code).not.toMatch(/^\s*(sudo\s+)?systemctl (start|stop|restart|enable|disable|daemon-reload)/m);
+  });
+});
+
+describe("ID permintaan di proxy", () => {
+  it("Caddy meneruskan X-Request-Id (UUID per permintaan) ke API di semua blok reverse_proxy", () => {
+    const caddy = read("infra/caddy/Caddyfile");
+    const proxies = caddy.match(/reverse_proxy /g)?.length ?? 0;
+    const headers = caddy.match(/header_up X-Request-Id \{http\.request\.uuid\}/g)?.length ?? 0;
+    expect(headers).toBeGreaterThanOrEqual(2);
+    expect(headers).toBeLessThanOrEqual(proxies);
+  });
 });
 
 describe("unit systemd backup", () => {

@@ -12,6 +12,10 @@
 #                                            mengompresi)
 #   <BACKUP_STAGING_DIR>/db/row-counts.tsv   jumlah baris tiap tabel, dari SNAPSHOT YANG SAMA
 #                                            dengan dump (dipakai restore-test.sh)
+#   <BACKUP_STAGING_DIR>/db/checks.tsv       jumlah migrasi Drizzle + checksum isi tabel bisnis terpilih
+#                                            (BACKUP_CHECKSUM_TABLES), juga dari snapshot yang sama
+#   <BACKUP_STAGING_DIR>/db/storage-manifest.tsv  path, ukuran & sha256 tiap file storage (BACKUP_STORAGE_HASH=0
+#                                            mematikan sha256 bila storage sangat besar)
 #   <BACKUP_STAGING_DIR>/db/backup-info.txt  waktu, versi kode, ukuran, jumlah file storage
 #   <OMVI_STORAGE_DIR>                       file upload (foto, lampiran) di disk lokal server
 #   <OMVI_ENV_FILE>                          .env.production (berisi OMVI_ENCRYPTION_KEY: tanpanya
@@ -41,6 +45,8 @@ KEEP_DAILY="${KEEP_DAILY:-7}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-4}"
 KEEP_MONTHLY="${KEEP_MONTHLY:-12}"
 PING_URL="${BACKUP_PING_URL:-}"
+CHECKSUM_TABLES="${BACKUP_CHECKSUM_TABLES:-$CHECKSUM_TABLES_DEFAULT}"
+STORAGE_HASH="${BACKUP_STORAGE_HASH:-1}"
 
 # Gagal di titik mana pun (termasuk lewat die) -> lapor ke monitor. Sesi psql (coproc) ikut
 # berakhir karena pipanya tertutup saat skrip keluar, sehingga transaksinya di-rollback.
@@ -58,9 +64,10 @@ trap 'log "error di baris $LINENO" >&2' ERR
 
 # Dump database + jumlah baris dari satu snapshot transaksi yang sama:
 # sesi psql membuka transaksi REPEATABLE READ & mengekspor snapshot-nya, menghitung baris, lalu
-# pg_dump memakai snapshot itu (--snapshot) selama sesi psql masih terbuka.
+# pg_dump memakai snapshot itu (--snapshot) selama sesi psql masih terbuka. Jumlah migrasi & checksum tabel
+# terpilih dihitung di snapshot yang sama (restore-test.sh membandingkannya dengan hasil restore).
 dump_database() {
-  local dump_out=$1 counts_out=$2 snapshot="" counts=""
+  local dump_out=$1 counts_out=$2 checks_out=$3 snapshot="" counts="" migrations="" checksums=""
   # shellcheck disable=SC2016 # $POSTGRES_* sengaja diekspansi di dalam container
   local psql_cmd='exec psql -X -q -A -t -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
   # shellcheck disable=SC2016
@@ -77,6 +84,17 @@ dump_database() {
   printf '%s\n' "$ROW_COUNT_SQL" >&"$psql_in"
   IFS= read -r -t 1800 counts <&"$psql_out" || die "gagal menghitung jumlah baris tabel"
   counts_to_tsv "$counts" >"$counts_out"
+
+  printf '%s\n' "$MIGRATION_COUNT_SQL" >&"$psql_in"
+  IFS= read -r -t 300 migrations <&"$psql_out" || die "gagal membaca jumlah migrasi"
+  [[ $migrations =~ ^[0-9]+$ ]] || die "jumlah migrasi tidak valid dari Postgres"
+  checksum_sql "$CHECKSUM_TABLES" >&"$psql_in"
+  printf '\n' >&"$psql_in"
+  IFS= read -r -t 1800 checksums <&"$psql_out" || die "gagal menghitung checksum tabel"
+  {
+    printf 'migrations\t%s\n' "$migrations"
+    counts_to_tsv "$checksums" | sed 's/^/checksum:/'
+  } >"$checks_out"
 
   log "pg_dump (snapshot $snapshot)..."
   omvi_compose exec -T postgres sh -c "$dump_cmd" sh "$snapshot" >"$dump_out"
@@ -97,19 +115,24 @@ mkdir -p "$db_dir"
 started=$(date +%s)
 
 log "Dump database..."
-dump_database "$db_dir/omvi.dump.partial" "$db_dir/row-counts.tsv.partial"
+dump_database "$db_dir/omvi.dump.partial" "$db_dir/row-counts.tsv.partial" "$db_dir/checks.tsv.partial"
 # Validasi arsip: daftar isi harus bisa dibaca pg_restore
 omvi_compose exec -T postgres pg_restore --list <"$db_dir/omvi.dump.partial" >/dev/null ||
   die "arsip pg_dump tidak valid"
 mv -f "$db_dir/omvi.dump.partial" "$db_dir/omvi.dump"
 mv -f "$db_dir/row-counts.tsv.partial" "$db_dir/row-counts.tsv"
+mv -f "$db_dir/checks.tsv.partial" "$db_dir/checks.tsv"
 
 paths=("$db_dir")
 storage_files=0
 if [[ -d $OMVI_STORAGE_DIR ]]; then
-  storage_files=$(find "$OMVI_STORAGE_DIR" -type f | wc -l)
+  log "Manifest storage (sha256=$STORAGE_HASH)..."
+  storage_manifest "$OMVI_STORAGE_DIR" "$STORAGE_HASH" >"$db_dir/storage-manifest.tsv.partial"
+  mv -f "$db_dir/storage-manifest.tsv.partial" "$db_dir/storage-manifest.tsv"
+  storage_files=$(wc -l <"$db_dir/storage-manifest.tsv" | tr -d ' ')
   paths+=("$OMVI_STORAGE_DIR")
 else
+  : >"$db_dir/storage-manifest.tsv"
   warn "folder storage tidak ada ($OMVI_STORAGE_DIR), hanya database yang dibackup"
 fi
 
@@ -128,6 +151,8 @@ fi
   printf 'git_commit=%s\n' "$(git -C "$OMVI_DIR" rev-parse --short HEAD 2>/dev/null || echo unknown)"
   printf 'dump_bytes=%s\n' "$(wc -c <"$db_dir/omvi.dump" | tr -d ' ')"
   printf 'tables=%s\n' "$(wc -l <"$db_dir/row-counts.tsv" | tr -d ' ')"
+  printf 'migrations=%s\n' "$(grep -E '^migrations'$'\t' "$db_dir/checks.tsv" | cut -f2)"
+  printf 'storage_hash=%s\n' "$STORAGE_HASH"
   printf 'storage_dir=%s\n' "$OMVI_STORAGE_DIR"
   printf 'storage_files=%s\n' "$storage_files"
   printf 'env_file=%s\n' "$([[ $env_included == 1 ]] && echo "$OMVI_ENV_FILE" || echo none)"

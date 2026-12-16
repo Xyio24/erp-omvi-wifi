@@ -103,7 +103,7 @@ jobs:
       - name: Shellcheck skrip infra
         run: >-
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x
-          infra/prod.sh infra/server/setup.sh infra/server/reboot-watch.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh
+          infra/prod.sh infra/preflight.sh infra/server/setup.sh infra/server/reboot-watch.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh infra/backup/restore-drill.sh
 
       - name: Env produksi sementara (rahasia acak sekali pakai)
         run: |

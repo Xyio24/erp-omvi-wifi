@@ -187,3 +187,112 @@ counts_to_tsv() {
     printf '%s\t%s\n' "${pair%%=*}" "${pair#*=}"
   done
 }
+
+# ---------------------------------------------------------------------------
+# Verifikasi backup: jumlah migrasi, checksum tabel terpilih, manifest file storage.
+# Dipakai backup.sh (mencatat dari snapshot yang sama dengan dump), restore-test.sh (membandingkan
+# dengan hasil restore) dan restore-drill.sh (latihan lokal tanpa restic).
+# ---------------------------------------------------------------------------
+
+# Tabel bisnis yang di-checksum (isi baris, bukan hanya jumlah); bisa diganti lewat BACKUP_CHECKSUM_TABLES.
+# Tabel time-series sengaja tidak dimasukkan (besar, hanya dibandingkan jumlah barisnya).
+# shellcheck disable=SC2034 # dipakai oleh skrip yang men-source file ini
+CHECKSUM_TABLES_DEFAULT="settings packages customers subscriptions payments cash_transactions work_orders tickets"
+
+# SQL: jumlah migrasi Drizzle yang sudah diterapkan (0 bila tabelnya belum ada). Satu baris keluaran.
+# shellcheck disable=SC2034
+MIGRATION_COUNT_SQL="SELECT CASE WHEN to_regclass('drizzle.__drizzle_migrations') IS NULL THEN '0' ELSE (xpath('/row/n/text()', query_to_xml('SELECT count(*) AS n FROM drizzle.__drizzle_migrations', false, true, '')))[1]::text END;"
+
+# SQL checksum tabel: satu baris "tabel=md5 tabel=md5 ...". Isi tiap baris di-hash (md5 dari teks baris), lalu
+# hash-hash itu diurutkan dan di-hash lagi, jadi urutan fisik baris tidak berpengaruh. Tabel yang tidak ada dilewati.
+# Argumen: daftar nama tabel dipisah spasi (divalidasi: hanya huruf kecil, angka, garis bawah).
+checksum_sql() {
+  local t list="" sql=""
+  for t in $1; do
+    [[ $t =~ ^[a-z_][a-z0-9_]*$ ]] || die "nama tabel checksum tidak valid: $t"
+    list+="'$t',"
+  done
+  [[ -n $list ]] || { printf "SELECT '';\n"; return 0; }
+  IFS= read -r -d '' sql <<'SQL' || true
+SELECT coalesce(string_agg(format('%s=%s', t, (xpath('/row/n/text()', query_to_xml(format('SELECT md5(coalesce(string_agg(md5(x::text), '''' ORDER BY md5(x::text)), '''')) AS n FROM public.%I x', t), false, true, '')))[1]::text), ' ' ORDER BY t), '') FROM unnest(ARRAY[@LIST@]) AS t WHERE to_regclass('public.' || quote_ident(t)) IS NOT NULL;
+SQL
+  printf '%s' "${sql//@LIST@/${list%,}}"
+}
+
+# Bandingkan dua berkas TSV "kunci<TAB>nilai" (harapan vs hasil restore) dan cetak tabel perbandingan.
+# Hasil: variabel COMPARE_FAILURES (jumlah kunci yang beda atau hilang). Kunci yang hanya ada di hasil diabaikan.
+compare_tsv() {
+  local label=$1 expected=$2 actual=$3 key want got status
+  local -A have=()
+  while IFS=$'\t' read -r key got; do
+    [[ -n $key ]] && have[$key]=$got
+  done <"$actual"
+  COMPARE_FAILURES=0
+  printf '%-28s %34s %34s  %s\n' "$label" BACKUP RESTORE STATUS
+  while IFS=$'\t' read -r key want; do
+    [[ -n $key ]] || continue
+    got=${have[$key]:-HILANG}
+    status=OK
+    if [[ $got != "$want" ]]; then
+      status=BEDA
+      COMPARE_FAILURES=$((COMPARE_FAILURES + 1))
+    fi
+    printf '%-28s %34s %34s  %s\n' "$key" "$want" "$got" "$status"
+  done <"$expected"
+}
+
+# Manifest folder storage: baris "path-relatif<TAB>ukuran<TAB>sha256" (sha256 "-" bila hash dimatikan).
+# Argumen: folder, lalu 1 (dengan sha256, bawaan) atau 0 (hanya ukuran). Folder tidak ada = kosong.
+storage_manifest() {
+  local dir=$1 hash=${2:-1} file rel size sum
+  [[ -d $dir ]] || return 0
+  while IFS= read -r -d '' file; do
+    rel=${file#"$dir"/}
+    size=$(wc -c <"$file" | tr -d ' ')
+    sum=-
+    [[ $hash == 1 ]] && sum=$(sha256sum "$file" | cut -d' ' -f1)
+    printf '%s\t%s\t%s\n' "$rel" "$size" "$sum"
+  done < <(find "$dir" -type f -print0 | LC_ALL=C sort -z)
+}
+
+# Cocokkan folder hasil restore dengan manifest. Argumen: manifest, folder, mode "full" (file ekstra di folder juga
+# dihitung beda) atau "subset" (hanya file yang ada di manifest ini diperiksa; untuk uji sampel).
+# Hasil: variabel STORAGE_FAILURES dan STORAGE_CHECKED; setiap beda dicetak ke stderr.
+verify_storage_dir() {
+  local manifest=$1 dir=$2 mode=${3:-full} rel size sum actual_size actual_sum file
+  local -A listed=()
+  STORAGE_FAILURES=0
+  STORAGE_CHECKED=0
+  while IFS=$'\t' read -r rel size sum; do
+    [[ -n $rel ]] || continue
+    listed[$rel]=1
+    STORAGE_CHECKED=$((STORAGE_CHECKED + 1))
+    if [[ ! -f $dir/$rel ]]; then
+      warn "file storage hilang di hasil restore: $rel"
+      STORAGE_FAILURES=$((STORAGE_FAILURES + 1))
+      continue
+    fi
+    actual_size=$(wc -c <"$dir/$rel" | tr -d ' ')
+    if [[ $actual_size != "$size" ]]; then
+      warn "ukuran file storage beda: $rel (manifest $size, restore $actual_size)"
+      STORAGE_FAILURES=$((STORAGE_FAILURES + 1))
+      continue
+    fi
+    if [[ $sum != - ]]; then
+      actual_sum=$(sha256sum "$dir/$rel" | cut -d' ' -f1)
+      if [[ $actual_sum != "$sum" ]]; then
+        warn "sha256 file storage beda: $rel"
+        STORAGE_FAILURES=$((STORAGE_FAILURES + 1))
+      fi
+    fi
+  done <"$manifest"
+  if [[ $mode == full && -d $dir ]]; then
+    while IFS= read -r -d '' file; do
+      rel=${file#"$dir"/}
+      if [[ -z ${listed[$rel]:-} ]]; then
+        warn "file storage tidak ada di manifest (ekstra di hasil restore): $rel"
+        STORAGE_FAILURES=$((STORAGE_FAILURES + 1))
+      fi
+    done < <(find "$dir" -type f -print0)
+  fi
+}

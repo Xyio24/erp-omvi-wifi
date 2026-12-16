@@ -77,21 +77,38 @@ export async function balanceAt(accountId: string | undefined, bound: { before?:
 }
 
 export async function queryLedger(f: LedgerFilters, page: LedgerPage) {
+  // Hanya satu jendela yang dibutuhkan: saldo akun (bila difilter akun; baris akun lain tak perlu dipindai)
+  // atau saldo gabungan semua akun. Dua jendela atas seluruh buku kas dulu dihitung tiap permintaan.
   const ledger = db.$with("ledger").as(
     db
       .select({
         txId: sql<string>`${cashTransactions.id}`.as("tx_id"),
-        accountRunning: sql<number>`(sum(${signedAmount}) over (partition by ${cashTransactions.accountId} ${ORDER}))::float8`.as("account_running"),
-        combinedRunning: sql<number>`(sum(${signedAmount}) over (${ORDER}))::float8`.as("combined_running"),
+        running: (f.accountId
+          ? sql<number>`(sum(${signedAmount}) over (partition by ${cashTransactions.accountId} ${ORDER}))::float8`
+          : sql<number>`(sum(${signedAmount}) over (${ORDER}))::float8`
+        ).as("running"),
       })
-      .from(cashTransactions),
+      .from(cashTransactions)
+      .where(f.accountId ? eq(cashTransactions.accountId, f.accountId) : undefined),
   );
   const where = and(...conditions(f));
   const dir = page.sort === "asc" ? asc : desc;
+  // Halaman dipilih lebih dulu (hanya id), supaya subquery per baris di bawah hanya dihitung untuk baris yang tampil
+  const pageIds = db.$with("page_ids").as(
+    db
+      .select({ id: sql<string>`${cashTransactions.id}`.as("page_tx_id") })
+      .from(cashTransactions)
+      .leftJoin(customers, eq(customers.id, cashTransactions.customerId))
+      .leftJoin(staff, eq(staff.id, cashTransactions.staffId))
+      .where(where)
+      .orderBy(dir(cashTransactions.txDate), dir(cashTransactions.createdAt), dir(cashTransactions.id))
+      .limit(page.limit)
+      .offset(page.offset),
+  );
 
   const [rows, [agg], [opening]] = await Promise.all([
     db
-      .with(ledger)
+      .with(pageIds, ledger)
       .select({
         id: cashTransactions.id,
         accountId: cashTransactions.accountId,
@@ -122,20 +139,17 @@ export async function queryLedger(f: LedgerFilters, page: LedgerPage) {
         createdAt: cashTransactions.createdAt,
         createdByName: userTable.name,
         openingBalance: cashAccounts.openingBalance,
-        accountRunning: ledger.accountRunning,
-        combinedRunning: ledger.combinedRunning,
+        running: ledger.running,
       })
-      .from(cashTransactions)
+      .from(pageIds)
+      .innerJoin(cashTransactions, eq(cashTransactions.id, pageIds.id))
       .innerJoin(ledger, eq(ledger.txId, cashTransactions.id))
       .innerJoin(cashAccounts, eq(cashAccounts.id, cashTransactions.accountId))
       .leftJoin(cashCategories, eq(cashCategories.id, cashTransactions.categoryId))
       .leftJoin(customers, eq(customers.id, cashTransactions.customerId))
       .leftJoin(staff, eq(staff.id, cashTransactions.staffId))
       .leftJoin(userTable, eq(userTable.id, cashTransactions.createdBy))
-      .where(where)
-      .orderBy(dir(cashTransactions.txDate), dir(cashTransactions.createdAt), dir(cashTransactions.id))
-      .limit(page.limit)
-      .offset(page.offset),
+      .orderBy(dir(cashTransactions.txDate), dir(cashTransactions.createdAt), dir(cashTransactions.id)),
     db
       .select({
         total: count(),
@@ -151,9 +165,9 @@ export async function queryLedger(f: LedgerFilters, page: LedgerPage) {
 
   const allOpening = opening?.v ?? 0;
   return {
-    rows: rows.map(({ openingBalance, accountRunning, combinedRunning, ...r }) => ({
+    rows: rows.map(({ openingBalance, running, ...r }) => ({
       ...r,
-      runningBalance: f.accountId ? openingBalance + accountRunning : allOpening + combinedRunning,
+      runningBalance: f.accountId ? openingBalance + running : allOpening + running,
       lock: cashTransactionLock(r),
     })),
     total: agg?.total ?? 0,

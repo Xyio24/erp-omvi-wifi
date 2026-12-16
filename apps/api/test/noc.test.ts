@@ -281,6 +281,45 @@ describe("NOC: ringkasan", () => {
   });
 });
 
+describe("NOC: perubahan status terbaru, pencarian jendela bertahap", () => {
+  let subD: string; // working (3 jam lalu) -> los (50 menit lalu): pembanding ada di luar jendela 1 jam
+  let subE: string; // working (31 jam lalu) -> los (30 jam lalu): di luar jendela 24 jam
+
+  beforeAll(async () => {
+    subD = await makeSub(5);
+    subE = await makeSub(6);
+    await db.insert(onuStateSamples).values([
+      { time: ago(3 * HOUR), subscriptionId: subD, state: "working" },
+      { time: ago(50 * MIN), subscriptionId: subD, state: "los" },
+      { time: ago(31 * HOUR), subscriptionId: subE, state: "working" },
+      { time: ago(30 * HOUR), subscriptionId: subE, state: "los" },
+    ]);
+  });
+
+  it("perubahan pada sampel pertama sebuah jendela tetap terdeteksi dan urutannya terbaru dulu", async () => {
+    const list = await j(noc("/api/noc/state-changes?limit=2"));
+    expect(list).toHaveLength(2);
+    expect(list.map((x: any) => x.subscriptionId)).toEqual([subB, subD]);
+    expect(list[1]).toMatchObject({ previousState: "working", state: "los" });
+  });
+
+  it("jendela terakhir diberi sampel pembanding: perubahan pada sampel pertama jendela ikut terdeteksi", async () => {
+    // hours=1: subD hanya punya satu sampel (los, 50 menit lalu) di dalam jendela; pembandingnya 3 jam lalu
+    const list = await j(noc("/api/noc/state-changes?hours=1&limit=200"));
+    const d = list.find((x: any) => x.subscriptionId === subD);
+    expect(d).toMatchObject({ previousState: "working", state: "los" });
+  });
+
+  it("jendela melebar sampai jam yang diminta, tidak lebih", async () => {
+    const day = await j(noc("/api/noc/state-changes?hours=24&limit=200"));
+    expect(day.some((x: any) => x.subscriptionId === subE)).toBe(false);
+    const wide = await j(noc("/api/noc/state-changes?hours=48&limit=200"));
+    expect(wide.some((x: any) => x.subscriptionId === subE)).toBe(true);
+    const times = wide.map((x: any) => Date.parse(x.time));
+    expect([...times].sort((a, b) => b - a)).toEqual(times);
+  });
+});
+
 describe("NOC: perubahan status terbaru", () => {
   it("menampilkan perpindahan status dengan identitas pelanggan", async () => {
     const list = await j(noc("/api/noc/state-changes"));

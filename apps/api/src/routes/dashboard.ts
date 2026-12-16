@@ -69,11 +69,14 @@ export const dashboardRoutes = new Hono<AuthedEnv>().get("/", v("query", Query),
   const tsFrom = sql`(${first}::date::timestamp at time zone ${TZ})`;
   const tsTo = sql`(${afterLast}::date::timestamp at time zone ${TZ})`;
 
-  const business = access.business ? await loadBusiness() : null;
-  const revenue = access.revenue ? await loadRevenue() : null;
-  const cash = access.cash ? await loadCash() : null;
-  const technicians = access.technicians ? await loadTechnicians() : null;
-  const network = access.network ? await loadNetwork() : null;
+  // Bagian-bagian dihitung paralel (tiap bagian sendiri sudah paralel di dalamnya); yang tak boleh dilihat null
+  const [business, revenue, cash, technicians, network] = await Promise.all([
+    access.business ? loadBusiness() : null,
+    access.revenue ? loadRevenue() : null,
+    access.cash ? loadCash() : null,
+    access.technicians ? loadTechnicians() : null,
+    access.network ? loadNetwork() : null,
+  ]);
 
   return c.json({
     generatedAt: now.toISOString(),
@@ -299,7 +302,7 @@ export const dashboardRoutes = new Hono<AuthedEnv>().get("/", v("query", Query),
                (select count(*)::int from subscriptions s join odp_ports op on op.id = s.odp_port_id
                  where op.odp_id = d.id and s.status <> 'terminated') as used
         from odps d where d.status <> 'inactive'`),
-      findProblemOnus({ now, limit: 1 }),
+      findProblemOnus({ limit: 1 }),
     ]);
     const ponItems = pon.rows.map((r) => ({
       areaId: r.area_id,

@@ -737,6 +737,47 @@ export interface SystemStatus {
   reboot: RebootStatus;
 }
 
+export type QueueHealth = "ok" | "warn" | "error";
+
+export interface QueueSchedulerStatus {
+  id: string;
+  job: string;
+  schedule: string;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+}
+
+export interface QueueStatus {
+  name: string;
+  label: string;
+  health: QueueHealth;
+  reasons: string[];
+  counts: { waiting: number; active: number; delayed: number; failed: number };
+  oldestWaitingAgeSec: number | null;
+  lastCompleted: { at: string; job: string; durationMs: number | null } | null;
+  lastFailed: { at: string; job: string; reason: string } | null;
+  schedulers: QueueSchedulerStatus[];
+}
+
+export interface BillingRunStatus {
+  job: string;
+  businessDate: string;
+  status: string;
+  trigger: string;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+/** Status antrean latar (GET /system/queues; hanya baca). */
+export interface QueueStatusReport {
+  available: boolean;
+  error: string | null;
+  checkedAt: string;
+  prefix: string;
+  queues: QueueStatus[];
+  billingRuns: BillingRunStatus[];
+}
+
 // ---------------------------------------------------------------------------
 // MikroTik: router, aksi jaringan, rekonsiliasi
 // ---------------------------------------------------------------------------

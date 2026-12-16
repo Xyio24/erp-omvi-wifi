@@ -30,7 +30,7 @@ export async function startOutboxRunner(opts: OutboxRunnerOptions): Promise<Outb
   await queue.upsertJobScheduler(
     OUTBOX_SCHEDULER_ID,
     { every: opts.tickMs },
-    { name: "tick", opts: { removeOnComplete: true, removeOnFail: 50 } },
+    { name: "tick", opts: { removeOnComplete: { count: 3 }, removeOnFail: 50 } },
   );
   const worker = new Worker(name, async () => opts.tick(), { connection: opts.connection, prefix: opts.prefix, concurrency: 1 });
   worker.on("failed", (_job, err) => opts.onError?.(err));

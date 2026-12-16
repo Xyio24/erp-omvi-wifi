@@ -1,14 +1,14 @@
 import { sql } from "@omvi/db";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { auth } from "./auth";
 import { db } from "./db";
-import { env, webOrigins } from "./env";
+import { webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
+import { requestId } from "./middleware/request-id";
 import { acsRoutes } from "./routes/acs";
 import { alarmRoutes } from "./routes/alarms";
 import { attachmentRoutes } from "./routes/attachments";
@@ -52,9 +52,10 @@ import type { AppEnv, AuthedEnv } from "./types";
 registerWorkOrderValidationHooks();
 
 const base = new Hono<AppEnv>();
-if (env.NODE_ENV === "development") base.use("*", logger());
 
 base
+  // Pertama: ID permintaan + log akses (menangkap juga respons error & penolakan CORS)
+  .use("*", requestId)
   .use("*", secureHeaders())
   .use(
     "/api/*",
@@ -63,6 +64,7 @@ base
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+      exposeHeaders: ["X-Request-Id"],
       maxAge: 600,
     }),
   )

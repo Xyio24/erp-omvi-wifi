@@ -42,7 +42,7 @@ export async function startHotspotActionRunner(opts: HotspotActionRunnerOptions)
   await queue.upsertJobScheduler(
     HOTSPOT_USAGE_SCHEDULER_ID,
     { every: opts.tickEveryMs ?? HOTSPOT_TICK_EVERY_MS },
-    { name: HOTSPOT_USAGE_TICK_JOB, opts: { removeOnComplete: true, removeOnFail: 20 } },
+    { name: HOTSPOT_USAGE_TICK_JOB, opts: { removeOnComplete: { count: 3 }, removeOnFail: 20 } },
   );
   const worker = new Worker(
     name,

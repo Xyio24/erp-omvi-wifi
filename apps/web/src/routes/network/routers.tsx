@@ -257,7 +257,7 @@ function RouterRow({ router, isDefault, canManage, onEdit }: { router: RouterDev
   return (
     <li className="space-y-2 px-5 py-4">
       <div className="flex flex-wrap items-start gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[12rem] flex-1">
           <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
             {router.name}
             <Badge tone="blue">{ROUTER_ROLE_LABELS[router.role]}</Badge>

@@ -839,7 +839,7 @@ function SalesTab({ canManage }: { canManage: boolean }) {
           <ul className="divide-y divide-slate-100">
             {sales.data.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[12rem] flex-1">
                   <div className="font-medium text-slate-800">
                     {s.voucherCount} voucher · {formatRupiah(s.total)}
                     {s.voidedAt && <Badge tone="red" className="ml-2">Dibatalkan</Badge>}

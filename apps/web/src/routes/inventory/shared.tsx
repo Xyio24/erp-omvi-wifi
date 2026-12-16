@@ -116,7 +116,7 @@ export function StaffSelect({
   const staff = useQuery(staffQuery);
   const list = (staff.data ?? []).filter((s) => s.active !== false && (!roles || s.roles.some((r) => roles.includes(r)) || s.id === value));
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select id={id} aria-label={id ? undefined : placeholder} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
       {list.map((s) => (
         <option key={s.id} value={s.id}>

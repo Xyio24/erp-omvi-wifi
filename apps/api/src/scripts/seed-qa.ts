@@ -325,6 +325,7 @@ async function main() {
     await must("komentar2", await o(`/api/tickets/${ticketIds[0]}/comments`, { method: "POST", body: { body: "Mohon tunggu teknisi kami.", visibility: "customer" } }));
   }
 
+  let voucherBatchId: string | undefined;
   // --- router MikroTik (dry-run, 192.0.2.x, tanpa kredensial) & voucher hotspot
   const [router] = await db.insert(networkDevices).values({ name: "Router QA Contoh", host: "192.0.2.1", username: "qa", active: true, liveMode: false }).returning();
   await db.insert(networkDevices).values({ name: "Router QA Cadangan", host: "192.0.2.2", username: "qa", role: "core", active: false });
@@ -335,6 +336,7 @@ async function main() {
     // Voucher "generated" belum bisa dijual tanpa terbukti ada di router: tandai tersinkron untuk contoh data
     const batchId = batch?.batch?.id;
     if (batchId) {
+      voucherBatchId = batchId;
       await db.execute(sql`update vouchers set status = 'synced', synced_at = now() where batch_id = ${batchId} and seq <= 8`);
       await db.execute(sql`update vouchers set status = 'sold', sold_at = now() where batch_id = ${batchId} and seq <= 2`);
     }
@@ -397,7 +399,7 @@ async function main() {
   void tickets;
 
   const out = args.out ?? "qa-credentials.json";
-  writeFileSync(out, JSON.stringify({ database: dbName, credentials, subscriptions: subs, workOrders: woIds, tickets: ticketIds, leads: leadIds, conversations: convs.map((c) => c.id) }, null, 2));
+  writeFileSync(out, JSON.stringify({ database: dbName, credentials, subscriptions: subs, workOrders: woIds, tickets: ticketIds, leads: leadIds, conversations: convs.map((c) => c.id), voucherBatchId }, null, 2));
   log(`selesai. Kredensial & ID contoh ditulis ke ${out} (jangan di-commit)`);
 }
 

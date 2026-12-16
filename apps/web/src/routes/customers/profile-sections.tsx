@@ -459,7 +459,7 @@ function IsolationEventList({ rows, usernames }: { rows: IsolationEventRow[]; us
       {rows.map((e) => (
         <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-sm">
           <Badge tone={e.action === "isolate" ? "red" : "green"}>{e.action === "isolate" ? "Isolir" : "Buka isolir"}</Badge>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-[12rem] flex-1">
             <p className="text-slate-800">
               {ISOLATION_REASON[e.reason] ?? e.reason}
               {e.actorName && <span className="text-slate-500"> · oleh {e.actorName}</span>}

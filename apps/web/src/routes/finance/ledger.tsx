@@ -416,7 +416,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
         </Select>
         <div className="relative min-w-48 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-          <Input className="pl-8" placeholder="Cari keterangan, pelanggan, pegawai…" value={qInput} onChange={(e) => setQInput(e.target.value)} />
+          <Input className="pl-8" aria-label="Cari transaksi" placeholder="Cari keterangan, pelanggan, pegawai…" value={qInput} onChange={(e) => setQInput(e.target.value)} />
         </div>
         <Checkbox label="Perlu dicek" checked={filters.needsReview === "1"} onChange={(e) => set({ needsReview: e.target.checked ? "1" : undefined })} />
         {canEnter && (

@@ -10,7 +10,7 @@ import { useEffect } from "react";
 import { Button, ErrorBlock, LoadingBlock } from "../../components/ui";
 import { printSheetQuery, type PrintSheet, type VoucherCard } from "../../lib/hotspot";
 import { paginateCards, printCss } from "./print-layout";
-import { type HotspotPrintSearch } from "./print-search";
+import { hasPrintTarget, type HotspotPrintSearch } from "./print-search";
 import { QrCode } from "./qr";
 
 function Card({ card, sheet }: { card: VoucherCard; sheet: PrintSheet }) {
@@ -44,7 +44,9 @@ function Card({ card, sheet }: { card: VoucherCard; sheet: PrintSheet }) {
 }
 
 export function HotspotPrintPage({ search, onBack }: { search: HotspotPrintSearch; onBack: () => void }) {
-  const sheet = useQuery(printSheetQuery(search));
+  // Tanpa batch atau daftar voucher, server menolak (400): tampilkan petunjuk, jangan kirim permintaan
+  const hasTarget = hasPrintTarget(search);
+  const sheet = useQuery({ ...printSheetQuery(search), enabled: hasTarget });
 
   useEffect(() => {
     document.title = "Cetak voucher hotspot";
@@ -57,6 +59,14 @@ export function HotspotPrintPage({ search, onBack }: { search: HotspotPrintSearc
     return () => window.clearTimeout(t);
   }, [search.print, sheet.data]);
 
+  if (!hasTarget) {
+    return (
+      <div className="mx-auto max-w-lg space-y-3 p-6">
+        <p className="rounded border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">Pilih batch voucher dari halaman Voucher Hotspot, lalu tekan Cetak untuk membuka lembar kartu.</p>
+        <Button variant="outline" onClick={onBack}>Kembali</Button>
+      </div>
+    );
+  }
   if (sheet.isPending) return <div className="p-6"><LoadingBlock /></div>;
   if (sheet.isError) {
     return (

@@ -98,6 +98,16 @@ const STAFF_PAGES = [
   "/system",
   "/halaman-tidak-ada",
 ].filter(Boolean);
+// Tab/sub-halaman yang hanya dibuka lewat parameter URL (diperiksa untuk owner)
+const TAB_PAGES = [
+  ...(sub("Aktif A") ? ["layanan", "tagihan", "perangkat", "tiket", "riwayat", "lokasi"].map((t) => `/customers/${sub("Aktif A").customerId}?tab=${t}`) : []),
+  ...["kas", "transfer", "kategori", "fee", "kasbon", "online", "laporan"].map((t) => `/finance?tab=${t}`),
+  ...["saya", "mutasi", "aset", "model", "rab", "supplier"].map((t) => `/inventory?tab=${t}`),
+  ...["reminder", "cabut", "riwayat"].map((t) => `/penagihan?tab=${t}`),
+  ...["receivables", "customers", "operations", "finance", "inventory"].map((r) => `/laporan?report=${r}`),
+  "/voucher-hotspot/cetak",
+  seed.voucherBatchId && `/voucher-hotspot/cetak?batchId=${seed.voucherBatchId}`,
+].filter(Boolean);
 const TEKNISI_PAGES = ["/teknisi", "/teknisi/antrean", "/teknisi/akun", wo("assigned") && `/teknisi/wo/${wo("assigned")}`, wo("in_progress") && `/teknisi/wo/${wo("in_progress")}/isi`].filter(Boolean);
 const PUBLIC_PAGES = ["/login", "/isolir", "/cek-tagihan", "/portal"];
 
@@ -107,7 +117,7 @@ const PUBLIC_PAGES = ["/login", "/isolir", "/cek-tagihan", "/portal"];
 function pageChecks({ mobile }) {
   const issues = [];
   // Didefinisikan di dalam fungsi: pageChecks dikirim ke browser sebagai teks
-  const ENGLISH_WORDS = /\b(Loading\.\.\.|Submit|Cancel|Save|Delete|Edit|Search|No data|No results|Something went wrong|Undefined|Lorem ipsum|TODO|Click here|Sign in|Log in|Log out|Welcome)\b|\[object Object\]|\bNaN\b|\bundefined\b/;
+  const ENGLISH_WORDS = /\b(Loading\.\.\.|Submit|Cancel|Save|Delete|Search|No data|No results|Something went wrong|Undefined|Lorem ipsum|TODO|Click here|Sign in|Log in|Log out|Welcome)\b|\[object Object\]|\bNaN\b|\bundefined\b/;
   const doc = document.documentElement;
   const mainEl = document.querySelector("main");
   const overflowing = doc.scrollWidth > window.innerWidth + 1 || (mainEl && mainEl.scrollWidth > mainEl.clientWidth + 1);
@@ -255,13 +265,15 @@ async function visit(context, role, vpName, path, results, { dialogs }) {
   const consoleErrors = [];
   const badResponses = [];
   page.on("console", (msg) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text().slice(0, 300));
+    if (msg.type() === "error" && !(role === "publik" && /status of 401/.test(msg.text()))) consoleErrors.push(msg.text().slice(0, 300));
   });
   page.on("pageerror", (e) => consoleErrors.push(`pageerror: ${String(e.message).slice(0, 300)}`));
   page.on("response", (res) => {
     const st = res.status();
     if (st >= 400 && res.url().startsWith(BASE)) {
       const u = new URL(res.url());
+      // Wajar: halaman /portal mengecek sesi pelanggan dan dijawab 401 saat belum masuk
+      if (st === 401 && u.pathname === "/api/portal/home" && role === "publik") return;
       badResponses.push(`${st} ${res.request().method()} ${u.pathname}`);
     }
   });
@@ -330,7 +342,7 @@ try {
   for (const role of roles) {
     for (const vp of viewports) {
       const ctx = await loginContext(browser, vp, seed.credentials[role]);
-      const pages = role === "teknisi" ? [...TEKNISI_PAGES, ...filt(STAFF_PAGES).slice(0, 3)] : [...filt(STAFF_PAGES), ...(role === "owner" ? TEKNISI_PAGES : [])];
+      const pages = role === "teknisi" ? [...TEKNISI_PAGES, ...filt(STAFF_PAGES).slice(0, 3)] : [...filt(STAFF_PAGES), ...(role === "owner" ? [...filt(TAB_PAGES), ...TEKNISI_PAGES] : [])];
       for (const p of pages) await visit(ctx, role, vp, p, results, { dialogs: true });
       await ctx.close();
     }

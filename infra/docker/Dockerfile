@@ -56,8 +56,11 @@ RUN pnpm --filter "./apps/*" --filter "!@omvi/web" run build \
 FROM deps AS build-web
 ARG VITE_MAP_CENTER=""
 ARG VITE_MAP_STYLE_URL=""
+# ID build di kaki menu ("Versi <id>"); konteks build tanpa .git, jadi diisi infra/prod.sh dari hash commit
+ARG OMVI_BUILD_ID=""
 ENV VITE_MAP_CENTER=${VITE_MAP_CENTER} \
-    VITE_MAP_STYLE_URL=${VITE_MAP_STYLE_URL}
+    VITE_MAP_STYLE_URL=${VITE_MAP_STYLE_URL} \
+    OMVI_BUILD_ID=${OMVI_BUILD_ID}
 COPY . .
 RUN pnpm --filter @omvi/web build
 

@@ -112,7 +112,7 @@ const MODULE_CORRECTION_HINT: Record<(typeof MODULE_MANAGED_REF_TYPES)[number], 
   staff_advance: "Baris ini berasal dari kasbon pegawai. Koreksi lewat Batalkan kasbon di tab Kasbon.",
   advance_repayment: "Baris ini berasal dari pengembalian kasbon. Koreksi lewat Batalkan pengembalian di tab Kasbon.",
   hotspot_sale: "Baris ini berasal dari penjualan voucher hotspot. Koreksi lewat Batalkan penjualan di menu Voucher Hotspot.",
-  gateway_charge: "Baris ini dicatat otomatis dari pembayaran online. Pembatalan pembayaran di Kasir tidak membalik baris biaya ini; koreksi lewat pengeluaran atau pemasukan manual.",
+  gateway_charge: "Baris ini dicatat otomatis dari pembayaran online. Pembatalan pembayaran di Kasir otomatis membalik baris ini dan memindahkan tagihan online ke tinjauan; pengembalian dana ke pelanggan dilakukan manual di provider.",
 };
 
 export function isModuleManagedRefType(refType: string | null | undefined): refType is (typeof MODULE_MANAGED_REF_TYPES)[number] {

@@ -149,6 +149,13 @@ describe("kunci baris buku kas", () => {
     expect(cashTransactionLock({ ...base, refType: "payment" }).reason).toMatch(/Kasir/);
   });
 
+  it("petunjuk baris gateway_charge sesuai perilaku: pembatalan Kasir membalik otomatis, bukan koreksi manual", () => {
+    const lock = cashTransactionLock({ ...base, refType: "gateway_charge" });
+    expect(lock.canReverse).toBe(false);
+    expect(lock.reason).toMatch(/otomatis membalik/);
+    expect(lock.reason).not.toMatch(/tidak membalik|pengeluaran atau pemasukan manual/);
+  });
+
   it("transfer & setoran kasir boleh dibalik, tapi klasifikasinya tetap", () => {
     expect(cashTransactionLock({ ...base, transferGroupId: "g" })).toMatchObject({ canReverse: true, canEditClassification: false });
     expect(cashTransactionLock({ ...base, refType: "cashier_deposit" })).toMatchObject({ canReverse: true, canEditClassification: false });

@@ -6,7 +6,7 @@
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
-import { extname, join, resolve } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -48,8 +48,16 @@ export function createDistServer({ root, api, apiOrigin, port, noStoreAssets = f
       return;
     }
     const dir = resolve(root());
-    let file = join(dir, decodeURIComponent(url.pathname));
-    if (!file.startsWith(dir)) {
+    let decoded;
+    try {
+      decoded = decodeURIComponent(url.pathname);
+    } catch {
+      res.writeHead(400);
+      return res.end();
+    }
+    let file = join(dir, decoded);
+    // Harus tepat folder dist atau di dalamnya (awalan string saja meloloskan folder bersaudara seperti dist-baru)
+    if (file !== dir && !file.startsWith(dir + sep)) {
       res.writeHead(403);
       return res.end();
     }

@@ -1,6 +1,6 @@
 /** callJson: tidak mengikuti pengalihan (header Authorization membawa kunci server). Fetch palsu, tanpa jaringan. */
 import { describe, expect, it } from "vitest";
-import { callJson } from "../src/http";
+import { callJson, providerMessage } from "../src/http";
 import type { FetchLike } from "../src";
 
 describe("callJson", () => {
@@ -23,5 +23,14 @@ describe("callJson", () => {
     await expect(callJson(fake, "https://api.invalid/x", { method: "GET", headers: {} }, ["TESTKEY"])).rejects.toMatchObject({
       message: "Tidak dapat menghubungi provider",
     });
+  });
+});
+
+describe("providerMessage", () => {
+  it("memakai titik dua (bukan tanda pisah panjang), menyensor rahasia, dan memotong 200 karakter", () => {
+    expect(providerMessage({ message: "Saldo tidak cukup" }, [])).toBe(": Saldo tidak cukup");
+    expect(providerMessage({ message: "kunci TESTKEY salah" }, ["TESTKEY"])).toBe(": kunci *** salah");
+    expect(providerMessage({ message: "x".repeat(300) }, [])).toBe(`: ${"x".repeat(200)}`);
+    expect(providerMessage({}, [])).toBe("");
   });
 });

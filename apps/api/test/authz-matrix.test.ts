@@ -110,6 +110,8 @@ describe("matriks otorisasi: kelengkapan tabel", () => {
         "GET /api/auth/*",
         "POST /api/auth/*",
         "GET /api/health",
+        "GET /api/public/brand",
+        "GET /api/public/company/logo",
         "GET /api/public/isolir",
         "POST /api/public/cek-tagihan",
         "POST /api/webhooks/payments/:provider",

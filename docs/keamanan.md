@@ -59,7 +59,9 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 | Butir | Status | Bukti / catatan |
 |---|---|---|
 | Semua route x semua peran dalam satu tabel deklaratif | OK | `authz-matrix.test.ts`: 337 route; tanpa login 401, tanpa role 403, peran di luar tabel 403; entri usang atau route baru tanpa entri gagal |
-| Daftar route terbuka (tanpa sesi) eksplisit | OK | Hanya `public`, `webhooks`, `portal` (OTP), `auth`; sisanya wajib sesi |
+| Daftar route terbuka (tanpa sesi) eksplisit | OK | Hanya `public`, `webhooks`, `portal` (OTP), `auth`; sisanya wajib sesi. `public` = isolir, cek tagihan, dan merek (`GET /api/public/brand`, `GET /api/public/company/logo`: hanya nama perusahaan dan logo, cache publik 5 menit, batas laju per IP) |
+| "Bayar online" di listener isolir | OK | Alamat TCP asli dari rentang PPPoE (`PUBLIC_ISOLIR_TRUSTED_NETS`, via `resolveIsolirCaller`) membuat API mengembalikan `onlinePayUrl: null`; header klien tidak pernah dibaca |
+| Penanda LIVE (`GET /api/system/device-modes`) | OK | Hanya owner, super admin, admin, NOC; hanya nama perangkat dan mode efektif, tanpa host atau kredensial |
 | Akun tanpa role | DIPERBAIKI | F-01: kini 403 di semua route kecuali `ROLELESS_ALLOWED`: `GET /api/me` dan `GET /api/map/features` (keputusan owner: peta tanpa identitas pelanggan, tetap berlaku) |
 | Pagar menu sebelum validasi body (WO, Tiket) | DIPERBAIKI | F-02 |
 | Route `:id` memakai `uuidParam`; objek yang tidak ada = 404 | OK | Divalidasi di tiap route; portal selalu di-scope ke pelanggan sesi |

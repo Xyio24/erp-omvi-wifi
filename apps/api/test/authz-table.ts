@@ -275,6 +275,7 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/staff": ANY_STAFF,
 
   // /api/system
+  "GET /api/system/device-modes": ADMIN_NOC,
   "GET /api/system/queues": ADMIN_NOC,
   "GET /api/system/status": ADMIN_NOC,
 
@@ -567,6 +568,8 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/auth/*": AUTH,
   "POST /api/auth/*": AUTH,
   "GET /api/health": PUBLIC,
+  "GET /api/public/brand": PUBLIC,
+  "GET /api/public/company/logo": PUBLIC,
   "GET /api/public/isolir": PUBLIC,
   "POST /api/public/cek-tagihan": PUBLIC,
   "POST /api/webhooks/payments/:provider": WEBHOOK,

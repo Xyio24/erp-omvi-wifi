@@ -1,5 +1,5 @@
 /** Pengaturan "noc" dari tabel settings (diubah lewat menu Pengaturan di web). */
-import { DEFAULT_NOC_SETTINGS, NOC_SETTING_LIMITS, type NocSettings } from "@omvi/core";
+import { DEFAULT_NOC_SETTINGS, LIVE_CHART_LIMITS, NOC_SETTING_LIMITS, type NocSettings } from "@omvi/core";
 import { eq, type Db } from "@omvi/db";
 import { settings as settingsTable } from "@omvi/db/schema";
 import { getZteSnmpProfile, parseSnmpProfileOverrides, type ZteSnmpProfile, type ZteSnmpProfileOverrides } from "@omvi/zte";
@@ -15,6 +15,15 @@ export const NocSettingSchema = z.object({
   trafficIntervalSec: int("trafficIntervalSec"),
   snmpTimeoutMs: int("snmpTimeoutMs"),
   maxConcurrentDevices: int("maxConcurrentDevices"),
+  /** Dipakai API (batas grafik live); poller hanya meneruskannya. */
+  liveCharts: z
+    .object({
+      perUser: z.number().int().min(LIVE_CHART_LIMITS.perUser[0]).max(LIVE_CHART_LIMITS.perUser[1]),
+      total: z.number().int().min(LIVE_CHART_LIMITS.total[0]).max(LIVE_CHART_LIMITS.total[1]),
+      durationMinutes: z.number().int().min(LIVE_CHART_LIMITS.durationMinutes[0]).max(LIVE_CHART_LIMITS.durationMinutes[1]),
+    })
+    // Nilai rusak tidak boleh mematikan poller: bawaan dipakai
+    .catch({ ...DEFAULT_NOC_SETTINGS.liveCharts }),
 });
 
 export interface LoadedNocSettings {

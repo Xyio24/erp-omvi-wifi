@@ -19,6 +19,7 @@ import {
   createValkeyLiveBus,
   liveStreamLimiter,
   liveTrafficConfig,
+  resolveLiveTrafficConfig,
   setLiveSourceFactory,
   StreamLimiter,
   type LiveBus,
@@ -228,6 +229,77 @@ describe("ONU bermasalah", () => {
     ]);
     const d = await j(noc(`/api/noc/subscriptions/${id}/optical`));
     expect(d.baselineOnuRxDbm).toBe(-18);
+  });
+
+  it("redaman hasil migrasi (source migration) TIDAK pernah jadi baseline (#102): endpoint, ONU bermasalah", async () => {
+    const onlyMigration = await makeSub();
+    await db.insert(powerReadings).values({ nodeType: "subscription", nodeId: onlyMigration, kind: "onu_rx", valueDbm: -17, source: "migration", measuredAt: ago(30 * DAY) });
+    await db.insert(onuOptical).values({ time: ago(5 * 60_000), subscriptionId: onlyMigration, onuRxDbm: -26 });
+    expect((await j(noc(`/api/noc/subscriptions/${onlyMigration}/optical`))).baselineOnuRxDbm).toBeNull();
+    const list = await findProblemOnus({ limit: 500 });
+    // -26 dBm melewati ambang peringatan, tetapi turun 9 dB dari redaman sheet TIDAK dihitung sebagai baseline_drop
+    expect(list.items.find((i) => i.subscriptionId === onlyMigration)).toMatchObject({ reasons: ["rx_warning"], baselineRxDbm: null, dropDb: null });
+
+    // Ada install yang lebih baru dari migrasi: install yang dipakai, walau migrasinya jauh lebih tua
+    const both = await makeSub();
+    await db.insert(powerReadings).values([
+      { nodeType: "subscription", nodeId: both, kind: "onu_rx", valueDbm: -17, source: "migration", measuredAt: ago(30 * DAY) },
+      { nodeType: "subscription", nodeId: both, kind: "onu_rx", valueDbm: -21, source: "install", measuredAt: ago(DAY) },
+    ]);
+    expect((await j(noc(`/api/noc/subscriptions/${both}/optical`))).baselineOnuRxDbm).toBe(-21);
+  });
+});
+
+describe("batas grafik live dari pengaturan noc.liveCharts (#103)", () => {
+  const url = (id: string) => `/api/noc/subscriptions/${id}/traffic/live`;
+  const base = { enabled: false, onuStateIntervalSec: 60, opticalIntervalSec: 300, trafficIntervalSec: 300, snmpTimeoutMs: 3000, maxConcurrentDevices: 2 };
+  const put = (c: Client, body: unknown) => c("/api/settings/noc", { method: "PUT", body: body as never });
+
+  it("bawaan 3 per pengguna, 30 total, 5 menit; pengaturan lama tanpa liveCharts tetap terbaca", async () => {
+    await setNoc(false); // tanpa kolom liveCharts (seperti data sebelum update)
+    const cfg = await resolveLiveTrafficConfig();
+    expect(cfg).toMatchObject({ maxPerUser: 3, maxTotal: 30, maxDurationMs: 5 * 60_000 });
+  });
+
+  it("owner mengubah batas: berlaku untuk grafik berikutnya tanpa restart; admin ditolak; di luar rentang 400", async () => {
+    const id = await makeSub();
+    setLiveSourceFactory(() => fakeSource([]).source);
+    expect((await put(admin, { ...base, liveCharts: { perUser: 1, total: 30, durationMinutes: 5 } })).status).toBe(403);
+    for (const bad of [{ perUser: 0, total: 30, durationMinutes: 5 }, { perUser: 11, total: 30, durationMinutes: 5 }, { perUser: 3, total: 4, durationMinutes: 5 }, { perUser: 3, total: 101, durationMinutes: 5 }, { perUser: 3, total: 30, durationMinutes: 0 }, { perUser: 3, total: 30, durationMinutes: 31 }, { perUser: 1.5, total: 30, durationMinutes: 5 }]) {
+      expect((await put(owner, { ...base, liveCharts: bad })).status, JSON.stringify(bad)).toBe(400);
+    }
+    const ok = await put(owner, { ...base, liveCharts: { perUser: 1, total: 30, durationMinutes: 2 } });
+    expect(ok.status).toBe(200);
+    expect((await j(ok)).liveCharts).toEqual({ perUser: 1, total: 30, durationMinutes: 2 });
+    expect(await resolveLiveTrafficConfig()).toMatchObject({ maxPerUser: 1, maxTotal: 30, maxDurationMs: 2 * 60_000 });
+
+    // Satu grafik per pengguna: yang kedua ditolak 429 dengan angka dari pengaturan; "ready" membawa durasi 2 menit
+    const cookie = await sessionCookie("nch-noc@test.local");
+    const open = (signal: AbortSignal) => app.request(url(id), { headers: { cookie, origin: ORIGIN }, signal });
+    const c1 = new AbortController();
+    const r1 = await open(c1.signal);
+    expect(r1.status).toBe(200);
+    const reader = r1.body!.getReader();
+    const first = new TextDecoder().decode((await reader.read()).value);
+    expect(first).toContain("event: ready");
+    expect(first).toContain(`"maxDurationMs":${2 * 60_000}`);
+    const denied = await open(new AbortController().signal);
+    expect(denied.status).toBe(429);
+    expect(((await denied.json()) as any).error).toMatch(/Maksimal 1 grafik live/);
+    c1.abort();
+    await reader.cancel().catch(() => {});
+    await expectEventually(() => liveStreamLimiter.total === 0);
+
+    // Naikkan ke 2: berlaku langsung
+    expect((await put(owner, { ...base, liveCharts: { perUser: 2, total: 30, durationMinutes: 2 } })).status).toBe(200);
+    expect(await resolveLiveTrafficConfig()).toMatchObject({ maxPerUser: 2 });
+    await setNoc(false);
+  });
+
+  it("total server dari pengaturan; nilai rusak di database kembali ke bawaan", async () => {
+    await db.insert(settings).values({ key: "noc", value: { ...base, liveCharts: { perUser: 99, total: 1, durationMinutes: -1 } } }).onConflictDoUpdate({ target: settings.key, set: { value: { ...base, liveCharts: { perUser: 99, total: 1, durationMinutes: -1 } } } });
+    expect(await resolveLiveTrafficConfig()).toMatchObject({ maxPerUser: 3, maxTotal: 30, maxDurationMs: 5 * 60_000 });
+    await setNoc(false);
   });
 });
 

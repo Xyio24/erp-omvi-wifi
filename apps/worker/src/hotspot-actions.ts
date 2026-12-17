@@ -59,7 +59,12 @@ import {
 import { z } from "zod";
 
 const JobSchema = z.object({ runId: z.uuid() });
-const MikrotikSettingSchema = z.object({ dryRun: z.boolean(), defaultRouterId: z.uuid().nullable().default(null) });
+const MikrotikSettingSchema = z.object({
+  dryRun: z.boolean(),
+  defaultRouterId: z.uuid().nullable().default(null),
+  // Hanya agar tipenya sama dengan MikrotikSettings; voucher hotspot punya batas tulis sendiri (maxWrites 600)
+  writeRateLimitPerMinute: z.number().int().catch(DEFAULT_MIKROTIK_SETTINGS.writeRateLimitPerMinute),
+});
 
 const MAX_COMMANDS = 200;
 const MAX_ERROR = 1_500;

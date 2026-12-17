@@ -17,8 +17,9 @@ import { OLT_ACTION_LABELS, isOltReadAction, type OltAction } from "@omvi/core";
 import { and, eq, lt, or, type Db } from "@omvi/db";
 import { auditLogs, oltActionRuns, pppoeRotations } from "@omvi/db/schema";
 
-export const OLT_SWEEP_QUEUED_AFTER_MS = 30 * 60_000;
-export const OLT_SWEEP_RUNNING_AFTER_MS = 10 * 60_000;
+/** Keputusan owner #127: antre lebih dari 15 menit atau berjalan tanpa hasil lebih dari 5 menit dianggap macet. */
+export const OLT_SWEEP_QUEUED_AFTER_MS = 15 * 60_000;
+export const OLT_SWEEP_RUNNING_AFTER_MS = 5 * 60_000;
 /** Batas total klaim (percobaan BullMQ + percobaan ulang penyapu) untuk aksi baca. */
 export const OLT_SWEEP_MAX_READ_ATTEMPTS = 6;
 export const OLT_SWEEP_INTERVAL_MS = 60_000;

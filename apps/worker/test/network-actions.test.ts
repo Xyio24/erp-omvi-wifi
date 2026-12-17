@@ -17,7 +17,7 @@ const box = createSecretBox(KEY);
 let sim: RouterOsSimulator;
 const created = { subs: [] as string[], customers: [] as string[], routers: [] as string[], packages: [] as string[] };
 
-async function setMikrotik(value: { dryRun: boolean; defaultRouterId?: string | null }) {
+async function setMikrotik(value: { dryRun: boolean; defaultRouterId?: string | null; writeRateLimitPerMinute?: unknown }) {
   await db
     .insert(settings)
     .values({ key: "mikrotik", value: { defaultRouterId: null, ...value } })
@@ -377,6 +377,40 @@ describe("router tidak terjangkau", () => {
     expect(outcome.detail).toContain("Batas 1 perintah tulis");
     expect(sim.secret(sub.pppoeUsername)?.profile).toBe("ISOLIR");
     expect(router.id).toBeTruthy();
+  });
+
+  it("batas tulis dibaca dari pengaturan mikrotik.writeRateLimitPerMinute dan berubah tanpa restart worker (#56)", async () => {
+    await addRouter();
+    await setMikrotik({ dryRun: false, writeRateLimitPerMinute: 10 });
+    const p = processor(); // satu instance = satu pembatas laju per router, dipakai terus
+    const isolate = async () => {
+      const { sub, customer } = await addSub({ status: "isolated" });
+      sim.addSecret({ name: sub.pppoeUsername, password: "x-uji", profile: "PAKET-10M", comment: `omvi:${customer.code}` });
+      sim.connectSession(sub.pppoeUsername);
+      return p.process(job(sub.id, "isolate"), { attempt: 1, maxAttempts: 3 });
+    };
+    // 5 job x 2 perintah tulis (set profil + putus sesi) = tepat 10 per menit
+    for (let i = 0; i < 5; i++) expect(await isolate()).toMatchObject({ result: "ok" });
+    const blocked = await isolate();
+    expect(blocked).toMatchObject({ result: "failed", retry: true });
+    expect(blocked.detail).toContain("Batas 10 perintah tulis");
+
+    // Owner menaikkan batas di Pengaturan: berlaku di job berikutnya pada worker yang sama
+    await setMikrotik({ dryRun: false, writeRateLimitPerMinute: 30 });
+    expect(await isolate()).toMatchObject({ result: "ok" });
+  });
+
+  it("nilai batas tulis tidak valid di database -> bawaan 60 per menit, dry-run tetap dihormati", async () => {
+    await addRouter();
+    await setMikrotik({ dryRun: false, writeRateLimitPerMinute: 5 });
+    const p = processor();
+    const { sub, customer } = await addSub({ status: "isolated" });
+    sim.addSecret({ name: sub.pppoeUsername, password: "x-uji", profile: "PAKET-10M", comment: `omvi:${customer.code}` });
+    expect(await p.process(job(sub.id, "isolate"))).toMatchObject({ result: "ok" });
+    // pengaturan lama tanpa kolom batas tulis (sebelum update) tetap terbaca
+    await db.insert(settings).values({ key: "mikrotik", value: { dryRun: true, defaultRouterId: null } }).onConflictDoUpdate({ target: settings.key, set: { value: { dryRun: true, defaultRouterId: null } } });
+    const dry = await addSub({ status: "isolated" });
+    expect(await p.process(job(dry.sub.id, "isolate"))).toMatchObject({ result: "dry_run" });
   });
 
   it("tanpa router PPPoE aktif atau tanpa kunci enkripsi -> gagal jelas, tanpa koneksi", async () => {

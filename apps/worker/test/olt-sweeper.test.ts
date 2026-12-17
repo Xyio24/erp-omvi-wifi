@@ -8,7 +8,7 @@ import type { OltAction } from "@omvi/core";
 import { createDb, eq, inArray } from "@omvi/db";
 import { auditLogs, customers, oltActionRuns, olts, packages, ponPorts, pppoeRotations, subscriptions } from "@omvi/db/schema";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { createOltSweeper, describeSweep, OLT_SWEEP_MAX_READ_ATTEMPTS, startOltSweeper } from "../src/olt-sweeper";
+import { createOltSweeper, describeSweep, OLT_SWEEP_MAX_READ_ATTEMPTS, OLT_SWEEP_QUEUED_AFTER_MS, OLT_SWEEP_RUNNING_AFTER_MS, startOltSweeper } from "../src/olt-sweeper";
 
 const { db, pool } = createDb({ max: 3, applicationName: "omvi-worker-olt-sweeper-test" });
 const created = { runs: [] as string[], subs: [] as string[], customers: [] as string[], packages: [] as string[], olts: [] as string[], pons: [] as string[] };
@@ -122,10 +122,27 @@ describe("penyapu aksi OLT: aksi tulis", () => {
     expect(row.error).toMatch(/Tidak ada perintah yang dikirim/);
   });
 
+  it("batas bawaan keputusan owner #127: running > 5 menit dan queued > 15 menit digagalkan (jam disuntik, tanpa menunggu)", async () => {
+    expect(OLT_SWEEP_RUNNING_AFTER_MS).toBe(5 * MIN);
+    expect(OLT_SWEEP_QUEUED_AFTER_MS).toBe(15 * MIN);
+    const { olt } = await addOlt();
+    const running6 = await addRun(olt.id, "onu_reboot", "running", 6 * MIN);
+    const running4 = await addRun(olt.id, "onu_reboot", "running", 4 * MIN);
+    const queued16 = await addRun(olt.id, "onu_wifi", "queued", 16 * MIN);
+    const queued14 = await addRun(olt.id, "onu_wifi", "queued", 14 * MIN);
+    // jam penyapu = NOW supaya umur baris dihitung dari NOW (addRun memakai NOW)
+    const report = await createOltSweeper({ db, now: () => NOW }).sweep();
+    expect(report.failedWrites.sort()).toEqual([running6.id, queued16.id].sort());
+    expect((await reload(running6.id)).status).toBe("failed");
+    expect((await reload(queued16.id)).status).toBe("failed");
+    expect((await reload(running4.id)).status).toBe("running");
+    expect((await reload(queued14.id)).status).toBe("queued");
+  });
+
   it("baris yang masih baru, yang sudah selesai, dan batas umur tidak disentuh", async () => {
     const { olt } = await addOlt();
-    const freshRunning = await addRun(olt.id, "onu_reboot", "running", 2 * MIN);
-    const freshQueued = await addRun(olt.id, "onu_wifi", "queued", 10 * MIN);
+    const freshRunning = await addRun(olt.id, "onu_reboot", "running", 4 * MIN);
+    const freshQueued = await addRun(olt.id, "onu_wifi", "queued", 14 * MIN);
     const done = await addRun(olt.id, "onu_reboot", "ok", 5 * 60 * MIN);
     const failedAlready = await addRun(olt.id, "onu_reboot", "failed", 5 * 60 * MIN, { error: "galat lama" });
     const report = await sweeper().sweep();

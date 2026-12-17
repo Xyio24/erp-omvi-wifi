@@ -8,17 +8,17 @@
  * Pembatas: durasi maksimum, jumlah aliran bersamaan per pengguna & total.
  */
 import {
+  DEFAULT_NOC_SETTINGS,
   LIVE_TRAFFIC_INTERVAL_MS,
-  LIVE_TRAFFIC_MAX_DURATION_MS,
-  LIVE_TRAFFIC_MAX_STREAMS_PER_USER,
-  LIVE_TRAFFIC_MAX_STREAMS_TOTAL,
   nocKeys,
+  type LiveChartSettings,
   parseLiveTrafficSample,
   type LiveTrafficSample,
 } from "@omvi/core";
 import { sql } from "@omvi/db";
 import { db } from "../db";
 import { env } from "../env";
+import { getSettingOrDefault } from "../routes/settings";
 import { valkey, valkeySubscriber } from "./noc-status";
 
 /** Satu titik yang dikirim ke browser. Arah dari sisi pelanggan: rxBps = download, txBps = upload. */
@@ -45,18 +45,48 @@ export interface LiveSource {
 
 export interface LiveTrafficConfig {
   intervalMs: number;
+  /** null = ikut pengaturan noc.liveCharts (Pengaturan > Poller NOC); angka = penimpa tetap (hanya tes). */
+  maxDurationMs: number | null;
+  maxPerUser: number | null;
+  maxTotal: number | null;
+}
+
+/** Dapat diubah tes (interval/durasi kecil). Batas aliran & durasi normalnya dari pengaturan (keputusan #103). */
+export const liveTrafficConfig: LiveTrafficConfig = {
+  intervalMs: LIVE_TRAFFIC_INTERVAL_MS,
+  maxDurationMs: null,
+  maxPerUser: null,
+  maxTotal: null,
+};
+
+export interface EffectiveLiveTrafficConfig {
+  intervalMs: number;
   maxDurationMs: number;
   maxPerUser: number;
   maxTotal: number;
 }
 
-/** Dapat diubah tes (interval/durasi kecil). */
-export const liveTrafficConfig: LiveTrafficConfig = {
-  intervalMs: LIVE_TRAFFIC_INTERVAL_MS,
-  maxDurationMs: LIVE_TRAFFIC_MAX_DURATION_MS,
-  maxPerUser: LIVE_TRAFFIC_MAX_STREAMS_PER_USER,
-  maxTotal: LIVE_TRAFFIC_MAX_STREAMS_TOTAL,
-};
+/**
+ * Batas efektif untuk grafik live yang baru dibuka: dari pengaturan "noc".liveCharts (dibaca ulang setiap
+ * permintaan, jadi perubahan berlaku tanpa restart). Nilai rusak/belum ada -> bawaan.
+ */
+export async function resolveLiveTrafficConfig(
+  readLimits: () => Promise<LiveChartSettings> = async () => (await getSettingOrDefault("noc", { ...DEFAULT_NOC_SETTINGS })).liveCharts,
+): Promise<EffectiveLiveTrafficConfig> {
+  let limits: LiveChartSettings;
+  try {
+    limits = await readLimits();
+  } catch {
+    limits = DEFAULT_NOC_SETTINGS.liveCharts;
+  }
+  const cfg = liveTrafficConfig;
+  return {
+    intervalMs: cfg.intervalMs,
+    maxDurationMs: cfg.maxDurationMs ?? limits.durationMinutes * 60_000,
+    maxPerUser: cfg.maxPerUser ?? limits.perUser,
+    maxTotal: cfg.maxTotal ?? limits.total,
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Pembatas aliran bersamaan

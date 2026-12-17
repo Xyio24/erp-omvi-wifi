@@ -65,10 +65,13 @@ const created = {
 async function setSetting(key: string, value: Record<string, unknown>) {
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
 }
-/** zte/provisioning dry-run global; mikrotik dry-run router. */
-async function setModes(opts: { zteDryRun: boolean; provisioningDryRun?: boolean; mikrotikDryRun?: boolean }) {
+/**
+ * zte dry-run global (satu-satunya saklar OLT); mikrotik dry-run router. legacyProvisioningDryRun meniru nilai lama
+ * provisioning.dryRun yang masih tersimpan: harus diabaikan (keputusan owner #95).
+ */
+async function setModes(opts: { zteDryRun: boolean; legacyProvisioningDryRun?: boolean; mikrotikDryRun?: boolean }) {
   await setSetting("zte", { dryRun: opts.zteDryRun });
-  await setSetting("provisioning", { dryRun: opts.provisioningDryRun ?? opts.zteDryRun });
+  if (opts.legacyProvisioningDryRun !== undefined) await setSetting("provisioning", { dryRun: opts.legacyProvisioningDryRun });
   await setSetting("mikrotik", { dryRun: opts.mikrotikDryRun ?? true, defaultRouterId: null });
 }
 
@@ -312,24 +315,24 @@ describe("provisioning", () => {
   });
 
   it("kill switch: zte.dryRun menyala mengalahkan live per-OLT; live per-OLT mati juga dry-run", async () => {
-    await setModes({ zteDryRun: true, provisioningDryRun: false });
+    await setModes({ zteDryRun: true, legacyProvisioningDryRun: false });
     const f = await setupProvision({ liveMode: true });
     const run = await provisionRun(f);
     expect(await processor().process({ runId: run.id })).toMatchObject({ status: "dry_run" });
     expect(sim.connections).toBe(0);
 
-    await setModes({ zteDryRun: false, provisioningDryRun: false });
+    await setModes({ zteDryRun: false });
     await db.update(olts).set({ liveMode: false }).where(eq(olts.id, f.olt.id));
     const run2 = await provisionRun(f);
     expect(await processor().process({ runId: run2.id })).toMatchObject({ status: "dry_run" });
     expect(sim.connections).toBe(0);
 
-    // pengaturan lama provisioning.dryRun masih menyala -> tetap dry-run
-    await setModes({ zteDryRun: false, provisioningDryRun: true });
+    // nilai lama provisioning.dryRun masih tersimpan: diabaikan (satu saklar global, #95) -> live
+    await setModes({ zteDryRun: false, legacyProvisioningDryRun: true });
     await db.update(olts).set({ liveMode: true }).where(eq(olts.id, f.olt.id));
     const run3 = await provisionRun(f);
-    expect(await processor().process({ runId: run3.id })).toMatchObject({ status: "dry_run" });
-    expect(sim.connections).toBe(0);
+    expect(await processor().process({ runId: run3.id })).toMatchObject({ status: "ok" });
+    expect(sim.connections).toBeGreaterThan(0);
   });
 
   it("live: ONU terdaftar, terverifikasi, disimpan ke layanan, WO tahap 1/2, dan pembacaan redaman", async () => {

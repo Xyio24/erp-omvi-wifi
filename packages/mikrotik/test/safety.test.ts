@@ -206,6 +206,20 @@ describe("WriteRateLimiter", () => {
     expect(error.code).toBe("rate_limited");
     expect(error.message).toContain("1 perintah tulis per 60 detik");
   });
+
+  it("setMaxWrites mengubah batas tanpa membuat ulang pembatas (berlaku untuk acquire berikutnya)", async () => {
+    const c = clock();
+    const limiter = new WriteRateLimiter({ maxWrites: 1, windowMs: 1000, maxWaitMs: 0, ...c.options });
+    await limiter.acquire();
+    expect(((await settle(limiter.acquire())) as RouterOsSafetyError).code).toBe("rate_limited");
+    limiter.setMaxWrites(3);
+    expect(limiter.maxWrites).toBe(3);
+    await limiter.acquire();
+    await limiter.acquire();
+    expect(((await settle(limiter.acquire())) as RouterOsSafetyError).message).toContain("3 perintah tulis");
+    limiter.setMaxWrites(0.2); // tidak pernah di bawah 1
+    expect(limiter.maxWrites).toBe(1);
+  });
 });
 
 describe("penanda secret milik ERP", () => {

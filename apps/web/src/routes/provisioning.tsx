@@ -251,7 +251,6 @@ function OltTab({ isSuper }: { isSuper: boolean }) {
               <ModeBadge mode={o.effective.mode} />
               <Badge tone={o.liveMode ? "red" : "slate"}>Saklar OLT: {o.liveMode ? "live" : "mati"}</Badge>
               <Badge tone={o.effective.zteDryRun ? "amber" : "green"}>Pengaturan OLT ZTE: {o.effective.zteDryRun ? "dry-run" : "live"}</Badge>
-              <Badge tone={o.effective.provisioningDryRun ? "amber" : "green"}>Pengaturan provisioning: {o.effective.provisioningDryRun ? "dry-run" : "live"}</Badge>
             </div>
             <ModeBanner effective={o.effective} oltName={o.name} />
           </CardContent>

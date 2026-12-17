@@ -231,6 +231,8 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
   const [points, setPoints] = useState<LiveTrafficPoint[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<"live" | "stored" | null>(null);
+  // Lama maksimum dari server (Pengaturan > Poller NOC); sebelum tersambung dipakai bawaan 5 menit
+  const [maxMinutes, setMaxMinutes] = useState(5);
   const source = useRef<EventSource | null>(null);
 
   const stop = useCallback(() => {
@@ -245,8 +247,9 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
     const es = new EventSource(`/api/noc/subscriptions/${subscriptionId}/traffic/live`, { withCredentials: true });
     source.current = es;
     es.addEventListener("ready", (e) => {
-      const d = JSON.parse((e as MessageEvent).data) as { mode: "live" | "stored" };
+      const d = JSON.parse((e as MessageEvent).data) as { mode: "live" | "stored"; maxDurationMs?: number };
       setMode(d.mode);
+      if (d.maxDurationMs) setMaxMinutes(Math.max(1, Math.round(d.maxDurationMs / 60_000)));
       setStatus("live");
     });
     es.addEventListener("sample", (e) => {
@@ -258,7 +261,7 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
       const d = JSON.parse((e as MessageEvent).data) as { reason: string };
       stop();
       setStatus("ended");
-      if (d.reason === "max_duration") setNotice("Grafik live berhenti otomatis setelah 5 menit. Tekan Mulai untuk melanjutkan.");
+      if (d.reason === "max_duration") setNotice(`Grafik live berhenti otomatis setelah ${maxMinutes} menit. Tekan Mulai untuk melanjutkan.`);
     });
     // Jangan biarkan EventSource menyambung ulang sendiri (menghabiskan slot aliran di server)
     es.onerror = () => {
@@ -266,7 +269,7 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
       setStatus("error");
       setNotice("Koneksi grafik live terputus atau ditolak (batas grafik live per pengguna mungkin tercapai).");
     };
-  }, [subscriptionId, stop]);
+  }, [subscriptionId, stop, maxMinutes]);
 
   useEffect(() => stop, [stop]);
   // Ganti layanan: reset
@@ -310,7 +313,7 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
       {notice && <p className="mb-2 text-xs text-amber-700">{notice}</p>}
       {points.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">
-          {status === "idle" ? "Tekan Mulai untuk melihat traffic secara langsung (berhenti otomatis setelah 5 menit)." : "Menunggu sampel pertama…"}
+          {status === "idle" ? `Tekan Mulai untuk melihat traffic secara langsung (berhenti otomatis setelah ${maxMinutes} menit).` : "Menunggu sampel pertama…"}
         </p>
       ) : (
         <Chart option={option} height={240} ariaLabel="Grafik traffic live download dan upload" />

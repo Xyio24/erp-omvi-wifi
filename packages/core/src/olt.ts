@@ -61,19 +61,17 @@ export type OltMode = "dry_run" | "live";
 export interface OltModeInput {
   /** Pengaturan global "zte".dryRun (kill switch). Tidak terbaca = true. */
   zteDryRun: boolean;
-  /** Pengaturan lama "provisioning".dryRun; dry-run bila salah satunya dry-run. */
-  provisioningDryRun?: boolean;
   /** olts.live_mode */
   oltLive: boolean;
 }
 
 /**
- * Mode efektif aksi TULIS ke OLT. Live hanya bila kedua pengaturan global dimatikan dry-run-nya
- * DAN OLT diaktifkan live. Dry-run selalu menang (kill switch global mengalahkan flag per OLT).
+ * Mode efektif aksi TULIS ke OLT. Live hanya bila saklar dry-run global (zte.dryRun) dimatikan
+ * DAN OLT itu diaktifkan live. Dry-run selalu menang (kill switch global mengalahkan flag per OLT).
+ * Nilai lama provisioning.dryRun sengaja diabaikan (keputusan owner #95: satu saklar global).
  */
 export function resolveOltMode(input: OltModeInput, oltName = "OLT"): { mode: OltMode; reason: string | null } {
   if (input.zteDryRun) return { mode: "dry_run", reason: "pengaturan OLT ZTE masih dry-run" };
-  if (input.provisioningDryRun) return { mode: "dry_run", reason: "pengaturan provisioning masih dry-run" };
   if (!input.oltLive) return { mode: "dry_run", reason: `mode live belum diaktifkan untuk ${oltName}` };
   return { mode: "live", reason: null };
 }

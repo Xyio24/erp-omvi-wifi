@@ -26,11 +26,11 @@ NOC tidak mengubah Pengaturan: halamannya hanya bisa dibaca. Pengaturan seperti 
 Menu **NOC** diperbarui otomatis tiap 30 detik. Kartu ringkasan: **ONU online**, **ONU bermasalah**, **PPPoE online**, **PPPoE offline**. Di bawahnya:
 
 - **Status ONU**: sebaran status (LOS, dying gasp, offline, gagal otentikasi, sync MIB, bekerja).
-- **ONU bermasalah (redaman)**: ONU dengan RX di bawah ambang peringatan atau kritis, terlalu kuat, atau turun dari baseline instalasi (ambang bawaan: peringatan di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, turun lebih dari 2 dB).
+- **ONU bermasalah (redaman)**: ONU dengan RX di bawah ambang peringatan atau kritis, terlalu kuat, atau turun dari baseline instalasi (hanya pengukuran saat instalasi atau dari teknisi; redaman dari spreadsheet hasil migrasi tidak dipakai sebagai baseline) (ambang bawaan: peringatan di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, turun lebih dari 2 dB).
 - **Perangkat**: status OLT dan router (Normal, Gagal, Belum pernah di-poll, Belum dikonfigurasi).
 - **Perubahan status ONU (24 jam terakhir)**.
 
-Grafik traffic live dibatasi 3 per pengguna, 30 total, dan 5 menit per sesi.
+Grafik traffic live dibatasi per pengguna, total server, dan lama per sesi (bawaan 3, 30, dan 5 menit; owner atau super admin dapat mengubahnya di Pengaturan > Poller NOC).
 
 ### Profil pelanggan
 
@@ -64,7 +64,7 @@ Syarat: teknisi sudah mengisi **Registrasi ONT** (SN, model) di work order PSB, 
 5. Tekan **Terapkan**. Aksi diantrekan ke worker; sistem memverifikasi SN yang terbaca di OLT sebelum menulis apa pun, lalu membaca ulang hasilnya. Pada mode live, konfigurasi OLT disimpan dengan `write` di akhir.
 6. Jendela hasil menampilkan **Keluaran OLT**, label **Dry-run** atau **MODE LIVE**, dan "Terverifikasi di OLT" bila berhasil. Tekan **Selesai**.
 
-Setelah provisioning, aset ONU di inventaris tidak otomatis tertaut ke layanan; admin mengisinya manual lewat Inventaris. Redaman dari OLT mengisi **Redaman ONU** di work order hanya bila teknisi belum mengisinya.
+Aset ONU di inventaris tertaut otomatis ke layanan saat work order PSB, pindah, atau ganti perangkat **divalidasi**. Penautan manual lewat Inventaris hanya perlu untuk provisioning tanpa work order. Redaman dari OLT mengisi **Redaman ONU** di work order hanya bila teknisi belum mengisinya.
 
 Perintah yang boleh dikirim ke OLT dibatasi daftar putih; OLT tidak pernah dihapus konfigurasinya atau di-reload.
 
@@ -82,8 +82,8 @@ Pelanggan hasil migrasi masih memakai password lama yang sama sampai dirotasi. R
 
 ### Riwayat aksi dan mode OLT
 
-- **Riwayat aksi OLT**: semua aksi, hasil, dan keluaran. Aksi yang macet (running lebih dari 10 menit atau antre lebih dari 30 menit) disapu otomatis oleh sistem.
-- **OLT & mode**: **Tes koneksi** ke OLT, dan saklar live per OLT (**Aktifkan live** atau **Matikan live**). Saklar ini hanya bisa diubah owner atau super admin, setelah uji dengan satu ONU; tindakan tercatat di audit. Dry-run global di Pengaturan selalu menang.
+- **Riwayat aksi OLT**: semua aksi, hasil, dan keluaran. Aksi yang macet (berjalan lebih dari 5 menit tanpa hasil atau antre lebih dari 15 menit) disapu otomatis oleh sistem dan ditandai gagal; aksi tulis tidak dikirim ulang (periksa ONU di OLT dulu), aksi baca dicoba ulang otomatis hingga 6 kali.
+- **OLT & mode**: **Tes koneksi** ke OLT, dan saklar live per OLT (**Aktifkan live** atau **Matikan live**). Saklar ini hanya bisa diubah owner atau super admin, setelah uji dengan satu ONU; tindakan tercatat di audit. Dry-run global di Pengaturan (OLT ZTE) selalu menang dan merupakan satu-satunya saklar dry-run global untuk OLT; tidak ada lagi mode uji terpisah di kartu Provisioning ONU.
 
 ## Aksi ONU dari profil pelanggan
 

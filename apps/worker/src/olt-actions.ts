@@ -12,7 +12,7 @@
  *   rotate_pppoe     langkah ONU pada rotasi password PPPoE; setelah terverifikasi router menyusul (antrean jaringan)
  *
  * Aturan:
- * - Mode live HANYA bila pengaturan global zte.dryRun (dan provisioning.dryRun) dimatikan DAN OLT itu diaktifkan
+ * - Mode live HANYA bila pengaturan global zte.dryRun dimatikan DAN OLT itu diaktifkan
  *   live (olts.live_mode). Selain itu dry-run: perintah hanya dicatat, tidak ada koneksi ke OLT. Dry-run menang.
  * - Aksi baca (tes koneksi, scan, detail) boleh ke OLT yang kredensialnya terisi walau dry-run; hanya aksi baca
  *   yang dicoba ulang otomatis (error koneksi). Aksi tulis TIDAK pernah diulang otomatis.
@@ -79,7 +79,6 @@ import { OltBusyError, createMemoryOltLock, type OltLockHandle, type OltSessionL
 const JobSchema = z.object({ runId: z.uuid() });
 
 const ZteSettingSchema = z.object({ dryRun: z.boolean() });
-const ProvisioningDryRunSchema = z.object({ dryRun: z.boolean() });
 const MikrotikSettingSchema = z.object({ dryRun: z.boolean(), defaultRouterId: z.uuid().nullable().default(null) });
 
 /** Batas penyimpanan supaya riwayat tidak membengkak. */
@@ -178,12 +177,11 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     const rows = await db
       .select({ key: settingsTable.key, value: settingsTable.value })
       .from(settingsTable)
-      .where(inArray(settingsTable.key, ["zte", "provisioning", "mikrotik"]));
+      .where(inArray(settingsTable.key, ["zte", "mikrotik"]));
     const value = (key: string) => rows.find((r) => r.key === key)?.value;
     // Tidak ada / rusak = dry-run (aman)
     return {
       zteDryRun: ZteSettingSchema.safeParse(value("zte")).data?.dryRun ?? true,
-      provisioningDryRun: ProvisioningDryRunSchema.safeParse(value("provisioning")).data?.dryRun ?? true,
       mikrotik: MikrotikSettingSchema.safeParse(value("mikrotik")).data ?? { ...DEFAULT_MIKROTIK_SETTINGS },
     };
   }
@@ -772,7 +770,7 @@ export function createOltActionProcessor(opts: OltActionProcessorOptions) {
     }
 
     const settings = await loadSettings();
-    const resolved = resolveOltMode({ zteDryRun: settings.zteDryRun, provisioningDryRun: settings.provisioningDryRun, oltLive: olt.liveMode }, `OLT '${olt.name}'`);
+    const resolved = resolveOltMode({ zteDryRun: settings.zteDryRun, oltLive: olt.liveMode }, `OLT '${olt.name}'`);
     let secrets: string[] = [];
 
     try {

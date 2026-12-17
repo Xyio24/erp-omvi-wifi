@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS, LIVE_CHART_LIMITS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, MIKROTIK_WRITE_RATE_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -93,7 +93,6 @@ export const SETTING_SCHEMAS = {
     .object({ rxWarnDbm: dbm, rxCritDbm: dbm, rxHighDbm: dbm, baselineDropDb: z.number().min(0.5).max(10) })
     .refine((t) => t.rxCritDbm < t.rxWarnDbm && t.rxWarnDbm < t.rxHighDbm, "urutan harus: kritis < peringatan < terlalu kuat"),
   provisioning: z.object({
-    dryRun: z.boolean(),
     pppoeVlan: z.number().int().min(1).max(4094),
     hotspotVlan: z.number().int().min(1).max(4094),
     vlanProfile: z.string().trim().min(1),
@@ -126,6 +125,13 @@ export const SETTING_SCHEMAS = {
   mikrotik: z.object({
     dryRun: z.boolean(),
     defaultRouterId: z.uuid("Router tidak valid").nullable().default(null),
+    /** Batas perintah tulis per router per menit (#56); worker membacanya ulang tiap job, tanpa restart. */
+    writeRateLimitPerMinute: z
+      .number()
+      .int("harus bilangan bulat")
+      .min(MIKROTIK_WRITE_RATE_LIMIT.min, `minimal ${MIKROTIK_WRITE_RATE_LIMIT.min} per menit`)
+      .max(MIKROTIK_WRITE_RATE_LIMIT.max, `maksimal ${MIKROTIK_WRITE_RATE_LIMIT.max} per menit`)
+      .default(MIKROTIK_WRITE_RATE_LIMIT.default),
   }),
   /**
    * Kill switch aksi tulis ke OLT ZTE. dryRun true (bawaan) = perintah hanya dicatat, OLT tidak diubah
@@ -201,6 +207,14 @@ export const SETTING_SCHEMAS = {
     trafficIntervalSec: nocInt("trafficIntervalSec"),
     snmpTimeoutMs: nocInt("snmpTimeoutMs"),
     maxConcurrentDevices: nocInt("maxConcurrentDevices"),
+    /** Batas grafik traffic live (#103): per pengguna, total server, dan lama grafik (menit). */
+    liveCharts: z
+    .object({
+      perUser: z.number().int().min(LIVE_CHART_LIMITS.perUser[0]).max(LIVE_CHART_LIMITS.perUser[1]),
+      total: z.number().int().min(LIVE_CHART_LIMITS.total[0]).max(LIVE_CHART_LIMITS.total[1]),
+      durationMinutes: z.number().int().min(LIVE_CHART_LIMITS.durationMinutes[0]).max(LIVE_CHART_LIMITS.durationMinutes[1]),
+    })
+    .default({ ...DEFAULT_NOC_SETTINGS.liveCharts }),
   }),
   /** GenieACS (TR-069 ACS) untuk ONT. Bawaan mati & hanya-baca; kredensial NBI di baris terpisah (routes/acs.ts). */
   genieacs: genieacsSettingsSchema,

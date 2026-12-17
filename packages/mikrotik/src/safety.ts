@@ -105,7 +105,7 @@ export interface WriteRateLimiterOptions {
 
 /** Jendela geser: satu instance per router (dipakai bersama semua job worker). */
 export class WriteRateLimiter {
-  readonly #maxWrites: number;
+  #maxWrites: number;
   readonly #windowMs: number;
   readonly #maxWaitMs: number;
   readonly #now: () => number;
@@ -118,6 +118,19 @@ export class WriteRateLimiter {
     this.#maxWaitMs = Math.max(0, options.maxWaitMs ?? 15_000);
     this.#now = options.now ?? Date.now;
     this.#sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** Batas tulis per jendela saat ini. */
+  get maxWrites(): number {
+    return this.#maxWrites;
+  }
+
+  /**
+   * Ubah batas tulis per jendela tanpa membuat ulang pembatas (cap waktu tulis yang sudah tercatat tetap
+   * dihitung), supaya perubahan pengaturan berlaku di job berikutnya tanpa restart.
+   */
+  setMaxWrites(maxWrites: number): void {
+    this.#maxWrites = Math.max(1, Math.floor(maxWrites));
   }
 
   /** Ambil satu jatah tulis; menunggu bila jendela penuh. */

@@ -34,6 +34,23 @@ Setelah migrasi diterapkan, perintah `compare` membandingkan export terbaru deng
 total kas per akun, stok barang dan ONT) dan menulis laporan selisih beserta dugaan penyebab ke `data/reports/`. Perintah ini hanya membaca (tanpa `--apply`).
 Prosedur harian/mingguan dan daftar periksa cutover ada di [parallel-run.md](parallel-run.md).
 
+## Pelanggan (`customers`): redaman sheet bukan baseline
+
+Redaman ONU (TX/RX) dari sheet disimpan di `power_readings` dengan sumber **`migration`**, bukan `install`. Semua query baseline NOC
+(halaman ONU bermasalah, riwayat redaman, mesin alarm) hanya memakai pengukuran `install` (validasi work order) dan `technician`, jadi angka sheet
+tidak pernah dipakai sebagai pembanding "turun dari baseline" (keputusan owner #102). Angka itu tetap tersimpan sebagai riwayat.
+
+Database yang dimigrasi dengan versi lama masih punya redaman sheet berlabel `install`. Labeli ulang dengan menjalankan migrasi pelanggan sekali lagi dengan `--update`
+(dry-run dulu, lalu `--apply`; ringkasan menampilkan "N baris lama dilabeli ulang dari install ke migration"):
+
+```bash
+corepack pnpm migrate:sheets customers --update           # dry-run: lihat jumlah baris yang akan dilabeli ulang
+corepack pnpm migrate:sheets customers --apply --update   # simpan
+```
+
+Hanya baris `install` **tanpa work order** milik layanan yang diproses migrasi yang dilabeli ulang; pengukuran instalasi sungguhan dari validasi WO
+(selalu punya work order) tidak disentuh. Menjalankannya berulang aman. Redaman RK/ODP dari `topology` tidak dipakai sebagai baseline ONU dan tidak berubah.
+
 ## Lead (`leads`)
 
 Sumber: tab **F. Pem Baru** (jawaban form sales/AE). Baris contoh ("Jangan di hapus") dan baris tanpa Timestamp dilewati;

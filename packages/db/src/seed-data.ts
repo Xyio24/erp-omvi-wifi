@@ -103,7 +103,6 @@ const SETTINGS: Record<string, unknown> = {
   billing_jobs: { ...DEFAULT_BILLING_JOBS_SETTINGS },
   optical_thresholds: { rxWarnDbm: -25, rxCritDbm: -27, rxHighDbm: -8, baselineDropDb: 2 },
   provisioning: {
-    dryRun: true,
     pppoeVlan: 666,
     hotspotVlan: 999,
     vlanProfile: "omvinet666",
@@ -116,7 +115,7 @@ const SETTINGS: Record<string, unknown> = {
    * Aksi MikroTik (isolir, buka isolir, sinkron secret): dry-run sampai pemilik mematikannya.
    * defaultRouterId null = satu-satunya router PPPoE aktif.
    */
-  mikrotik: { dryRun: true, defaultRouterId: null },
+  mikrotik: { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 60 },
   /**
    * Aksi tulis ke OLT ZTE (provisioning ONU, reboot, WiFi, rotasi password): dry-run sampai pemilik mematikannya.
    * Live butuh DUA saklar: pengaturan ini dimatikan DAN OLT yang bersangkutan diaktifkan live (dry-run menang).
@@ -133,7 +132,7 @@ const SETTINGS: Record<string, unknown> = {
   /** Inventaris: admin belum boleh menyetujui RAB (batas 0) sampai owner mengisi batas nominal. */
   inventory: { approvalLimit: 0 },
   /** Poller NOC: mati sampai OID SNMP ZTE diverifikasi & perangkat siap dipantau. */
-  noc: { ...DEFAULT_NOC_SETTINGS },
+  noc: { ...DEFAULT_NOC_SETTINGS, liveCharts: { ...DEFAULT_NOC_SETTINGS.liveCharts } },
   /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */
   noc_snmp_profile: {},
   /** Payment gateway QRIS/VA: mati (provider "none") sampai owner memilih provider & menyimpan kunci. */

@@ -159,7 +159,6 @@ const SECTIONS: Section[] = [
       );
     },
     fields: [
-      { name: "dryRun", label: "Mode uji (dry-run): tampilkan perintah tanpa eksekusi", type: "checkbox" },
       { name: "pppoeVlan", label: "VLAN PPPoE", type: "number" },
       { name: "hotspotVlan", label: "VLAN hotspot", type: "number" },
       { name: "vlanProfile", label: "VLAN profile", type: "text" },
@@ -218,6 +217,9 @@ const SECTIONS: Section[] = [
       { name: "trafficIntervalSec", label: "Interval PPPoE & traffic (detik)", type: "number", hint: "60–3600. Bawaan 300." },
       { name: "snmpTimeoutMs", label: "Batas waktu SNMP (ms)", type: "number", hint: "500–30000. Bawaan 3000." },
       { name: "maxConcurrentDevices", label: "Perangkat diproses bersamaan", type: "number", hint: "1–16. Bawaan 2." },
+      { name: "liveCharts.perUser", label: "Grafik live bersamaan per pengguna", type: "number", hint: "1–10. Bawaan 3." },
+      { name: "liveCharts.total", label: "Grafik live bersamaan di seluruh server", type: "number", hint: "5–100. Bawaan 30. Melindungi koneksi Valkey dan router." },
+      { name: "liveCharts.durationMinutes", label: "Lama satu grafik live (menit)", type: "number", hint: "1–30. Bawaan 5. Grafik berhenti sendiri setelah ini; berlaku untuk grafik yang dibuka berikutnya." },
     ],
     defaults: { ...DEFAULT_NOC_SETTINGS },
   },
@@ -239,9 +241,15 @@ const MIKROTIK_SECTION: Section = {
   title: "MikroTik (aksi jaringan)",
   description:
     "Dry-run = isolir, buka isolir & sinkron secret hanya dicatat, router tidak diubah. Perintah tulis baru dikirim bila dry-run dimatikan DAN mode live router diaktifkan (menu Router MikroTik). Nyalakan kembali dry-run kapan saja untuk menghentikan semua perubahan ke router.",
-  defaults: { dryRun: true, defaultRouterId: null },
+  defaults: { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 60 },
   fields: [
     { name: "dryRun", label: "Mode uji (dry-run): perintah hanya dicatat, router tidak diubah", type: "checkbox", hint: "Bawaan aktif. Matikan hanya setelah prasyarat router di docs/mikrotik.md selesai dan dry-run sudah diuji." },
+    {
+      name: "writeRateLimitPerMinute",
+      label: "Batas perintah tulis per router (per menit)",
+      type: "number",
+      hint: "10–600. Bawaan 60. Melindungi router dari job beruntun; berlaku di job berikutnya tanpa restart worker. Voucher hotspot punya batas sendiri.",
+    },
   ],
   confirmSave: (before, next) =>
     before.dryRun !== false && next.dryRun === false
@@ -254,7 +262,7 @@ const ZTE_SECTION: Section = {
   key: "zte",
   title: "OLT ZTE (provisioning & aksi ONU)",
   description:
-    "Dry-run = provisioning ONU, reboot, ganti WiFi, hapus ONU dan rotasi password PPPoE hanya dicatat (perintah ditampilkan), OLT tidak diubah. Scan ONU baru dan tes koneksi tetap membaca OLT. Perintah tulis baru dikirim bila dry-run dimatikan DAN mode live OLT diaktifkan (menu Topologi). Nyalakan kembali dry-run kapan saja untuk menghentikan semua perubahan ke OLT. Catatan: kartu Provisioning ONU di atas juga punya mode uji; keduanya harus dimatikan.",
+    "Dry-run = provisioning ONU, reboot, ganti WiFi, hapus ONU dan rotasi password PPPoE hanya dicatat (perintah ditampilkan), OLT tidak diubah. Scan ONU baru dan tes koneksi tetap membaca OLT. Perintah tulis baru dikirim bila dry-run dimatikan DAN mode live OLT diaktifkan (menu Topologi). Nyalakan kembali dry-run kapan saja untuk menghentikan semua perubahan ke OLT. Ini satu-satunya saklar dry-run global untuk OLT.",
   defaults: { dryRun: true },
   fields: [
     { name: "dryRun", label: "Mode uji (dry-run): perintah hanya dicatat, OLT tidak diubah", type: "checkbox", hint: "Bawaan aktif. Matikan hanya setelah dry-run diuji dan perintah template diverifikasi di OLT sungguhan." },
@@ -289,7 +297,17 @@ function SectionCard({
     success: (r) => saveMessage(section.title, r),
   });
 
-  const set = (name: string, v: unknown) => setDraft((d) => ({ ...d, [name]: v }));
+  // Nama kolom "induk.anak" (mis. liveCharts.perUser) menunjuk objek bersarang satu tingkat
+  const read = (name: string): unknown => {
+    const [head, child] = name.split(".");
+    return child === undefined ? draft[name] : (draft[head!] as Record<string, unknown> | undefined)?.[child];
+  };
+  const set = (name: string, v: unknown) =>
+    setDraft((d) => {
+      const [head, child] = name.split(".");
+      if (child === undefined) return { ...d, [name]: v };
+      return { ...d, [head!]: { ...((d[head!] as Record<string, unknown> | undefined) ?? {}), [child]: v } };
+    });
 
   return (
     <Card>
@@ -302,7 +320,7 @@ function SectionCard({
       </CardHeader>
       <CardContent className="grid gap-4 sm:grid-cols-2">
         {section.fields.map((f) => {
-          const v = draft[f.name];
+          const v = read(f.name);
           if (f.type === "listItem") {
             const list = Array.isArray(v) ? (v as string[]) : [];
             return (
@@ -446,7 +464,9 @@ export function SettingsPage() {
       ) : (
         <div className="space-y-6">
           {sections.map((s, i) => {
-            const value = settings.data[s.key] ?? s.defaults;
+            // Kolom baru yang belum tersimpan di database memakai nilai bawaan section (mis. batas tulis router)
+            const stored = settings.data[s.key];
+            const value = stored ? { ...s.defaults, ...stored } : s.defaults;
             return (
               <div key={s.key} className="space-y-6">
                 {value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null}

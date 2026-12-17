@@ -19,7 +19,7 @@ import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { db } from "../db";
-import { liveSourceFor, liveStreamLimiter, liveTrafficConfig } from "../lib/live-traffic";
+import { liveSourceFor, liveStreamLimiter, resolveLiveTrafficConfig } from "../lib/live-traffic";
 import { deviceKey, readNocLiveStatus, type DeviceRef } from "../lib/noc-status";
 import { uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
@@ -66,12 +66,15 @@ async function requireSubscription(id: string): Promise<void> {
   if (!row) throw new HTTPException(404, { message: "Layanan tidak ditemukan" });
 }
 
-/** Baseline RX ONU saat instalasi (power_readings): pengukuran install, lalu teknisi, lalu migrasi; yang tertua. */
+/**
+ * Baseline RX ONU saat instalasi (power_readings): pengukuran install, lalu teknisi; yang tertua.
+ * Redaman hasil migrasi spreadsheet (source "migration") TIDAK pernah dipakai (keputusan owner #102).
+ */
 export async function loadOnuBaseline(subscriptionId: string): Promise<number | null> {
   const { rows } = await db.execute<{ v: number }>(sql`
     select value_dbm::float8 as v from power_readings
-    where node_type = 'subscription' and node_id = ${subscriptionId} and kind = 'onu_rx' and source in ('install', 'technician', 'migration')
-    order by case source when 'install' then 0 when 'technician' then 1 else 2 end, measured_at asc
+    where node_type = 'subscription' and node_id = ${subscriptionId} and kind = 'onu_rx' and source in ('install', 'technician')
+    order by case source when 'install' then 0 else 1 end, measured_at asc
     limit 1`);
   return rows[0] ? Number(rows[0].v) : null;
 }
@@ -330,7 +333,7 @@ export const nocRoutes = new Hono<AuthedEnv>()
     const { id } = c.req.valid("param");
     await requireSubscription(id);
     const user = c.get("user");
-    const cfg = liveTrafficConfig;
+    const cfg = await resolveLiveTrafficConfig();
     const slot = liveStreamLimiter.acquire(user.id, cfg.maxPerUser, cfg.maxTotal);
     if ("error" in slot) {
       throw new HTTPException(429, {

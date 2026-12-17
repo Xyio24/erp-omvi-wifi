@@ -209,8 +209,8 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
         .where(and(eq(powerReadings.nodeType, "subscription"), eq(powerReadings.nodeId, a.sub.id)))
         .orderBy(powerReadings.kind);
       expect(readings).toEqual([
-        { kind: "onu_rx", value: expect.closeTo(-19.5, 5), source: "install", portNo: null },
-        { kind: "onu_tx", value: expect.closeTo(2.1, 5), source: "install", portNo: null },
+        { kind: "onu_rx", value: expect.closeTo(-19.5, 5), source: "migration", portNo: null },
+        { kind: "onu_tx", value: expect.closeTo(2.1, 5), source: "migration", portNo: null },
       ]);
       const photoKinds = async (ownerType: string, ownerId: string) =>
         (await tx.select({ kind: attachments.kind }).from(attachments).where(and(eq(attachments.ownerType, ownerType), eq(attachments.ownerId, ownerId))))
@@ -276,6 +276,41 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
         .innerJoin(customers, eq(customers.id, subscriptions.customerId))
         .where(inArray(customers.code, CODES));
       expect(subs!.n).toBe(5);
+    });
+  });
+
+  it("redaman sheet disimpan dengan sumber migration; --update melabeli ulang baris lama install tanpa WO, baris WO tidak disentuh (#102)", async () => {
+    await inRollback(async (tx) => {
+      const { topology, plan, issues } = plans();
+      await withTopology(tx, topology);
+      const first = await applyCustomersTx(tx, plan, issues, { dryRun: false });
+      expect(first.relabeledReadings).toBe(0);
+      const a = await subscriptionOf(tx, "123111");
+      const where = and(eq(powerReadings.nodeType, "subscription"), eq(powerReadings.nodeId, a.sub.id));
+      const sources = async () => (await tx.select({ kind: powerReadings.kind, source: powerReadings.source }).from(powerReadings).where(where).orderBy(powerReadings.kind, powerReadings.source));
+
+      // Keadaan sebelum perbaikan: migrasi lama menyimpan redaman sheet sebagai "install"
+      await tx.update(powerReadings).set({ source: "install" }).where(where);
+      // Pengukuran instalasi sungguhan dari validasi WO (punya work_order_id) harus tetap "install"
+      await tx.insert(powerReadings).values({ nodeType: "subscription", nodeId: a.sub.id, kind: "onu_rx", valueDbm: -21, source: "install", workOrderId: "00000000-0000-4000-8000-0000000000aa" });
+      expect(await sources()).toEqual([
+        { kind: "onu_rx", source: "install" },
+        { kind: "onu_rx", source: "install" },
+        { kind: "onu_tx", source: "install" },
+      ]);
+
+      const again = plans();
+      const second = await applyCustomersTx(tx, again.plan, again.issues, { dryRun: false, update: true });
+      expect(second.relabeledReadings).toBe(2); // TX & RX layanan 123111 saja
+      expect(await sources()).toEqual([
+        { kind: "onu_rx", source: "install" },
+        { kind: "onu_rx", source: "migration" },
+        { kind: "onu_tx", source: "migration" },
+      ]);
+      // Diulang lagi: tidak ada yang tersisa untuk dilabeli ulang, tidak dobel
+      const third = plans();
+      expect((await applyCustomersTx(tx, third.plan, third.issues, { dryRun: false, update: true })).relabeledReadings).toBe(0);
+      expect(await sources()).toHaveLength(3);
     });
   });
 

@@ -21,7 +21,26 @@ export interface NocSettings {
   snmpTimeoutMs: number;
   /** Jumlah perangkat yang boleh di-poll bersamaan. */
   maxConcurrentDevices: number;
+  /** Batas grafik traffic live (keputusan owner #103); dibaca API setiap ada permintaan grafik baru. */
+  liveCharts: LiveChartSettings;
 }
+
+/** Batas grafik traffic live (SSE). Bawaan sama dengan konstanta LIVE_TRAFFIC_* di bawah. */
+export interface LiveChartSettings {
+  /** Grafik live bersamaan per pengguna. */
+  perUser: number;
+  /** Grafik live bersamaan di seluruh server. */
+  total: number;
+  /** Satu grafik live berhenti sendiri setelah sekian menit. */
+  durationMinutes: number;
+}
+
+/** Rentang yang diizinkan untuk batas grafik live [min, max]. */
+export const LIVE_CHART_LIMITS = {
+  perUser: [1, 10],
+  total: [5, 100],
+  durationMinutes: [1, 30],
+} as const satisfies Record<keyof LiveChartSettings, readonly [number, number]>;
 
 export const DEFAULT_NOC_SETTINGS: Readonly<NocSettings> = {
   enabled: false,
@@ -30,6 +49,7 @@ export const DEFAULT_NOC_SETTINGS: Readonly<NocSettings> = {
   trafficIntervalSec: 300,
   snmpTimeoutMs: 3000,
   maxConcurrentDevices: 2,
+  liveCharts: { perUser: 3, total: 30, durationMinutes: 5 },
 };
 
 /** Rentang nilai yang diizinkan [min, max] (dipakai skema pengaturan API & poller). */
@@ -39,7 +59,7 @@ export const NOC_SETTING_LIMITS = {
   trafficIntervalSec: [60, 3600],
   snmpTimeoutMs: [500, 30_000],
   maxConcurrentDevices: [1, 16],
-} as const satisfies Record<Exclude<keyof NocSettings, "enabled">, readonly [number, number]>;
+} as const satisfies Record<Exclude<keyof NocSettings, "enabled" | "liveCharts">, readonly [number, number]>;
 
 // ---------------------------------------------------------------------------
 // Status ONU

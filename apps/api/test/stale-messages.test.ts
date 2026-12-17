@@ -78,6 +78,8 @@ async function saveWaOff() {
 
 /** Pesan Ditahan sisa tes lain (database uji dipakai bersama) tidak boleh ikut terhitung. */
 async function clearHeld() {
+  // Catatan audit pembatalan dari tes lain ikut dibersihkan supaya pemeriksaan audit memakai catatan tes ini saja
+  await db.delete(auditLogs).where(eq(auditLogs.action, "message.cancel_stale"));
   await db.delete(messageOutbox).where(and(eq(messageOutbox.channel, "waha"), eq(messageOutbox.status, "held")));
 }
 

@@ -20,7 +20,7 @@ async function newRab(total: number, submit = true): Promise<string> {
     body: { title: `RAB Uji Persetujuan ${total}`, lines: [{ itemName: "Barang uji", qty: 2, unitPrice: total / 2 }] },
   });
   expect(res.status, await res.clone().text()).toBe(201);
-  const id = (await res.json()).id as string;
+  const id = (await res.json() as { id: string }).id;
   created.push(id);
   if (submit) expect((await admin(`/api/inventory/purchase-requests/${id}/status`, { method: "POST", body: { status: "submitted" } })).status).toBe(200);
   return id;

@@ -178,7 +178,10 @@ async function runFocus(page, { appShell }) {
   if (hidden.length) issues.push({ kind: "fokus-tertutup", detail: `${hidden.length} tab stop tertutup elemen lain: ${hidden.slice(0, 4).map((s) => `${s.tag} "${s.name}"`).join("; ")}`, severity: "fail", count: hidden.length });
   let repeat = 1;
   for (let i = 1; i < stops.length; i++) {
-    const same = stops[i].tag === stops[i - 1].tag && stops[i].name === stops[i - 1].name && stops[i].href === stops[i - 1].href && stops[i].x === stops[i - 1].x && stops[i].y === stops[i - 1].y;
+    // Input tanggal/jam bawaan punya beberapa segmen (jam, menit, tombol pemilih) yang masing-masing menerima Tab
+    // pada elemen yang sama: itu bukan jebakan
+    const segmented = /^(date|time|datetime-local|month|week)$/.test(stops[i].type ?? "");
+    const same = !segmented && stops[i].tag === stops[i - 1].tag && stops[i].name === stops[i - 1].name && stops[i].href === stops[i - 1].href && stops[i].x === stops[i - 1].x && stops[i].y === stops[i - 1].y;
     repeat = stops[i].tag !== "body" && same ? repeat + 1 : 1;
     if (repeat >= 4) {
       issues.push({ kind: "fokus-terjebak", detail: `fokus berhenti di ${stops[i].tag} "${stops[i].name}"`, severity: "fail" });

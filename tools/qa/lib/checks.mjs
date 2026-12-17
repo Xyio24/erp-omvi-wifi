@@ -314,9 +314,11 @@ export function focusStop() {
     const [hi, lo] = lum(a) > lum(b) ? [a, b] : [b, a];
     return (lum(hi) + 0.05) / (lum(lo) + 0.05);
   };
-  // Latar efektif: leluhur pertama dengan alpha > 0.9, atau putih
+  // Latar efektif di SEKITAR cincin: cincin (outline dengan offset, box-shadow spread) digambar di luar elemen,
+  // jadi yang dihitung leluhur pertama dengan alpha > 0.9, bukan isi elemen itu sendiri (tombol merah/biru
+  // tidak boleh dibandingkan dengan warnanya sendiri). Tanpa leluhur berlatar: putih.
   let bg = { r: 255, g: 255, b: 255, a: 1 };
-  for (let p = el; p; p = p.parentElement) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
     const c = parse(getComputedStyle(p).backgroundColor);
     if (c && c.a > 0.9) {
       bg = c;
@@ -363,6 +365,7 @@ export function focusStop() {
   return {
     ok: Boolean(ring) || viaAncestor,
     tag: el.tagName.toLowerCase(),
+    type: el.tagName === "INPUT" ? (el.getAttribute("type") || "text").toLowerCase() : "",
     role: el.getAttribute("role") || "",
     name,
     href: el.getAttribute("href") || "",

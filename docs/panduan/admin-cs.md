@@ -67,32 +67,34 @@ Lead yang sudah terjadwal atau terhubung ke work order tidak bisa dihapus, hanya
 ### Membuat work order
 
 1. **Work Order > Buat WO** (halaman **Buat work order**).
-2. Pilih **Jenis pekerjaan**: Buka area, Bangun RK, Bangun ODP, Pasang baru (PSB), Gangguan, Cabut layanan, Pindah alamat, atau Ganti perangkat. Isi data awal sesuai jenis (area, RK, pelanggan).
+2. Pilih satu **Jenis pekerjaan**: Buka area, Bangun RK, Bangun ODP, Pasang baru (PSB), Gangguan, Cabut layanan, Pindah alamat, atau Ganti perangkat. Isi data awal sesuai jenis (area, RK, pelanggan).
 3. Isi **Judul (opsional)**, **Prioritas**, **Tanggal jadwal**, dan **Catatan**.
-4. Pilih **Teknisi**. Yang dipilih pertama menjadi ketua tim. Tanpa teknisi, work order tersimpan sebagai **Draf**.
-5. Simpan. Work order yang sudah punya teknisi langsung berstatus **Ditugaskan** dan pesannya disiapkan untuk grup teknisi.
+4. Pilih **Teknisi (opsional)**. Yang dipilih pertama menjadi ketua tim (bertanda **ketua**). Tanpa teknisi, work order tersimpan sebagai **Draf**.
+5. Tekan **Buat & tugaskan** (atau **Simpan sebagai draf** bila tanpa teknisi) di bilah bawah yang selalu terlihat. Selama data belum lengkap, tombol nonaktif dan alasannya tertulis di sampingnya (mis. "Pilih pelanggan"). Work order yang sudah punya teknisi langsung berstatus **Ditugaskan** dan pesannya disiapkan untuk grup teknisi.
 
 Data awal (area, RK, pelanggan) tidak bisa diubah; batalkan work order lalu buat baru bila salah.
 
 ### Mengelola work order
 
-Di detail work order, tombol yang muncul mengikuti status: **Ubah**, **Kirim ulang ke grup**, **Batalkan** (alasan wajib), dan **Kembalikan untuk revisi** (saat **Menunggu validasi**, catatan wajib). Daftar work order bisa dilihat sebagai **Tabel** atau **Papan**.
+Di bawah judul detail work order tampil nomor WO, status, prioritas, dan **jalur serat** layanan (RK, ODP, port; hop terakhir digarisbawahi) bila work order terhubung ke jaringan. Di sampingnya ada satu tombol langkah berikutnya yang mengikuti status: **Mulai kerjakan**, **Periksa untuk validasi** (melompat ke panel validasi), atau **Tugaskan teknisi**. Aksi lain ada di menu **Aksi lain**: **Ubah teknisi**, **Ubah work order**, **Kirim ulang ke grup**, **Kembalikan untuk revisi** (saat **Menunggu validasi**, catatan wajib), dan **Batalkan work order** (alasan wajib). Ringkasan (teknisi, jadwal, pelanggan, paket, PPPoE, area) dan **Kelengkapan hasil** ada di kolom kanan; di HP kolom itu pindah ke bawah.
+
+Daftar work order bisa dilihat sebagai **Papan** (satu lajur per status) atau **Daftar**; di HP bawaannya **Daftar**.
 
 NOC boleh membuat dan mengelola work order jenis Gangguan saja. Kasir tidak punya akses work order.
 
 ## Memvalidasi work order
 
-Menu **Menunggu Validasi** berisi hasil kerja teknisi yang menunggu pemeriksaan; yang terlama paling atas. Filter: **Jenis WO**, **Area**, **Teknisi**. Lencana angka di menu menunjukkan jumlah antrean. Lencana merah **isian belum lengkap** berarti ada isian wajib yang kosong.
+Menu **Menunggu Validasi** berisi hasil kerja teknisi yang menunggu pemeriksaan; yang terlama paling atas. Filter: **Jenis WO**, **Area**, **Teknisi** (di HP lewat tombol **Filter**). Angka di samping menu menunjukkan jumlah antrean. Kolom **Kelengkapan** berisi tag **n isian belum lengkap** bila ada isian wajib yang kosong, atau **Lengkap**. Kolom **Menunggu** menunjukkan berapa lama hasil kerja sudah menunggu.
 
 Validasi dilakukan oleh admin, super admin, atau owner (keputusan owner: admin ikut memvalidasi secara bawaan). Owner dapat mencabut hak admin dengan membuang centang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**; admin yang kehilangan hak itu tetap boleh memeriksa dan **Kembalikan untuk revisi**.
 
 1. Buka work order dari antrean. Periksa **Hasil kerja**, foto, dan **Kelengkapan hasil**.
 2. Bila kurang, tekan **Kembalikan untuk revisi**, tulis catatan jelas. Teknisi melihatnya sebagai **Perlu revisi**.
-3. Bila sudah benar, buka panel **Validasi {jenis}** (lencana **Siap divalidasi** atau **Belum bisa divalidasi** menunjukkan apakah semua syarat terpenuhi). Isi **Tanggal pemasangan** bila berbeda. Bila dikosongkan, sistem memakai tanggal di hasil kerja teknisi; bila teknisi juga tidak mengisinya, dipakai **tanggal hasil kerja diterima server** (waktu WO dikirim, WIB), bukan tanggal validasi. Tanggal validasi hanya dipakai bila WO tidak punya waktu kirim. Tanggal tidak boleh di masa depan.
-4. Baca **Yang akan terjadi saat divalidasi**: aktivasi layanan (aktif sejak tanggal pasang, jatuh tempo pertama), pembayaran pertama (nominal, masuk ke akun kas, periode), perangkat dan topologi, stok yang terpakai, fee yang dicatat, dan tindakan router (berlabel **Dry-run** atau **LIVE**).
+3. Bila sudah benar, buka panel **Validasi {jenis}** (paling atas di halaman, atau lewat tombol **Periksa untuk validasi**; tag **Siap divalidasi** atau **Belum bisa divalidasi** menunjukkan apakah semua syarat terpenuhi). Isi **Tanggal pemasangan** bila berbeda. Bila dikosongkan, sistem memakai tanggal di hasil kerja teknisi; bila teknisi juga tidak mengisinya, dipakai **tanggal hasil kerja diterima server** (waktu WO dikirim, WIB), bukan tanggal validasi. Tanggal validasi hanya dipakai bila WO tidak punya waktu kirim. Tanggal tidak boleh di masa depan.
+4. Baca **Yang akan terjadi saat divalidasi**: aktivasi layanan (aktif sejak tanggal pasang, jatuh tempo pertama), pembayaran pertama (nominal, masuk ke akun kas, periode), perangkat dan topologi, stok yang terpakai, fee yang dicatat, dan tindakan router. Mode router tertulis pada penanda: **Simulasi: Router** (perintah hanya dicatat, router tidak diubah) atau **LIVE: Router** (penanda merah padat, router diubah sungguhan).
 5. Perhatikan **Yang menghalangi validasi** bila ada (misalnya stok kurang). Bila stok memang belum dimigrasi, centang **Validasi tanpa potong stok (stok belum dimigrasi)** dan isi alasannya.
 6. Tekan **Validasi**, lalu konfirmasi **Validasi {kode}?**. Semua efek tersimpan sekaligus; bila ada yang gagal, tidak ada yang berubah. Work order lalu ditutup otomatis.
-7. Jendela **Work order tervalidasi** menampilkan pesan aktivasi untuk pelanggan: **Salin teks** atau **Buka WhatsApp**.
+7. Jendela **Work order tervalidasi** menampilkan **Aksi router diantrekan** dengan penanda mode yang sama, lalu pesan aktivasi untuk pelanggan: **Salin teks** atau **Buka WhatsApp**.
 
 Efek yang bisa muncul **Perlu ditinjau** (misalnya SN ONT pada pencabutan berbeda dari yang terpasang) tidak memblokir validasi tetapi ditandai di timeline.
 
@@ -102,11 +104,13 @@ Menu **Tiket** untuk keluhan pelanggan; admin, NOC, dan kasir boleh membuat dan 
 
 1. **Tiket baru**: isi **Saluran** (WhatsApp, Telepon, Datang langsung), **Pelanggan** dan **Layanan yang bermasalah** (kosongkan hanya bila penelepon belum dikenal; tiket tanpa pelanggan tidak bisa dibuatkan work order), **Kategori**, **Prioritas**, **Subjek**, **Keterangan**, dan **Penanggung jawab**.
 2. Target penyelesaian (SLA) dihitung 24 jam sehari: Mendesak 4 jam, Tinggi 8 jam, Normal 24 jam, Rendah 72 jam. Mengganti prioritas menghitung ulang SLA. SLA tidak berhenti saat **Menunggu pelanggan**.
-3. Pesan ke pelanggan (tiket dibuat dan tiket selesai) disiapkan sebagai pesan WhatsApp manual; kirim dari tab pesan di detail tiket.
+3. Pesan ke pelanggan (tiket dibuat dan tiket selesai) disiapkan sebagai pesan WhatsApp manual; kirim dari bagian **Pesan ke pelanggan** di detail tiket.
 4. Untuk keluhan lapangan (Internet mati, lambat, putus-putus), tekan **Buat WO gangguan** (boleh admin, NOC, dan kasir; kasir tetap tanpa menu Work Order): isi teknisi dan tanggal; tiket otomatis selesai saat work order divalidasi.
-5. Tiket selesai bisa **Buka lagi** dengan alasan.
+5. Tiket selesai bisa dibuka lagi lewat **Aksi lain** > **Buka tiket lagi** dengan alasan.
 
-Komentar "untuk pelanggan" hanya ditandai agar mudah disampaikan; tidak otomatis dikirim lewat WhatsApp. Catatan internal tidak pernah sampai ke pelanggan.
+Di detail tiket, tombol di samping judul adalah langkah berikutnya (**Buat WO gangguan**, **Mulai proses**, atau **Selesaikan**); **Tugaskan**, **Ubah tiket**, dan perubahan status lain ada di menu **Aksi lain**. Saat menulis komentar, pilih **Internal** atau **Untuk pelanggan**. Komentar "untuk pelanggan" hanya ditandai (tag **Untuk pelanggan** di riwayat) agar mudah disampaikan; tidak otomatis dikirim lewat WhatsApp. Catatan internal tidak pernah sampai ke pelanggan.
+
+Daftar tiket bisa dilihat sebagai **Papan** atau **Daftar** (bawaan di HP: **Daftar**).
 
 Tiket otomatis dari alarm jaringan (ODP, RK, PON, OLT setelah 5 menit) muncul dengan saluran **Alarm** dan tidak ditutup otomatis saat jaringan pulih.
 

@@ -6,6 +6,7 @@
  *   masuk (+), kembali (+), keluar (-), penyesuaian (apa adanya, boleh negatif).
  */
 import type { LocalDate } from "./dates";
+import { formatRupiah } from "./money";
 
 // ---------------------------------------------------------------------------
 // Mutasi stok
@@ -244,4 +245,42 @@ export function planPurchaseReceipt(lines: readonly ReceivableLine[], receipts: 
   const after = new Map(out.map((l) => [l.id, l.receivedQty]));
   const complete = lines.every((l) => roundQty(after.get(l.id) ?? l.receivedQty) >= l.qty);
   return { lines: out, complete };
+}
+
+// ---------------------------------------------------------------------------
+// Persetujuan RAB (keputusan owner #64)
+// ---------------------------------------------------------------------------
+
+/** Pengaturan "inventory": batas total RAB (rupiah) yang boleh disetujui admin. 0 = admin tidak boleh menyetujui. */
+export interface InventorySettings {
+  approvalLimit: number;
+}
+export const DEFAULT_INVENTORY_SETTINGS: InventorySettings = { approvalLimit: 0 };
+/** Batas atas isian (rupiah) supaya salah ketik tidak menjadi tak terbatas. */
+export const MAX_APPROVAL_LIMIT = 100_000_000_000;
+
+export interface PurchaseApprovalDecision {
+  allowed: boolean;
+  /** Pesan Indonesia bila ditolak. */
+  message?: string;
+}
+
+/**
+ * Siapa boleh menyetujui RAB: owner/super admin selalu; admin hanya bila total RAB <= batas yang
+ * ditentukan owner (batas 0 = admin tidak boleh menyetujui). Role lain tidak pernah. `total` harus
+ * dihitung server dari baris RAB (purchaseRequestTotal), bukan dari input klien.
+ */
+export function purchaseApprovalDecision(roles: readonly string[], total: number, approvalLimit: number): PurchaseApprovalDecision {
+  if (roles.some((r) => r === "owner" || r === "super_admin")) return { allowed: true };
+  if (!roles.includes("admin")) return { allowed: false, message: "Hanya owner/super admin yang boleh menyetujui RAB" };
+  if (approvalLimit <= 0) {
+    return { allowed: false, message: "Hanya owner/super admin yang boleh menyetujui RAB (batas persetujuan admin belum diatur di Pengaturan)" };
+  }
+  if (total > approvalLimit) {
+    return {
+      allowed: false,
+      message: `Total RAB ${formatRupiah(total)} melebihi batas persetujuan admin (${formatRupiah(approvalLimit)}); persetujuan oleh owner/super admin`,
+    };
+  }
+  return { allowed: true };
 }

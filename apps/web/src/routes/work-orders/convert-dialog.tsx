@@ -7,7 +7,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Button, Dialog, Field, Input, QuerySelect, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
 import { packagesQuery, useApiMutation, WO_KEYS } from "../../lib/queries";
 import type { ConvertLeadResult, Lead } from "../../lib/types";
@@ -71,25 +72,26 @@ export function ConvertLeadDialog({ lead, onClose }: { lead: Lead; onClose: () =
         <OdpPortPicker value={port} onChange={setPort} location={lead.location} />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Paket" hint={lead.packageInterest ? `Minat sales: ${lead.packageInterest}` : undefined}>
-            {(id) => (
-              <Select id={id} value={packageId} onChange={(e) => setPackageId(e.target.value)}>
-                <option value="">Pilih paket</option>
-                {(packages.data ?? [])
-                  .filter((p) => p.active || p.id === packageId)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {formatRupiah(p.price)}
-                    </option>
-                  ))}
-              </Select>
+            {(id, describedBy) => (
+              <QuerySelect
+                id={id}
+                aria-describedby={describedBy}
+                query={mapQuery(packages, (list) => list.filter((p) => p.active || p.id === packageId))}
+                placeholder="Pilih paket"
+                emptyLabel="Belum ada paket aktif"
+                optionValue={(p) => p.id}
+                optionLabel={(p) => `${p.name} · ${formatRupiah(p.price)}`}
+                value={packageId}
+                onChange={(e) => setPackageId(e.target.value)}
+              />
             )}
           </Field>
           <Field label="Tanggal pasang">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
         </div>
-        <div className="space-y-1.5">
-          <p className="text-sm font-medium text-slate-700">Teknisi</p>
+        <fieldset className="space-y-1.5">
+          <legend className="text-sm font-medium text-ink">Teknisi</legend>
           <TechnicianPicker value={technicianIds} onChange={setTechnicianIds} />
-        </div>
+        </fieldset>
         <Field label="Catatan untuk teknisi (opsional)">{(id) => <Textarea id={id} rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
       </div>
     </Dialog>

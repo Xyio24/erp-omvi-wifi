@@ -17,6 +17,13 @@ import { MemoryRateLimitStore, setRateLimitStore, ValkeyRateLimitStore } from ".
 import { CEK_TAGIHAN_ERROR, PUBLIC_LIMITS } from "../src/routes/public";
 import { loginAs, peer, type Client } from "./auth-helpers";
 
+// Gateway pembayaran palsu: aktif/tidak diatur per tes (tanpa menyentuh provider)
+const gw = vi.hoisted(() => ({ enabled: false }));
+vi.mock("../src/services/payment-gateway", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/services/payment-gateway")>()),
+  getGatewaySettingsPublic: async () => ({ enabled: gw.enabled, channels: gw.enabled ? ["qris"] : [], banks: [] }),
+}));
+
 const j = async (r: Response | Promise<Response>): Promise<any> => (await r).json();
 const MIN = 60_000;
 const ago = (ms: number) => new Date(Date.now() - ms);
@@ -357,6 +364,66 @@ describe("POST /api/public/cek-tagihan", () => {
   });
 });
 
+describe("D18: tombol Bayar online disembunyikan di listener isolir", () => {
+  let originalPortal: unknown;
+  const setPortal = (enabled: boolean) =>
+    db
+      .insert(settings)
+      .values({ key: "portal", value: { enabled, otpViaWhatsapp: true, allowWifiChange: true, allowTicket: true } })
+      .onConflictDoUpdate({ target: settings.key, set: { value: { enabled, otpViaWhatsapp: true, allowWifiChange: true, allowTicket: true } } });
+
+  beforeAll(async () => {
+    const [row] = await db.select().from(settings).where(eq(settings.key, "portal"));
+    originalPortal = row?.value;
+  });
+  afterAll(async () => {
+    gw.enabled = false;
+    if (originalPortal === undefined) await db.delete(settings).where(eq(settings.key, "portal"));
+    else await db.insert(settings).values({ key: "portal", value: originalPortal }).onConflictDoUpdate({ target: settings.key, set: { value: originalPortal } });
+  });
+
+  const payUrl = async (res: Response | Promise<Response>) => (await j(res)).onlinePayUrl;
+  const cekFrom = (from: string, headers: Record<string, string> = {}) => cek({ customerCode: "pubuji2", phoneLast4: "5678" }, from, headers);
+
+  it("portal dan gateway aktif: listener utama (NPM/tunnel/LAN) mendapat /portal, listener isolir (rentang PPPoE) null", async () => {
+    await setPortal(true);
+    gw.enabled = true;
+    // Listener utama: Caddy meneruskan alamat NPM/tunnel (bukan rentang pelanggan) di X-Omvi-Isolir-Peer
+    const main = { "x-omvi-isolir-peer": "192.0.2.5" };
+    expect(await payUrl(get("/api/public/isolir", "127.0.0.1", main))).toBe("/portal");
+    expect(await payUrl(cekFrom("127.0.0.1", main))).toBe("/portal");
+    // Tanpa Caddy (peer publik biasa) juga bukan pelanggan isolir
+    expect(await payUrl(get("/api/public/isolir", "203.0.113.50"))).toBe("/portal");
+
+    // Listener isolir :8082: Caddy menulis alamat pelanggan di header yang sama
+    const isolir = { "x-omvi-isolir-peer": "198.51.100.7" };
+    expect(await payUrl(get("/api/public/isolir", "127.0.0.1", isolir))).toBeNull();
+    expect(await payUrl(cekFrom("127.0.0.1", isolir))).toBeNull();
+    // Pelanggan lain dalam rentang yang belum dikenali (tanpa sampel) juga null: yang dinilai rentangnya
+    expect(await payUrl(get("/api/public/isolir", "127.0.0.1", { "x-omvi-isolir-peer": "198.51.100.200" }))).toBeNull();
+    // Soket langsung dari rentang pelanggan (tanpa Caddy) sama
+    expect(await payUrl(get("/api/public/isolir", "198.51.100.8"))).toBeNull();
+    expect(await payUrl(cekFrom("198.51.100.8"))).toBeNull();
+  });
+
+  it("header palsu dari luar tidak menyembunyikan tombol (hanya peer Caddy yang dipercaya)", async () => {
+    await setPortal(true);
+    gw.enabled = true;
+    expect(await payUrl(get("/api/public/isolir", "203.0.113.50", { "x-omvi-isolir-peer": "198.51.100.7" }))).toBe("/portal");
+    expect(await payUrl(cekFrom("203.0.113.60", { "x-omvi-isolir-peer": "198.51.100.7" }))).toBe("/portal");
+  });
+
+  it("portal atau gateway mati: null di kedua listener", async () => {
+    await setPortal(true);
+    gw.enabled = false;
+    expect(await payUrl(get("/api/public/isolir", "203.0.113.50"))).toBeNull();
+    await setPortal(false);
+    gw.enabled = true;
+    expect(await payUrl(get("/api/public/isolir", "203.0.113.50"))).toBeNull();
+    expect(await payUrl(cekFrom("203.0.113.60"))).toBeNull();
+  });
+});
+
 describe("hanya route publik yang terbuka tanpa sesi", () => {
   const OPEN_PREFIXES = ["/api/auth", "/api/health", "/api/webhooks", "/api/public", "/api/portal"];
 
@@ -379,7 +446,7 @@ describe("hanya route publik yang terbuka tanpa sesi", () => {
 
   it("route publik terdaftar hanya yang diharapkan, dan bisa dibuka tanpa sesi", async () => {
     const open = [...new Set(app.routes.filter((r) => r.method !== "ALL" && r.path.startsWith("/api/public")).map((r) => `${r.method} ${r.path}`))].sort();
-    expect(open).toEqual(["GET /api/public/isolir", "POST /api/public/cek-tagihan"]);
+    expect(open).toEqual(["GET /api/public/brand", "GET /api/public/company/logo", "GET /api/public/isolir", "POST /api/public/cek-tagihan"]);
     expect((await get("/api/public/isolir", "203.0.113.5")).status).toBe(200);
   });
 });

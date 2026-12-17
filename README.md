@@ -101,6 +101,14 @@ ketika pelanggan bertambah.
   pribadi; [docs/keamanan.md](docs/keamanan.md)), halaman **Kesiapan Go-Live**, daftar UAT per peran, dan runbook cutover
   ([docs/cutover.md](docs/cutover.md)).
 
+- **Keputusan owner gelombang 6**: satu password PPPoE bersama untuk semua pelanggan (rotasi dinonaktifkan), WhatsApp
+  otomatis sejak H0 (balasan kata kunci tetap mati), template REMINDER_H0, isolir otomatis pada jadwal 00:10, koreksi
+  jatuh tempo layanan, alamat & logo di kuitansi, halaman kelola paket, batas persetujuan RAB admin, NOC melihat MRR &
+  tunggakan, menu sensitif disembunyikan untuk kasir/sales/teknisi, password staf min. 8 karakter, dialog konfirmasi
+  seragam (tanpa kotak bawaan browser), pin sidik jari TLS poller, batas grafik live & batas tulis router di Pengaturan,
+  pemindai SN di Safari iOS, serta pengerasan Postgres/Valkey/WAHA (password Valkey, WAHA dikunci versi + digest).
+  Keputusan lengkap ada di [ROADMAP.md](ROADMAP.md#sudah-diputuskan).
+
 ## Stack
 
 | Bagian | Teknologi |

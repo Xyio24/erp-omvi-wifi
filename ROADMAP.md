@@ -24,10 +24,10 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
 ## Sedang dikerjakan
 
-Tidak ada gelombang pengembangan berikutnya. Semua gelombang pengembangan (1-5) sudah selesai dan digabung;
-langkah selanjutnya milik owner, berurutan:
+Tidak ada gelombang pengembangan berikutnya. Semua pertanyaan owner sudah dijawab kecuali #46 (jenis NAS) dan
+penanggung jawab UAT per peran. Langkah berikutnya milik owner, berurutan:
 
-1. Siapkan server & prasyarat ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
+1. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
 2. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
 3. UAT per peran ([docs/uat/](docs/uat/README.md)).
 4. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
@@ -41,125 +41,27 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 
 | # | Pertanyaan | Sementara dipakai |
 |---|---|---|
-| 35 | Versi image WAHA dikunci ke versi tertentu? | `latest` lewat variabel `WAHA_IMAGE`; panduan menyarankan dikunci |
-| 37 | Jalankan migrasi pembayaran, buku kas & stok (`--apply`) ke database lokal? | Baru dry-run, belum disimpan |
-| 38 | Aktifkan poller NOC ke OLT & MikroTik asli (SNMP read-only)? Interval bawaan (ONU 60 dtk, redaman 300 dtk, traffic 300 dtk, 2 perangkat bersamaan) sudah sesuai, dan aktif otomatis di produksi setelah verifikasi? | Poller nonaktif; diaktifkan manual di Pengaturan > Poller NOC |
-| 39 | Sales perlu melihat tagihan di profil pelanggan? | Sales tidak melihat tagihan, riwayat isolir, lampiran & audit |
-| 40 | Admin perlu bisa melihat password PPPoE (bukan hanya membuat ulang)? Password manual hanya owner/super admin | Admin hanya membuat ulang; dibuka owner/super admin/NOC (diaudit) |
-| 41 | Aturan tunda isolir sesuai: maksimal 60 hari, alasan wajib, hanya layanan aktif non-FASUM, hilang otomatis saat status berubah? | Ya, seperti itu |
-| 42 | Nomor WhatsApp admin untuk SSID hotspot belum diisi; mohon isi di Pengaturan > Perusahaan. Format nomor 62812... (bukan 0812...) setuju? | SSID `OMVI-62812...`; kosong berarti `OMVI` dengan peringatan |
-| 43 | Perlu toleransi hari sebelum isolir otomatis (graceDays)? | 0 hari, hanya berlaku di mode otomatis |
-| 44 | Berapa alamat IP NPM di LAN (untuk `TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`)? | Semua 127.0.0.1: sumber lain ditolak sampai IP NPM diisi |
-| 45 | Apakah NPM sudah memulihkan IP asli klien dari Cloudflare? | Ya (lewat X-Forwarded-For); `CLIENT_IP_HEADER` bisa diganti, lihat `docs/deploy.md` |
 | 46 | NAS kantor memakai SFTP, NFS, atau SMB? Apa path/host-nya? | Dua opsi didokumentasikan di `backup.env.example`; belum ada yang aktif |
-| 47 | Apa chat ID grup WhatsApp NOC (`noc_group`) untuk notifikasi reboot? | Memakai pengaturan yang ada; bila kosong notifikasi dilewati, banner di aplikasi tetap muncul |
-| 48 | Jendela reboot 02:30-05:00 WIB sesuai, dan perlu layanan lain (selain backup) yang menunda reboot? | 02:30 WIB selama 150 menit; ditunda saat backup berjalan; bisa diubah di `host.env` |
-| 49 | Setelah WO PSB dibatalkan, lead kembali Dijadwalkan (bukan Dibatalkan)? | Kembali Dijadwalkan; ID pelanggan yang sudah terbit tidak dipakai ulang |
-| 50 | NOC perlu boleh mengunggah foto ke WO gangguan? | Tidak diubah |
-| 51 | Seed dijalankan ulang saat deploy produksi agar template WO_UMUM & setting work_orders terbuat? | Tidak otomatis; seed idempoten, dijalankan integrator |
-| 52 | Pembayaran tunai ke akun kas tunai bersama atau laci kas per kasir? | Satu akun kas tunai bersama; rekap setoran per kasir |
-| 53 | Pembayaran hasil migrasi tidak bisa dibatalkan (void) dari ERP; koreksi lewat edit jatuh tempo manual. Sesuai? | Ya, tidak bisa di-void |
-| 54 | Kuitansi perlu alamat kantor dan logo? | Tanpa alamat & logo (pengaturan company belum punya kolom alamat) |
-| 55 | Perlu tombol adopsi massal secret hasil migrasi? | Tidak; adopsi per baris di Rekonsiliasi dengan pratinjau selisih |
-| 56 | Batas tulis per router 60 perintah/menit sesuai? | 60/menit, antre maksimal 15 detik lalu job dicoba ulang |
-| 57 | Password PPPoE di ERP untuk pelanggan migrasi sama dengan yang di router? | Sinkron biasa tidak menimpa password secret yang ada; ditulis hanya saat diganti di ERP atau dicentang manual |
-| 58 | Kapan router pertama boleh diberi izin live? Perlu daftar periksa tambahan di luar `docs/mikrotik.md`? | Dry-run global menyala; live per router dinyalakan owner setelah prasyarat siap |
-| 59 | Berapa nominal fee PSB, fee AE dan cashback (Pengaturan > Fee & cashback)? | Semua 0; fee dicatat otomatis setelah diisi, atau manual di tab Fee & Cashback |
-| 60 | Kasir boleh melihat laba rugi dan arus kas per kategori? | Tidak; kasir hanya rekening koran & setoran kasir |
-| 61 | Kasbon dihitung sebagai biaya di laba rugi? | Tidak; kasbon piutang pegawai, hanya potongan dari fee yang jadi beban fee |
-| 62 | Siapa yang mengecek & mengategorikan baris kas hasil migrasi yang ditandai perlu dicek, dan kapan? | Admin lewat filter Perlu dicek di Buku Kas; tanpa pemetaan otomatis |
-| 63 | Pembatalan/penghapusan baris RAB diganti dialog khusus? | Tetap prompt/confirm bawaan browser |
-| 64 | Admin juga boleh menyetujui RAB? | Hanya owner/super admin yang menyetujui |
-| 65 | Siapa di NOC yang menjalankan verify-snmp dan menandai profil verified? Perlu form di web? | Lewat `PUT /api/settings/noc_snmp_profile` (owner/super admin); belum ada form |
-| 66 | Poller untuk router MikroTik dengan sertifikat self-signed perlu didukung (pin sidik jari di data perangkat)? | Belum; router TLS divalidasi dengan CA standar |
-| 67 | Teknisi boleh menggambar/mengubah jalur kabel? | Hanya admin & NOC; peran lain hanya membaca |
-| 68 | Penautan baris fee/kasbon di buku kas ke pegawai: kasus mana yang dipakai (di data asli tidak ada nama yang cocok persis)? | Hanya kecocokan yakin (persis/salah ketik ringan); selebihnya label teks |
-| 69 | Password superadmin ONT hasil migrasi dirotasi setelah migrasi atau dipakai apa adanya? | Disimpan apa adanya (terenkripsi); tanpa rotasi otomatis |
-| 71 | Jalankan migrasi lead & work order terbuka (`--apply`) ke database `omvi`? Export saat ini hanya 2 lead dan 0 WO terbuka | Baru dry-run, belum disimpan |
-| 72 | Aktifkan mode live OLT (provisioning & remote ONU ke OLT asli)? | Dry-run global menyala; live per OLT dinyalakan owner setelah uji dengan satu ONU |
-| 73 | Admin boleh ikut memvalidasi WO secara default? | Hanya super admin (owner selalu boleh); admin dicentang manual di Pengaturan > Work Order |
-| 74 | Perlu field Tanggal pemasangan di form PWA teknisi? | Hanya di schema & panel validator; tanpa isian dipakai tanggal validasi (WIB) |
-| 75 | Pembayaran pertama PSB dengan tanggal pasang lampau dicatat bertanggal pasang (12:00 WIB), jatuh tempo = tanggal pasang + siklus. Setuju? | Ya, dibackdate ke tanggal pasang |
-| 76 | Cabut layanan dengan SN ONT berbeda dari yang terpasang: perlu blokir validasi? | Tidak diblokir; ditandai "Perlu ditinjau" di timeline |
-| 77 | Foto WO yang ditautkan ke pelanggan/layanan/RK/ODP disalin sebagai berkas baru. Cukup? | Disalin; berkas asli di WO tetap utuh |
-| 78 | Pesan AKTIVASI dibuat saat validasi walau kirim otomatis WhatsApp mati? | Ya, status held, dikirim manual lewat wa.me/salin |
-| 79 | Draf, foto lokal & kiriman tertunda di HP dihapus otomatis setelah beberapa hari? | Tidak; hanya manual (menu Antrean) atau saat keluar akun |
-| 80 | Teknisi memakai iPhone? Safari tanpa Background Sync & pemindai barcode | SN diketik manual, antrean terkirim saat aplikasi dibuka; Android Chrome fitur penuh |
-| 81 | Teknisi perlu bisa menarik kiriman sebelum divalidasi? | Tidak; hanya admin yang mengembalikan WO untuk revisi |
-| 82 | Job isolir langsung jalan setelah mode diubah ke Otomatis? | Mode tetap Manual; job hanya menghitung kandidat, isolir lewat tombol di menu Penagihan |
-| 83 | Reminder offset selain H-2/H-1 perlu template generik baru? | Offset 2+ pakai REMINDER_H2, offset 1 dan 0 pakai REMINDER_H1 |
-| 84 | Tagihan tertunggak (laporan umur isolir, halaman isolir, dashboard) dihitung satu periode harga paket per layanan, bukan akumulasi bulan menunggak. Sesuai? | Satu periode per layanan (prabayar bergulir) |
-| 85 | Pesan reminder & ISOLIR dari job berstatus held saat WhatsApp otomatis mati. Cukup? | Held dengan alasan "kirim otomatis mati", tetap bisa dikirim manual |
-| 86 | Rentang IP PPPoE pelanggan & IP LAN ERP untuk listener isolir (`PUBLIC_ISOLIR_TRUSTED_NETS`, `ISOLIR_ALLOWED_NETS`, `ISOLIR_BIND`) belum diisi; mohon isi saat deploy | Kosong: halaman isolir generik, listener :8082 hanya dari 127.0.0.1 |
-| 87 | Rekening bank & e-wallet mana yang tampil di halaman publik? | Kosong; pelanggan diminta menghubungi admin sampai diisi di Pengaturan > Cara pembayaran |
-| 88 | Cek tagihan (ID pelanggan + 4 digit akhir HP) boleh dibuka dari domain publik lewat Cloudflare/NPM? | Boleh, batas laju ketat per IP & per ID; bisa dimatikan di NPM dengan memblokir `/cek-tagihan` dan `/api/public` |
-| 89 | Komentar "untuk pelanggan" di tiket perlu tombol kirim manual (wa.me/salin)? | Hanya ditandai; pesan ke pelanggan hanya TIKET_DIBUAT & TIKET_SELESAI |
-| 90 | Kasir boleh membuat WO gangguan dari tiket? | Tidak (403); admin, NOC, super admin, owner boleh |
-| 91 | SLA tiket berhenti saat status Menunggu pelanggan? | Tidak berhenti; berjalan 24 jam sejak dibuat/dibuka lagi |
-| 92 | Teknisi boleh berkomentar/melampirkan pada tiket yang tertaut ke WO miliknya? | Hanya membaca; catatan lapangan lewat hasil kerja WO |
-| 93 | Pesan TIKET_DIBUAT/TIKET_SELESAI aktif secara bawaan di form tiket? | Aktif bawaan, tetap manual selama kirim otomatis mati; bisa dimatikan per tiket |
 | 94 | Sintaks CLI ZTE untuk ganti WiFi, reboot ONU & `show onu running config` perlu diverifikasi di OLT C320 asli. Kapan boleh tes di 1 ONU uji? | Dry-run saja; live OFF di semua OLT sampai owner mengetes |
-| 95 | Mode live butuh dua pengaturan global dimatikan (`zte.dryRun`, `provisioning.dryRun`) plus saklar per OLT. Cukup satu global? | Tetap dua global + satu per OLT, semua dry-run |
-| 96 | Rotasi password PPPoE nyata hanya jalan bila OLT & router sama-sama live; selain itu disimulasikan. Setuju? | Ya; tidak pernah mengubah ONU saja atau router saja |
-| 97 | Tombol "Buat ulang password" lama di profil pelanggan dihapus atau digabung dengan rotasi baru? | Dibiarkan berdampingan |
-| 98 | Setelah provisioning, aset ONU (`onu_devices`) dihubungkan otomatis ke layanan? | Tidak; diisi manual lewat inventaris |
-| 99 | Redaman dari OLT mengisi WO stage2 hanya bila teknisi belum mengisi. Sesuai? | Ya; angka teknisi diutamakan, redaman OLT tetap disimpan |
-| 100 | Kasir boleh melihat laba kas & saldo kas di dashboard? | Tidak; kasir hanya pendapatan, MRR, tunggakan |
-| 101 | NOC boleh melihat nominal uang (MRR, tunggakan) di dashboard? | Tidak; hanya hitungan pelanggan & jaringan |
-| 102 | Baseline redaman ONU memakai pengukuran instalasi tertua (install, teknisi, migrasi). Data migrasi sebaiknya tidak dipakai? | Tetap dipakai sebagai cadangan terakhir |
-| 103 | Batas grafik live (3 per pengguna, 30 total, 5 menit) perlu bisa diatur di Pengaturan? | Tetap konstanta di kode |
-| 104 | Status lead hasil migrasi tanpa kecocokan: Dijadwalkan bila tanggal request belum lewat, selain itu Baru. Sesuai? | Pakai aturan tanggal request |
-| 105 | Lead yang cocok dengan pelanggan hasil migrasi otomatis "Jadi pelanggan" hanya untuk kecocokan yakin. Sesuai? | Ya; yang meragukan tidak ditautkan, hanya peringatan di laporan |
-| 106 | WO RK/ODP terbuka hasil migrasi berstatus Ditugaskan tanpa dispatch WhatsApp. Perlu dispatch otomatis? | Tidak; dikirim manual dari menu Work Order |
-| 107 | Payment gateway: provider mana (Midtrans atau Xendit) dan atas nama siapa akunnya? Kunci sandbox sudah siap? | Provider "Tidak dipakai"; adapter Midtrans & Xendit siap, simulator untuk uji (ditolak di production); aktif setelah owner mengisi kunci di Pengaturan |
-| 108 | Akun kas mana yang menerima pencairan dana gateway? | Belum diisi; gateway tidak bisa dipakai sebelum owner memilih akun kas bank/e-wallet |
-| 109 | Biaya admin untuk pelanggan dan biaya provider per kanal? Masa berlaku QR/VA? | Biaya admin Rp 0, biaya provider tidak dicatat; berlaku 1440 menit |
-| 110 | Pembayaran masuk setelah kedaluwarsa langsung diposting? Refund cukup manual lewat dashboard provider? | Diposting; bila periode sudah dibayar di kasir masuk Tinjauan untuk refund manual |
-| 111 | Pilihan jumlah bulan di Bayar online (portal)? | 1, 2, 3, 6 atau 12 bulan; nominal akhir ditentukan gateway |
-| 112 | Login portal pelanggan: OTP WhatsApp atau tautan login dari admin? Siapa boleh membuat tautan? | Keduanya tersedia; selama kirim otomatis mati hanya tautan lewat wa.me (tanpa OTP). Pembuat tautan: admin, kasir, owner, super admin |
-| 113 | Setelah /portal dibuka lewat NPM, halaman staf dikunci ke LAN/VPN sementara portal terbuka? | Belum dipisah; portal ikut host ERP, opsi pemisahan per path di docs/portal-pelanggan.md |
-| 114 | Tiket otomatis dari alarm: level apa dan setelah berapa menit? Ditutup otomatis saat pulih? ONU tunggal dibuatkan tiket? | ODP/RK/PON/OLT setelah 5 menit; ONU tunggal tidak; tiket tidak ditutup otomatis (autoResolveTicket=false) |
-| 115 | Ambang korelasi alarm 80% (min. 2 ONU aktif), debounce 2 siklus naik/pulih, jeda notifikasi 15 menit, digest bila 3 alarm atau lebih? | Dipakai sebagai default; bisa diubah di Pengaturan > Alarm NOC |
-| 116 | Chat ID grup NOC (`noc_group`) sudah siap diisi untuk notifikasi alarm? | Belum diisi: notifikasi dilewati; auto-send mati sehingga pesan berstatus held |
-| 117 | Balasan otomatis WhatsApp (kata kunci TAGIHAN/GANGGUAN) diaktifkan? Balasan staf berstatus held atau manual? | Mati, pesan masuk hanya di Inbox; balasan staf manual (wa.me/salin) selama kirim otomatis mati |
-| 118 | Balasan otomatis boleh memakai pelanggan yang ditautkan manual walau nomor berbeda? Lama simpan pesan? | Ya, tautan manual dianggap pasti; nomor ganda tanpa tautan tidak pernah mendapat data. Disimpan 12 bulan (inbox.retentionMonths) |
-| 119 | Pasang server GenieACS (TR-069)? Jaringan ONT mana yang boleh menjangkau CWMP (7547)? | Opsional, mati (profil compose `acs`); ACS_CWMP_BIND=127.0.0.1 sampai IP diisi dan firewall diatur |
-| 120 | Kapan `liveWrites` GenieACS (reboot, ganti WiFi sungguhan) boleh dinyalakan? Boleh satu kali baca-saja pada satu ONT uji untuk verifikasi nama parameter? | liveWrites=false (dry-run); ganti WiFi tetap lewat OLT; peta parameter dari dokumentasi TR-098/TR-181, belum ada ONT nyata disentuh |
-| 121 | Image GenieACS dibangun sendiri dari npm `genieacs@1.2.13` saat deploy, atau image pihak ketiga? | Dibangun sendiri dengan versi dikunci, read_only/cap_drop |
-| 122 | Profil & harga voucher hotspot? Komisi reseller? Boleh jual voucher yang belum tersinkron ke router? | Belum ada profil (diisi owner); komisi 0%; voucher belum tersinkron tidak boleh dijual (allowSaleUnsynced=false) |
-| 123 | Siapa boleh mengubah Pengaturan > Hotspot, seberapa sering worker membaca pemakaian voucher, dan kapan mode live dinyalakan? | Owner/super admin; tiap 10 menit per router (0 = mati); tetap dry-run sampai owner menyalakan live (docs/hotspot-voucher.md) |
-| 124 | Nilai stok dihitung dari harga penerimaan RAB terakhir per barang. Sudah benar, atau perlu harga rata-rata/manual? | Harga penerimaan RAB terakhir; barang tanpa riwayat harga tidak dinilai |
-| 125 | Laporan: piutang perlu akumulasi seluruh bulan tertunggak? Sales perlu laporan sendiri? | Tidak (satu periode per layanan, #84); sales tidak punya laporan, admin/kasir/NOC sesuai bagian dashboard |
-| 126 | Selama parallel run, pembayaran dicatat siapa dan di mana? Form Log Barang Keluar di sheet stok masih dipakai? | Disarankan kasir mencatat di ERP; Log Barang Keluar dikurangkan seperti migrasi stok (barang bernama unik) |
-| 127 | Batas sapuan aksi OLT macet (running lebih dari 10 menit, queued lebih dari 30 menit) sesuai? | 10 dan 30 menit; aksi baca diulang maksimal 6 kali |
-| 128 | Kebijakan password staf: minimal 10 karakter + daftar password lemah. Tetap, atau diubah? | 10-128 karakter, password umum ditolak; akun lama tidak terpengaruh sampai reset |
-| 129 | Image `waha` dan `cloudflared` dikunci per digest saat go-live? | Belum dikunci (tag lewat variabel env) |
-| 130 | `GET /api/settings` dibatasi hanya untuk peran yang membutuhkan? | Semua staf boleh membaca (sesuai keputusan keterbukaan data); rahasia tidak pernah dikirim |
-| 131 | Pasang password Valkey di produksi (perubahan compose + env)? | Tanpa password; Valkey hanya di jaringan internal Docker |
-| 132 | GitHub Actions dikunci per SHA? | Dikunci per versi mayor |
-| 133 | Admin boleh mengubah data biasa milik akun owner? | Boleh, kecuali reset password dan menonaktifkan owner/super admin (ditolak) |
-| 134 | Batas 50 percobaan login gagal per email per jam (plus 5 per email+IP per 15 menit) sesuai? | Ya, dipakai |
-| 135 | Konfirmasi bayar (KONFIRMASI_BAYAR) gagal dibuat bila info rekening perusahaan kosong. Isi info rekening, atau buat variabel itu boleh kosong? | Pembayaran tetap tersimpan; konfirmasi tidak dibuat sampai info rekening diisi di Pengaturan > Perusahaan |
-| 136 | Label tombol peta "Edit jalur kabel" diganti "Ubah jalur kabel"? | Label lama dipakai |
-| 137 | Perlu tabel perubahan status ONU yang ditulis poller (perubahan skema) dan halaman daftar penagihan berhalaman sebelum pelanggan mendekati 10.000? | Belum; hitung dari sampel dengan cache 15 dtk (cukup untuk 2.000 pelanggan, lihat docs/performa.md) |
-| 138 | Kapan UAT bersama tim dan parallel run 1 siklus tagihan dimulai, dan siapa penanggung jawab tiap peran? | Menunggu owner; skenario di docs/uat/ dan prosedur di docs/parallel-run.md |
-| 139 | Siapa pemegang akun owner/super admin produksi dan salinan kunci enkripsi? | Owner; salinan `.env.production` & kunci disimpan di NAS sesuai prasyarat go-live |
-| 140 | Tes API/worker dijalankan di CI dengan database dan Valkey khusus (bukan mesin dev bersama)? Saat mesin dev dipakai banyak agen, satu putaran penuh bisa 7-20 menit | Tidak ada perubahan CI; hanya catatan |
-| 141 | Pembayaran gateway yang dibatalkan kasir: perlu pengingat/notifikasi otomatis agar dana pelanggan dikembalikan manual di dashboard provider? | Tidak ada notifikasi; masuk antrean Tinjauan dengan alasan "dibatalkan kasir", refund tetap manual |
-| 142 | Postgres, Valkey dan WAHA tanpa `read_only`/`cap_drop`: dikeraskan setelah diuji di server asli? | Tidak diubah (R-05); hanya di jaringan internal tanpa port publik |
-| 143 | Kapan latihan restore bulanan pertama dijalankan di server produksi, siapa pelaksananya, dan target RTO/RPO? | Usulan RTO < 1 jam dan RPO <= 24 jam di docs/backup-restore.md; jadwal & pelaksana belum ditetapkan |
-| 144 | Preflight (`./infra/prod.sh preflight --strict`) jadi syarat wajib pada hari go-live dan sebelum deploy besar? | Disarankan di docs/deploy.md, tidak dipaksa |
-| 145 | Paket (profil MikroTik, harga) belum punya halaman web, hanya lewat API. Perlu halaman kelola paket sebelum go-live? | Tidak; Kesiapan Go-Live menandai paket tanpa profil sebagai peringatan |
-| 146 | Profil SNMP OLT terverifikasi belum punya kartu di Pengaturan; cukup lewat `PUT /api/settings/noc_snmp_profile`? | Tetap lewat API; Kesiapan Go-Live hanya membaca penandanya |
-| 147 | Status sesi WAHA tidak dicek halaman Kesiapan Go-Live (agar tidak menghubungi layanan luar). Cukup bukti pesan terakhir terkirim? | Ya, tanpa kontak ke WAHA |
-| 148 | Isolir otomatis dan WhatsApp otomatis tetap tidak dinyalakan saat cutover (WhatsApp bertahap mulai H+1 per template; isolir otomatis setelah satu siklus tagihan). Setuju? | Ya, sesuai keputusan owner (isolir & WhatsApp manual) |
-| 149 | Migrasi produksi memakai container penerus socat + terowongan SSH karena Postgres produksi tidak dipublikasikan. Setuju, atau skrip migrasi dimasukkan ke image produksi? | socat+SSH sebagai opsi sementara, dilatih di salinan database (H-3); image tidak diubah |
-| 150 | Panduan Teknisi ditautkan juga dari tab Akun di PWA (butuh Bantuan di cache offline)? | Tidak; teknisi membuka Bantuan lewat "Buka aplikasi lengkap" |
-| 151 | Admin melihat panduan Kasir, Teknisi, NOC dan Sales di Bantuan. Sudah sesuai, atau hanya panduan Admin/CS? | Admin melihat panduan Admin/CS, Kasir, Teknisi, NOC, Sales; Owner & Super Admin hanya untuk owner/super admin |
-| 152 | Panduan memuat nilai bawaan yang bisa berubah (SLA, jam reminder, radius coverage, jendela reboot, masa isolir). Siapa memperbarui panduan setelah pengaturan diubah? | Ditulis sebagai "bawaan"/"saat ini"; pembaruan manual lewat commit ke docs/panduan |
-| 153 | Menu Pegawai & Akses, Template Pesan dan Pengaturan disembunyikan untuk kasir/sales/teknisi (kini tampil hanya-baca)? | Tetap tampil hanya-baca; server menolak perubahan |
-| 154 | Rute besar (Pelanggan, Work Order, Tiket, Inbox, Topologi, Pengaturan) dibuat lazy-load untuk memperkecil bundel awal 235 kB gzip? | Tidak diubah; cache service worker dan jaringan LAN/Cloudflare dianggap cukup |
-| 155 | E2E dijadikan pemeriksaan wajib (required check) di branch protection main? (21 tes, kira-kira 5 menit di runner) | Tidak wajib dulu; berjalan di setiap push/PR sebagai informasi |
+| 156 | Siapa penanggung jawab tiap peran (admin, kasir, teknisi, NOC, sales) saat UAT dan parallel run? | Belum ditetapkan; UAT mulai setelah server siap, parallel run awal siklus tagihan berikutnya (#138) |
+| 157 | Menu Pegawai & Akses, Template Pesan, dan Pengaturan: apakah NOC memang tetap boleh melihatnya (hanya baca)? Keputusan #130 hanya menyebut kasir/sales/teknisi. | NOC tetap melihat ketiga menu dan `GET /api/settings` (hanya baca); `GET /api/staff` untuk NOC hanya id, nama, role |
+| 158 | Kasir tidak punya menu Work Order. Bolehkah kasir membuka detail WO yang baru ia buat dari tiket? | Tidak: kode WO tampil sebagai teks di tiket, detailnya dibuka admin, NOC, atau teknisi |
+| 159 | Mengubah password bersama di Pengaturan hanya berlaku untuk layanan baru (router & ONU lama tidak diubah otomatis). Perlu aksi massal untuk menyamakan layanan lama? | Tidak ada aksi massal; layanan lama memakai password tersimpannya dan Kesiapan Go-Live menampilkan peringatan jumlahnya |
+| 160 | Layanan hasil migrasi tanpa password tersimpan di ERP: perlu tombol "selaraskan ke password bersama" per layanan, atau cukup manual oleh owner/super admin? | Cukup manual oleh owner/super admin dari profil pelanggan; Kesiapan Go-Live memberi peringatan jumlahnya |
+| 161 | `only-one=yes` dipasang manual di router (ERP tidak menulis profil PPP). Perlu pemeriksaan baca-saja di Rekonsiliasi MikroTik untuk profil tanpa `only-one=yes`? | Belum ada; hanya dianjurkan di docs/mikrotik.md bagian 3.3 |
+| 162 | Haruskah alamat dan logo perusahaan juga tampil di kuitansi/riwayat pembayaran portal pelanggan? | Tidak; hanya kuitansi staf (A5 dan 58 mm) |
+| 163 | Perlukah Kesiapan Go-Live mensyaratkan alamat dan logo perusahaan terisi? | Tidak; keduanya opsional, bagian kosong tidak dicetak |
+| 164 | Batas koreksi jatuh tempo 3 tahun ke belakang dan 2 tahun ke depan cukup? | Ya, memakai batas itu |
+| 165 | Berapa batas nominal persetujuan RAB untuk admin (Pengaturan > Inventaris)? | Rp0: admin belum boleh menyetujui RAB sampai owner mengisi batas |
+| 166 | Pesan Ditahan yang basi saat kirim otomatis menyala cukup dibatalkan dengan tiga aturan (lebih dari 24 jam, reminder sudah dibayar, ISOLIR tidak lagi terisolir)? | Ya, hanya tiga aturan itu; pesan segar dikirim worker seperti biasa |
+| 167 | Setelah "Jadikan kasbon" atau "Tautkan pengembalian", tanda "Perlu dicek" pada baris kas dihapus otomatis? | Tidak; admin menghapusnya sendiri (sesuai #62 tanpa tenggat) |
+| 168 | Redaman RK/ODP dari migrasi topologi (sumber install, tanpa WO) juga dilabeli "migration"? | Tidak diubah: tetap "install"; hanya redaman ONU dari migrasi pelanggan yang menjadi "migration" |
+| 169 | Aksi OLT yang berjalan sah lebih dari 5 menit ikut disapu sebagai macet (tanpa heartbeat). Perlu heartbeat selama aksi berjalan? | Tidak ditambah; batas 5 menit dipakai apa adanya |
+| 170 | Tombol Panduan di aplikasi teknisi membuka Bantuan aplikasi lengkap tanpa tombol kembali ke /teknisi selain tombol Kembali browser. Perlu halaman panduan khusus? | Tidak; memakai halaman Bantuan yang ada (#150) |
+| 171 | Di dialog tindakan berisiko, fokus awal di tombol setuju (Enter menyetujui). Mau fokus awal di Batal untuk tindakan destruktif? | Fokus awal di tombol setuju |
+| 172 | Versi image WAHA yang dikunci: versi dan digest diisi saat deploy dari `docker pull`. Perlu versi tertentu? | Default compose tetap `:latest` hanya untuk uji; docs mewajibkan `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` saat deploy |
+| 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
+| 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
 
 ### Sudah diputuskan
 
@@ -167,8 +69,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 |---|---|---|
 | 1 | Pakai Valkey 9 (dev, produksi & CI); PR #1 Dependabot digantikan commit langsung | 14 Des 2026 |
 | 2 | Migrasi pelanggan dijalankan (`--apply`) ke database lokal `omvi` | 14 Des 2026 |
-
-| 3 | Password PPPoE unik dibuat sistem, bisa dilihat owner/super admin/NOC | 14 Des 2026 |
+| 3 | Password PPPoE unik dibuat sistem, bisa dilihat owner/super admin/NOC (diganti #40, 17 Des 2026: satu password PPPoE bersama untuk semua pelanggan) | 14 Des 2026 |
 | 4 | WO pasang baru yang belum divalidasi = aktif sejak tanggal PSB | 14 Des 2026 |
 | 5 | FASUM tetap FASUM | 14 Des 2026 |
 | 6 | Fiberhome tidak dipakai (ZTE F609 V1-V3, F670L, F672Y & seri ZTE lain) | 14 Des 2026 |
@@ -182,7 +83,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 | Isi KTP boleh dilihat kasir, tidak untuk teknisi & sales | 14 Des 2026 |
 | 15 | Foto ikut terhapus bersama RK/ODP | 14 Des 2026 |
 | 16 | Storage di disk lokal server, di-backup ke NAS | 14 Des 2026 |
-| 17 | WhatsApp manual dulu, WAHA tetap disiapkan | 14 Des 2026 |
+| 17 | WhatsApp manual dulu, WAHA tetap disiapkan (mulai H0 cutover kirim otomatis WhatsApp menyala, #148) | 14 Des 2026 |
 | 18 | Batas 200 pesan/hari & jeda 5-20 detik | 14 Des 2026 |
 | 19 | ALARM_NOC hanya otomatis | 14 Des 2026 |
 | 20 | Kelola grup tujuan WhatsApp: admin & NOC | 14 Des 2026 |
@@ -201,22 +102,140 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 34 | Login SSH dengan password belum dimatikan | 14 Des 2026 |
 | 36 | Backup harian di jam malam | 14 Des 2026 |
 | 70 | WAHA: 1 container per server, digabung dengan ERP masing-masing (tanpa WAHA bersama/multi-sesi) | 14 Des 2026 |
+| 35/129 | WAHA dikunci ke versi + digest lewat `WAHA_IMAGE` di `.env.production` saat deploy; cloudflared tidak dipakai (NPM) (diterapkan gelombang 6) | 17 Des 2026 |
+| 37 | Migrasi pembayaran, buku kas & stok di-apply ke database LOKAL `omvi` (bukan produksi) | 17 Des 2026 |
+| 38 | Poller dinyalakan manual oleh owner setelah NOC memverifikasi OID, interval bawaan | 17 Des 2026 |
+| 39 | Sales tetap tanpa riwayat tagihan, isolir, lampiran & audit | 17 Des 2026 |
+| 40 | Password PPPoE bersama untuk semua pelanggan (#40a, mengganti #3); admin tetap tidak bisa melihat password, hanya owner/super admin/NOC dengan audit (#40b) (diterapkan gelombang 6) | 17 Des 2026 |
+| 41 | Aturan tunda isolir sesuai (60 hari, alasan wajib, non-FASUM, batal saat status berubah; admin & kasir) | 17 Des 2026 |
+| 42 | SSID hotspot tetap format `OMVI-62812...` | 17 Des 2026 |
+| 43 | Toleransi isolir tetap 0 hari; diputuskan ulang saat isolir otomatis | 17 Des 2026 |
+| 44 | IP NPM diisi saat deploy di `.env` server | 17 Des 2026 |
+| 45 | NPM diatur saat deploy: daftar IP Cloudflare + real_ip_header, 80/443 hanya dari Cloudflare | 17 Des 2026 |
+| 47/116 | Chat ID grup NOC dipilih dari daftar grup WAHA setelah WAHA aktif, uji 1 pesan | 17 Des 2026 |
+| 48 | Jendela reboot 02:30 WIB selama 150 menit, tanpa penunda tambahan | 17 Des 2026 |
+| 49 | Batal WO PSB: lead kembali Dijadwalkan | 17 Des 2026 |
+| 50 | NOC boleh melihat & mengunggah foto WO; hapus tetap admin (diterapkan gelombang 6) | 17 Des 2026 |
+| 51 | Usang: seed sekali saat pasang produksi (docs/deploy.md bagian 5), diulang hanya bila catatan pembaruan meminta | 17 Des 2026 |
+| 52 | Satu akun Kas Tunai bersama, rekap setoran per kasir | 17 Des 2026 |
+| 53 | Tambah koreksi jatuh tempo layanan (owner/super admin, alasan wajib, audit); void pembayaran migrasi tetap ditolak (diterapkan gelombang 6) | 17 Des 2026 |
+| 54 | Kuitansi memuat alamat DAN logo perusahaan (diterapkan gelombang 6) | 17 Des 2026 |
+| 55 | Adopsi secret satu per satu | 17 Des 2026 |
+| 56 | Batas tulis router bisa diatur di Pengaturan (bawaan 60/menit) (diterapkan gelombang 6) | 17 Des 2026 |
+| 57 | Terjawab #40a: password bersama sama di ERP & router, tidak ada rotasi (diterapkan gelombang 6) | 17 Des 2026 |
+| 58 | Live MikroTik pertama di hari H siang sesuai cutover 9.1 dengan 1 pelanggan percobaan | 17 Des 2026 |
+| 59 | Owner mengisi nominal fee PSB/AE/cashback sendiri di Pengaturan sebelum go-live | 17 Des 2026 |
+| 60/100 | Kasir tidak melihat laba rugi, arus kas per kategori, dan laba kas dashboard (diterapkan gelombang 6) | 17 Des 2026 |
+| 61 | Kasbon tetap piutang | 17 Des 2026 |
+| 62 | Baris kas "Perlu dicek" dirapikan admin, tanpa tenggat | 17 Des 2026 |
+| 63 | Semua kotak konfirmasi/prompt bawaan browser diganti dialog aplikasi seragam (diterapkan gelombang 6) | 17 Des 2026 |
+| 64 | Admin boleh menyetujui RAB di bawah batas nominal yang ditentukan owner; di atasnya owner/super admin (diterapkan gelombang 6) | 17 Des 2026 |
+| 65/146 | Penanda verifikasi SNMP tetap lewat API, dikerjakan sekali saat cutover | 17 Des 2026 |
+| 66 | Poller mendukung pin sidik jari TLS router self-signed (diterapkan gelombang 6) | 17 Des 2026 |
+| 67 | Jalur kabel tetap hanya admin & NOC | 17 Des 2026 |
+| 68 | Web: pilih pegawai untuk baris fee/kasbon lama; "Jadikan kasbon"/"Tautkan pengembalian" dari baris Buku Kas tanpa baris kas baru (diterapkan gelombang 6) | 17 Des 2026 |
+| 69 | Password superadmin ONT hasil migrasi dipakai apa adanya, tanpa rotasi | 17 Des 2026 |
+| 71 | Migrasi leads & work-orders di-apply ke database LOKAL `omvi` | 17 Des 2026 |
+| 72 | Live OLT setelah uji 1 ONU stok di hari H (cutover 9.2) | 17 Des 2026 |
+| 73 | Admin juga boleh memvalidasi WO (diterapkan gelombang 6) | 17 Des 2026 |
+| 74 | Tanggal pasang kosong memakai tanggal hasil kerja diterima server (submittedAt WIB), bukan tanggal validasi (diterapkan gelombang 6) | 17 Des 2026 |
+| 75 | Pembayaran pertama PSB dicatat bertanggal pasang, jatuh tempo = pasang + siklus | 17 Des 2026 |
+| 76 | SN ONT beda pada cabut tidak diblokir, ditandai | 17 Des 2026 |
+| 77 | Foto WO tetap disalin | 17 Des 2026 |
+| 78/85 | Saat kirim otomatis dinyalakan, pesan Ditahan yang sudah basi dibatalkan otomatis (tidak dikirim) (diterapkan gelombang 6) | 17 Des 2026 |
+| 79 | Draf/foto HP teknisi dihapus manual saja | 17 Des 2026 |
+| 80 | iPhone fitur penuh: pemindai barcode SN yang jalan di Safari iOS; Background Sync tidak ada di iOS, kiriman dikirim saat aplikasi dibuka (diterapkan gelombang 6) | 17 Des 2026 |
+| 81 | Teknisi tidak bisa menarik kiriman; admin yang mengembalikan | 17 Des 2026 |
+| 82 | Mode isolir Otomatis menunggu jadwal malam 00:10 (diterapkan gelombang 6) | 17 Des 2026 |
+| 83 | Template REMINDER_H0 ("jatuh tempo hari ini") untuk offset 0 (diterapkan gelombang 6) | 17 Des 2026 |
+| 84/125 | Tunggakan satu periode per layanan; sales tanpa menu Laporan | 17 Des 2026 |
+| 86 | Rentang IP PPPoE & IP LAN halaman isolir diisi saat deploy (`ISOLIR_BIND`, `ISOLIR_ALLOWED_NETS`, `PUBLIC_ISOLIR_TRUSTED_NETS`) + dst-nat MikroTik | 17 Des 2026 |
+| 87/135 | Owner/admin mengisi Cara pembayaran DAN Info rekening perusahaan sebelum go-live | 17 Des 2026 |
+| 88 | Cek tagihan tetap terbuka untuk umum | 17 Des 2026 |
+| 89 | Komentar "untuk pelanggan" di tiket hanya ditandai | 17 Des 2026 |
+| 90 | Kasir BOLEH membuat WO gangguan dari halaman tiket (pilih teknisi), tanpa menu Work Order (diterapkan gelombang 6) | 17 Des 2026 |
+| 91 | SLA tiket tetap berjalan saat menunggu pelanggan | 17 Des 2026 |
+| 92 | Teknisi hanya membaca tiket; data lapangan lewat WO | 17 Des 2026 |
+| 93 | Centang pesan tiket tetap menyala bawaan | 17 Des 2026 |
+| 95 | Satu saklar dry-run global OLT (`zte.dryRun`); dry-run di kartu Provisioning ONU dihapus; live per OLT tetap (diterapkan gelombang 6) | 17 Des 2026 |
+| 96/97 | Gugur oleh #40a: rotasi password PPPoE & tombol "Buat ulang password" disembunyikan/dinonaktifkan saat mode password bersama (diterapkan gelombang 6) | 17 Des 2026 |
+| 98 | Aset ONU ditautkan saat validasi WO; tanpa WO manual (diterapkan gelombang 6) | 17 Des 2026 |
+| 99 | Redaman: angka teknisi diutamakan; OLT mengisi kolom kosong | 17 Des 2026 |
+| 101 | NOC melihat MRR & tunggakan di dashboard (termasuk laporan pendapatan/tunggakan & unduhan) (diterapkan gelombang 6) | 17 Des 2026 |
+| 102 | Redaman sheet hasil migrasi TIDAK dipakai sebagai baseline (diterapkan gelombang 6) | 17 Des 2026 |
+| 103 | Batas grafik live (per pengguna, total, durasi) diatur di Pengaturan oleh owner/super admin (diterapkan gelombang 6) | 17 Des 2026 |
+| 104 | Lead migrasi tanpa kecocokan memakai aturan tanggal request (Dijadwalkan/Baru) | 17 Des 2026 |
+| 105 | Penautan otomatis lead ke pelanggan hanya untuk kecocokan yakin | 17 Des 2026 |
+| 106 | WO RK/ODP migrasi tanpa dispatch otomatis | 17 Des 2026 |
+| 107 | Belum punya akun payment gateway: gateway tetap "Tidak dipakai"; provider dipilih nanti | 17 Des 2026 |
+| 108 | Saat gateway aktif, dana dicatat langsung ke akun rekening bank | 17 Des 2026 |
+| 109 | Biaya admin pelanggan Rp0; biaya provider dicatat otomatis (isi tarif kontrak saat aktif); QR/VA berlaku 24 jam | 17 Des 2026 |
+| 110 | Bayar setelah kedaluwarsa tetap diposting otomatis; refund manual di dashboard provider | 17 Des 2026 |
+| 111 | Bayar online portal 1/2/3/6/12 bulan | 17 Des 2026 |
+| 112 | Login portal: OTP WhatsApp + tautan staf (admin & kasir) | 17 Des 2026 |
+| 113 | Halaman staf tetap terbuka dari internet, cukup login | 17 Des 2026 |
+| 114 | Tiket otomatis alarm: ODP/RK/PON/OLT setelah 5 menit; ONU tunggal tidak; tidak ditutup otomatis | 17 Des 2026 |
+| 115 | Angka bawaan alarm NOC dipakai dulu | 17 Des 2026 |
+| 117 | Balasan otomatis kata kunci tetap MATI, walau kirim otomatis menyala sejak H0 | 17 Des 2026 |
+| 118 | Tautan manual nomor dianggap pasti; Inbox disimpan 12 bulan | 17 Des 2026 |
+| 119 | GenieACS dipasang di VLAN manajemen ONT: `ACS_CWMP_BIND` = IP server di VLAN manajemen, port 7547 dibatasi firewall/MikroTik hanya dari rentang ONT; uji 1 ONT dulu | 17 Des 2026 |
+| 120 | `liveWrites` GenieACS bertahap: 1 ONT uji milik kantor dibaca + dry-run ganti WiFi, live setelah berhasil | 17 Des 2026 |
+| 121 | GenieACS dibangun sendiri (npm `genieacs@1.2.13` dikunci) + arsip image (`docker save`) di NAS | 17 Des 2026 |
+| 122 | Voucher hotspot dijual setelah go-live stabil & router live; hanya yang tersinkron | 17 Des 2026 |
+| 123 | Pengaturan hotspot owner/super admin; baca pemakaian 10 menit; live ikut router | 17 Des 2026 |
+| 124 | Nilai stok dari harga beli RAB terakhir | 17 Des 2026 |
+| 126 | Parallel run: kasir mencatat di ERP, admin menyalin ke sheet harian; form Log Barang Keluar tetap diisi | 17 Des 2026 |
+| 127 | Sapuan aksi OLT macet diperpendek: running lebih dari 5 menit, queued lebih dari 15 menit; baca tetap maksimal 6 kali (diterapkan gelombang 6) | 17 Des 2026 |
+| 128 | Password staf minimal 8 karakter (turun dari 10); password umum tetap ditolak (diterapkan gelombang 6) | 17 Des 2026 |
+| 130/153 | Menu Pegawai & Akses, Template Pesan, Pengaturan disembunyikan untuk kasir/sales/teknisi; `GET /api/settings` hanya admin & NOC (+ owner/super admin) (diterapkan gelombang 6) | 17 Des 2026 |
+| 131 | Password Valkey dipasang di produksi (diterapkan gelombang 6) | 17 Des 2026 |
+| 132 | GitHub Actions dikunci per SHA (komentar versi), Dependabot tetap memperbarui (diterapkan gelombang 6) | 17 Des 2026 |
+| 133 | Data akun owner hanya bisa diubah owner sendiri; akun super admin oleh owner/super admin (diterapkan gelombang 6) | 17 Des 2026 |
+| 134 | Batas login per email diperketat: 20 gagal per jam (5 per email+IP per 15 menit tetap) (diterapkan gelombang 6) | 17 Des 2026 |
+| 136 | Label tombol peta menjadi "Ubah jalur kabel" (diterapkan gelombang 6) | 17 Des 2026 |
+| 137 | Perbaikan performa skala besar ditunda sampai sekitar 1.000 pelanggan | 17 Des 2026 |
+| 138 | UAT setelah server siap; parallel run mulai awal siklus tagihan berikutnya (penanggung jawab per peran masih terbuka, #156) | 17 Des 2026 |
+| 139 | Owner memegang akun owner & kunci; salinan terenkripsi di NAS | 17 Des 2026 |
+| 140 | Usang: CI sudah memakai Postgres & Valkey sendiri | 17 Des 2026 |
+| 141 | Ditunda (belum ada gateway): void kasir atas pembayaran gateway tanpa notifikasi otomatis, masuk Tinjauan | 17 Des 2026 |
+| 142 | Postgres/Valkey/WAHA dikeraskan (read_only/cap_drop/tmpfs) sebelum go-live (diterapkan gelombang 6) | 17 Des 2026 |
+| 143 | Latihan restore pertama saat parallel run (H-14 s.d. H-7) oleh pelaksana teknis didampingi owner, lalu bulanan; target RTO < 1 jam, RPO <= 24 jam | 17 Des 2026 |
+| 144 | Preflight tanpa GAGAL wajib sebelum go-live & update besar | 17 Des 2026 |
+| 145 | Halaman kelola paket (nama, kecepatan, harga, profil MikroTik) dibuat sebelum go-live (diterapkan gelombang 6) | 17 Des 2026 |
+| 147 | Kesiapan Go-Live cukup bukti pesan terkirim, tanpa cek sesi WAHA | 17 Des 2026 |
+| 148 | WhatsApp otomatis menyala SEJAK H0 (bukan bertahap); isolir otomatis tetap setelah 1 siklus tagihan (diterapkan gelombang 6) | 17 Des 2026 |
+| 149 | Migrasi produksi lewat socat+SSH, dilatih H-3 | 17 Des 2026 |
+| 150 | Tombol Panduan ditambah di tab Akun PWA teknisi (diterapkan gelombang 6) | 17 Des 2026 |
+| 151 | Admin melihat panduan Admin/CS, Kasir, Teknisi, NOC, Sales | 17 Des 2026 |
+| 152 | Panduan diperbarui pengembang tiap rilis | 17 Des 2026 |
+| 154 | Lazy-load halaman besar tidak dikerjakan | 17 Des 2026 |
+| 155 | E2E tidak wajib di GitHub; langkah update server wajib cek CI hijau dulu | 17 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
 - [x] Sertifikat api-ssl & akun API khusus ERP di router MikroTik (port 8729 dari server ERP sudah diverifikasi, 14 Des 2026)
-- [ ] Sidik jari sertifikat router dicatat dan mode live diaktifkan per router oleh owner (lihat `docs/mikrotik.md`)
+- [ ] Sidik jari sertifikat router dicatat dan mode live diaktifkan per router oleh owner, mulai 1 pelanggan percobaan di hari H siang (lihat `docs/mikrotik.md`, #58)
 - [ ] Profil ISOLIR sudah ada di router dan diuji dengan satu pelanggan percobaan
-- [ ] Alamat IP Nginx Proxy Manager diisi di `.env.production` (`TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`)
-- [ ] Tujuan backup NAS dipilih & diisi di `backup.env`, lalu uji restore
-- [ ] Salinan `.env.production` dan kunci enkripsi tersimpan aman di NAS
-- [ ] Nomor WhatsApp admin & chat ID grup NOC diisi di Pengaturan
-- [ ] Nominal fee PSB/AE & cashback diisi di Pengaturan
-- [ ] OID SNMP ZTE diverifikasi NOC sebelum poller diaktifkan
+- [ ] Alamat IP Nginx Proxy Manager diisi di `.env.production` (`TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`) (#44)
+- [ ] NPM memulihkan IP asli Cloudflare (daftar IP Cloudflare + real_ip_header), 80/443 hanya dari Cloudflare (#45)
+- [ ] Jenis NAS ditentukan (#46), tujuan backup diisi di `backup.env`, lalu uji restore
+- [ ] Salinan `.env.production` dan kunci enkripsi tersimpan aman di NAS (#139)
+- [ ] Nomor WhatsApp admin diisi di Pengaturan; chat ID grup NOC dipilih dari daftar grup WAHA setelah WAHA aktif, uji 1 pesan (#47)
+- [ ] Password PPPoE bersama diisi di Pengaturan (#40)
+- [ ] Alamat & logo perusahaan diisi untuk kuitansi (#54)
+- [ ] Cara pembayaran + info rekening perusahaan diisi di Pengaturan (#87)
+- [ ] Nominal fee PSB/AE & cashback diisi di Pengaturan (#59)
+- [ ] Jaringan listener isolir diisi: `ISOLIR_BIND`, `ISOLIR_ALLOWED_NETS`, `PUBLIC_ISOLIR_TRUSTED_NETS` + dst-nat MikroTik (#86)
+- [ ] Password Valkey dipasang di `.env.production` (#131)
+- [ ] `WAHA_IMAGE` dikunci ke versi + digest (#35)
+- [ ] GenieACS (bila dipakai) di VLAN manajemen ONT: `ACS_CWMP_BIND` = IP server di VLAN itu, port 7547 dibatasi hanya dari rentang ONT (#119)
+- [ ] OID SNMP ZTE diverifikasi NOC sebelum poller diaktifkan manual oleh owner
 - [x] Konfigurasi on-prem: NPM, backup harian ke NAS, notifikasi reboot ke NOC (artefak siap, belum dijalankan)
 - [ ] Server Ubuntu, hardening & seed produksi dijalankan sesuai `docs/deploy.md`
-- [ ] `./infra/prod.sh preflight` tanpa GAGAL di server produksi
+- [ ] Latihan restore pertama saat parallel run (H-14 s.d. H-7), target RTO < 1 jam, RPO <= 24 jam (#143)
+- [ ] `./infra/prod.sh preflight --strict` tanpa GAGAL di server produksi (#144)
 - [ ] Halaman **Kesiapan Go-Live** tanpa status Belum untuk pemeriksaan wajib
+- [ ] WAHA tersambung (bukti pesan terkirim) karena WhatsApp otomatis menyala sejak H0 (#148)
 - [ ] UAT per peran (`docs/uat/`) ditandatangani, lalu cutover mengikuti `docs/cutover.md`
 
 ---
@@ -379,3 +398,12 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 17 Des 2026 | Gelombang 5 — QA tampilan di browser (desktop & HP, 7 peran) dan uji E2E Playwright 12 alur utama + CSP produksi; JIT zod dimatikan di aplikasi staf agar patuh CSP |
 | 17 Des 2026 | Gelombang 5 — Integrasi 7 paket (tanpa migrasi baru); semua tes lulus (api 1048, core 628, worker 218, migrasi 220, mikrotik 207, web 195, zte 117, genieacs 44, poller 43, payment-gateway 22, waha 21, load-test 18, db 14) dan E2E 24 tes hijau |
 | 17 Des 2026 | Gelombang 5 — Ditutup: semua gelombang pengembangan selesai (Fase 7 selesai, 65/71 item); sisa pekerjaan milik owner: deploy, parallel run, UAT, cutover |
+| 17 Des 2026 | Gelombang 6 - keputusan owner diterapkan: semua jawaban pertanyaan #35-#155 dipindah ke "Sudah diputuskan"; yang mengubah kode, konfigurasi atau dokumen sudah dikerjakan |
+| 17 Des 2026 | Gelombang 6 - Password PPPoE bersama untuk semua pelanggan (#40a, mengganti #3); rotasi & "Buat ulang password" dinonaktifkan di mode bersama, peringatan Kesiapan Go-Live untuk layanan berbeda |
+| 17 Des 2026 | Gelombang 6 - Hak akses: menu Pegawai/Template/Pengaturan disembunyikan untuk kasir/sales/teknisi, `GET /api/settings` hanya admin & NOC, akun owner hanya diubah owner, password staf min. 8, batas login 20 gagal per jam |
+| 17 Des 2026 | Gelombang 6 - Penagihan & WhatsApp: kirim otomatis sejak H0, template REMINDER_H0, isolir otomatis jadwal 00:10, pesan Ditahan basi dibatalkan otomatis, balasan kata kunci tetap mati |
+| 17 Des 2026 | Gelombang 6 - Keuangan: koreksi jatuh tempo layanan, alamat & logo di kuitansi, batas persetujuan RAB admin, kasir tanpa laba rugi, tautkan fee/kasbon lama dari Buku Kas, halaman kelola paket |
+| 17 Des 2026 | Gelombang 6 - NOC & lapangan: NOC lihat MRR/tunggakan & foto WO, pin sidik jari TLS poller, batas grafik live & batas tulis router di Pengaturan, sapuan aksi OLT 5/15 menit, satu saklar dry-run OLT, kasir buat WO gangguan dari tiket |
+| 17 Des 2026 | Gelombang 6 - UX: dialog konfirmasi/prompt aplikasi menggantikan semua kotak bawaan browser, label "Ubah jalur kabel", tombol Panduan di PWA teknisi, pemindai SN di Safari iOS |
+| 17 Des 2026 | Gelombang 6 - Infra: Postgres/Valkey/WAHA dikeraskan, password Valkey, WAHA dikunci versi + digest, Actions dikunci per SHA, panduan deploy & cutover diperbarui |
+| 17 Des 2026 | Gelombang 6 - Ditutup: tes lulus (api 1134, worker 225, poller 46, migrasi 222, load-test 18), tanpa migrasi baru; sisa pertanyaan terbuka #46, #94 dan #156-#174 |

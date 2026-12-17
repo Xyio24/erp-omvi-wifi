@@ -21,6 +21,7 @@
 #   edge  caddy, api, worker, poller, waha, cloudflared (api/worker/poller butuh keluar ke perangkat & WAHA)
 #   acs   genieacs-*, worker (NBI hanya terjangkau worker; TIDAK dipublikasikan). Port CWMP dipublikasikan ke
 #         jaringan manajemen ONT lewat ACS_CWMP_BIND.
+#   acsdb internal: mongodb + genieacs-* saja (GenieACS tidak berada di jaringan "data" milik api/postgres/valkey)
 # Hanya caddy yang mempublikasikan port (profile acs: tambahan genieacs-cwmp untuk ONT; acs-ui hanya loopback). Default semuanya di-bind ke 127.0.0.1 (tidak terbuka);
 # untuk NPM isi NPM_BIND=<IP LAN server> + TRUSTED_PROXY=<IP NPM>. Isi CADDY_BIND=0.0.0.0 hanya bila
 # Caddy melayani HTTPS langsung dari internet/LAN.
@@ -423,7 +424,7 @@ services:
       timeout: 10s
       retries: 5
       start_period: 40s
-    networks: [data]
+    networks: [acsdb]
 
   genieacs-cwmp:
     # Server ACS TR-069: ONT menghubunginya (URL ACS di ONT, port 7547). Satu-satunya service ACS yang
@@ -466,7 +467,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
-    networks: [data, acs]
+    networks: [acsdb, acs]
 
   genieacs-nbi:
     # REST API (NBI, port 7557) yang dipakai worker ERP. TIDAK PERNAH dipublikasikan: NBI tidak punya
@@ -493,7 +494,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
-    networks: [data, acs]
+    networks: [acsdb, acs]
 
   genieacs-fs:
     # Server berkas ACS (port 7567, firmware/konfigurasi). ERP memblokir tugas download, jadi tidak dipublikasikan.
@@ -519,7 +520,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
-    networks: [data, acs]
+    networks: [acsdb, acs]
 
   genieacs-ui:
     # Antarmuka web GenieACS (opsional, profile acs-ui). Hanya di loopback server; akses lewat SSH tunnel.
@@ -548,7 +549,7 @@ services:
     depends_on:
       mongodb:
         condition: service_healthy
-    networks: [data, acs]
+    networks: [acsdb, acs]
 
 volumes:
   pgdata:
@@ -564,3 +565,7 @@ networks:
   edge: {}
   # GenieACS <-> worker (NBI). Bukan internal supaya port CWMP bisa dipublikasikan ke jaringan ONT.
   acs: {}
+  # MongoDB GenieACS <-> service GenieACS. Internal (tanpa jalan keluar) dan terpisah dari "data": api/poller/valkey/postgres
+  # tidak berada di jaringan ini, jadi NBI (tanpa otentikasi bawaan) tidak terjangkau dari container api yang dibobol.
+  acsdb:
+    internal: true

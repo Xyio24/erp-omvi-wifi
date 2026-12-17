@@ -56,6 +56,7 @@ import type { AuthedEnv } from "../types";
 import { enqueueTemplateMessage } from "./messages";
 import { systemCategoryId } from "./cash-ledger";
 import { enqueueNetworkAction } from "./network-actions";
+import { formatErrorForLog } from "@omvi/core";
 
 export type PaymentRow = typeof payments.$inferSelect;
 type SubscriptionRow = typeof subscriptions.$inferSelect;
@@ -309,7 +310,7 @@ export async function afterPaymentCommitted(result: RecordPaymentResult, actorUs
   try {
     await enqueueNetworkAction({ action: "restore", subscriptionId: result.subscription.id, reason: "payment", actorUserId });
   } catch (e) {
-    console.error("Gagal mengantrekan buka isolir setelah pembayaran", result.payment.code, e);
+    console.error(formatErrorForLog(`Gagal mengantrekan buka isolir setelah pembayaran ${result.payment.code}`, e));
   }
 }
 
@@ -488,7 +489,7 @@ export async function afterVoidCommitted(result: VoidPaymentResult, actorUserId:
   try {
     await enqueueNetworkAction({ action: "isolate", subscriptionId: result.subscriptionId, reason: "manual", actorUserId });
   } catch (e) {
-    console.error("Gagal mengantrekan isolir setelah pembatalan", result.payment.code, e);
+    console.error(formatErrorForLog(`Gagal mengantrekan isolir setelah pembatalan ${result.payment.code}`, e));
   }
 }
 
@@ -591,7 +592,7 @@ export async function sendPaymentConfirmation(c: Context<AuthedEnv> | null, paym
     };
   } catch (e) {
     if (e instanceof HTTPException) return { ok: false, error: e.message };
-    console.error("Gagal membuat pesan konfirmasi pembayaran", paymentId, e);
+    console.error(formatErrorForLog(`Gagal membuat pesan konfirmasi pembayaran ${paymentId}`, e));
     return { ok: false, error: "Pesan konfirmasi gagal dibuat" };
   }
 }

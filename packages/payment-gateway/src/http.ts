@@ -22,6 +22,8 @@ export async function callJson(
       headers: { accept: "application/json", ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers },
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      // Alamat API provider tetap (kode), dan header Authorization membawa kunci server: jangan ikuti pengalihan
+      redirect: "error",
     });
   } catch (e) {
     const name = e instanceof Error ? e.name : "";

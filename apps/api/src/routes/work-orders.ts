@@ -507,6 +507,11 @@ async function respond(
 }
 
 export const workOrderRoutes = new Hono<AuthedEnv>()
+  // Pagar menu: role tanpa akses Work Order ditolak SEBELUM validasi masukan (tanpa bocoran bentuk skema)
+  .use("*", async (c, next) => {
+    actorOf(c);
+    await next();
+  })
   .get("/", v("query", ListQuery), async (c) => {
     const a = actorOf(c);
     const f = c.req.valid("query");

@@ -9,13 +9,14 @@ import { env } from "../env";
 import type { AuthedEnv } from "../types";
 import { audit } from "./audit";
 import { createLocalStorage } from "./storage";
+import { formatErrorForLog } from "@omvi/core";
 
 export const storage = createLocalStorage(env.STORAGE_DIR);
 
 /** Hapus file dari penyimpanan tanpa menggagalkan request (baris database sudah terhapus). */
 export async function deleteStoredFiles(keys: readonly string[]): Promise<void> {
   for (const key of keys) {
-    await storage.delete(key).catch((e: unknown) => console.error("Gagal menghapus file lampiran", key, e));
+    await storage.delete(key).catch((e: unknown) => console.error(formatErrorForLog(`Gagal menghapus file lampiran ${key}`, e)));
   }
 }
 

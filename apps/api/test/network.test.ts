@@ -367,6 +367,24 @@ describe("status & mode efektif", () => {
 });
 
 describe("aksi jaringan per layanan", () => {
+  it("keamanan: klien tidak bisa memilih mode live/dry-run, username, atau profil lewat parameter", async () => {
+    const { sub } = await makeSub("active");
+    const before = transport.jobs.length;
+    const res = await noc(`/api/network/subscriptions/${sub.id}/actions`, {
+      method: "POST",
+      body: { action: "isolate", mode: "live", dryRun: false, live: true, username: "root", profile: "default", routerId: "00000000-0000-4000-8000-000000000000", command: "/system/reset-configuration" },
+    });
+    expect(res.status).toBe(202);
+    // Mode ditentukan server dari pengaturan (dry-run bawaan), bukan dari body
+    expect(await res.json()).toMatchObject({ dryRun: true });
+    const job = transport.jobs[before] as unknown as Record<string, unknown>;
+    expect(Object.keys(job).sort()).not.toEqual(expect.arrayContaining(["mode", "dryRun", "username", "profile", "command"]));
+    for (const k of ["mode", "dryRun", "live", "username", "profile", "command", "routerId"]) expect(job).not.toHaveProperty(k);
+    // Aksi di luar daftar ditolak
+    const bad = await noc(`/api/network/subscriptions/${sub.id}/actions`, { method: "POST", body: { action: "reset_all" } });
+    expect(bad.status).toBe(400);
+  });
+
   it("isolir sekarang: status ERP -> isolir, job masuk antrean dengan pelaku; buka isolir kembali aktif", async () => {
     const { sub } = await makeSub("active");
     const res = await noc(`/api/network/subscriptions/${sub.id}/actions`, { method: "POST", body: { action: "isolate" } });

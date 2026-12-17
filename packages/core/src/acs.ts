@@ -8,6 +8,7 @@
  */
 import { z } from "zod";
 import { normalizeGponSn, parseGponSn } from "./assets";
+import { deviceHostIssue, ipv4Octets } from "./device-host";
 
 /** Nama antrean BullMQ (prefix kunci = WORKER_QUEUE_PREFIX). */
 export const ACS_ACTIONS_QUEUE = "acs-actions";
@@ -77,13 +78,6 @@ export const ACS_SETTING_LIMITS = {
   staleInformHours: [1, 720],
 } as const;
 
-function ipv4Octets(host: string): number[] | null {
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
-  if (!m) return null;
-  const o = m.slice(1).map(Number);
-  return o.every((n) => n <= 255) ? o : null;
-}
-
 function privateIpv4(o: number[]): boolean {
   const [a, b, c] = o as [number, number, number, number];
   return (
@@ -91,7 +85,6 @@ function privateIpv4(o: number[]): boolean {
     a === 127 ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 169 && b === 254) ||
     (a === 192 && b === 0 && c === 2) // contoh dokumentasi (dipakai tes)
   );
 }
@@ -114,6 +107,8 @@ export function acsNbiUrlIssue(raw: string): string | null {
   if (url.search || url.hash) return "Alamat NBI tidak boleh memuat query atau fragment";
   if (url.pathname !== "/" && url.pathname !== "") return "Alamat NBI tidak boleh memuat path (hanya alamat dan port)";
   const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const blocked = deviceHostIssue(host);
+  if (blocked) return `Alamat NBI ditolak: ${blocked.charAt(0).toLowerCase()}${blocked.slice(1)}`;
   if (host.includes(":")) {
     // IPv6: hanya loopback & unique-local (fc00::/7)
     return host === "::1" || /^f[cd][0-9a-f]{2}:/.test(host) ? null : "Alamat NBI harus di jaringan lokal (bukan IP publik)";

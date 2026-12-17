@@ -9,6 +9,7 @@
  * Tes koneksi hanya membaca /system/resource & /system/identity dari router yang sudah terdaftar.
  */
 import { isIP } from "node:net";
+import { deviceHostIssue } from "@omvi/core";
 import { eq, networkDevices, settings } from "@omvi/db";
 import { describeError, normalizeFingerprint, RouterOsError, withRouterOs } from "@omvi/mikrotik";
 import { Hono } from "hono";
@@ -34,7 +35,12 @@ const hostInput = z
   .trim()
   .min(1, "Host wajib diisi")
   .max(253)
-  .refine((h) => isIP(h) !== 0 || HOSTNAME_RE.test(h), "Host harus nama host atau alamat IP (tanpa http://, port, atau path)");
+  .refine((h) => isIP(h) !== 0 || HOSTNAME_RE.test(h), "Host harus nama host atau alamat IP (tanpa http://, port, atau path)")
+  // Anti-SSRF: tanpa link-local/metadata cloud/multicast (packages/core/src/device-host.ts)
+  .superRefine((h, ctx) => {
+    const issue = deviceHostIssue(h);
+    if (issue) ctx.addIssue({ code: "custom", message: issue });
+  });
 
 const fingerprintInput = z
   .string()

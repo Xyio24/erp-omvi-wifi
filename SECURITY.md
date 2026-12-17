@@ -13,6 +13,8 @@ Sertakan:
 
 Laporan akan ditanggapi secepatnya. Mohon beri waktu perbaikan sebelum mempublikasikan detailnya.
 
+Model ancaman, daftar periksa, dan riwayat temuan review keamanan ada di [`docs/keamanan.md`](docs/keamanan.md).
+
 ## Versi yang didukung
 
 Proyek masih dalam pengembangan aktif. Perbaikan keamanan hanya diterapkan pada branch `main`.

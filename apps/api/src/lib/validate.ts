@@ -32,3 +32,17 @@ export const optionalText = z
   .trim()
   .transform((s) => (s === "" ? null : s))
   .nullish();
+
+type StripDefaults<S extends z.ZodRawShape> = { [K in keyof S]: S[K] extends z.ZodDefault<infer Inner extends z.ZodType> ? Inner : S[K] };
+
+/**
+ * Skema PATCH dari skema pembuatan: SEMUA field opsional dan default dibuang. Di zod 4 `.partial()` saja tidak
+ * cukup: field ber-`.default()` tetap terisi default-nya saat tidak dikirim, sehingga PATCH {phone} diam-diam
+ * mengosongkan role, mengaktifkan kembali akun/paket nonaktif, atau mengembalikan status ke "active".
+ */
+export function patchSchema<S extends z.ZodRawShape>(schema: z.ZodObject<S>) {
+  const shape = Object.fromEntries(
+    Object.entries(schema.shape).map(([key, field]) => [key, field instanceof z.ZodDefault ? (field.unwrap() as z.ZodType) : field]),
+  ) as StripDefaults<S>;
+  return z.object(shape).partial();
+}

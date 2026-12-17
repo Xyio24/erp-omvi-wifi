@@ -67,6 +67,7 @@ import { createSecretBox } from "../lib/secrets";
 import { getSetting, getSettingOrDefault } from "../routes/settings";
 import { systemCategoryId } from "./cash-ledger";
 import { afterPaymentCommitted, recordPayment, sendPaymentConfirmation, type PaymentActor, type RecordPaymentResult } from "./payments";
+import { formatErrorForLog } from "@omvi/core";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 
@@ -435,7 +436,7 @@ export async function afterGatewayPaymentCommitted(result: RecordPaymentResult, 
   try {
     await sendPaymentConfirmation(null, result.payment.id);
   } catch (e) {
-    console.error("[gateway] Pesan konfirmasi pembayaran gagal dibuat", result.payment.code, e);
+    console.error(formatErrorForLog(`[gateway] Pesan konfirmasi pembayaran ${result.payment.code} gagal dibuat`, e));
   }
 }
 

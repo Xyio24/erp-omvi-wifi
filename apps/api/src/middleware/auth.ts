@@ -35,8 +35,23 @@ export const sessionMiddleware = createMiddleware<AppEnv>(async (c, next) => {
   await next();
 });
 
+/**
+ * Route yang tetap menjawab akun tanpa role: /api/me (aplikasi menampilkan pesan "belum diberi role") dan peta
+ * (keputusan owner: tanpa role hanya melihat titik, status & ODP; identitas disamarkan di route peta).
+ */
+export const ROLELESS_ALLOWED: readonly string[] = ["GET /api/me", "GET /api/map/features"];
+function rolelessAllowed(method: string, path: string): boolean {
+  return ROLELESS_ALLOWED.includes(`${method} ${path}`);
+}
+
 export const requireAuth = createMiddleware<AuthedEnv>(async (c, next) => {
-  if (!c.get("user")) throw new HTTPException(401, { message: "Silakan login terlebih dahulu" });
+  const user = c.get("user");
+  if (!user) throw new HTTPException(401, { message: "Silakan login terlebih dahulu" });
+  // Akun tanpa role (mis. semua role dicabut) praktis dinonaktifkan: hanya route di ROLELESS_ALLOWED yang menjawab.
+  // Tanpa ini, route "cukup login" (daftar paket, pengaturan, ...) tetap terbuka baginya.
+  if (user.roles.length === 0 && !rolelessAllowed(c.req.method, c.req.path)) {
+    throw new HTTPException(403, { message: "Akun Anda belum diberi role. Hubungi owner atau admin." });
+  }
   await next();
 });
 

@@ -85,6 +85,25 @@ test("aplikasi staf di bawah CSP produksi: dashboard, peta, NOC, laporan, Bantua
   }
 });
 
+/**
+ * Efek kaca (Liquid Glass) menggambar PNG data: ke filter SVG dan menyuntik satu <style>; CSP produksi harus
+ * mengizinkannya tanpa pelanggaran pada ketiga pilihan "Efek kaca" (localStorage omvi.glass). Sebelum fitur kaca ada,
+ * tes ini tetap lulus (nilai itu tidak dibaca) dan hanya membuktikan kerangka staf bersih di bawah CSP.
+ */
+for (const glass of ["penuh", "ringan", "mati"]) {
+  test(`kerangka staf di bawah CSP produksi dengan efek kaca ${glass}`, async ({ page }) => {
+    const violations = await withProductionCsp(page);
+    await page.addInitScript((value) => localStorage.setItem("omvi.glass", value), glass);
+    await loginUI(page, "owner");
+    for (const path of ["/customers", "/kasir", "/settings"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      await page.waitForLoadState("networkidle");
+      await expectNoViolations(page, violations, `${path} (kaca ${glass})`);
+    }
+  });
+}
+
 test("halaman publik di bawah CSP produksi: /isolir, /cek-tagihan, /portal", async ({ page }) => {
   await clearRateLimits();
   const violations = await withProductionCsp(page);

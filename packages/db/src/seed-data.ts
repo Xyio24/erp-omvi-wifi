@@ -17,6 +17,7 @@ import {
   DEFAULT_NOC_SETTINGS,
   DEFAULT_PAYMENT_GATEWAY_SETTINGS,
   DEFAULT_PAYMENT_INSTRUCTIONS,
+  DEFAULT_PPPOE_SETTINGS,
   DEFAULT_HOTSPOT_SETTINGS,
   DEFAULT_SSID_TEMPLATE,
   DEFAULT_WORK_ORDER_SETTINGS,
@@ -139,6 +140,8 @@ const SETTINGS: Record<string, unknown> = {
   helpdesk: { slaHours: { ...DEFAULT_HELPDESK_SETTINGS.slaHours } },
   /** GenieACS (TR-069): mati, hanya-baca, WiFi lewat OLT sampai pemilik mengaktifkannya. */
   genieacs: { ...DEFAULT_GENIEACS_SETTINGS },
+  /** Password PPPoE: satu password bersama untuk semua pelanggan (keputusan #40a); passwordnya diisi owner di Pengaturan. */
+  pppoe: { ...DEFAULT_PPPOE_SETTINGS },
   /** Alarm NOC: debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC (aktif bila poller NOC aktif). */
   alarms: { ...DEFAULT_ALARM_SETTINGS },
   /** Kotak masuk WhatsApp: balasan otomatis MATI, retensi pesan 12 bulan. */

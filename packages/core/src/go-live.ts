@@ -8,6 +8,8 @@
  * hanya penanda "sudah diisi" yang boleh.
  */
 
+import type { PppoeSharedFacts } from "./pppoe-shared";
+
 export const READINESS_STATUSES = ["ok", "warning", "pending"] as const;
 export type ReadinessStatus = (typeof READINESS_STATUSES)[number];
 
@@ -158,6 +160,8 @@ export interface GoLiveFacts {
     lastDryRunAt: string | null;
   };
   mikrotik: { dryRun: boolean };
+  /** Mode password PPPoE (#40a) dan keadaan password bersama; tanpa nilai password. */
+  pppoe: PppoeSharedFacts;
   routers: RouterFact[];
   zte: { dryRun: boolean };
   olts: OltFact[];
@@ -404,7 +408,34 @@ function networkChecks(f: GoLiveFacts): Draft[] {
         : "Otomatis: job harian mengisolir pelanggan yang lewat jatuh tempo. Pastikan sudah diuji.",
     link: link("/settings", "Pengaturan > Isolir"),
   });
+  out.push(pppoePasswordCheck(f));
   return out;
+}
+
+/**
+ * Password PPPoE bersama (keputusan #40a). Mode bersama: wajib diisi (tanpa itu layanan baru tidak bisa diaktifkan);
+ * peringatan bila ada layanan aktif yang password tersimpannya berbeda (mis. password lama migrasi belum disamakan).
+ */
+function pppoePasswordCheck(f: GoLiveFacts): Draft {
+  const p = f.pppoe;
+  const base = { key: "pppoe_shared_password", group: "jaringan" as const, label: "Password PPPoE bersama", link: link("/settings", "Pengaturan > Password PPPoE") };
+  if (p.mode === "unique") {
+    return { ...base, status: "ok", detail: "Mode password unik per layanan (dibuat sistem): password bersama tidak dipakai.", required: false };
+  }
+  if (!p.hasSharedPassword) {
+    return {
+      ...base,
+      status: "pending",
+      detail: "Belum diisi. Mode password bersama aktif: tanpa password ini layanan baru tidak bisa diaktifkan/diprovisioning. Isi dengan password yang sama dengan password lama pelanggan hasil migrasi.",
+    };
+  }
+  const notes = [
+    p.mismatchCount > 0 && `${plural(p.mismatchCount, "layanan aktif")} punya password tersimpan yang berbeda dari password bersama (samakan lewat Pengaturan atau setel per layanan)`,
+    p.withoutPasswordCount > 0 && `${plural(p.withoutPasswordCount, "layanan aktif")} tanpa password tersimpan di ERP`,
+  ].filter(Boolean);
+  return notes.length === 0
+    ? { ...base, status: "ok", detail: "Password bersama sudah diisi dan sama dengan password semua layanan aktif." }
+    : { ...base, status: "warning", detail: `Password bersama sudah diisi, tetapi ${notes.join("; ")}.` };
 }
 
 function oltChecks(f: GoLiveFacts): Draft[] {

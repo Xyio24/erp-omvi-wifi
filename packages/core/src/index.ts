@@ -24,6 +24,7 @@ export * from "./network";
 export * from "./work-orders";
 export * from "./customer-access";
 export * from "./pppoe-password";
+export * from "./pppoe-shared";
 export * from "./hotspot-ssid";
 export * from "./noc";
 export * from "./alarms";

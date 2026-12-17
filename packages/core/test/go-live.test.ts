@@ -23,6 +23,7 @@ function readyFacts(): GoLiveFacts {
     packages: { active: 3, withoutProfile: 0 },
     isolation: { mode: "manual", isolateProfile: "ISOLIR", lastOkAt: "2026-12-14T03:00:00.000Z", lastFailedAt: null, lastDryRunAt: null },
     mikrotik: { dryRun: false },
+    pppoe: { mode: "shared", hasSharedPassword: true, mismatchCount: 0, withoutPasswordCount: 0 },
     routers: [{ name: "RB-CONTOH", role: "pppoe_server", active: true, apiTls: true, hasUsername: true, hasPassword: true, tlsPinned: true, liveMode: true }],
     zte: { dryRun: false },
     olts: [{ name: "OLT-CONTOH", model: "C320", hasMgmtHost: true, hasSnmpCommunity: true, hasCliCredentials: true, liveMode: true }],
@@ -216,6 +217,38 @@ describe("pemeriksaan router & isolir", () => {
     f.isolation.mode = "auto";
     expect(check(f, "isolation_mode").status).toBe("ok");
     expect(check(f, "isolation_mode").detail).toContain("Otomatis");
+  });
+});
+
+describe("pemeriksaan password PPPoE bersama (keputusan #40a)", () => {
+  it("mode bersama: wajib diisi; belum diisi = belum siap", () => {
+    const f = readyFacts();
+    expect(check(f, "pppoe_shared_password").status).toBe("ok");
+    expect(check(f, "pppoe_shared_password").required).toBe(true);
+    f.pppoe.hasSharedPassword = false;
+    const c = check(f, "pppoe_shared_password");
+    expect(c.status).toBe("pending");
+    expect(c.detail).toContain("Belum diisi");
+    expect(evaluateGoLive(f).summary.ready).toBe(false);
+  });
+
+  it("layanan aktif dengan password berbeda atau tanpa password = peringatan berisi jumlah, bukan penghalang", () => {
+    const f = readyFacts();
+    f.pppoe.mismatchCount = 3;
+    f.pppoe.withoutPasswordCount = 1;
+    const c = check(f, "pppoe_shared_password");
+    expect(c.status).toBe("warning");
+    expect(c.detail).toContain("3 layanan aktif");
+    expect(c.detail).toContain("1 layanan aktif");
+    expect(evaluateGoLive(f).summary.ready).toBe(true);
+  });
+
+  it("mode unik: tidak wajib", () => {
+    const f = readyFacts();
+    f.pppoe = { mode: "unique", hasSharedPassword: false, mismatchCount: 0, withoutPasswordCount: 0 };
+    const c = check(f, "pppoe_shared_password");
+    expect(c.status).toBe("ok");
+    expect(c.required).toBe(false);
   });
 });
 

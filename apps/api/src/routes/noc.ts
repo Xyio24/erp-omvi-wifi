@@ -25,6 +25,7 @@ import { uuidParam, v } from "../lib/validate";
 import { requireRole } from "../middleware/auth";
 import type { AuthedEnv } from "../types";
 import { findProblemOnus, loadOpticalThresholds } from "../services/noc-problems";
+import { findStateChanges } from "../services/noc-state-changes";
 import { getSettingOrDefault } from "./settings";
 
 const canViewNoc = requireRole("noc", "admin");
@@ -173,27 +174,7 @@ export const nocRoutes = new Hono<AuthedEnv>()
   // Perubahan status ONU terbaru (semua layanan)
   .get("/state-changes", v("query", ChangesQuery), async (c) => {
     const { hours, limit } = c.req.valid("query");
-    const since = new Date(Date.now() - hours * 3_600_000);
-    const { rows } = await db.execute<{
-      time: string;
-      subscription_id: string;
-      state: string;
-      prev_state: string;
-      customer_id: string;
-      customer_code: string;
-      customer_name: string;
-    }>(sql`
-      select x.time, x.subscription_id, x.state, x.prev_state, c.id as customer_id, c.code as customer_code, c.name as customer_name
-      from (
-        select time, subscription_id, state, lag(state) over (partition by subscription_id order by time) as prev_state
-        from onu_state_samples
-        where time >= ${since}
-      ) x
-      join subscriptions s on s.id = x.subscription_id
-      join customers c on c.id = s.customer_id
-      where x.prev_state is not null and x.prev_state <> x.state
-      order by x.time desc
-      limit ${limit}`);
+    const rows = await findStateChanges({ hours, limit });
     return c.json(
       rows.map((r) => ({
         time: iso(r.time),

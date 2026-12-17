@@ -13,6 +13,8 @@ export interface CurrentUser {
 export interface AppEnv {
   Variables: {
     user: CurrentUser | null;
+    /** ID permintaan (header X-Request-Id), diisi middleware/request-id. */
+    requestId: string;
   };
 }
 
@@ -20,5 +22,6 @@ export interface AppEnv {
 export interface AuthedEnv {
   Variables: {
     user: CurrentUser;
+    requestId: string;
   };
 }

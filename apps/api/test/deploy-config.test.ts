@@ -563,6 +563,8 @@ describe("skrip shell infra", () => {
     "infra/server/reboot-watch.sh",
     "infra/backup/backup.sh",
     "infra/backup/restore-test.sh",
+    "infra/backup/restore-drill.sh",
+    "infra/preflight.sh",
   ])(
     "%s memakai bash strict mode",
     (path) => {
@@ -571,6 +573,47 @@ describe("skrip shell infra", () => {
       expect(text).toContain("set -Eeuo pipefail");
     },
   );
+});
+
+describe("preflight produksi", () => {
+  const preflight = read("infra/preflight.sh");
+  const documented = (key: string) => envExample.documented.has(key);
+
+  it("setiap variabel yang diperiksa preflight terdokumentasi di .env.production.example", () => {
+    const keys = new Set<string>();
+    for (const m of preflight.matchAll(/\bval ([A-Z][A-Z0-9_]+)/g)) keys.add(m[1]!);
+    for (const m of preflight.matchAll(/env_value "\$ENV_FILE" ([A-Z][A-Z0-9_]+)/g)) keys.add(m[1]!);
+    for (const m of preflight.matchAll(/(?:for key in|local secret_keys=\()([A-Z0-9_ ()]+?)(?:;|\))/g)) {
+      for (const k of m[1]!.split(/[\s()]+/)) if (/^[A-Z][A-Z0-9_]+$/.test(k)) keys.add(k);
+    }
+    expect(keys.size).toBeGreaterThan(15);
+    const missing = [...keys].filter((k) => !documented(k));
+    expect(missing).toEqual([]);
+  });
+
+  it("dipasang di infra/prod.sh dan di daftar shellcheck CI", () => {
+    expect(read("infra/prod.sh")).toContain("preflight.sh");
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).toContain("infra/preflight.sh");
+    expect(ci).toContain("infra/backup/restore-drill.sh");
+  });
+
+  it("bersifat baca-saja: tidak ada perintah yang mengubah sistem", () => {
+    const code = preflight.replace(/^\s*#.*$/gm, "");
+    expect(code).not.toMatch(/(^|[;&|(]|\$\()\s*(sudo\s+)?(rm|mv|cp|chmod|chown|mkdir|touch|tee|dd|kill)\s/m);
+    expect(code).not.toMatch(/^\s*(sudo\s+)?docker (compose )?(up|down|rm|stop|restart|exec|run|pull|build)\b/m);
+    expect(code).not.toMatch(/^\s*(sudo\s+)?systemctl (start|stop|restart|enable|disable|daemon-reload)/m);
+  });
+});
+
+describe("ID permintaan di proxy", () => {
+  it("Caddy meneruskan X-Request-Id (UUID per permintaan) ke API di semua blok reverse_proxy", () => {
+    const caddy = read("infra/caddy/Caddyfile");
+    const proxies = caddy.match(/reverse_proxy /g)?.length ?? 0;
+    const headers = caddy.match(/header_up X-Request-Id \{http\.request\.uuid\}/g)?.length ?? 0;
+    expect(headers).toBeGreaterThanOrEqual(2);
+    expect(headers).toBeLessThanOrEqual(proxies);
+  });
 });
 
 describe("unit systemd backup", () => {
@@ -667,6 +710,57 @@ describe("infra/backup/lib.sh", () => {
     const r = runBash('BACKUP_ENV_FILE="$1" load_config', file);
     expect(r.status).toBe(1);
     expect(r.stdout + r.stderr).toContain("RESTIC_REPOSITORY belum diisi");
+  });
+
+  it.skipIf(!bash)("compare_tsv: kunci yang beda atau hilang dihitung, kunci ekstra di hasil diabaikan", () => {
+    const want = join(dir, "want.tsv").replaceAll("\\", "/");
+    const got = join(dir, "got.tsv").replaceAll("\\", "/");
+    writeFileSync(want, "migrations\t24\nchecksum:payments\taaa\nchecksum:tickets\tbbb\nchecksum:work_orders\tccc\n");
+    writeFileSync(got, "migrations\t24\nchecksum:payments\tXXX\nchecksum:work_orders\tccc\nekstra\t1\n");
+    const r = runBash('compare_tsv PEMERIKSAAN "$1" "$2"; echo "gagal=$COMPARE_FAILURES"', want, got);
+    expect(r.stdout).toContain("gagal=2");
+    expect(r.stdout).toMatch(/checksum:payments\s+aaa\s+XXX\s+BEDA/);
+    expect(r.stdout).toMatch(/checksum:tickets\s+bbb\s+HILANG\s+BEDA/);
+    expect(r.stdout).toMatch(/migrations\s+24\s+24\s+OK/);
+    expect(r.stdout).not.toContain("ekstra");
+  });
+
+  it.skipIf(!bash)("storage_manifest + verify_storage_dir: file utuh lolos; hilang, rusak, dan ekstra terdeteksi", () => {
+    const src = join(dir, "storage-src").replaceAll("\\", "/");
+    const script = `
+      set -e
+      rm -rf "$1" "$1-ok" "$1-bad"; mkdir -p "$1/foto/2026"
+      printf 'isi-a' > "$1/foto/2026/a.jpg"; printf 'isi-b' > "$1/b.pdf"
+      storage_manifest "$1" 1 > "$1.tsv"
+      cp -a "$1" "$1-ok"
+      verify_storage_dir "$1.tsv" "$1-ok" full; echo "ok=$STORAGE_FAILURES/$STORAGE_CHECKED"
+      cp -a "$1" "$1-bad"; rm "$1-bad/b.pdf"; printf 'RUSAK' > "$1-bad/foto/2026/a.jpg"; printf 'x' > "$1-bad/ekstra.txt"
+      verify_storage_dir "$1.tsv" "$1-bad" full 2>/dev/null || true; echo "bad=$STORAGE_FAILURES/$STORAGE_CHECKED"
+      verify_storage_dir "$1.tsv" "$1-bad" subset 2>/dev/null || true; echo "subset=$STORAGE_FAILURES"
+      storage_manifest "$1" 0 | cut -f3 | sort -u
+    `;
+    const r = runBash(script, src);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("ok=0/2");
+    // b.pdf hilang + a.jpg ukuran sama tetapi isi beda (sha256) + file ekstra = 3 beda (subset: tanpa ekstra = 2)
+    expect(r.stdout).toContain("bad=3/2");
+    expect(r.stdout).toContain("subset=2");
+    expect(r.stdout.trim().endsWith("-")).toBe(true);
+  }, 120_000);
+
+  it.skipIf(!bash)("checksum_sql menolak nama tabel yang berbahaya dan melewati tabel yang tidak ada", async () => {
+    const bad = runBash('checksum_sql "customers; drop table x"');
+    expect(bad.status).not.toBe(0);
+    expect(bad.stderr + bad.stdout).toContain("nama tabel checksum tidak valid");
+    const sqlText = runBash('checksum_sql "settings tabel_tidak_ada"').stdout;
+    const { pool } = createDb({ url: process.env.DATABASE_URL, max: 1, applicationName: "omvi-test-backup-checksum" });
+    try {
+      const { rows } = await pool.query<Record<string, string>>(sqlText);
+      const line = Object.values(rows[0]!)[0]!;
+      expect(line).toMatch(/^settings=[0-9a-f]{32}$/);
+    } finally {
+      await pool.end();
+    }
   });
 
   it.skipIf(!bash)("ROW_COUNT_SQL menghasilkan 'tabel=jumlah' untuk semua tabel (database uji)", async () => {

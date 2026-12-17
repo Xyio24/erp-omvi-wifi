@@ -9,9 +9,13 @@
 #   3. bandingkan jumlah baris tiap tabel dengan row-counts.tsv yang dicatat saat backup
 #      (snapshot transaksi yang sama dengan dump, jadi harus persis sama)
 #   4. tabel wajib (RESTORE_TEST_REQUIRED_TABLES, default "user staff settings") tidak boleh kosong
-#   5. jumlah file storage di snapshot dicocokkan dengan catatan backup (beda = peringatan saja,
-#      karena upload bisa terjadi saat backup berjalan)
-#   6. .env.production ada di snapshot (tidak ada = peringatan saja: snapshot lama belum memuatnya)
+#   5. jumlah migrasi Drizzle dan checksum isi tabel bisnis terpilih (checks.tsv) dicocokkan dengan hasil restore
+#      (snapshot lama tanpa checks.tsv = peringatan saja)
+#   6. jumlah file storage di snapshot dicocokkan dengan catatan backup (beda = peringatan saja,
+#      karena upload bisa terjadi saat backup berjalan), lalu RESTORE_TEST_STORAGE_SAMPLE (default 5) file acak
+#      dari manifest direstore dan dicocokkan ukuran + sha256-nya (beda = GAGAL)
+#   7. .env.production ada di snapshot (tidak ada = peringatan saja: snapshot lama belum memuatnya)
+# Latihan bulanan & cara membaca hasilnya: docs/backup-restore.md.
 # Hasil ditulis ke <HOST_STATUS_DIR>/restore-test-status.json (dibaca aplikasi).
 # Exit 0 = backup bisa direstore & lengkap. Konfigurasi sama dengan backup.sh.
 set -Eeuo pipefail
@@ -23,7 +27,7 @@ source "$SCRIPT_DIR/lib.sh"
 OMVI_LOG_TAG=omvi-restore-test
 
 load_config
-require_cmd docker restic flock od
+require_cmd docker restic flock od shuf sha256sum
 acquire_lock omvi-restore-test
 
 STATUS_FILE=restore-test-status.json
@@ -33,6 +37,9 @@ STARTED_AT=$(date --iso-8601=seconds 2>/dev/null || date)
 PING_URL="${RESTORE_TEST_PING_URL:-}"
 REQUIRED_TABLES="${RESTORE_TEST_REQUIRED_TABLES:-user staff settings}"
 READY_TIMEOUT="${RESTORE_TEST_READY_TIMEOUT:-300}"
+STORAGE_SAMPLE="${RESTORE_TEST_STORAGE_SAMPLE:-5}"
+CHECKSUM_TABLES="${BACKUP_CHECKSUM_TABLES:-$CHECKSUM_TABLES_DEFAULT}"
+[[ $STORAGE_SAMPLE =~ ^[0-9]+$ ]] || die "RESTORE_TEST_STORAGE_SAMPLE harus angka"
 PG_IMAGE="${RESTORE_TEST_IMAGE:-$(env_value "$OMVI_ENV_FILE" POSTGRES_IMAGE)}"
 PG_IMAGE="${PG_IMAGE:-timescale/timescaledb-ha:pg18}"
 # Superuser container uji = user produksi: katalog TimescaleDB (bgw_job.owner) mereferensikan role ini
@@ -81,6 +88,9 @@ db_dir=${dump_path%/omvi.dump}
 restic dump "$snapshot" "$dump_path" >"$work_dir/omvi.dump"
 restic dump "$snapshot" "$db_dir/row-counts.tsv" >"$work_dir/row-counts.tsv"
 restic dump "$snapshot" "$db_dir/backup-info.txt" >"$work_dir/backup-info.txt" || : >"$work_dir/backup-info.txt"
+# Berkas verifikasi tambahan (snapshot lama belum memilikinya)
+restic dump "$snapshot" "$db_dir/checks.tsv" >"$work_dir/checks.tsv" 2>/dev/null || : >"$work_dir/checks.tsv"
+restic dump "$snapshot" "$db_dir/storage-manifest.tsv" >"$work_dir/storage-manifest.tsv" 2>/dev/null || : >"$work_dir/storage-manifest.tsv"
 log "Dump: $(wc -c <"$work_dir/omvi.dump" | tr -d ' ') byte, $(wc -l <"$work_dir/row-counts.tsv" | tr -d ' ') tabel tercatat"
 
 log "Menyalakan Postgres sementara ($PG_IMAGE)..."
@@ -140,6 +150,18 @@ for table in "${required[@]}"; do
   fi
 done
 
+if [[ -s $work_dir/checks.tsv ]]; then
+  log "Membandingkan jumlah migrasi & checksum tabel..."
+  {
+    printf 'migrations\t%s\n' "$(pg -d restore_test -c "$MIGRATION_COUNT_SQL")"
+    counts_to_tsv "$(pg -d restore_test -c "$(checksum_sql "$CHECKSUM_TABLES")")" | sed 's/^/checksum:/'
+  } >"$work_dir/restored-checks.tsv"
+  compare_tsv "PEMERIKSAAN" "$work_dir/checks.tsv" "$work_dir/restored-checks.tsv"
+  failures=$((failures + COMPARE_FAILURES))
+else
+  warn "snapshot ini tidak memuat checks.tsv (dibuat sebelum fitur ini): jumlah migrasi & checksum tabel tidak diperiksa"
+fi
+
 expected_files=$(grep -E '^storage_files=' "$work_dir/backup-info.txt" | cut -d= -f2) || true
 storage_dir=$(grep -E '^storage_dir=' "$work_dir/backup-info.txt" | cut -d= -f2-) || true
 if [[ -n $storage_dir && -n $expected_files && $expected_files -gt 0 ]]; then
@@ -148,6 +170,19 @@ if [[ -n $storage_dir && -n $expected_files && $expected_files -gt 0 ]]; then
     warn "file storage di snapshot: $snapshot_files, tercatat saat backup: $expected_files"
   else
     log "File storage: $snapshot_files (cocok)"
+  fi
+  # Restore sampel file acak dari manifest lalu cocokkan ukuran & sha256 (bukti isi file utuh, bukan sekadar ada)
+  if [[ -s $work_dir/storage-manifest.tsv && $STORAGE_SAMPLE -gt 0 ]]; then
+    shuf -n "$STORAGE_SAMPLE" "$work_dir/storage-manifest.tsv" >"$work_dir/sample-manifest.tsv"
+    while IFS=$'\t' read -r rel _; do
+      restic restore "$snapshot" --target "$work_dir/files" --include "$storage_dir/$rel" >/dev/null
+    done <"$work_dir/sample-manifest.tsv"
+    verify_storage_dir "$work_dir/sample-manifest.tsv" "$work_dir/files$storage_dir" subset
+    if ((STORAGE_FAILURES > 0)); then
+      failures=$((failures + STORAGE_FAILURES))
+    else
+      log "Sampel file storage: $STORAGE_CHECKED file cocok dengan manifest"
+    fi
   fi
 fi
 

@@ -9,6 +9,7 @@
     "build": "node ../../tools/bundle.mjs src/index.ts src/verify-snmp.ts",
     "start": "node --enable-source-maps dist/index.mjs",
     "poll-once": "tsx src/index.ts --once",
+    "bench:write": "tsx bench/write.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "verify-snmp": "tsx src/verify-snmp.ts"

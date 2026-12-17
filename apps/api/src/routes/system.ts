@@ -19,6 +19,7 @@ import {
   removeRebootApproval,
   writeRebootApproval,
 } from "../services/host-status";
+import { getQueueStatusReader } from "../services/queue-status";
 import type { AuthedEnv } from "../types";
 import { env } from "../env";
 
@@ -45,6 +46,8 @@ export const systemRoutes = new Hono<AuthedEnv>()
       reboot,
     });
   })
+  // Status antrean latar (BullMQ): hanya baca; jumlah job, penjadwal, dan kapan terakhir berjalan
+  .get("/queues", canView, async (c) => c.json(await getQueueStatusReader().read()))
   // NOC menyetujui reboot malam ini. Persetujuan hanya sah untuk request_id yang sedang menunggu.
   .post("/reboot/approve", canApprove, v("json", ApproveInput), async (c) => {
     const { requestId } = c.req.valid("json");

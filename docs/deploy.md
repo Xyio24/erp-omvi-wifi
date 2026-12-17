@@ -194,6 +194,45 @@ Perintah harian:
 
 Container otomatis menyala lagi setelah server reboot (`restart: unless-stopped`).
 
+### Preflight produksi (sebelum go-live)
+
+`./infra/prod.sh preflight` memeriksa kesiapan server **tanpa mengubah apa pun** (tidak menjalankan
+container, hanya membaca env file, `df`, `docker version`, `docker compose config`, status systemd dan
+berkas status backup). Jalankan sebelum `up -d` pertama, setelah setiap perubahan `.env.production`,
+dan sekali lagi pada hari go-live.
+
+```bash
+./infra/prod.sh preflight                    # semua pemeriksaan
+./infra/prod.sh preflight --checks env,ports # sebagian saja: env, system, docker, ports, backup
+./infra/prod.sh preflight --strict           # PERINGATAN juga dianggap gagal (untuk skrip/CI)
+```
+
+| Kelompok | Yang diperiksa |
+|---|---|
+| `env` | izin file (hanya pemilik), file tidak ikut git, semua variabel wajib terisi, panjang & bentuk rahasia (`BETTER_AUTH_SECRET`, `OMVI_ENCRYPTION_KEY` 32 byte base64, `POSTGRES_PASSWORD`), rahasia unik dan bukan nilai contoh, `BETTER_AUTH_URL` / `WEB_ORIGIN` https dan bukan alamat contoh, kunci yang tidak dikenal (salah ketik), variabel profil `wa` / `tunnel` / `acs-ui`, konsistensi `NPM_BIND` dengan `TRUSTED_PROXY`, folder storage & status host |
+| `system` | ruang disk (GAGAL < 5 GB, PERINGATAN < 20 GB), RAM, jam tersinkron NTP, zona waktu |
+| `docker` | versi Docker Engine (>= 24.0) dan Compose (>= 2.24) |
+| `ports` | `docker compose config` valid; tidak ada port yang dipublikasikan ke `0.0.0.0` (Docker melewati ufw); layanan internal (postgres, valkey, api) tidak membuka port ke host |
+| `backup` | `backup.env` ada, repo & password restic terisi, NAS ter-mount, timer systemd aktif, backup sukses terakhir (batas 36 jam), uji restore terakhir |
+
+Exit code 0 = tidak ada **GAGAL**; 1 = ada GAGAL; 2 = salah pakai. Perbaiki semua GAGAL sebelum go-live;
+PERINGATAN dibaca dan diputuskan satu per satu. Batas bisa disesuaikan lewat environment
+(`PREFLIGHT_MIN_DISK_FAIL_GB`, `PREFLIGHT_MIN_DISK_WARN_GB`, `PREFLIGHT_MIN_MEM_MB`,
+`PREFLIGHT_MAX_BACKUP_AGE_HOURS`, `BACKUP_ENV_FILE`).
+
+### Memantau server
+
+- **Status Server** (menu, admin/NOC): backup, uji restore, reboot, dan **Antrean & job latar**
+  (jumlah job menunggu/aktif/tertunda/gagal tiap antrean BullMQ, jadwal berikutnya dan kapan terakhir
+  berjalan, plus job harian penagihan). Hanya baca; jika Valkey mati kartu ini menampilkan "Valkey
+  tidak terjangkau". Data juga lewat `GET /api/system/queues`.
+- **ID permintaan**: Caddy memberi tiap permintaan UUID (header `X-Request-Id`); API mencatatnya di log
+  akses (JSON satu baris di produksi: `./infra/prod.sh logs api | jq 'select(.id=="...")'`) dan
+  mengembalikannya di header respons serta di galat 500 (`requestId`), sehingga satu laporan "ada error"
+  dari pengguna bisa dilacak ke baris log yang tepat. Token & tautan sekali pakai di path disamarkan di log.
+- **Rotasi log**: semua container memakai driver `json-file` dengan `max-size: 10m` dan `max-file: 5`
+  (maks. 50 MB per container); dijaga oleh tes `deploy-config`.
+
 ## 6. Akses dari luar: Nginx Proxy Manager (NPM) + Cloudflare
 
 Alur default: **Cloudflare → IP publik kantor → NPM (di LAN) → server ini**. Port 80/443 hanya
@@ -581,8 +620,10 @@ berisi:
   (menu **Status Server**, untuk owner/super admin/admin/NOC): waktu sukses terakhir, ukuran, jumlah
   file, dan pesan error bila gagal. Backup yang tidak sukses lebih dari 36 jam ditandai terlambat.
 - Uji restore mingguan (Minggu 04:00): snapshot terbaru direstore ke container Postgres sementara
-  tanpa jaringan, lalu jumlah baris tiap tabel dicocokkan dengan catatan saat backup; keberadaan
-  `.env.production` di snapshot juga dicek. Database produksi tidak disentuh.
+  tanpa jaringan, lalu jumlah baris tiap tabel, jumlah migrasi, checksum tabel bisnis, dan sampel file
+  storage (ukuran + sha256) dicocokkan dengan catatan saat backup; keberadaan `.env.production` di
+  snapshot juga dicek. Database produksi tidak disentuh. Latihan **bulanan** (restore lokal dengan
+  pengukuran RTO) dan cara membaca hasilnya: [backup-restore.md](backup-restore.md).
 - `.env.production` ada di NAS bersama dump yang berisi data terenkripsi. Repo restic sendiri
   terenkripsi dengan password restic; **simpan password restic terpisah** dari NAS (password
   manager), jangan hanya di server.

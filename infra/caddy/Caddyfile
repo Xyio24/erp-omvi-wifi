@@ -110,6 +110,8 @@ http://:2080 {
 			# Alamat TCP asli sambungan ini; selalu ditimpa (klien tidak bisa menyisipkannya). Hanya dibaca
 			# halaman isolir publik di API, dan hanya dari peer PUBLIC_ISOLIR_PROXIES (lib/isolir-peer.ts).
 			header_up X-Omvi-Isolir-Peer {remote_host}
+			# ID permintaan: sama di log Caddy dan log API (header X-Request-Id), untuk melacak satu permintaan
+			header_up X-Request-Id {http.request.uuid}
 			# Saat API restart (deploy), tahan request sebentar daripada langsung 502
 			lb_try_duration 15s
 			lb_try_interval 500ms
@@ -184,6 +186,8 @@ http://:8082 {
 			header_up Cf-Connecting-Ip {client_ip}
 			header_up X-Forwarded-For {client_ip}
 			header_up X-Omvi-Isolir-Peer {remote_host}
+			# ID permintaan: sama di log Caddy dan log API (header X-Request-Id), untuk melacak satu permintaan
+			header_up X-Request-Id {http.request.uuid}
 			lb_try_duration 5s
 			lb_try_interval 500ms
 		}

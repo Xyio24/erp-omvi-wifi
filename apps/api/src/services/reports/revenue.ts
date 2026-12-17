@@ -106,19 +106,30 @@ async function collection(ctx: ReportCtx): Promise<TableBody> {
   };
 }
 
-async function grouped(ctx: ReportCtx, labelExpr: ReturnType<typeof sql>, labelCol: string, labelTitle: string, extraJoin = sql``): Promise<TableBody> {
+/**
+ * Pembayaran periode ini diringkas dulu per layanan (dan kasir bila perlu), baru digabung ke paket/area/kasir:
+ * penentuan area per layanan (rantai join topologi) hanya dihitung sekali per layanan, bukan sekali per pembayaran
+ * (12 bulan x ribuan pelanggan = puluhan ribu pembayaran).
+ */
+async function grouped(ctx: ReportCtx, labelExpr: ReturnType<typeof sql>, labelCol: string, labelTitle: string, extraJoin = sql``, byCashier = false): Promise<TableBody> {
+  const cashierCols = byCashier ? sql`, pm0.cashier_staff_id, pm0.cashier_label, pm0.source` : sql``;
   const rows = await rowsOf<{ label: string; n: number; cash: number; transfer: number; gateway: number; total: number }>(sql`
-    select ${labelExpr} as label, count(*)::int as n,
+    select ${labelExpr} as label, sum(pm.n)::int as n,
            coalesce(sum(pm.amount) filter (where pm.method = 'cash'), 0)::float8 as cash,
            coalesce(sum(pm.amount) filter (where pm.method = 'transfer'), 0)::float8 as transfer,
            coalesce(sum(pm.amount) filter (where pm.method = 'gateway'), 0)::float8 as gateway,
            sum(pm.amount)::float8 as total
-    from payments pm
+    from (
+      select pm0.subscription_id, pm0.method, count(*) as n, sum(pm0.amount) as amount${cashierCols}
+      from payments pm0
+      where pm0.voided_at is null and pm0.paid_at >= ${tsFrom(ctx)} and pm0.paid_at < ${tsTo(ctx)}
+      group by pm0.subscription_id, pm0.method${cashierCols}
+    ) pm
     left join subscriptions s on s.id = pm.subscription_id
     left join packages p on p.id = s.package_id
     ${extraJoin}
     ${AREA_JOIN}
-    where pm.voided_at is null and pm.paid_at >= ${tsFrom(ctx)} and pm.paid_at < ${tsTo(ctx)} ${subFilters(ctx)}
+    where true ${subFilters(ctx)}
     group by 1 order by total desc, label`);
   const grand = sumBy(rows, (r) => num(r.total));
   return {
@@ -131,7 +142,7 @@ async function grouped(ctx: ReportCtx, labelExpr: ReturnType<typeof sql>, labelC
 const byPackage = (ctx: ReportCtx) => grouped(ctx, sql`coalesce(p.name, 'Tanpa layanan')`, "name", "Paket");
 const byArea = (ctx: ReportCtx) => grouped(ctx, sql`coalesce(ar.name, 'Tanpa area')`, "name", "Area");
 const byCashier = (ctx: ReportCtx) =>
-  grouped(ctx, sql`coalesce(cs.name, pm.cashier_label, case when pm.source = 'gateway' then 'Gateway (otomatis)' else 'Tanpa kasir' end)`, "name", "Kasir", sql`left join staff cs on cs.id = pm.cashier_staff_id`);
+  grouped(ctx, sql`coalesce(cs.name, pm.cashier_label, case when pm.source = 'gateway' then 'Gateway (otomatis)' else 'Tanpa kasir' end)`, "name", "Kasir", sql`left join staff cs on cs.id = pm.cashier_staff_id`, true);
 
 /** Pergerakan MRR per bulan. Nilai = harga paket saat ini (riwayat harga tidak disimpan). */
 async function mrrMovement(ctx: ReportCtx): Promise<TableBody> {

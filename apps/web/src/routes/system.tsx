@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { DatabaseBackup, HardDrive, Power, ShieldCheck } from "lucide-react";
+import { DatabaseBackup, HardDrive, ListChecks, Power, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { Page } from "../components/layout/app-shell";
 import { ApproveRebootDialog, canSeeReboot, REBOOT_STATE_LABEL, useCancelReboot, windowText } from "../components/system/reboot";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
-import { meQuery, systemStatusQuery } from "../lib/queries";
-import type { JobStatus, RebootStatus } from "../lib/types";
+import { meQuery, queueStatusQuery, systemStatusQuery } from "../lib/queries";
+import type { JobStatus, QueueHealth, QueueStatus, QueueStatusReport, RebootStatus, StaffRole } from "../lib/types";
 import { formatDateTime, formatNumber } from "../lib/utils";
 
 function formatBytes(n: number | null): string {
@@ -132,13 +132,101 @@ function RebootCard({ reboot, canApprove }: { reboot: RebootStatus; canApprove: 
   );
 }
 
+const QUEUE_HEALTH: Record<QueueHealth, { label: string; tone: "green" | "amber" | "red" }> = {
+  ok: { label: "Normal", tone: "green" },
+  warn: { label: "Perlu dicek", tone: "amber" },
+  error: { label: "Bermasalah", tone: "red" },
+};
+
+/** Status antrean latar hanya untuk admin/NOC (owner & super admin selalu boleh). */
+function canSeeQueues(roles: readonly StaffRole[]): boolean {
+  return roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
+}
+
+function QueueRow({ q }: { q: QueueStatus }) {
+  const h = QUEUE_HEALTH[q.health];
+  return (
+    <div className="border-b border-slate-100 py-3 text-sm last:border-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium text-slate-800">{q.label}</div>
+        <Badge tone={h.tone}>{h.label}</Badge>
+      </div>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-slate-600">
+        <span>Menunggu: {formatNumber(q.counts.waiting)}</span>
+        <span>Aktif: {formatNumber(q.counts.active)}</span>
+        <span>Tertunda: {formatNumber(q.counts.delayed)}</span>
+        <span className={q.counts.failed > 0 ? "font-medium text-red-700" : ""}>Gagal: {formatNumber(q.counts.failed)}</span>
+      </div>
+      {q.reasons.length > 0 && <p className="mt-1 text-xs text-amber-800">{q.reasons.join(" ")}</p>}
+      {q.lastCompleted && (
+        <p className="mt-1 text-xs text-slate-500">
+          Selesai terakhir: {formatDateTime(q.lastCompleted.at)} ({q.lastCompleted.job}
+          {q.lastCompleted.durationMs !== null ? `, ${formatNumber(q.lastCompleted.durationMs)} ms` : ""})
+        </p>
+      )}
+      {q.lastFailed && (
+        <p className="mt-1 text-xs text-red-700">
+          Gagal terakhir: {formatDateTime(q.lastFailed.at)} ({q.lastFailed.job}): {q.lastFailed.reason}
+        </p>
+      )}
+      {q.schedulers.length > 0 && (
+        <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
+          {q.schedulers.map((s) => (
+            <li key={s.id}>
+              {s.job} ({s.schedule}): berikutnya {formatDateTime(s.nextRunAt)}, terakhir {formatDateTime(s.lastRunAt)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function QueueCard({ report }: { report: QueueStatusReport }) {
+  return (
+    <Card>
+      <CardHeader className="flex items-center justify-between gap-3">
+        <CardTitle className="flex items-center gap-2">
+          <ListChecks className="size-4" /> Antrean &amp; job latar
+        </CardTitle>
+        <Badge tone={report.available ? "green" : "red"}>{report.available ? "Valkey terhubung" : "Valkey tidak terjangkau"}</Badge>
+      </CardHeader>
+      <CardContent>
+        {!report.available ? (
+          <p className="text-sm text-slate-500">{report.error ?? "Status antrean tidak bisa dibaca."} Periksa container Valkey dan proses worker.</p>
+        ) : (
+          <>
+            <div>
+              {report.queues.map((q) => (
+                <QueueRow key={q.name} q={q} />
+              ))}
+            </div>
+            {report.billingRuns.length > 0 && (
+              <div className="mt-4">
+                <h3 className="mb-1 text-sm font-semibold text-slate-700">Job harian penagihan (terakhir)</h3>
+                <dl>
+                  {report.billingRuns.map((r) => (
+                    <Row key={r.job} label={r.job}>{`${r.status} (${r.businessDate}, ${r.trigger}) mulai ${formatDateTime(r.startedAt)}`}</Row>
+                  ))}
+                </dl>
+              </div>
+            )}
+            <p className="mt-3 text-xs text-slate-400">Hanya baca. Diperiksa {formatDateTime(report.checkedAt)}.</p>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function SystemPage() {
   const { data: me } = useQuery(meQuery);
   const { data, error, isLoading, refetch } = useQuery(systemStatusQuery);
+  const queues = useQuery({ ...queueStatusQuery, enabled: canSeeQueues(me?.roles ?? []) });
 
   return (
     <Page>
-      <PageHeader title="Status Server" description="Backup malam ke NAS, uji restore, dan reboot setelah update kernel. Data dari skrip di server, diperbarui otomatis." />
+      <PageHeader title="Status Server" description="Backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar. Data dari skrip di server dan Valkey, diperbarui otomatis." />
       {isLoading && <LoadingBlock />}
       {error && <ErrorBlock error={error} onRetry={() => void refetch()} />}
       {data && !data.configured && (
@@ -177,6 +265,11 @@ export function SystemPage() {
           <div className="lg:col-span-2">
             <RebootCard reboot={data.reboot} canApprove={data.canApprove && canSeeReboot(me?.roles ?? [])} />
           </div>
+        </div>
+      )}
+      {queues.data && (
+        <div className="mt-5">
+          <QueueCard report={queues.data} />
         </div>
       )}
     </Page>

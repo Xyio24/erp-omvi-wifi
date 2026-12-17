@@ -2,16 +2,16 @@ import { sql } from "@omvi/db";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
-import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { auth } from "./auth";
 import { db } from "./db";
-import { env, webOrigins } from "./env";
+import { webOrigins } from "./env";
 import { errorHandler } from "./lib/errors";
 import { requestForAuth } from "./lib/request-ip";
 import { requireAuth, sessionMiddleware } from "./middleware/auth";
 import { csrfGuard } from "./middleware/csrf";
 import { loginThrottle, LOGIN_BODY_MAX_BYTES } from "./middleware/login-throttle";
+import { requestId } from "./middleware/request-id";
 import { acsRoutes } from "./routes/acs";
 import { alarmRoutes } from "./routes/alarms";
 import { attachmentRoutes } from "./routes/attachments";
@@ -55,9 +55,10 @@ import type { AppEnv, AuthedEnv } from "./types";
 registerWorkOrderValidationHooks();
 
 const base = new Hono<AppEnv>();
-if (env.NODE_ENV === "development") base.use("*", logger());
 
 base
+  // Pertama: ID permintaan + log akses (menangkap juga respons error & penolakan CORS)
+  .use("*", requestId)
   .use("*", secureHeaders())
   // Respons API memuat data pelanggan/keuangan: tanpa Cache-Control eksplisit, jangan disimpan cache browser/proxy
   // (berkas lampiran dan halaman publik menetapkan Cache-Control sendiri).
@@ -72,6 +73,7 @@ base
       credentials: true,
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+      exposeHeaders: ["X-Request-Id"],
       maxAge: 600,
     }),
   )

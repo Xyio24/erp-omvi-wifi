@@ -50,6 +50,7 @@ import type {
   PaymentRecap,
   Settings,
   StaffMember,
+  QueueStatusReport,
   SystemStatus,
   TicketBoard,
   TicketDetail,
@@ -261,6 +262,13 @@ export const systemStatusQuery = queryOptions({
   queryFn: () => api<SystemStatus>("/system/status"),
   // Banner reboot harus cepat muncul; pemantau host menulis status tiap 5 menit
   refetchInterval: 60_000,
+  retry: false,
+});
+
+export const queueStatusQuery = queryOptions({
+  queryKey: ["system", "queues"],
+  queryFn: () => api<QueueStatusReport>("/system/queues"),
+  refetchInterval: 30_000,
   retry: false,
 });
 

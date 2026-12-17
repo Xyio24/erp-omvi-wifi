@@ -115,8 +115,10 @@ export function errorHandler(err: Error, c: Context) {
         return c.json({ error: "Format ID/nilai tidak valid" }, 400);
     }
   }
-  console.error(formatErrorForLog(`[500] ${c.req.method} ${c.req.path}`, err));
-  return c.json({ error: "Terjadi kesalahan pada server" }, 500);
+  const requestId = (c.get("requestId") as string | undefined) ?? null;
+  console.error(formatErrorForLog(`[500] ${requestId ? `[req ${requestId}]` : "[req -]"} ${c.req.method} ${c.req.path}`, err));
+  // ID ikut dikirim supaya pengguna bisa melaporkannya dan log servernya mudah dicari
+  return c.json({ error: "Terjadi kesalahan pada server", requestId }, 500);
 }
 
 /** Pesan singkat untuk sebuah error (dipakai pencatatan riwayat, mis. validasi work order yang gagal). */

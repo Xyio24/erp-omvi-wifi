@@ -7,12 +7,19 @@
 #   ./infra/prod.sh ps
 #   ./infra/prod.sh logs -f --tail 100 api
 #   ./infra/prod.sh exec api node dist/create-admin.mjs --email pemilik@example.com --name "Nama Pemilik"
+#   ./infra/prod.sh preflight             # pemeriksaan kesiapan produksi (tidak destruktif), lihat infra/preflight.sh
 #
 # Env file default: <repo>/.env.production. Ganti dengan OMVI_ENV_FILE=/path/ke/file.
 set -Eeuo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 env_file="${OMVI_ENV_FILE:-$repo_dir/.env.production}"
+
+# Pemeriksaan kesiapan produksi: skrip sendiri (membaca env file, bukan menjalankan compose)
+if [[ ${1:-} == preflight ]]; then
+  shift
+  exec "$repo_dir/infra/preflight.sh" "$@"
+fi
 
 if [[ ! -f $env_file ]]; then
   echo "Env file tidak ditemukan: $env_file" >&2

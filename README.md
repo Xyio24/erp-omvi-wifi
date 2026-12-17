@@ -1,4 +1,4 @@
-# OMVI ERP — ERP untuk ISP FTTH
+# OMVI ERP: ERP untuk ISP FTTH
 
 [![CI](https://github.com/Xyio24/erp-omvi-wifi/actions/workflows/ci.yml/badge.svg)](https://github.com/Xyio24/erp-omvi-wifi/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)

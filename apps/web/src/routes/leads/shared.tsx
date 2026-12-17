@@ -11,30 +11,18 @@ import {
   type LeadStatus,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
-import { Badge } from "../../components/ui";
+import { StatusTag } from "../../components/ui";
 import { meQuery } from "../../lib/queries";
+import { LEAD_STATUS } from "../../lib/status";
 
-type BadgeTone = NonNullable<ComponentProps<typeof Badge>["tone"]>;
-
-export const LEAD_STATUS_TONE: Record<LeadStatus, BadgeTone> = {
-  new: "blue",
-  scheduled: "amber",
-  converted: "green",
-  rejected: "red",
-  cancelled: "slate",
-};
-
-export function LeadStatusBadge({ status }: { status: LeadStatus }) {
-  return <Badge tone={LEAD_STATUS_TONE[status]}>{LEAD_STATUS_LABELS[status]}</Badge>;
+/** Status lead sebagai tag (glyph + teks). Label dari @omvi/core supaya sama dengan API dan laporan. */
+export function LeadStatusBadge({ status, size }: { status: LeadStatus; size?: "sm" | "md" }) {
+  return <StatusTag meta={{ ...LEAD_STATUS[status]!, label: LEAD_STATUS_LABELS[status] }} size={size} />;
 }
 
-export function LeadSourceBadge({ source }: { source: LeadSource }) {
-  return (
-    <Badge tone="slate" className="font-normal">
-      {LEAD_SOURCE_LABELS[source]}
-    </Badge>
-  );
+/** Sumber lead bukan status: ditulis sebagai teks biasa, bukan tag (R-09). */
+export function leadSourceLabel(source: LeadSource): string {
+  return LEAD_SOURCE_LABELS[source];
 }
 
 /** Cakupan akses menu Lead untuk pengguna yang login (undefined = data /me belum termuat). */

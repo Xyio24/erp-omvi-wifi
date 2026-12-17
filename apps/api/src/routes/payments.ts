@@ -46,6 +46,7 @@ import {
   sendPaymentConfirmation,
   voidPayment,
 } from "../services/payments";
+import { companyLogoUrl } from "../services/company-logo";
 import { toPublicMessage } from "../services/messages";
 import type { AuthedEnv, StaffRole } from "../types";
 import { getSetting, getSettingOrDefault } from "./settings";
@@ -325,7 +326,7 @@ async function loadPaymentDetail(id: string) {
     confirmation: msg
       ? { id: msg.id, channel: msg.channel, status: msg.status, holdReason: msg.holdReason, text: msg.body, waMeLink: msg.waMeLink }
       : null,
-    company: { name: company.name, phone: company.phone },
+    company: { name: company.name, phone: company.phone, address: company.address ?? "", logoUrl: await companyLogoUrl() },
   };
 }
 

@@ -6,7 +6,7 @@ import { formatRupiah, terbilangRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, Printer } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, ErrorBlock, LoadingBlock } from "../../components/ui";
 import { paymentQuery } from "../../lib/queries";
 import type { PaymentDetail } from "../../lib/types";
@@ -37,8 +37,21 @@ export function ReceiptPage() {
   useEffect(() => {
     if (!search.print || !payment.data || autoPrinted.current) return;
     autoPrinted.current = true;
-    const t = window.setTimeout(() => window.print(), 300);
-    return () => window.clearTimeout(t);
+    let timer: number | undefined;
+    const printSoon = () => {
+      timer = window.setTimeout(() => window.print(), 300);
+    };
+    // Tunggu logo selesai dimuat (atau gagal) supaya tidak tercetak tanpa logo
+    const logoUrl = payment.data.company.logoUrl;
+    if (logoUrl) {
+      const img = new Image();
+      img.onload = printSoon;
+      img.onerror = printSoon;
+      img.src = logoUrl;
+    } else {
+      printSoon();
+    }
+    return () => window.clearTimeout(timer);
   }, [search.print, payment.data]);
 
   useEffect(() => {
@@ -107,10 +120,17 @@ function VoidMark({ p }: { p: PaymentDetail }) {
   );
 }
 
+/** Logo perusahaan; disembunyikan bila gagal dimuat supaya kuitansi tetap rapi. */
+function LogoImage({ src, className }: { src: string; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return <img src={src} alt="Logo perusahaan" className={className} onError={() => setFailed(true)} />;
+}
+
 // ---------------------------------------------------------------------------
 // A5
 // ---------------------------------------------------------------------------
-function ReceiptA5({ p }: { p: PaymentDetail }) {
+export function ReceiptA5({ p }: { p: PaymentDetail }) {
   const rows: [string, string][] = [
     ["ID Pelanggan", p.customerCode],
     ["Nama", p.customerName],
@@ -126,9 +146,13 @@ function ReceiptA5({ p }: { p: PaymentDetail }) {
   return (
     <article className="p-6 text-[13px] leading-snug text-slate-900 print:p-0">
       <header className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-3">
-        <div>
-          <h1 className="text-lg font-bold">{p.company.name}</h1>
-          {p.company.phone && <p className="text-xs text-slate-600">Telp/WA {p.company.phone}</p>}
+        <div className="flex items-start gap-3">
+          {p.company.logoUrl && <LogoImage src={p.company.logoUrl} className="max-h-16 max-w-28 shrink-0 object-contain" />}
+          <div>
+            <h1 className="text-lg font-bold">{p.company.name}</h1>
+            {p.company.address && <p className="max-w-[18rem] whitespace-pre-line text-xs text-slate-600">{p.company.address}</p>}
+            {p.company.phone && <p className="text-xs text-slate-600">Telp/WA {p.company.phone}</p>}
+          </div>
         </div>
         <div className="text-right">
           <p className="text-base font-bold tracking-wide">KUITANSI</p>
@@ -188,11 +212,14 @@ function Line({ k, v }: { k: string; v: string }) {
   );
 }
 
-function ReceiptThermal({ p }: { p: PaymentDetail }) {
+export function ReceiptThermal({ p }: { p: PaymentDetail }) {
   return (
     <article className="px-2 py-2 font-mono text-[10px] leading-tight text-black print:p-0">
       <header className="text-center">
+        {/* Struk 58 mm: logo kecil dan hitam-putih (printer thermal tidak mencetak warna) */}
+        {p.company.logoUrl && <LogoImage src={p.company.logoUrl} className="mx-auto mb-1 max-h-9 max-w-[30mm] object-contain grayscale contrast-150 print:grayscale" />}
         <h1 className="text-xs font-bold">{p.company.name}</h1>
+        {p.company.address && <p className="whitespace-pre-line text-[9px]">{p.company.address}</p>}
         {p.company.phone && <p>{p.company.phone}</p>}
         <p className="mt-1 font-bold">KUITANSI PEMBAYARAN</p>
       </header>

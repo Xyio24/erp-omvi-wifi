@@ -40,12 +40,14 @@ export async function api<T>(
   path: string,
   init: { method?: Method; body?: unknown; signal?: AbortSignal; headers?: Record<string, string> } = {},
 ): Promise<T> {
-  const headers = { ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers };
+  // FormData (unggah berkas): biarkan browser mengisi Content-Type multipart beserta boundary-nya
+  const isForm = typeof FormData !== "undefined" && init.body instanceof FormData;
+  const headers = { ...(init.body === undefined || isForm ? {} : { "content-type": "application/json" }), ...init.headers };
   const res = await fetch(`/api${path}`, {
     method: init.method ?? "GET",
     credentials: "include",
     headers: Object.keys(headers).length ? headers : undefined,
-    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    body: init.body === undefined ? undefined : isForm ? (init.body as FormData) : JSON.stringify(init.body),
     signal: init.signal,
   });
   if (res.status === 204) return undefined as T;

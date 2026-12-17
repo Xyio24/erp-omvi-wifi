@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -65,6 +65,8 @@ export const SETTING_SCHEMAS = {
     phone: z.string().trim(),
     /** Nomor WhatsApp admin untuk SSID hotspot "OMVI-{{nomor_admin}}" (tidak pernah di-hardcode). */
     adminWhatsapp,
+    /** Alamat perusahaan untuk kuitansi (keputusan #54); kosong = tidak dicetak. */
+    address: z.string().trim().max(COMPANY_ADDRESS_MAX, `Alamat maksimal ${COMPANY_ADDRESS_MAX} karakter`).optional(),
   }),
   /** Rekening & e-wallet pembayaran untuk halaman publik /isolir dan /cek-tagihan (kosong bawaan). */
   payment_instructions: paymentInstructions,
@@ -78,7 +80,7 @@ export const SETTING_SCHEMAS = {
     /** manual (bawaan) = isolir lewat tombol di ERP; auto = job harian mengisolir yang lewat jatuh tempo. */
     mode: z.enum(ISOLATION_MODES).default("manual"),
     isolateProfile: z.string().trim().min(1),
-    /** Toleransi hari setelah jatuh tempo sebelum diisolir otomatis (hanya mode auto). */
+    /** Toleransi hari setelah jatuh tempo: menggeser isolir otomatis DAN daftar kandidat isolir di mode manual (Penagihan). */
     graceDays: z.number().int().min(0).max(30).default(0),
     graceMonths: z.number().int().min(1).max(24),
     runAt: hhmm,
@@ -133,7 +135,7 @@ export const SETTING_SCHEMAS = {
   work_orders: z.object({
     technicianGroupKey: z.string().regex(/^[a-z][a-z0-9_]{1,39}$/, "kunci grup: huruf kecil, angka, _ (2–40 karakter)"),
     dispatchOnAssign: z.boolean(),
-    /** Role (selain owner, yang selalu boleh) yang boleh memvalidasi WO; bawaan hanya super admin. */
+    /** Role (selain owner, yang selalu boleh) yang boleh memvalidasi WO; bawaan super admin + admin (keputusan #73). */
     validatorRoles: z.array(z.enum(WO_VALIDATOR_ROLES)).max(WO_VALIDATOR_ROLES.length).default([...DEFAULT_WO_VALIDATOR_ROLES]),
   }),
   /** Helpdesk: target penyelesaian tiket (jam, 24/7) per prioritas. */
@@ -239,7 +241,7 @@ export const settingsRoutes = new Hono<AuthedEnv>()
   .get("/", async (c) => {
     const rows = await db.select().from(settings);
     // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS) tidak pernah dikirim ke browser
-    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key)).map((r) => [r.key, r.value])));
+    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key) && r.key !== COMPANY_LOGO_SETTING_KEY).map((r) => [r.key, r.value])));
   })
   .get("/customer-id-strategies", (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),

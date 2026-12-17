@@ -18,6 +18,8 @@ import { attachmentRoutes } from "./routes/attachments";
 import { billingRoutes } from "./routes/billing";
 import { cableRoutes } from "./routes/cables";
 import { customerRoutes, subscriptionRoutes } from "./routes/customers";
+import { subscriptionDueDateRoutes } from "./routes/subscription-due-date";
+import { companyRoutes } from "./routes/company";
 import { dashboardRoutes } from "./routes/dashboard";
 import { hotspotRoutes } from "./routes/hotspot";
 import { inboxRoutes } from "./routes/inbox";
@@ -108,6 +110,8 @@ const api = new Hono<AuthedEnv>()
   .route("/customers", customerRoutes)
   .route("/customers", customerPortalRoutes)
   .route("/subscriptions", subscriptionRoutes)
+  .route("/subscriptions", subscriptionDueDateRoutes)
+  .route("/company", companyRoutes)
   .route("/map", mapRoutes)
   .route("/cables", cableRoutes)
   .route("/message-templates", messageTemplateRoutes)

@@ -81,6 +81,8 @@ const SETTINGS: Record<string, unknown> = {
     phone: process.env.COMPANY_PHONE ?? "",
     /** Nomor WhatsApp admin (62812…) untuk SSID hotspot "OMVI-{{nomor_admin}}". Kosong sampai diisi di Pengaturan. */
     adminWhatsapp: "",
+    /** Alamat perusahaan di kuitansi (keputusan #54); diisi owner di Pengaturan. */
+    address: process.env.COMPANY_ADDRESS ?? "",
   },
   /** Rekening/e-wallet halaman publik: kosong sampai diisi di Pengaturan (tidak pernah di-hardcode). */
   payment_instructions: { ...DEFAULT_PAYMENT_INSTRUCTIONS },
@@ -90,7 +92,7 @@ const SETTINGS: Record<string, unknown> = {
     /** Manual (keputusan owner 14 Des 2026): isolir lewat tombol di ERP; "auto" hanya bila owner mengaktifkan. */
     mode: DEFAULT_ISOLATION_MODE,
     isolateProfile: "ISOLIR",
-    /** Toleransi hari setelah jatuh tempo sebelum diisolir otomatis (hanya mode auto). */
+    /** Toleransi hari setelah jatuh tempo: menggeser isolir otomatis DAN daftar kandidat isolir di mode manual (Penagihan). */
     graceDays: 0,
     graceMonths: 3,
     runAt: "00:05",

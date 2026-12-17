@@ -51,7 +51,7 @@ function LeadCardBody({ lead }: { lead: Lead }) {
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0 truncate font-medium text-slate-900">{lead.name}</p>
         {lead.location ? (
-          <MapPin className="size-3.5 shrink-0 text-brand-600" aria-label="Titik rumah sudah diisi" />
+          <MapPin className="size-3.5 shrink-0 text-primary-strong" aria-label="Titik rumah sudah diisi" />
         ) : (
           <MapPin className="size-3.5 shrink-0 text-ink-muted" aria-label="Titik rumah belum diisi" />
         )}

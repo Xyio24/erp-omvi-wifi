@@ -123,7 +123,7 @@ function RebootCard({ reboot, canApprove }: { reboot: RebootStatus; canApprove: 
               </div>
             )}
             {!canApprove && reboot.state === "pending" && <p className="mt-3 text-sm text-slate-500">Hanya NOC (atau owner/super admin) yang bisa menyetujui reboot.</p>}
-            {reboot.state === "none" && <p className="mt-3 text-sm text-slate-500">Update kernel berikutnya akan memunculkan permintaan reboot di sini dan di banner atas.</p>}
+            {reboot.state === "none" && <p className="mt-3 text-sm text-slate-500">Update kernel berikutnya akan memunculkan permintaan reboot di sini dan sebagai penanda di bilah atas.</p>}
             {open && <ApproveRebootDialog status={reboot} onClose={() => setOpen(false)} />}
           </>
         )}

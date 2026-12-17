@@ -130,7 +130,7 @@ Jangan mengirim password lewat grup WhatsApp umum.
 
 Menu **Status Server** menampilkan backup malam ke NAS, uji restore, dan reboot setelah update kernel. Reboot kernel tidak berjalan sebelum NOC menyetujui:
 
-1. Bila ada reboot tertunda, banner muncul di atas aplikasi dan di Status Server ("Menunggu persetujuan NOC").
+1. Bila ada reboot tertunda, penanda kuning muncul di bilah atas dan di Status Server ("Menunggu persetujuan NOC").
 2. NOC memeriksa waktu (jendela reboot bawaan pukul 02:30 WIB selama 150 menit, ditunda saat backup berjalan) dan menekan **Setujui reboot**.
 3. Server reboot otomatis di jendela itu. ERP, peta, dan antrean WhatsApp berhenti beberapa menit; internet pelanggan tidak ikut terputus.
 4. Persetujuan bisa dibatalkan dari Status Server sebelum jendela reboot dimulai.

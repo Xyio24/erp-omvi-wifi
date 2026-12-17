@@ -8,7 +8,7 @@ Semua menu. Yang paling sering dipakai: **Menunggu Validasi**, **Pengaturan**, *
 
 ## Memvalidasi work order
 
-Validasi adalah langkah yang membuat hasil kerja teknisi berlaku: aktivasi layanan, pembayaran pertama, pemakaian stok, pencatatan fee, perangkat, dan topologi tersimpan sekaligus, lalu work order ditutup otomatis. Saat ini hanya super admin dan owner yang boleh memvalidasi; admin hanya bila **Izinkan Admin ikut memvalidasi work order** dicentang di **Pengaturan > Work order**.
+Validasi adalah langkah yang membuat hasil kerja teknisi berlaku: aktivasi layanan, pembayaran pertama, pemakaian stok, pencatatan fee, perangkat, dan topologi tersimpan sekaligus, lalu work order ditutup otomatis. Super admin, admin, dan owner boleh memvalidasi (keputusan owner: admin ikut memvalidasi secara bawaan). Hak admin dapat dicabut dengan membuang centang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**; pengaturan yang sudah tersimpan di server tidak berubah sendiri.
 
 Langkah lengkap ada di [panduan Admin / CS, bagian Memvalidasi work order](admin-cs.md#memvalidasi-work-order). Ringkasnya:
 
@@ -19,6 +19,7 @@ Langkah lengkap ada di [panduan Admin / CS, bagian Memvalidasi work order](admin
 
 Hal yang khusus diperhatikan super admin:
 
+- Tanggal pemasangan yang dikosongkan memakai tanggal hasil kerja diterima server (WIB), bukan tanggal validasi; bila WO tidak punya waktu kirim, baru dipakai tanggal validasi.
 - Pembayaran pertama PSB dengan tanggal pasang lampau dicatat bertanggal pasang (pukul 12:00 WIB), dan jatuh tempo pertama dihitung dari tanggal pasang ditambah satu siklus.
 - Bila stok belum dimigrasi, gunakan **Validasi tanpa potong stok** dan tulis alasannya; ini tercatat di audit.
 - Pencabutan layanan dengan SN ONT yang berbeda dari yang terpasang tetap bisa divalidasi, tetapi ditandai **Perlu ditinjau**.
@@ -30,9 +31,11 @@ Menu **Pengaturan**: super admin dan owner dapat mengubah semua kartu; setiap pe
 
 | Kartu | Isi |
 |---|---|
-| Perusahaan | Nama, telepon, rekening, **No. WhatsApp admin (untuk SSID hotspot)** (`62812...`) |
+| Perusahaan | Nama, telepon, rekening, **Alamat perusahaan** (tercetak di kuitansi), **No. WhatsApp admin (untuk SSID hotspot)** (`62812...`) |
+| Logo perusahaan | Unggah/ganti/hapus logo kuitansi (PNG, JPEG, WebP, maksimal 512 KB); hanya owner dan super admin |
+| Paket layanan | Daftar paket: nama, kecepatan, harga per siklus, profil MikroTik, aktif/nonaktif (admin juga boleh) |
 | Siklus tagihan | **Lama siklus (hari)**, bawaan 30 |
-| Isolir | **Mode isolir** (Manual bawaan), toleransi hari, nama profil `ISOLIR`, batas masa isolir (bulan) |
+| Isolir | **Mode isolir** (Manual bawaan), toleransi hari (menggeser isolir otomatis dan daftar kandidat isolir di mode manual; bawaan 0), nama profil `ISOLIR`, batas masa isolir (bulan) |
 | Reminder jatuh tempo | **Kirim H-...** (bawaan 2 dan 1) dan **Jam kirim** (09:00 WIB) |
 | Job harian penagihan | Aktif atau tidak, jam job isolir, batas kandidat cabut (bulan) |
 | Ambang redaman (NOC) | Peringatan, kritis, terlalu kuat, penurunan dari baseline |
@@ -49,6 +52,10 @@ Menu **Pengaturan**: super admin dan owner dapat mengubah semua kartu; setiap pe
 | Lainnya | Helpdesk (SLA), Alarm NOC, Kotak Masuk WhatsApp, Voucher hotspot, GenieACS, Payment gateway, Portal pelanggan |
 
 Panduan memutuskan mode live ada di [panduan Owner](owner.md). Super admin boleh mengubah saklar dry-run, tetapi sebaiknya hanya setelah ada persetujuan owner.
+
+## Koreksi jatuh tempo layanan
+
+Di profil pelanggan, kartu **Layanan** (layanan aktif atau terisolir, bukan FASUM), tekan **Koreksi jatuh tempo**: isi tanggal baru dan **Alasan** (wajib, minimal 5 karakter). Hanya tanggal yang berubah; tidak ada pembayaran atau baris kas, dan status isolir tidak berubah otomatis (gunakan **Buka isolir** atau **Isolir sekarang** terpisah). Audit mencatat tanggal sebelum, sesudah, dan alasan. Fitur ini juga jalan keluar bila pembatalan pembayaran ditolak karena jatuh tempo sudah berubah; pembayaran hasil migrasi tetap tidak bisa dibatalkan.
 
 ## Pegawai & Akses
 

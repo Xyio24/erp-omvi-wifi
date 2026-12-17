@@ -18,7 +18,7 @@ Selama keputusan di bawah belum Anda ubah, sistem berjalan seperti ini:
 | Portal pelanggan | Mati | Pengaturan > Portal pelanggan |
 | Balasan otomatis WhatsApp | Mati | Pengaturan > Kotak Masuk WhatsApp |
 | Siklus tagihan | 30 hari, prabayar bergulir | Pengaturan > Siklus tagihan |
-| Validasi work order | Hanya super admin dan owner | Pengaturan > Work order |
+| Validasi work order | Super admin, admin, dan owner (admin dapat dicabut) | Pengaturan > Work order |
 | GenieACS (TR-069) | Opsional, mati | Pengaturan > GenieACS (TR-069) untuk ONT |
 
 Daftar pertanyaan yang menunggu keputusan owner ada di berkas `ROADMAP.md` bagian "Butuh keputusan Anda"; kolom "Sementara dipakai" di sana adalah perilaku yang sedang berlaku.
@@ -51,6 +51,10 @@ Menu **Laporan** berisi enam kelompok: **Pendapatan**, **Piutang & umur tunggaka
 
 Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak peran), dan buat login. Hanya owner yang boleh memberi atau mencabut peran **Owner** dan **Super Admin**. Cabut akses pegawai yang berhenti dengan menonaktifkannya dan menghapus perannya.
 
+### Koreksi jatuh tempo
+
+Bila jatuh tempo layanan aktif atau terisolir salah (misalnya salah input saat migrasi), owner atau super admin membukanya di profil pelanggan, kartu **Layanan**, tombol **Koreksi jatuh tempo**: pilih tanggal baru dan isi **Alasan** (wajib, minimal 5 karakter). Koreksi hanya mengubah tanggal jatuh tempo: tidak ada pembayaran atau baris kas yang dibuat, status isolir tidak berubah otomatis (pakai **Buka isolir** atau **Isolir sekarang** bila perlu), dan audit mencatat tanggal sebelum, sesudah, dan alasannya. Pembayaran hasil migrasi tetap tidak bisa dibatalkan.
+
 ### Data pribadi
 
 - NIK dan isi foto KTP hanya bisa dilihat owner, super admin, admin, dan kasir.
@@ -61,11 +65,13 @@ Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak pera
 
 Menu **Pengaturan** (hanya owner dan super admin yang dapat mengubah; admin hanya kartu **Cara pembayaran**). Setiap perubahan tercatat di audit. Kartu utama:
 
-- **Perusahaan**: nama, nomor WhatsApp CS, dan **No. WhatsApp admin (untuk SSID hotspot)** dalam format `62812...`. SSID hotspot menjadi `OMVI-` diikuti nomor itu; bila kosong menjadi `OMVI` dengan peringatan.
-- **Siklus tagihan**, **Isolir** (mode, toleransi hari, nama profil `ISOLIR`, batas masa isolir), **Reminder jatuh tempo** (H-2 dan H-1 pukul 09:00 WIB), dan **Job harian penagihan**.
+- **Perusahaan**: nama, nomor WhatsApp CS, **Alamat perusahaan** (maksimal 300 karakter, tercetak di kuitansi), dan **No. WhatsApp admin (untuk SSID hotspot)** dalam format `62812...`. SSID hotspot menjadi `OMVI-` diikuti nomor itu; bila kosong menjadi `OMVI` dengan peringatan.
+- **Logo perusahaan**: unggah PNG, JPEG, atau WebP maksimal 512 KB. Logo tampil di kuitansi A5 dan, kecil dan hitam-putih, di struk 58 mm. Hanya owner dan super admin yang dapat mengganti atau menghapusnya.
+- **Paket layanan**: tambah, ubah, atau nonaktifkan paket (nama, kecepatan, harga per siklus, nama profil PPP di MikroTik). Admin juga boleh mengelolanya. Paket tanpa profil MikroTik diberi peringatan karena layanan itu tidak bisa disinkronkan ke router.
+- **Siklus tagihan**, **Isolir** (mode, toleransi hari, nama profil `ISOLIR`, batas masa isolir; toleransi hari menggeser isolir otomatis dan juga daftar kandidat isolir di mode manual, bawaan 0), **Reminder jatuh tempo** (H-2 dan H-1 pukul 09:00 WIB), dan **Job harian penagihan**.
 - **Cara pembayaran (halaman publik)**: rekening bank atau e-wallet yang tampil di halaman isolir dan cek tagihan. Kosong bawaan; selama kosong pelanggan diminta menghubungi admin.
 - **Fee & cashback**: nominal fee PSB, fee AE, dan cashback (bawaan 0).
-- **Work order**: grup WhatsApp teknisi dan **Izinkan Admin ikut memvalidasi work order**.
+- **Work order**: grup WhatsApp teknisi dan **Izinkan Admin ikut memvalidasi work order** (tercentang bawaan pada pemasangan baru; pengaturan yang sudah tersimpan tidak berubah sendiri).
 - **Ambang redaman (NOC)**, **Poller NOC**, **Alarm NOC**, **WhatsApp (WAHA)** (batas 200 pesan per hari, jeda 5 sampai 20 detik).
 
 ## Menyalakan fitur yang masih mati

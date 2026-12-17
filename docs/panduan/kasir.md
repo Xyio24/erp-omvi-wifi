@@ -44,7 +44,7 @@ Bila layanan sedang **Isolir**, setelah pembayaran tersimpan status berubah menj
 
 Di panel hasil:
 
-- **Kuitansi A5** atau **Struk 58 mm**: membuka halaman cetak di tab baru.
+- **Kuitansi A5** atau **Struk 58 mm**: membuka halaman cetak di tab baru. Kuitansi memuat nama, **alamat**, dan nomor telepon perusahaan; **logo** perusahaan tampil di kuitansi A5 (berwarna) dan di struk 58 mm (kecil, hitam-putih). Alamat dan logo diisi owner atau super admin di **Pengaturan > Perusahaan**; bila belum diisi, bagian itu tidak dicetak.
 - **Konfirmasi WhatsApp**: karena kirim otomatis mati, statusnya **Menunggu dikirim kasir**. Tekan **Buka WhatsApp** (teks sudah terisi), kirim ke pelanggan, lalu tekan **Tandai terkirim**. Alternatif: **Salin teks** lalu tempel sendiri. Bila pesan belum ada, tekan **Buat pesan konfirmasi**.
 - **Bukti transfer**: untuk pembayaran transfer, unggah atau lihat bukti di kartu **Bukti transfer**.
 - **Pembayaran baru**: kembali ke pencarian pelanggan.
@@ -68,7 +68,7 @@ Kasir tidak punya tombol **Batalkan**. Alurnya:
 2. Admin membuka **Riwayat pembayaran**, menekan **Batalkan**, mengisi **Alasan pembatalan** (wajib, minimal 3 karakter), lalu menyimpan.
 3. Pembayaran tidak dihapus: ditandai batal, jatuh tempo dikembalikan, dan uangnya dicatat keluar lagi dari Buku Kas. Pesan konfirmasi yang belum dikirim tidak jadi dikirim.
 
-Pembatalan ditolak dengan penjelasan bila pembayaran itu bukan yang terakhir untuk layanan tersebut, jatuh tempo sudah diubah sejak itu, atau pembayaran berasal dari migrasi spreadsheet.
+Pembatalan ditolak dengan penjelasan bila pembayaran itu bukan yang terakhir untuk layanan tersebut, jatuh tempo sudah diubah sejak itu, atau pembayaran berasal dari migrasi spreadsheet (pembayaran migrasi tidak pernah bisa dibatalkan dari ERP). Bila jatuh tempo salah, minta owner atau super admin memakai **Koreksi jatuh tempo** di profil pelanggan (kartu **Layanan**); kasir dan admin tidak punya tombol itu.
 
 ## Setoran kasir
 

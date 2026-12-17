@@ -34,7 +34,10 @@ async function load() {
   set({ status: "loading", brand: state.brand });
   try {
     const res = await fetch("/api/public/brand", { credentials: "same-origin", headers: { accept: "application/json" } });
-    set({ status: "done", brand: res.ok ? parseBrand(await res.json().catch(() => null)) : null });
+    // Badan respons selalu dibaca, juga untuk 401/404: badan yang tidak dibaca membuat permintaan tetap terbuka
+    // (Chrome menahannya sampai dibuang), sehingga halaman tidak pernah "diam jaringan".
+    const data: unknown = await res.json().catch(() => null);
+    set({ status: "done", brand: res.ok ? parseBrand(data) : null });
   } catch {
     set({ status: "done", brand: null }); // luring atau server mati: logo prototipe
   }

@@ -47,7 +47,7 @@ alat parallel run (`migrate:sheets compare`).
 - Uji E2E Playwright untuk alur utama
 - Review keamanan menyeluruh
 - Panduan pengguna per peran
-- Checklist UAT & cutover
+- Checklist UAT & cutover: selesai (halaman Kesiapan Go-Live, `docs/uat/`, `docs/cutover.md`, `docs/cutover-checklist.md`)
 - Uji restore backup dan uji beban
 - Persiapan deploy produksi
 

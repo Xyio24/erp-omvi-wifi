@@ -25,6 +25,7 @@ import {
   RadioTower,
   Siren,
   Server,
+  Rocket,
   Router as RouterIcon,
   Scale,
   Settings,
@@ -68,7 +69,7 @@ const anyOf =
 // Urutan menu: Dashboard; Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Tugas Saya, Aplikasi Teknisi (HP),
 // Kasir, Penagihan, Keuangan (termasuk Pembayaran Online), Inventaris, Laporan; Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU,
 // Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik; Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan,
-// Status Server. Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
+// Status Server, Kesiapan Go-Live. Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
 const NAV: { section: string; items: NavItem[] }[] = [
   {
     section: "Utama",
@@ -115,6 +116,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
       { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
       { to: "/settings", label: "Pengaturan", icon: Settings },
       { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
+      { to: "/go-live", label: "Kesiapan Go-Live", icon: Rocket, visible: anyOf("admin") },
     ],
   },
 ];

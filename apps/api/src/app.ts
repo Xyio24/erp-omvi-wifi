@@ -23,6 +23,7 @@ import { hotspotRoutes } from "./routes/hotspot";
 import { inboxRoutes } from "./routes/inbox";
 import { inventoryRoutes } from "./routes/inventory";
 import { financeRoutes } from "./routes/finance";
+import { goLiveRoutes } from "./routes/go-live";
 import { leadRoutes } from "./routes/leads";
 import { mapRoutes } from "./routes/map";
 import { messageTemplateRoutes } from "./routes/message-templates";
@@ -117,6 +118,7 @@ const api = new Hono<AuthedEnv>()
   .route("/wa-targets", waTargetRoutes)
   .route("/whatsapp", whatsappRoutes)
   .route("/system", systemRoutes)
+  .route("/go-live", goLiveRoutes)
   .route("/inventory", inventoryRoutes)
   .route("/inventory", onuAssetRoutes)
   .route("/finance", financeRoutes)

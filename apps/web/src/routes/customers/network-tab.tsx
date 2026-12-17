@@ -16,13 +16,13 @@ export function NetworkTab({ data }: { data: CustomerProfile }) {
     );
   }
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {subs.length > 1 && (
-        <div className="flex items-center gap-2">
-          <label htmlFor="net-sub" className="text-sm text-slate-500">
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="net-sub" className="text-sm font-medium text-ink">
             Layanan
           </label>
-          <Select id="net-sub" className="w-72" value={current.id} onChange={(e) => setSelected(e.target.value)}>
+          <Select id="net-sub" className="w-full sm:w-72" value={current.id} onChange={(e) => setSelected(e.target.value)}>
             {subs.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.pppoeUsername} · {s.package?.name ?? "tanpa paket"}

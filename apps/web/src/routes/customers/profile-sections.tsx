@@ -2,44 +2,61 @@
 import { formatCoordinate, formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRightLeft, BadgeCheck, Banknote, CalendarClock, Info, KeyRound, Package as PackageIcon, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
+import { BadgeCheck, Banknote, MoreHorizontal, Plus, Power, Receipt, RefreshCw, Router, ShieldBan, ShieldCheck, Unplug } from "lucide-react";
 import type { ReactNode } from "react";
 import { AcsPanel } from "../../components/acs/acs-panel";
 import { OnuRemotePanel } from "../../components/olt/onu-remote-panel";
-import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, EmptyState } from "../../components/ui";
+import {
+  Button,
+  buttonClass,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DataTable,
+  EmptyState,
+  FactList,
+  FiberPath,
+  Menu,
+  Panel,
+  Stat,
+  StatRow,
+  StatusTag,
+  type Column,
+  type Fact,
+  type MenuEntry,
+} from "../../components/ui";
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
+import { ISOLATION_RESULT, NETWORK_RESULT, PAYMENT_STATUS, WO_STATUS, type StatusMeta } from "../../lib/status";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
 import { usePppoeMode } from "../../lib/pppoe";
-import { DueDateCorrectionButton } from "./due-date-correction";
-import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge, type useCustomerPermissions } from "./shared";
+import { canCorrectDueDate } from "./due-date-correction";
+import { RouterModeLine, useRouterMode } from "./router-mode";
+import { DueDate, Notice, STATUS_LABELS, SubscriptionStatusBadge, TAP_LINK, type CustomerPermissions } from "./shared";
+import { fiberHops } from "./topology-hops";
 
-export type SubscriptionAction = "package" | "status" | "move" | "pppoe" | "defer";
+export type SubscriptionAction = "package" | "status" | "move" | "pppoe" | "defer" | "due-date";
 
 /**
  * Tombol aksi jaringan (MikroTik) per status layanan. Server memeriksa ulang aturannya
- * (planManualNetworkAction) dan worker memeriksa lagi saat job dijalankan.
+ * (planManualNetworkAction) dan worker memeriksa lagi saat job dijalankan. `primary`: tampil sebagai tombol,
+ * sisanya di menu "Aksi router lain".
  */
-const NETWORK_BUTTONS: { action: NetworkJobAction; label: string; icon: typeof Power; when: readonly SubscriptionStatus[]; adopt?: boolean }[] = [
-  { action: "isolate", label: "Isolir sekarang", icon: ShieldBan, when: ["active"] },
-  { action: "restore", label: "Buka isolir", icon: ShieldCheck, when: ["isolated"] },
-  { action: "kick_session", label: "Putus sesi", icon: Unplug, when: ["active", "isolated", "suspended", "terminated"] },
+const NETWORK_BUTTONS: { action: NetworkJobAction; label: string; icon: typeof Power; when: readonly SubscriptionStatus[]; adopt?: boolean; primary?: boolean }[] = [
+  { action: "isolate", label: "Isolir sekarang", icon: ShieldBan, when: ["active"], primary: true },
+  { action: "restore", label: "Buka isolir", icon: ShieldCheck, when: ["isolated"], primary: true },
+  { action: "kick_session", label: "Putus sesi", icon: Unplug, when: ["active", "isolated", "suspended", "terminated"], primary: true },
   { action: "sync_secret", label: "Sinkron secret", icon: RefreshCw, when: ["active", "isolated", "suspended"] },
   { action: "disable_secret", label: "Nonaktifkan secret", icon: Power, when: ["suspended", "terminated"] },
   { action: "adopt_secret", label: "Adopsi secret", icon: BadgeCheck, when: ["active", "isolated", "suspended", "terminated"], adopt: true },
 ];
 
-/** "Zona A › RK TSTM 1.3.7.1 › ODP TSTM 1.3.7.1.3 · port 5" */
-export function topologyPath(s: SubscriptionDetail): string {
-  const t = s.topology;
-  return [t.areaName, t.rkCode && `RK ${t.rkCode}`, t.odpCode && `ODP ${t.odpCode}${t.portNo ? ` · port ${t.portNo}` : ""}`]
-    .filter(Boolean)
-    .join(" › ");
+function SectionEmpty({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-ink-muted">{children}</p>;
 }
 
-function SectionEmpty({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-slate-500">{children}</p>;
-}
+const tag = (label: string, family: StatusMeta["family"], glyph?: StatusMeta["glyph"]): StatusMeta => ({ label, family, ...(glyph ? { glyph } : {}) });
 
 // ---------------------------------------------------------------------------
 // Layanan
@@ -52,7 +69,7 @@ export function ServicesTab({
   onAdd,
 }: {
   data: CustomerProfile;
-  perms: ReturnType<typeof useCustomerPermissions>;
+  perms: CustomerPermissions;
   onAction: (kind: SubscriptionAction, sub: SubscriptionDetail) => void;
   onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
   onAdd: () => void;
@@ -61,14 +78,34 @@ export function ServicesTab({
   const sharedPassword = usePppoeMode() === "shared";
   if (data.subscriptions.length === 0) {
     return (
-      <EmptyState icon={<PackageIcon className="size-8" />} title="Belum ada layanan">
-        {canWrite && (
-          <Button size="sm" className="mt-2" onClick={onAdd}>
-            <Plus className="size-4" /> Tambah layanan
-          </Button>
-        )}
+      <EmptyState
+        title="Belum ada layanan"
+        action={
+          canWrite && (
+            <Button onClick={onAdd}>
+              <Plus className="size-4" aria-hidden /> Tambah layanan
+            </Button>
+          )
+        }
+      >
+        Layanan berisi paket, port ODP, dan akun PPPoE pelanggan.
       </EmptyState>
     );
+  }
+
+  function actionsFor(s: SubscriptionDetail): MenuEntry[] {
+    const items: MenuEntry[] = [];
+    if (canWrite) {
+      items.push({ label: "Ganti paket", onSelect: () => onAction("package", s) });
+      if (s.allowedTransitions.length > 0) items.push({ label: "Ubah status", onSelect: () => onAction("status", s) });
+      items.push({ label: "Pindah port", onSelect: () => onAction("move", s) });
+    }
+    if (perms.canDeferIsolation && s.status === "active" && !s.isFasum) {
+      items.push({ label: s.isolationDeferred ? "Ubah tunda isolir" : "Tunda isolir", onSelect: () => onAction("defer", s) });
+    }
+    if (canCorrectDueDate(perms.canCorrectDueDate, s)) items.push({ label: "Koreksi jatuh tempo", onSelect: () => onAction("due-date", s) });
+    if (canWrite || perms.canRevealPassword) items.push({ label: "Password PPPoE", onSelect: () => onAction("pppoe", s) });
+    return items;
   }
 
   return (
@@ -76,114 +113,117 @@ export function ServicesTab({
       {data.subscriptions.map((s) => {
         const t = s.topology;
         const live = s.status !== "terminated";
+        const actions = live ? actionsFor(s) : [];
+        const hops = fiberHops(t);
+        const passwordTag = s.hasPppoePassword
+          ? tag(sharedPassword ? "Password bersama (terenkripsi)" : "Dibuat sistem (terenkripsi)", "success")
+          : tag(sharedPassword ? "Belum ada password tersimpan" : "Password lama (belum dirotasi)", "warning");
+
+        const serviceFacts: Fact[] = [
+          { label: "Username PPPoE", value: s.pppoeUsername, mono: true },
+          {
+            label: "Password PPPoE",
+            value: (
+              <span className="inline-flex flex-col items-end gap-1">
+                <span className="flex flex-wrap justify-end gap-1.5">
+                  <StatusTag meta={passwordTag} />
+                  {s.pppoeSyncPending && <StatusTag meta={tag("Belum dipasang di router/ONU", "warning")} />}
+                </span>
+                {s.hasPppoePassword && s.pppoePasswordRotatedAt && (
+                  <span className="text-xs text-ink-muted">
+                    {sharedPassword ? "Disimpan" : "Dibuat"} {formatDateTime(s.pppoePasswordRotatedAt)}
+                  </span>
+                )}
+              </span>
+            ),
+          },
+          { label: "Tanggal PSB", value: formatDate(s.psbDate) },
+          { label: "Aktif sejak", value: formatDateTime(s.activatedAt) },
+          { label: "Jatuh tempo", value: live ? <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} /> : null },
+          ...(s.isolatedSince ? [{ label: "Isolir sejak", value: formatDate(s.isolatedSince) }] : []),
+          ...(s.isolationDeferredUntil && live
+            ? [
+                {
+                  label: "Tunda isolir",
+                  value: (
+                    <span>
+                      <span className={cn(!s.isolationDeferred && "text-ink-soft line-through")}>s/d {formatDate(s.isolationDeferredUntil)}</span>
+                      {!s.isolationDeferred && <span className="ml-1 text-xs text-ink-muted">(sudah lewat)</span>}
+                      <span className="block text-xs text-ink-muted">
+                        {s.isolationDeferReason}
+                        {s.isolationDeferredByName ? ` · oleh ${s.isolationDeferredByName}` : ""}
+                      </span>
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+          ...(s.terminatedAt
+            ? [
+                {
+                  label: "Berhenti",
+                  value: (
+                    <span>
+                      {formatDateTime(s.terminatedAt)}
+                      {s.terminationReason && <span className="block text-xs text-ink-muted">{s.terminationReason}</span>}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
+        ];
+        const networkFacts: Fact[] = [
+          {
+            label: "Area",
+            value: t.areaId ? (
+              <Link to="/topology/areas/$areaId" params={{ areaId: t.areaId }} className={TAP_LINK}>
+                {t.areaName}
+              </Link>
+            ) : null,
+          },
+          { label: "PON / OLT", value: t.ponCode ? `${t.ponCode}${t.oltName ? ` · ${t.oltName}` : ""}` : null },
+          { label: "ONU", value: s.onuInterface ?? (t.onuIndex ? `ONU ${t.onuIndex}` : null), mono: true },
+        ];
+
         return (
-          <Card key={s.id} className={cn(!live && "bg-slate-50/60")}>
+          <Card key={s.id} className={cn(!live && "bg-surface-raised")}>
             <CardHeader className="flex-wrap">
               <div className="min-w-0">
                 <CardTitle className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono">{s.pppoeUsername}</span>
+                  <span className="font-mono [overflow-wrap:anywhere]">{s.pppoeUsername}</span>
                   <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} deferredUntil={s.isolationDeferred ? s.isolationDeferredUntil : null} />
-                  {s.isMain && <Badge tone="brand">Utama</Badge>}
+                  {s.isMain && <StatusTag meta={tag("Layanan utama", "neutral", "ring")} />}
                 </CardTitle>
-                <p className="mt-0.5 text-sm text-slate-500">
+                <p className={cn("mt-0.5 text-sm", live ? "text-ink-muted" : "text-ink-soft")}>
                   {s.package ? `${s.package.name} · ${formatRupiah(s.package.price)}/bulan` : "Tanpa paket"}
                 </p>
               </div>
-              {live && (
-                <div className="flex flex-wrap gap-1.5">
-                  {canWrite && (
+              {actions.length > 0 && (
+                <Menu
+                  trigger={
                     <>
-                      <Button size="sm" variant="outline" onClick={() => onAction("package", s)}>
-                        <PackageIcon className="size-3.5" /> Ganti paket
-                      </Button>
-                      {s.allowedTransitions.length > 0 && (
-                        <Button size="sm" variant="outline" onClick={() => onAction("status", s)}>
-                          <Power className="size-3.5" /> Ubah status
-                        </Button>
-                      )}
-                      <Button size="sm" variant="outline" onClick={() => onAction("move", s)}>
-                        <ArrowRightLeft className="size-3.5" /> Pindah port
-                      </Button>
+                      <MoreHorizontal className="size-4" aria-hidden /> Aksi lain
                     </>
-                  )}
-                  {perms.canDeferIsolation && s.status === "active" && !s.isFasum && (
-                    <Button size="sm" variant="outline" onClick={() => onAction("defer", s)}>
-                      <CalendarClock className="size-3.5" /> {s.isolationDeferred ? "Ubah tunda isolir" : "Tunda isolir"}
-                    </Button>
-                  )}
-                  <DueDateCorrectionButton sub={s} />
-                  {(canWrite || perms.canRevealPassword) && (
-                    <Button size="sm" variant="outline" onClick={() => onAction("pppoe", s)}>
-                      <KeyRound className="size-3.5" /> Password PPPoE
-                    </Button>
-                  )}
-                </div>
+                  }
+                  triggerLabel={`Aksi lain untuk layanan ${s.pppoeUsername}`}
+                  items={actions}
+                />
               )}
             </CardHeader>
-            <CardContent className="grid gap-x-8 md:grid-cols-2">
-              <dl className="divide-y divide-slate-100">
-                <InfoRow label="Username PPPoE" mono>
-                  {s.pppoeUsername}
-                </InfoRow>
-                <InfoRow label="Password PPPoE">
-                  <span className="inline-flex flex-wrap items-center gap-1.5">
-                    {s.hasPppoePassword ? (
-                      <Badge tone="green">{sharedPassword ? "Password bersama (terenkripsi)" : "Dibuat sistem (terenkripsi)"}</Badge>
-                    ) : sharedPassword ? (
-                      <Badge tone="amber">Belum ada password tersimpan</Badge>
-                    ) : (
-                      <Badge tone="amber">Password lama (belum dirotasi)</Badge>
-                    )}
-                    {s.pppoeSyncPending && <Badge tone="amber">Belum dipasang di router/ONU</Badge>}
-                  </span>
-                  {s.hasPppoePassword && s.pppoePasswordRotatedAt && (
-                    <span className="block text-xs text-slate-500">{sharedPassword ? "Disimpan" : "Dibuat"} {formatDateTime(s.pppoePasswordRotatedAt)}</span>
-                  )}
-                </InfoRow>
-                <InfoRow label="Tanggal PSB">{formatDate(s.psbDate)}</InfoRow>
-                <InfoRow label="Aktif sejak">{formatDateTime(s.activatedAt)}</InfoRow>
-                <InfoRow label="Jatuh tempo">
-                  {live ? <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} /> : "–"}
-                </InfoRow>
-                {s.isolatedSince && <InfoRow label="Isolir sejak">{formatDate(s.isolatedSince)}</InfoRow>}
-                {s.isolationDeferredUntil && live && (
-                  <InfoRow label="Tunda isolir">
-                    <span className={cn(!s.isolationDeferred && "text-slate-500 line-through")}>s/d {formatDate(s.isolationDeferredUntil)}</span>
-                    {!s.isolationDeferred && <span className="ml-1 text-xs text-slate-500">(sudah lewat)</span>}
-                    <span className="block text-xs text-slate-500">
-                      {s.isolationDeferReason}
-                      {s.isolationDeferredByName ? ` · oleh ${s.isolationDeferredByName}` : ""}
-                    </span>
-                  </InfoRow>
+            <CardContent className="grid gap-x-8 gap-y-4 md:grid-cols-2">
+              <FactList facts={serviceFacts} />
+              <div className="min-w-0 space-y-3">
+                {hops.length > 0 ? (
+                  <Panel className="overflow-x-auto">
+                    <FiberPath hops={hops} />
+                  </Panel>
+                ) : (
+                  <Panel>
+                    <p className="text-sm text-ink-soft">Belum ada port ODP.</p>
+                  </Panel>
                 )}
-                {s.terminatedAt && (
-                  <InfoRow label="Berhenti">
-                    {formatDateTime(s.terminatedAt)}
-                    {s.terminationReason && <span className="block text-xs text-slate-500">{s.terminationReason}</span>}
-                  </InfoRow>
-                )}
-              </dl>
-              <dl className="divide-y divide-slate-100">
-                <InfoRow label="Area">
-                  {t.areaId ? (
-                    <Link to="/topology/areas/$areaId" params={{ areaId: t.areaId }} className="text-brand-700 hover:underline">
-                      {t.areaName}
-                    </Link>
-                  ) : (
-                    "–"
-                  )}
-                </InfoRow>
-                <InfoRow label="RK" mono>
-                  {t.rkCode ?? "–"}
-                </InfoRow>
-                <InfoRow label="ODP · port" mono>
-                  {t.odpCode ? `${t.odpCode} · ${t.portNo}` : "–"}
-                </InfoRow>
-                <InfoRow label="PON / OLT">{t.ponCode ? `${t.ponCode}${t.oltName ? ` · ${t.oltName}` : ""}` : "–"}</InfoRow>
-                <InfoRow label="ONU" mono>
-                  {s.onuInterface ?? (t.onuIndex ? `ONU ${t.onuIndex}` : "–")}
-                </InfoRow>
-              </dl>
+                <FactList facts={networkFacts} />
+              </div>
             </CardContent>
             <NetworkSection sub={s} data={data} canNetwork={canNetwork} canAdopt={canAdopt} onNetworkAction={onNetworkAction} />
           </Card>
@@ -191,7 +231,7 @@ export function ServicesTab({
       })}
       {canWrite && (
         <Button variant="outline" onClick={onAdd}>
-          <Plus className="size-4" /> Tambah layanan
+          <Plus className="size-4" aria-hidden /> Tambah layanan
         </Button>
       )}
     </div>
@@ -212,29 +252,44 @@ function NetworkSection({
   canAdopt: boolean;
   onNetworkAction: (action: NetworkJobAction, sub: SubscriptionDetail) => void;
 }) {
+  const mode = useRouterMode();
   const events = data.isolationEvents.filter((e) => e.subscriptionId === sub.id);
   const buttons = canNetwork ? NETWORK_BUTTONS.filter((b) => b.when.includes(sub.status) && (!b.adopt || canAdopt)) : [];
+  const primary = buttons.filter((b) => b.primary);
+  const more = buttons.filter((b) => !b.primary);
   if (buttons.length === 0 && events.length === 0) return null;
   return (
-    <div className="space-y-3 border-t border-slate-100 px-5 py-4">
+    <section aria-label={`Jaringan MikroTik ${sub.pppoeUsername}`} className="space-y-3 border-t border-outline px-5 py-4">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="mr-auto text-sm font-medium text-slate-700">Jaringan (MikroTik)</p>
-        {buttons.map((b) => (
+        <h3 className="mr-auto text-sm font-semibold text-ink">Jaringan (MikroTik)</h3>
+        {primary.map((b) => (
           <Button key={b.action} size="sm" variant="outline" onClick={() => onNetworkAction(b.action, sub)}>
-            <b.icon className="size-3.5" /> {b.label}
+            <b.icon className="size-4" aria-hidden /> {b.label}
           </Button>
         ))}
+        {more.length > 0 && (
+          <Menu
+            trigger={
+              <>
+                <MoreHorizontal className="size-4" aria-hidden /> Aksi router lain
+              </>
+            }
+            triggerLabel={`Aksi router lain untuk ${sub.pppoeUsername}`}
+            items={more.map((b) => ({ label: b.label, onSelect: () => onNetworkAction(b.action, sub) }))}
+          />
+        )}
       </div>
+      {buttons.length > 0 && <RouterModeLine mode={mode} />}
       {events.length > 0 ? (
         <div>
-          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Riwayat isolir layanan ini</p>
+          <h4 className="mb-1 text-sm font-medium text-ink">Riwayat isolir layanan ini</h4>
           <IsolationEventList rows={events.slice(0, 5)} />
-          {events.length > 5 && <p className="mt-1 text-xs text-slate-500">{events.length - 5} catatan lain di tab Riwayat.</p>}
+          {events.length > 5 && <p className="mt-1 text-xs text-ink-muted">{events.length - 5} catatan lain di tab Riwayat.</p>}
         </div>
       ) : (
-        <p className="text-xs text-slate-500">Belum ada riwayat isolir. Hasil aksi muncul setelah worker selesai menjalankannya.</p>
+        <p className="text-xs text-ink-muted">Belum ada riwayat isolir. Hasil aksi muncul setelah worker selesai menjalankannya.</p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -244,123 +299,123 @@ function NetworkSection({
 const METHOD_LABELS: Record<PaymentRow["method"], string> = { cash: "Tunai", transfer: "Transfer", gateway: "Payment gateway" };
 const SOURCE_LABELS: Record<PaymentRow["source"], string> = { psb: "PSB", cashier: "Kasir", gateway: "Gateway", migration: "Migrasi" };
 
-export function BillingTab({ data }: { data: CustomerProfile }) {
+export function BillingTab({ data, canPay }: { data: CustomerProfile; canPay: boolean }) {
   const usernames = new Map(data.subscriptions.map((s) => [s.id, s.pppoeUsername]));
   const multi = data.subscriptions.length > 1;
   const billed = data.subscriptions.filter((s) => s.status === "active" || s.status === "isolated");
-  const me = useQuery(meQuery);
-  // Sama dengan hak modul Kasir di API: kasir, admin, super admin & owner
-  const canPay = (me.data?.roles ?? []).some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "kasir");
+
+  const columns: Column<PaymentRow>[] = [
+    {
+      key: "code",
+      header: "Kode",
+      mobile: "title",
+      className: "whitespace-nowrap",
+      cell: (p) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className={cn("font-mono text-xs", p.voidedAt && "text-ink-soft line-through")}>{p.code}</span>
+          {p.voidedAt && <StatusTag meta={PAYMENT_STATUS.void!} title={p.voidReason ?? undefined} />}
+          {multi && p.subscriptionId && <span className="block w-full font-mono text-xs text-ink-muted">{usernames.get(p.subscriptionId)}</span>}
+        </span>
+      ),
+    },
+    { key: "paidAt", header: "Tanggal", mobile: "meta", className: "whitespace-nowrap", cell: (p) => formatDateTime(p.paidAt) },
+    {
+      key: "period",
+      header: "Periode",
+      mobile: "meta",
+      className: "whitespace-nowrap",
+      cell: (p) => (
+        <span>
+          {p.periodStart ? `${formatDate(p.periodStart)} s/d ${formatDate(p.periodEnd)}` : "–"}
+          <span className="block text-xs text-ink-muted max-md:inline max-md:before:content-['_·_']">{p.periods} bulan</span>
+        </span>
+      ),
+    },
+    {
+      key: "amount",
+      header: "Jumlah",
+      numeric: true,
+      mobile: "title",
+      cell: (p) => <span className={cn("font-medium", p.voidedAt && "text-ink-soft line-through")}>{formatRupiah(p.amount)}</span>,
+    },
+    {
+      key: "method",
+      header: "Metode",
+      mobile: "meta",
+      cell: (p) => (
+        <span>
+          {METHOD_LABELS[p.method] ?? p.method}
+          <span className="block text-xs text-ink-muted max-md:inline max-md:before:content-['_·_']">
+            {[p.cashAccountName, SOURCE_LABELS[p.source] ?? p.source].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: "cashier",
+      header: "Kasir",
+      mobile: "meta",
+      cell: (p) => (
+        <span>
+          {p.cashierName ?? "–"}
+          {p.notes && <span className="block text-xs text-ink-muted">{p.notes}</span>}
+        </span>
+      ),
+    },
+    ...(canPay
+      ? [
+          {
+            key: "receipt",
+            header: <span className="sr-only">Kuitansi</span>,
+            mobile: "meta" as const,
+            className: "w-12",
+            cell: (p: PaymentRow) => (
+              <a href={`/kuitansi/${p.id}`} target="_blank" rel="noopener" className={buttonClass("ghost", "icon")} title="Kuitansi" aria-label={`Kuitansi ${p.code}`}>
+                <Receipt className="size-4" aria-hidden />
+              </a>
+            ),
+          },
+        ]
+      : []),
+  ];
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Jumlah pembayaran" value={formatNumber(data.paymentSummary.count)} />
-        <Stat label="Total dibayar" value={formatRupiah(data.paymentSummary.totalAmount)} />
-        <Stat label="Terakhir bayar" value={formatDateTime(data.paymentSummary.lastPaidAt)} />
-      </div>
+      <Panel>
+        <StatRow>
+          <Stat label="Jumlah pembayaran" value={formatNumber(data.paymentSummary.count)} />
+          <Stat label="Total dibayar" value={formatRupiah(data.paymentSummary.totalAmount)} />
+          <Stat label="Terakhir bayar" value={formatDateTime(data.paymentSummary.lastPaidAt)} />
+        </StatRow>
+      </Panel>
 
       {billed.length > 0 && (
-        <Card>
-          <CardContent className="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-            {billed.map((s) => (
-              <div key={s.id} className="flex flex-wrap items-center gap-2">
-                <span className="text-slate-500">Jatuh tempo{multi ? <span className="font-mono"> {s.pppoeUsername}</span> : ""}:</span>
-                <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} />
-                {s.package && <span className="text-slate-500">· {formatRupiah(s.package.price)}/bulan</span>}
-                {canPay && !s.isFasum && (
-                  <Link to="/kasir" search={{ customer: data.customer.id, subscription: s.id }} className={buttonClass("primary", "sm")}>
-                    <Banknote className="size-3.5" /> Bayar
-                  </Link>
-                )}
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <ul className="divide-y divide-outline rounded-control border border-outline bg-surface">
+          {billed.map((s) => (
+            <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
+              <span className="text-ink-muted">Jatuh tempo{multi ? <span className="font-mono"> {s.pppoeUsername}</span> : ""}</span>
+              <DueDate date={s.nextDueDate} state={s.dueState} today={data.today} />
+              {s.package && <span className="text-ink-muted">· {formatRupiah(s.package.price)}/bulan</span>}
+              {canPay && !s.isFasum && (
+                <Link to="/kasir" search={{ customer: data.customer.id, subscription: s.id }} className={cn(buttonClass("primary", "sm"), "ml-auto")}>
+                  <Banknote className="size-4" aria-hidden /> Bayar{multi ? ` ${s.pppoeUsername}` : ""}
+                </Link>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
-      {!canPay && (
-        <p className="flex gap-2 rounded-md bg-slate-100 px-3 py-2 text-xs text-slate-600">
-          <Info className="size-4 shrink-0" /> Pembayaran dicatat oleh kasir atau admin lewat modul Kasir.
-        </p>
-      )}
+      {!canPay && <Notice tone="neutral">Pembayaran dicatat oleh kasir atau admin lewat modul Kasir.</Notice>}
 
-      {data.payments.length === 0 ? (
-        <EmptyState title="Belum ada pembayaran" />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Tanggal</th>
-                <th className="px-4 py-2.5">Kode</th>
-                <th className="hidden px-4 py-2.5 md:table-cell">Periode</th>
-                <th className="px-4 py-2.5 text-right">Jumlah</th>
-                <th className="hidden px-4 py-2.5 sm:table-cell">Metode</th>
-                <th className="hidden px-4 py-2.5 lg:table-cell">Kasir</th>
-                {canPay && <th className="w-10 px-2 py-2.5" />}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.payments.map((p) => (
-                <tr key={p.id} className={cn(p.voidedAt && "text-slate-400")}>
-                  <td className="whitespace-nowrap px-4 py-2.5 align-top">{formatDateTime(p.paidAt)}</td>
-                  <td className="whitespace-nowrap px-4 py-2.5 align-top">
-                    <span className={cn("font-mono text-xs", p.voidedAt && "line-through")}>{p.code}</span>
-                    {p.voidedAt && (
-                      <Badge tone="red" className="ml-2" title={p.voidReason ?? undefined}>
-                        Dibatalkan
-                      </Badge>
-                    )}
-                    {multi && p.subscriptionId && <span className="block font-mono text-[11px] text-slate-500">{usernames.get(p.subscriptionId)}</span>}
-                  </td>
-                  <td className="hidden whitespace-nowrap px-4 py-2.5 align-top md:table-cell">
-                    {p.periodStart ? `${formatDate(p.periodStart)} – ${formatDate(p.periodEnd)}` : "–"}
-                    <span className="block text-xs text-slate-500">{p.periods} bulan</span>
-                  </td>
-                  <td className={cn("whitespace-nowrap px-4 py-2.5 text-right align-top font-medium tabular-nums", p.voidedAt && "line-through")}>
-                    {formatRupiah(p.amount)}
-                  </td>
-                  <td className="hidden whitespace-nowrap px-4 py-2.5 align-top sm:table-cell">
-                    {METHOD_LABELS[p.method] ?? p.method}
-                    <span className="block text-xs text-slate-500">
-                      {[p.cashAccountName, SOURCE_LABELS[p.source] ?? p.source].filter(Boolean).join(" · ")}
-                    </span>
-                  </td>
-                  <td className="hidden px-4 py-2.5 align-top lg:table-cell">
-                    {p.cashierName ?? "–"}
-                    {p.notes && <span className="block text-xs text-slate-500">{p.notes}</span>}
-                  </td>
-                  {canPay && (
-                    <td className="px-2 py-2.5 align-top">
-                      <a
-                        href={`/kuitansi/${p.id}`}
-                        target="_blank"
-                        rel="noopener"
-                        className={buttonClass("ghost", "icon")}
-                        title="Kuitansi"
-                        aria-label={`Kuitansi ${p.code}`}
-                      >
-                        <Receipt className="size-4" />
-                      </a>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
-      )}
+      <DataTable
+        label="Riwayat pembayaran"
+        columns={columns}
+        rows={data.payments}
+        rowKey={(p) => p.id}
+        empty={<EmptyState title="Belum ada pembayaran">Pembayaran yang dicatat kasir muncul di sini.</EmptyState>}
+      />
     </div>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <Card className="px-4 py-3">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{value}</p>
-    </Card>
   );
 }
 
@@ -381,54 +436,54 @@ export function DevicesTab({ data }: { data: CustomerProfile }) {
   // Aksi OLT: noc & admin (owner/super admin selalu); membuka password di pratinjau: noc/owner/super admin
   const canOlt = roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
   const canReveal = roles.some((r) => r === "owner" || r === "super_admin" || r === "noc");
-  if (data.subscriptions.length === 0) return <EmptyState icon={<Router className="size-8" />} title="Belum ada layanan" />;
+  if (data.subscriptions.length === 0) return <EmptyState title="Belum ada layanan">ONU tercatat per layanan; tambahkan layanan lebih dulu.</EmptyState>;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      {data.subscriptions.map((s) => (
-        <Card key={s.id} className={cn(s.status === "terminated" && "bg-slate-50/60")}>
-          <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-2">
-              <Router className="size-4 text-slate-400" /> ONU <span className="font-mono">{s.pppoeUsername}</span>
-            </CardTitle>
-            <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} />
-          </CardHeader>
-          <CardContent>
-            <dl className="divide-y divide-slate-100">
-              <InfoRow label="Interface OLT" mono>
-                {s.onuInterface ?? "–"}
-              </InfoRow>
-              <InfoRow label="PON / OLT">{s.topology.ponCode ? `${s.topology.ponCode}${s.topology.oltName ? ` · ${s.topology.oltName}` : ""}` : "–"}</InfoRow>
-              <InfoRow label="Nomor ONU">{s.topology.onuIndex ?? "–"}</InfoRow>
-              {s.onu && (
-                <>
-                  <InfoRow label="Kode aset" mono>
-                    {s.onu.assetCode}
-                  </InfoRow>
-                  <InfoRow label="SN GPON" mono>
-                    {s.onu.gponSn}
-                  </InfoRow>
-                  <InfoRow label="Model">{s.onu.modelName ?? "–"}</InfoRow>
-                  <InfoRow label="Status perangkat">{ONU_STATUS_LABELS[s.onu.status] ?? s.onu.status}</InfoRow>
-                  <InfoRow label="Akun superadmin">
-                    {s.onu.hasSuperadminCredentials ? <Badge tone="green">Tersimpan (terenkripsi)</Badge> : <Badge tone="slate">Belum ada</Badge>}
-                  </InfoRow>
-                </>
+    <div className="grid gap-4 xl:grid-cols-2">
+      {data.subscriptions.map((s) => {
+        const facts: Fact[] = [
+          { label: "Interface OLT", value: s.onuInterface, mono: true },
+          { label: "PON / OLT", value: s.topology.ponCode ? `${s.topology.ponCode}${s.topology.oltName ? ` · ${s.topology.oltName}` : ""}` : null },
+          { label: "Nomor ONU", value: s.topology.onuIndex },
+          ...(s.onu
+            ? [
+                { label: "Kode aset", value: s.onu.assetCode, mono: true },
+                { label: "SN GPON", value: s.onu.gponSn, mono: true },
+                { label: "Model", value: s.onu.modelName },
+                { label: "Status perangkat", value: ONU_STATUS_LABELS[s.onu.status] ?? s.onu.status },
+                {
+                  label: "Akun superadmin",
+                  value: <StatusTag meta={s.onu.hasSuperadminCredentials ? tag("Tersimpan (terenkripsi)", "success") : tag("Belum ada", "neutral", "ring")} />,
+                },
+              ]
+            : []),
+        ];
+        return (
+          <Card key={s.id} className={cn("min-w-0", s.status === "terminated" && "bg-surface-raised")}>
+            <CardHeader>
+              <CardTitle className="flex min-w-0 flex-wrap items-center gap-2">
+                <Router className="size-4 text-ink-soft" aria-hidden /> ONU <span className="font-mono [overflow-wrap:anywhere]">{s.pppoeUsername}</span>
+              </CardTitle>
+              <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} />
+            </CardHeader>
+            <CardContent>
+              <FactList facts={facts} />
+              {!s.onu && (
+                <div className="mt-2 border-t border-outline pt-2">
+                  <SectionEmpty>Belum ada ONU yang tercatat untuk layanan ini.</SectionEmpty>
+                </div>
               )}
-            </dl>
-            {!s.onu && (
-              <div className="mt-2 border-t border-slate-100 pt-2">
-                <SectionEmpty>Belum ada ONU yang tercatat untuk layanan ini.</SectionEmpty>
-              </div>
-            )}
-            {canOlt && s.status !== "terminated" && (
-              <div className="mt-3 border-t border-slate-100 pt-3">
-                <OnuRemotePanel subscriptionId={s.id} customerCode={data.customer.code} canReveal={canReveal} />
-                <div className="mt-3 border-t border-slate-100 pt-3 empty:hidden"><AcsPanel subscriptionId={s.id} /></div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ))}
+              {canOlt && s.status !== "terminated" && (
+                <div className="mt-3 min-w-0 border-t border-outline pt-3">
+                  <OnuRemotePanel subscriptionId={s.id} customerCode={data.customer.code} canReveal={canReveal} />
+                  <div className="mt-3 border-t border-outline pt-3 empty:hidden">
+                    <AcsPanel subscriptionId={s.id} />
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
     </div>
   );
 }
@@ -446,40 +501,27 @@ const WO_TYPE_LABELS: Record<string, string> = {
   relocate: "Relokasi",
   device_swap: "Ganti perangkat",
 };
-const WO_STATUS_LABELS: Record<string, string> = {
-  draft: "Draf",
-  assigned: "Ditugaskan",
-  in_progress: "Dikerjakan",
-  submitted: "Menunggu validasi",
-  validated: "Tervalidasi",
-  closed: "Selesai",
-  cancelled: "Batal",
-};
 const ISOLATION_REASON: Record<IsolationEventRow["reason"], string> = { overdue: "Telat bayar", payment: "Pembayaran", manual: "Manual" };
-const ISOLATION_RESULT: Record<IsolationEventRow["result"], { label: string; tone: "green" | "red" | "slate" | "amber" }> = {
-  ok: { label: "Berhasil", tone: "green" },
-  failed: { label: "Gagal", tone: "red" },
-  skipped: { label: "Router tidak diubah", tone: "slate" },
-  dry_run: { label: "Simulasi", tone: "amber" },
-};
+const ISOLATE_TAG = tag("Isolir", "neutral", "lock");
+const RESTORE_TAG = tag("Buka isolir", "success");
 
 function IsolationEventList({ rows, usernames }: { rows: IsolationEventRow[]; usernames?: Map<string, string> }) {
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-outline">
       {rows.map((e) => (
         <li key={e.id} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5 text-sm">
-          <Badge tone={e.action === "isolate" ? "red" : "green"}>{e.action === "isolate" ? "Isolir" : "Buka isolir"}</Badge>
-          <div className="min-w-[12rem] flex-1">
-            <p className="text-slate-800">
+          <StatusTag meta={e.action === "isolate" ? ISOLATE_TAG : RESTORE_TAG} />
+          <div className="min-w-48 flex-1">
+            <p className="text-ink">
               {ISOLATION_REASON[e.reason] ?? e.reason}
-              {e.actorName && <span className="text-slate-500"> · oleh {e.actorName}</span>}
-              {usernames && <span className="font-mono text-xs text-slate-500"> · {usernames.get(e.subscriptionId)}</span>}
+              {e.actorName && <span className="text-ink-muted"> · oleh {e.actorName}</span>}
+              {usernames && <span className="font-mono text-xs text-ink-muted"> · {usernames.get(e.subscriptionId)}</span>}
             </p>
-            {e.detail && <p className="whitespace-pre-line break-words text-xs text-slate-500">{e.detail}</p>}
+            {e.detail && <p className="text-xs whitespace-pre-line break-words text-ink-muted">{e.detail}</p>}
           </div>
           <div className="text-right">
-            <Badge tone={ISOLATION_RESULT[e.result]?.tone ?? "slate"}>{ISOLATION_RESULT[e.result]?.label ?? e.result}</Badge>
-            <p className="mt-0.5 text-xs text-slate-500">{formatDateTime(e.executedAt)}</p>
+            <StatusTag map={ISOLATION_RESULT} value={e.result} />
+            <p className="mt-0.5 text-xs text-ink-muted">{formatDateTime(e.executedAt)}</p>
           </div>
         </li>
       ))}
@@ -516,11 +558,9 @@ export function HistoryTab({ data }: { data: CustomerProfile }) {
       <Card>
         <CardHeader>
           <CardTitle>Jejak perubahan (audit)</CardTitle>
-          <span className="text-xs text-slate-500">{data.audit.length} catatan terakhir</span>
+          <span className="text-xs text-ink-muted">{data.audit.length} catatan terakhir</span>
         </CardHeader>
-        <CardContent>
-          {data.audit.length === 0 ? <SectionEmpty>Belum ada catatan.</SectionEmpty> : <AuditList rows={data.audit} usernames={usernames} />}
-        </CardContent>
+        <CardContent>{data.audit.length === 0 ? <SectionEmpty>Belum ada catatan.</SectionEmpty> : <AuditList rows={data.audit} usernames={usernames} />}</CardContent>
       </Card>
     </div>
   );
@@ -528,18 +568,16 @@ export function HistoryTab({ data }: { data: CustomerProfile }) {
 
 function WorkOrderList({ rows }: { rows: WorkOrderRow[] }) {
   return (
-    <ul className="divide-y divide-slate-100">
+    <ul className="divide-y divide-outline">
       {rows.map((w) => (
-        <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
-          <Link to="/work-orders/$woId" params={{ woId: w.id }} className="font-mono text-xs font-semibold text-brand-700 hover:underline">
+        <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          <Link to="/work-orders/$woId" params={{ woId: w.id }} className={cn(TAP_LINK, "font-mono text-xs font-semibold")}>
             {w.code}
           </Link>
-          <Badge tone="blue">{WO_TYPE_LABELS[w.type] ?? w.type}</Badge>
-          <span className="min-w-0 flex-1 text-slate-800">{w.title}</span>
-          <Badge tone={w.status === "closed" || w.status === "validated" ? "green" : w.status === "cancelled" ? "slate" : "amber"}>
-            {WO_STATUS_LABELS[w.status] ?? w.status}
-          </Badge>
-          <span className="w-full text-xs text-slate-500 sm:w-auto">
+          <span className="text-xs font-medium text-ink-soft">{WO_TYPE_LABELS[w.type] ?? w.type}</span>
+          <span className="min-w-0 flex-1 text-ink">{w.title}</span>
+          <StatusTag map={WO_STATUS} value={w.status} />
+          <span className="w-full text-xs text-ink-muted sm:w-auto">
             {w.scheduledDate ? `Jadwal ${formatDate(w.scheduledDate)} · ` : ""}dibuat {formatDateTime(w.createdAt)}
           </span>
         </li>
@@ -563,8 +601,6 @@ const AUDIT_ACTIONS: Record<string, string> = {
   "network.kick_session": "Putus sesi PPPoE",
   "network.adopt_secret": "Adopsi secret PPPoE",
 };
-
-const NETWORK_RESULT: Record<string, { label: string; tone: "green" | "red" | "slate" | "amber" }> = ISOLATION_RESULT;
 
 const FIELD_LABELS: Record<string, string> = {
   code: "ID",
@@ -633,29 +669,31 @@ function AuditList({ rows, usernames }: { rows: AuditRow[]; usernames: Map<strin
       {rows.map((r) => {
         const list = changes(r);
         return (
-          <li key={r.id} className="border-l-2 border-slate-200 pl-3 text-sm">
+          <li key={r.id} className="border-l-2 border-outline pl-3 text-sm">
             <p className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-medium text-slate-800">{AUDIT_ACTIONS[r.action] ?? r.action}</span>
+              <span className="font-medium text-ink">{AUDIT_ACTIONS[r.action] ?? r.action}</span>
               {r.entityType === "subscription" && r.entityId && usernames.get(r.entityId) && (
-                <span className="font-mono text-xs text-slate-500">{usernames.get(r.entityId)}</span>
+                <span className="font-mono text-xs text-ink-muted">{usernames.get(r.entityId)}</span>
               )}
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-ink-muted">
                 {formatDateTime(r.at)}
                 {r.actorLabel ? ` · ${r.actorLabel}` : ""}
               </span>
             </p>
             {r.action.startsWith("network.") && isRecord(r.after) && <NetworkAuditDetail after={r.after} />}
             {!r.action.startsWith("network.") && list.length > 0 && (
-              <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+              <ul className="mt-1 space-y-0.5 text-xs text-ink-soft">
                 {list.map((ch) => (
                   <li key={ch.key}>
-                    <span className="text-slate-500">{FIELD_LABELS[ch.key] ?? ch.key}:</span>{" "}
+                    <span className="text-ink-muted">{FIELD_LABELS[ch.key] ?? ch.key}:</span>{" "}
                     {ch.from !== undefined && (
                       <>
-                        <span className="text-slate-400 line-through">{ch.from}</span> →{" "}
+                        <span className="text-ink-muted line-through">{ch.from}</span>
+                        <span className="sr-only"> menjadi </span>
+                        <span aria-hidden> → </span>
                       </>
                     )}
-                    <span className="text-slate-800">{ch.to}</span>
+                    <span className="text-ink">{ch.to}</span>
                   </li>
                 ))}
               </ul>
@@ -671,8 +709,8 @@ function AuditList({ rows, usernames }: { rows: AuditRow[]; usernames: Map<strin
 function NetworkAuditDetail({ after }: { after: Record<string, unknown> }) {
   const result = typeof after.result === "string" ? NETWORK_RESULT[after.result] : undefined;
   return (
-    <div className="mt-1 space-y-0.5 text-xs text-slate-600">
-      {result && <Badge tone={result.tone}>{result.label}</Badge>}
+    <div className="mt-1 space-y-0.5 text-xs text-ink-soft">
+      {result && <StatusTag meta={result} />}
       {typeof after.detail === "string" && <p className="whitespace-pre-line break-words">{after.detail}</p>}
     </div>
   );

@@ -1,8 +1,11 @@
-/** Profil pelanggan 360°: ringkasan, layanan, tagihan, perangkat, riwayat, lokasi. Tab aktif disimpan di URL. */
+/**
+ * Profil pelanggan 360° (pola Detail, rencana bagian 3): kepala halaman (nama, status, ID, Bayar, link portal,
+ * "Aksi lain"), rail fakta (layanan utama dengan jalur serat, pembayaran, kontak), dan tab. Tab aktif disimpan di URL.
+ */
 import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, ticketPermissions, waMeLink } from "@omvi/core";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ExternalLink, FileText, Map as MapIcon, MapPin, MessageCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { Banknote, ExternalLink, FileText, Map as MapIcon, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Page } from "../../components/layout/app-shell";
@@ -15,8 +18,17 @@ import {
   CardTitle,
   EmptyState,
   ErrorBlock,
-  LoadingBlock,
+  FactList,
+  FiberPath,
+  ForbiddenState,
+  LoadingState,
+  PageHeader,
+  Panel,
+  StatusGlyph,
+  TabPanel,
   Tabs,
+  type Fact,
+  type MenuEntry,
   type TabItem,
 } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
@@ -24,6 +36,11 @@ import { api } from "../../lib/api";
 import { customerQuery, meQuery, useApiMutation } from "../../lib/queries";
 import type { CustomerProfile, NetworkJobAction, SubscriptionDetail } from "../../lib/types";
 import { cn, formatDateTime, formatNumber, formatPhone } from "../../lib/utils";
+import { qs } from "../finance/shared";
+import { NetworkActionDialog } from "../network/action-dialog";
+import { CustomerOnlineCharges } from "../online-payments/customer-charges";
+import type { OnlineChargeList } from "../online-payments/types";
+import { CustomerTicketsTab } from "../tickets/customer-tab";
 import {
   AddSubscriptionDialog,
   ChangePackageDialog,
@@ -33,13 +50,12 @@ import {
   MovePortDialog,
   PppoePasswordDialog,
 } from "./dialogs";
-import { NetworkActionDialog } from "../network/action-dialog";
-import { BillingTab, DevicesTab, HistoryTab, ServicesTab, topologyPath, type SubscriptionAction } from "./profile-sections";
+import { DueDateCorrectionDialog } from "./due-date-correction";
 import { NetworkTab } from "./network-tab";
-import { DueDate, InfoRow, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
-import { CustomerTicketsTab } from "../tickets/customer-tab";
 import { PortalLoginLinkButton } from "./portal-login-link";
-import { CustomerOnlineCharges } from "../online-payments/customer-charges";
+import { BillingTab, DevicesTab, HistoryTab, ServicesTab, type SubscriptionAction } from "./profile-sections";
+import { DueDate, SubscriptionStatusBadge, TAP_LINK, useCustomerPermissions } from "./shared";
+import { fiberHops } from "./topology-hops";
 
 export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "tiket", "riwayat", "lokasi"] as const;
 export type ProfileTab = (typeof PROFILE_TABS)[number];
@@ -57,6 +73,16 @@ type DialogState =
   | { kind: "network"; action: NetworkJobAction; sub: SubscriptionDetail }
   | null;
 
+const TAB_ID_BASE = "profil";
+/** Di HP bilah tab lengket di bawah bilah atas (56px): elemen yang difokus di panel tidak tertutup bilah tab. */
+const PANEL_SCROLL_MARGIN = "max-md:[&_:is(a,button,input,select,textarea,summary,[tabindex])]:scroll-mt-32";
+
+const breadcrumb = [
+  <Link key="list" to="/customers">
+    Pelanggan
+  </Link>,
+];
+
 export function CustomerProfilePage({ customerId, tab: requestedTab }: { customerId: string; tab: ProfileTab }) {
   let tab = requestedTab;
   const perms = useCustomerPermissions();
@@ -71,22 +97,17 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   if (!perms.canRead) {
     return (
       <Page>
-        <EmptyState title="Tidak punya akses">Data pelanggan hanya untuk admin, kasir, NOC, teknisi, sales, super admin & owner.</EmptyState>
+        <PageHeader title="Profil pelanggan" breadcrumb={breadcrumb} />
+        <ForbiddenState message="Data pelanggan hanya untuk admin, kasir, NOC, teknisi, sales, super admin dan owner." />
       </Page>
     );
   }
 
-  const back = (
-    <Link to="/customers" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-      <ArrowLeft className="size-4" /> Pelanggan
-    </Link>
-  );
-  if (profile.isPending) return <Page>{back}<LoadingBlock /></Page>;
-  if (profile.isError) {
+  if (profile.isPending || profile.isError) {
     return (
       <Page>
-        {back}
-        <ErrorBlock error={profile.error} onRetry={() => void profile.refetch()} />
+        <PageHeader title="Profil pelanggan" breadcrumb={breadcrumb} />
+        {profile.isPending ? <LoadingState label="Memuat profil pelanggan…" rows={4} /> : <ErrorBlock error={profile.error} onRetry={() => void profile.refetch()} />}
       </Page>
     );
   }
@@ -96,6 +117,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   const main = data.subscriptions.find((s) => s.isMain) ?? null;
   const canTickets = ticketPermissions(me.data?.roles ?? []).manage;
   const liveCount = data.subscriptions.filter((s) => s.status !== "terminated").length;
+  const payable = perms.canPay && main && !main.isFasum && (main.status === "active" || main.status === "isolated") ? main : null;
 
   // Sales membaca profil tanpa tagihan dan riwayat (server mengosongkan datanya: data.restricted)
   const tabs: TabItem<ProfileTab>[] = [
@@ -111,54 +133,82 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   ];
   if (!tabs.some((t) => t.key === tab)) tab = "ringkasan";
 
+  const overflow: MenuEntry[] = perms.canWrite
+    ? [
+        { label: "Ubah data", onSelect: () => setDialog({ kind: "edit" }) },
+        { label: "Tambah layanan", onSelect: () => setDialog({ kind: "add-sub" }) },
+      ]
+    : [];
+
   return (
     <Page>
-      {back}
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{c.name}</h1>
-            <SubscriptionStatusBadge status={main?.status} isFasum={main?.isFasum} deferredUntil={main?.isolationDeferred ? main.isolationDeferredUntil : null} />
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-500">
-            <span className="font-mono font-semibold text-brand-700">{c.code}</span>
-            {c.phone && <span>· {formatPhone(c.phone)}</span>}
-            {main?.package && <span>· {main.package.name}</span>}
-            {liveCount > 1 && <span>· {liveCount} layanan aktif</span>}
-          </p>
+      <PageHeader
+        size="display"
+        breadcrumb={breadcrumb}
+        title={c.name}
+        meta={
+          <>
+            <SubscriptionStatusBadge
+              status={main?.status}
+              isFasum={main?.isFasum}
+              deferredUntil={main?.isolationDeferred ? main.isolationDeferredUntil : null}
+              size="md"
+            />
+            <span className="rounded-chip bg-surface-sunken px-2 py-0.5 font-mono text-sm font-medium text-ink">{c.code}</span>
+            {main?.package && <span className="text-sm text-ink-muted">{main.package.name}</span>}
+            {liveCount > 1 && <span className="text-sm text-ink-muted">{liveCount} layanan aktif</span>}
+          </>
+        }
+        actions={
+          <>
+            {payable && (
+              <Link to="/kasir" search={{ customer: c.id, subscription: payable.id }} className={buttonClass()}>
+                <Banknote className="size-4" aria-hidden /> Bayar
+              </Link>
+            )}
+            <PortalLoginLinkButton customerId={customerId} />
+          </>
+        }
+        overflowActions={overflow}
+      />
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <FactsRail data={data} main={main} onTab={setTab} />
+
+        <div className="min-w-0 xl:col-start-1 xl:row-start-1">
+          <Tabs
+            items={tabs}
+            value={tab}
+            onChange={setTab}
+            label="Bagian profil"
+            idBase={TAB_ID_BASE}
+            className="mb-5 max-md:sticky max-md:top-14 max-md:z-20"
+          />
+          <TabPanel idBase={TAB_ID_BASE} tabKey={tab} className={cn("min-w-0", PANEL_SCROLL_MARGIN)}>
+            {tab === "ringkasan" && <SummaryTab data={data} showNik={perms.canSeeNik} />}
+            {tab === "layanan" && (
+              <ServicesTab
+                data={data}
+                perms={perms}
+                onAction={(kind, sub) => setDialog({ kind, sub })}
+                onNetworkAction={(action, sub) => setDialog({ kind: "network", action, sub })}
+                onAdd={() => setDialog({ kind: "add-sub" })}
+              />
+            )}
+            {tab === "tagihan" && (
+              <div className="space-y-4">
+                <BillingTab data={data} canPay={perms.canPay} />
+                <OnlineChargesSection customerId={customerId} allowed={perms.canPay} />
+              </div>
+            )}
+            {tab === "perangkat" && <DevicesTab data={data} />}
+            {tab === "jaringan" && <NetworkTab data={data} />}
+            {tab === "tiket" && <CustomerTicketsTab customerId={customerId} customerLabel={`${c.code} · ${c.name}`} />}
+            {tab === "riwayat" && <HistoryTab data={data} />}
+            {tab === "lokasi" && <LocationTab data={data} canWrite={perms.canWrite} onEdit={() => setDialog({ kind: "edit" })} />}
+          </TabPanel>
         </div>
-        {perms.canWrite && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setDialog({ kind: "edit" })}>
-              <Pencil className="size-4" /> Ubah data
-            </Button>
-            <Button variant="outline" onClick={() => setDialog({ kind: "add-sub" })}>
-              <Plus className="size-4" /> Tambah layanan
-            </Button>
-          </div>
-        )}
       </div>
-
-      <PortalLoginLinkButton customerId={customerId} />
-      <Tabs items={tabs} value={tab} onChange={setTab} className="mb-5" />
-
-      {tab === "ringkasan" && <SummaryTab data={data} showNik={perms.canSeeNik} onTab={setTab} />}
-      {tab === "layanan" && (
-        <ServicesTab
-          data={data}
-          perms={perms}
-          onAction={(kind, sub) => setDialog({ kind, sub })}
-          onNetworkAction={(action, sub) => setDialog({ kind: "network", action, sub })}
-          onAdd={() => setDialog({ kind: "add-sub" })}
-        />
-      )}
-      {tab === "tagihan" && <BillingTab data={data} />}
-      {tab === "tagihan" && <div className="mt-4 empty:hidden"><CustomerOnlineCharges customerId={customerId} /></div>}
-      {tab === "perangkat" && <DevicesTab data={data} />}
-      {tab === "jaringan" && <NetworkTab data={data} />}
-      {tab === "tiket" && <CustomerTicketsTab customerId={customerId} customerLabel={`${c.code} · ${c.name}`} />}
-      {tab === "riwayat" && <HistoryTab data={data} />}
-      {tab === "lokasi" && <LocationTab data={data} canWrite={perms.canWrite} onEdit={() => setDialog({ kind: "edit" })} />}
 
       {dialog?.kind === "edit" && <EditCustomerDialog customer={c} showNik={perms.canSeeNik} onClose={close} />}
       {dialog?.kind === "add-sub" && <AddSubscriptionDialog customer={c} onClose={close} />}
@@ -167,24 +217,98 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
       {dialog?.kind === "move" && <MovePortDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "pppoe" && <PppoePasswordDialog sub={dialog.sub} perms={perms} onClose={close} />}
       {dialog?.kind === "defer" && <DeferIsolationDialog sub={dialog.sub} onClose={close} />}
+      {dialog?.kind === "due-date" && <DueDateCorrectionDialog sub={dialog.sub} onClose={close} />}
       {dialog?.kind === "network" && (
-        <NetworkActionDialog
-          subscriptionId={dialog.sub.id}
-          action={dialog.action}
-          subject={`${c.code} · ${c.name} · PPPoE ${dialog.sub.pppoeUsername}`}
-          onClose={close}
-        />
+        <NetworkActionDialog subscriptionId={dialog.sub.id} action={dialog.action} subject={`${c.code} · ${c.name} · PPPoE ${dialog.sub.pppoeUsername}`} onClose={close} />
       )}
     </Page>
   );
 }
 
 // ---------------------------------------------------------------------------
+// Rail fakta: layanan utama (dengan jalur serat), pembayaran, kontak
+// ---------------------------------------------------------------------------
+function FactsRail({ data, main, onTab }: { data: CustomerProfile; main: SubscriptionDetail | null; onTab: (t: ProfileTab) => void }) {
+  const c = data.customer;
+  const hops = main ? fiberHops(main.topology) : [];
+  const mainFacts: Fact[] = main
+    ? [
+        { label: "Paket", value: main.package ? `${main.package.name} · ${formatRupiah(main.package.price)}/bulan` : null },
+        { label: "Jatuh tempo", value: <DueDate date={main.nextDueDate} state={main.dueState} today={data.today} /> },
+        { label: "PPPoE", value: main.pppoeUsername, mono: true },
+      ]
+    : [];
+  return (
+    <aside aria-label="Ringkasan pelanggan" className="grid content-start gap-4 md:grid-cols-2 xl:sticky xl:top-20 xl:col-start-2 xl:row-start-1 xl:grid-cols-1 xl:self-start">
+      <Panel as="section" aria-labelledby="rail-main">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 id="rail-main" className="text-sm font-semibold text-ink">
+            Layanan utama
+          </h2>
+          <button type="button" className={cn(TAP_LINK, "text-sm")} onClick={() => onTab("layanan")}>
+            Semua layanan
+          </button>
+        </div>
+        {main ? (
+          <div className="space-y-3">
+            {hops.length > 0 ? <FiberPath hops={hops} /> : <p className="text-sm text-ink-soft">Belum ada port ODP.</p>}
+            <FactList facts={mainFacts} />
+          </div>
+        ) : (
+          <p className="text-sm text-ink-soft">Belum ada layanan.</p>
+        )}
+      </Panel>
+
+      {!data.restricted && (
+        <Panel as="section" aria-labelledby="rail-pay">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 id="rail-pay" className="text-sm font-semibold text-ink">
+              Pembayaran
+            </h2>
+            <button type="button" className={cn(TAP_LINK, "text-sm")} onClick={() => onTab("tagihan")}>
+              Riwayat pembayaran
+            </button>
+          </div>
+          <FactList
+            facts={[
+              { label: "Jumlah transaksi", value: formatNumber(data.paymentSummary.count) },
+              { label: "Total dibayar", value: formatRupiah(data.paymentSummary.totalAmount) },
+              { label: "Terakhir bayar", value: data.paymentSummary.lastPaidAt ? formatDateTime(data.paymentSummary.lastPaidAt) : "Belum pernah" },
+            ]}
+          />
+        </Panel>
+      )}
+
+      <Panel as="section" aria-labelledby="rail-contact" className="md:col-span-2 xl:col-span-1">
+        <h2 id="rail-contact" className="mb-2 text-sm font-semibold text-ink">
+          Kontak
+        </h2>
+        <FactList
+          facts={[
+            {
+              label: "WhatsApp",
+              value: c.phone ? (
+                <span className="inline-flex flex-wrap items-center justify-end gap-x-2">
+                  {formatPhone(c.phone)}
+                  <a href={waMeLink(c.phone)} target="_blank" rel="noreferrer noopener" className={cn(TAP_LINK, "text-sm")}>
+                    <MessageCircle className="size-4" aria-hidden /> Chat
+                  </a>
+                </span>
+              ) : null,
+            },
+            { label: "Alamat", value: c.address },
+          ]}
+        />
+      </Panel>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Ringkasan
 // ---------------------------------------------------------------------------
-function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: boolean; onTab: (t: ProfileTab) => void }) {
+function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean }) {
   const c = data.customer;
-  const main = data.subscriptions.find((s) => s.isMain) ?? null;
   const closing = [c.closingByStaffName, c.closingByLabel].filter(Boolean).join(" · ");
   // Lampiran milik pelanggan tampil di galeri (upload/hapus lewat /api/attachments); sisanya per layanan
   const serviceAttachments = data.attachments.filter((a) => a.ownerType !== "customer");
@@ -208,164 +332,107 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
     removeServiceAttachment.mutate(a.id);
   }
 
+  const facts: Fact[] = [
+    {
+      label: "ID pelanggan",
+      value: (
+        <span>
+          <span className="font-mono font-semibold">{c.code}</span>
+          <span className="ml-2 text-xs text-ink-muted">{c.idStrategy === "manual" ? "ID manual" : "otomatis"}</span>
+        </span>
+      ),
+    },
+    { label: "Nama", value: c.name },
+    { label: "WhatsApp", value: c.phone ? formatPhone(c.phone) : null },
+    { label: "Alamat", value: c.address },
+    ...(showNik ? [{ label: "NIK", value: c.nik, mono: true }] : []),
+    { label: "Closing oleh", value: closing },
+    { label: "Program cashback", value: c.cashbackProgram },
+    { label: "Catatan", value: c.notes ? <span className="whitespace-pre-line">{c.notes}</span> : null },
+    { label: "Terdaftar", value: formatDateTime(c.createdAt) },
+  ];
+
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+    <div className="space-y-4">
+      <Card>
         <CardHeader>
           <CardTitle>Data pelanggan</CardTitle>
         </CardHeader>
         <CardContent>
-          <dl className="divide-y divide-slate-100">
-            <InfoRow label="ID pelanggan">
-              <span className="font-mono font-semibold">{c.code}</span>
-              <span className="ml-2 text-xs text-slate-500">{c.idStrategy === "manual" ? "ID manual" : "otomatis"}</span>
-            </InfoRow>
-            <InfoRow label="Nama">{c.name}</InfoRow>
-            <InfoRow label="WhatsApp">
-              {c.phone ? (
-                <span className="inline-flex flex-wrap items-center gap-2">
-                  {formatPhone(c.phone)}
-                  <a
-                    href={waMeLink(c.phone)}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline"
-                  >
-                    <MessageCircle className="size-3" /> Chat
-                  </a>
-                </span>
-              ) : (
-                "–"
-              )}
-            </InfoRow>
-            <InfoRow label="Alamat">{c.address || "–"}</InfoRow>
-            {showNik && (
-              <InfoRow label="NIK" mono>
-                {c.nik || "–"}
-              </InfoRow>
-            )}
-            <InfoRow label="Closing oleh">{closing || "–"}</InfoRow>
-            <InfoRow label="Program cashback">{c.cashbackProgram || "–"}</InfoRow>
-            <InfoRow label="Catatan">{c.notes ? <span className="whitespace-pre-line">{c.notes}</span> : "–"}</InfoRow>
-            <InfoRow label="Terdaftar">{formatDateTime(c.createdAt)}</InfoRow>
-          </dl>
+          <FactList facts={facts} layout="stack" />
         </CardContent>
       </Card>
 
-      <div className="space-y-4">
+      {!data.restricted && (
         <Card>
           <CardHeader>
-            <CardTitle>Layanan utama</CardTitle>
-            <button className="text-xs text-brand-700 hover:underline" onClick={() => onTab("layanan")}>
-              Semua layanan
-            </button>
+            <CardTitle>Foto dan lampiran</CardTitle>
           </CardHeader>
-          <CardContent>
-            {main ? (
-              <dl>
-                <InfoRow label="Status">
-                  <SubscriptionStatusBadge status={main.status} isFasum={main.isFasum} />
-                </InfoRow>
-                <InfoRow label="Paket">
-                  {main.package ? `${main.package.name} · ${formatRupiah(main.package.price)}/bulan` : "–"}
-                </InfoRow>
-                <InfoRow label="Jatuh tempo">
-                  <DueDate date={main.nextDueDate} state={main.dueState} today={data.today} />
-                </InfoRow>
-                <InfoRow label="ODP · port" mono>
-                  {main.topology.odpCode ? `${main.topology.odpCode} · ${main.topology.portNo}` : "–"}
-                </InfoRow>
-                <InfoRow label="PPPoE" mono>
-                  {main.pppoeUsername}
-                </InfoRow>
-              </dl>
-            ) : (
-              <p className="text-sm text-slate-500">Belum ada layanan.</p>
+          <CardContent className="space-y-5">
+            <AttachmentGallery ownerType="customer" ownerId={data.customer.id} editable emptyText="Belum ada foto pelanggan (rumah, KTP, ONT, redaman)." />
+            {/* Lampiran per layanan (mis. hasil migrasi spreadsheet: foto jalur kabel, modem, speedtest) */}
+            {serviceAttachments.length > 0 && (
+              <div className="border-t border-outline pt-4">
+                <h3 className="mb-1 text-sm font-medium text-ink">Lampiran layanan</h3>
+                <ul className="divide-y divide-outline">
+                  {serviceAttachments.map((a) => {
+                    const safeUrl = a.externalUrl && /^https?:\/\//i.test(a.externalUrl) ? a.externalUrl : null;
+                    const meta = [a.mimeType, a.sizeBytes ? `${formatNumber(Math.ceil(a.sizeBytes / 1024))} KB` : null, formatDateTime(a.createdAt)];
+                    return (
+                      <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+                        <FileText className="size-4 text-ink-muted" aria-hidden />
+                        <span className="font-medium text-ink">{attachmentKindLabel(a.kind)}</span>
+                        <span className="text-xs text-ink-muted">{meta.filter(Boolean).join(" · ")}</span>
+                        <span className="ml-auto flex items-center gap-2">
+                          {safeUrl ? (
+                            <a href={safeUrl} target="_blank" rel="noreferrer noopener" className={cn(TAP_LINK, "text-sm")}>
+                              Buka lampiran <ExternalLink className="size-3.5" aria-hidden />
+                            </a>
+                          ) : (
+                            a.hasFile && <span className="text-xs text-ink-muted">File tersimpan di server</span>
+                          )}
+                          {canDeleteServiceAttachment && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => void confirmRemove(a)}
+                              disabled={removeServiceAttachment.isPending}
+                              className="text-ink-soft hover:text-danger-strong"
+                              aria-label={`Hapus lampiran ${attachmentKindLabel(a.kind)}`}
+                              title="Hapus lampiran"
+                            >
+                              <Trash2 className="size-4" aria-hidden />
+                            </Button>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </CardContent>
         </Card>
-
-        {!data.restricted && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Pembayaran</CardTitle>
-              <button className="text-xs text-brand-700 hover:underline" onClick={() => onTab("tagihan")}>
-                Riwayat
-              </button>
-            </CardHeader>
-            <CardContent>
-              <dl>
-                <InfoRow label="Jumlah transaksi">{formatNumber(data.paymentSummary.count)}</InfoRow>
-                <InfoRow label="Total dibayar">{formatRupiah(data.paymentSummary.totalAmount)}</InfoRow>
-                <InfoRow label="Terakhir bayar">{formatDateTime(data.paymentSummary.lastPaidAt)}</InfoRow>
-              </dl>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      {!data.restricted && (
-      <Card className="lg:col-span-3">
-        <CardHeader>
-          <CardTitle>Foto & lampiran</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <AttachmentGallery
-            ownerType="customer"
-            ownerId={data.customer.id}
-            editable
-            emptyText="Belum ada foto pelanggan (rumah, KTP, ONT, redaman)."
-          />
-          {/* Lampiran per layanan (mis. hasil migrasi spreadsheet: foto jalur kabel, modem, speedtest) */}
-          {serviceAttachments.length > 0 && (
-            <div className="border-t border-slate-100 pt-4">
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Lampiran layanan</p>
-              <ul className="divide-y divide-slate-100">
-                {serviceAttachments.map((a) => {
-                  const safeUrl = a.externalUrl && /^https?:\/\//i.test(a.externalUrl) ? a.externalUrl : null;
-                  const meta = [a.mimeType, a.sizeBytes ? `${formatNumber(Math.ceil(a.sizeBytes / 1024))} KB` : null, formatDateTime(a.createdAt)];
-                  return (
-                    <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
-                      <FileText className="size-4 text-slate-400" />
-                      <span className="font-medium text-slate-800">{attachmentKindLabel(a.kind)}</span>
-                      <span className="text-xs text-slate-500">{meta.filter(Boolean).join(" · ")}</span>
-                      <span className="ml-auto flex items-center gap-2">
-                        {safeUrl ? (
-                          <a
-                            href={safeUrl}
-                            target="_blank"
-                            rel="noreferrer noopener"
-                            className="inline-flex items-center gap-1 text-xs text-brand-700 hover:underline"
-                          >
-                            Buka <ExternalLink className="size-3" />
-                          </a>
-                        ) : (
-                          a.hasFile && <span className="text-xs text-slate-500">File tersimpan di server</span>
-                        )}
-                        {canDeleteServiceAttachment && (
-                          <button
-                            type="button"
-                            onClick={() => confirmRemove(a)}
-                            disabled={removeServiceAttachment.isPending}
-                            className="rounded-md p-1 text-slate-400 transition-colors hover:text-red-600 disabled:opacity-50"
-                            aria-label={`Hapus lampiran ${attachmentKindLabel(a.kind)}`}
-                            title="Hapus"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </button>
-                        )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-        </CardContent>
-      </Card>
       )}
     </div>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Tagihan online (QRIS/VA): kueri yang sama dengan CustomerOnlineCharges (kunci sama, satu permintaan), di sini
+// hanya untuk keadaan memuat dan galat yang sebelumnya diam (R-27). Isi daftarnya tetap dari modul kasir.
+// ---------------------------------------------------------------------------
+function OnlineChargesSection({ customerId, allowed }: { customerId: string; allowed: boolean }) {
+  const q = useQuery({
+    queryKey: ["gateway", "charges", "customer", customerId],
+    queryFn: () => api<OnlineChargeList>(`/payment-gateway/charges${qs({ customerId, page: 1, pageSize: 10 })}`),
+    placeholderData: keepPreviousData,
+    enabled: allowed,
+  });
+  if (!allowed) return null;
+  if (q.isPending) return <LoadingState label="Memuat pembayaran online…" className="py-4" />;
+  if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
+  return <CustomerOnlineCharges customerId={customerId} />;
 }
 
 // ---------------------------------------------------------------------------
@@ -377,70 +444,76 @@ function LocationTab({ data, canWrite, onEdit }: { data: CustomerProfile; canWri
 
   if (!c.location) {
     return (
-      <EmptyState icon={<MapPin className="size-8" />} title="Belum ada titik lokasi rumah">
-        <p>{c.locationRaw ? `Teks lokasi tersimpan: "${c.locationRaw}" (belum bisa dibaca sebagai koordinat).` : "Tambahkan koordinat atau Plus Code dari Google Maps."}</p>
-        {canWrite && (
-          <Button size="sm" variant="outline" className="mt-3" onClick={onEdit}>
-            <Pencil className="size-3.5" /> Isi titik lokasi
-          </Button>
-        )}
+      <EmptyState
+        title="Belum ada titik lokasi rumah"
+        action={
+          canWrite && (
+            <Button variant="outline" onClick={onEdit}>
+              <Pencil className="size-4" aria-hidden /> Isi titik lokasi
+            </Button>
+          )
+        }
+      >
+        {c.locationRaw ? `Teks lokasi tersimpan: "${c.locationRaw}" (belum bisa dibaca sebagai koordinat).` : "Tambahkan koordinat atau Plus Code dari Google Maps."}
       </EmptyState>
     );
   }
 
+  const facts: Fact[] = [
+    { label: "Koordinat", value: formatCoordinate(c.location, 6), mono: true },
+    ...(c.locationRaw && c.locationRaw !== formatCoordinate(c.location) ? [{ label: "Input asli", value: c.locationRaw }] : []),
+    { label: "Alamat", value: c.address },
+  ];
+
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Titik rumah</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          <dl className="divide-y divide-slate-100">
-            <InfoRow label="Koordinat" mono>
-              {formatCoordinate(c.location, 6)}
-            </InfoRow>
-            {c.locationRaw && c.locationRaw !== formatCoordinate(c.location) && <InfoRow label="Input asli">{c.locationRaw}</InfoRow>}
-            <InfoRow label="Alamat">{c.address || "–"}</InfoRow>
-          </dl>
+          <FactList facts={facts} />
           <div className="flex flex-wrap gap-2">
             <Link to="/map" search={{ customer: c.id }} className={buttonClass("primary", "sm")}>
-              <MapIcon className="size-4" /> Lihat di peta jaringan
+              <MapIcon className="size-4" aria-hidden /> Lihat di peta jaringan
             </Link>
             <a href={googleMapsLink(c.location)} target="_blank" rel="noreferrer noopener" className={buttonClass("outline", "sm")}>
-              Google Maps <ExternalLink className="size-3.5" />
+              Buka di Google Maps <ExternalLink className="size-3.5" aria-hidden />
             </a>
           </div>
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
           <CardTitle>Jarak ke ODP</CardTitle>
         </CardHeader>
         <CardContent>
           {live.length === 0 ? (
-            <p className="text-sm text-slate-500">Tidak ada layanan aktif.</p>
+            <p className="text-sm text-ink-muted">Tidak ada layanan aktif.</p>
           ) : (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {live.map((s) => {
                 const odp = s.topology.odpLocation;
                 const m = odp ? Math.round(distanceMeters(c.location!, odp)) : null;
+                const far = m !== null && m > 250;
+                const hops = fiberHops(s.topology);
                 return (
-                  <li key={s.id} className="text-sm">
-                    <p className="font-mono text-xs text-slate-500">{s.pppoeUsername}</p>
-                    <p className="text-slate-800">{topologyPath(s) || "–"}</p>
-                    <p className={cn("text-xs", m !== null && m > 250 ? "font-medium text-amber-700" : "text-slate-500")}>
-                      {m === null ? "ODP belum punya titik lokasi" : `± ${formatNumber(m)} m garis lurus${m > 250 ? " (jauh, cek ulang titik)" : ""}`}
+                  <li key={s.id} className="space-y-1 text-sm">
+                    <p className="font-mono text-xs text-ink-muted">{s.pppoeUsername}</p>
+                    {hops.length > 0 ? <FiberPath hops={hops} compact /> : <p className="text-ink-soft">Belum ada port ODP.</p>}
+                    <p className={cn("flex items-center gap-1.5 text-xs", far ? "font-medium text-warning-ink" : "text-ink-muted")}>
+                      {far && <StatusGlyph shape="triangle" />}
+                      {m === null ? "ODP belum punya titik lokasi" : `± ${formatNumber(m)} m garis lurus${far ? " (jauh, cek ulang titik)" : ""}`}
                     </p>
                   </li>
                 );
               })}
             </ul>
           )}
-          <p className="mt-3 text-xs text-slate-400">Panjang kabel drop aktual biasanya lebih jauh dari jarak garis lurus.</p>
+          <p className="mt-3 text-xs text-ink-muted">Panjang kabel drop aktual biasanya lebih jauh dari jarak garis lurus.</p>
         </CardContent>
       </Card>
     </div>
   );
 }
-

@@ -120,8 +120,9 @@ export function NewWorkOrderPage({ initialType }: { initialType?: WoType }) {
     <Page className="max-w-read pb-0">
       {header}
       {/* Bukan <form>: Enter di kotak cari pelanggan tidak boleh langsung membuat WO (dikirim ke grup teknisi).
-          scroll-padding di <main>: isian yang difokus tidak pernah berhenti di bawah bilah kirim yang lengket */}
-      <div className="space-y-10 [main:has(&)]:scroll-pb-24">
+          scroll-padding di <main>: isian yang difokus tidak pernah berhenti di bawah bilah kirim yang lengket
+          (di HP bilah dua baris, ringkasan di atas tombol, sekitar 110px) */}
+      <div className="space-y-10 [main:has(&)]:scroll-pb-32">
         <fieldset className="space-y-3">
           <legend className="mb-3 text-base font-semibold text-ink">Jenis pekerjaan</legend>
           <div className="grid gap-2 sm:grid-cols-2">

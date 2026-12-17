@@ -4,7 +4,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, KeyRound, LogOut } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, buttonClass, Dialog, ErrorBlock, FactList, LoadingState } from "../../components/ui";
 import { api } from "../../lib/api";
 import { meQuery, useApiMutation } from "../../lib/queries";
@@ -32,13 +32,19 @@ export function canCreatePortalLink(roles: readonly string[]): boolean {
 export function PortalLoginLinkButton({ customerId, className }: { customerId: string; className?: string }) {
   const me = useQuery(meQuery);
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   if (!canCreatePortalLink(me.data?.roles ?? [])) return null;
+  const close = () => {
+    setOpen(false);
+    // Dialog dilepas saat ditutup: kembalikan fokus ke tombol pembuka
+    requestAnimationFrame(() => trigger.current?.focus());
+  };
   return (
     <>
-      <Button variant="outline" className={className} onClick={() => setOpen(true)}>
+      <Button ref={trigger} variant="outline" className={className} onClick={() => setOpen(true)}>
         <KeyRound className="size-4" aria-hidden /> Buat link login portal
       </Button>
-      {open && <PortalLinkDialog customerId={customerId} onClose={() => setOpen(false)} />}
+      {open && <PortalLinkDialog customerId={customerId} onClose={close} />}
     </>
   );
 }

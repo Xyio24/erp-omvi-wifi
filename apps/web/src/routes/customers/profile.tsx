@@ -55,6 +55,7 @@ import { NetworkTab } from "./network-tab";
 import { PortalLoginLinkButton } from "./portal-login-link";
 import { BillingTab, DevicesTab, HistoryTab, ServicesTab, type SubscriptionAction } from "./profile-sections";
 import { DueDate, SubscriptionStatusBadge, TAP_LINK, useCustomerPermissions } from "./shared";
+import { useReturnFocus } from "./return-focus";
 import { fiberHops } from "./topology-hops";
 
 export const PROFILE_TABS = ["ringkasan", "layanan", "tagihan", "perangkat", "jaringan", "tiket", "riwayat", "lokasi"] as const;
@@ -89,8 +90,16 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   const me = useQuery(meQuery);
   const navigate = useNavigate({ from: "/customers/$customerId" });
   const profile = useQuery({ ...customerQuery(customerId), enabled: perms.canRead });
-  const [dialog, setDialog] = useState<DialogState>(null);
-  const close = () => setDialog(null);
+  const [dialog, setDialogState] = useState<DialogState>(null);
+  const focus = useReturnFocus();
+  const setDialog = (d: Exclude<DialogState, null>) => {
+    focus.remember();
+    setDialogState(d);
+  };
+  const close = () => {
+    setDialogState(null);
+    focus.restore();
+  };
 
   const setTab = (t: ProfileTab) => void navigate({ search: t === "ringkasan" ? {} : { tab: t }, replace: true });
 

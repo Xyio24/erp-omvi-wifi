@@ -16,19 +16,20 @@ import {
 } from "../src";
 
 describe("resolveOltMode (kill switch menang atas saklar per OLT)", () => {
-  it("live hanya bila semua pengaturan live DAN OLT diaktifkan live", () => {
-    expect(resolveOltMode({ zteDryRun: false, provisioningDryRun: false, oltLive: true }).mode).toBe("live");
+  it("live hanya bila saklar global (zte) dimatikan DAN OLT diaktifkan live", () => {
+    expect(resolveOltMode({ zteDryRun: false, oltLive: true }).mode).toBe("live");
   });
   it("dry-run global (zte) menang walau OLT live", () => {
-    const r = resolveOltMode({ zteDryRun: true, provisioningDryRun: false, oltLive: true }, "OLT Uji");
+    const r = resolveOltMode({ zteDryRun: true, oltLive: true }, "OLT Uji");
     expect(r.mode).toBe("dry_run");
     expect(r.reason).toMatch(/OLT ZTE/);
   });
-  it("dry-run pengaturan provisioning juga menang", () => {
-    expect(resolveOltMode({ zteDryRun: false, provisioningDryRun: true, oltLive: true }).mode).toBe("dry_run");
+  it("nilai lama provisioning.dryRun diabaikan (satu saklar global, keputusan #95)", () => {
+    const legacy = { zteDryRun: false, provisioningDryRun: true, oltLive: true } as Parameters<typeof resolveOltMode>[0];
+    expect(resolveOltMode(legacy).mode).toBe("live");
   });
   it("OLT yang belum diaktifkan live tetap dry-run", () => {
-    const r = resolveOltMode({ zteDryRun: false, provisioningDryRun: false, oltLive: false }, "OLT Uji");
+    const r = resolveOltMode({ zteDryRun: false, oltLive: false }, "OLT Uji");
     expect(r).toEqual({ mode: "dry_run", reason: "mode live belum diaktifkan untuk OLT Uji" });
   });
 });

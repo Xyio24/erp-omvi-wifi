@@ -116,7 +116,7 @@ export function requireOltCredentials(olt: OltRow): void {
 }
 
 /** Ambil dryRun dari satu kunci pengaturan; tidak ada/rusak = true (aman). */
-async function readDryRun(key: "zte" | "provisioning"): Promise<boolean> {
+async function readDryRun(key: "zte"): Promise<boolean> {
   const [row] = await db.select({ value: settingsTable.value }).from(settingsTable).where(eq(settingsTable.key, key));
   const value = row?.value as { dryRun?: unknown } | null | undefined;
   return typeof value?.dryRun === "boolean" ? value.dryRun : true;
@@ -126,14 +126,13 @@ export interface EffectiveOltMode {
   mode: OltMode;
   reason: string | null;
   zteDryRun: boolean;
-  provisioningDryRun: boolean;
   oltLive: boolean;
 }
 
 export async function effectiveOltMode(olt: Pick<OltRow, "name" | "liveMode">): Promise<EffectiveOltMode> {
-  const [zteDryRun, provisioningDryRun] = await Promise.all([readDryRun("zte"), readDryRun("provisioning")]);
-  const r = resolveOltMode({ zteDryRun, provisioningDryRun, oltLive: olt.liveMode }, `OLT '${olt.name}'`);
-  return { ...r, zteDryRun, provisioningDryRun, oltLive: olt.liveMode };
+  const zteDryRun = await readDryRun("zte");
+  const r = resolveOltMode({ zteDryRun, oltLive: olt.liveMode }, `OLT '${olt.name}'`);
+  return { ...r, zteDryRun, oltLive: olt.liveMode };
 }
 
 /** Ubah ZteValidationError menjadi 400 dengan pesan per parameter. */

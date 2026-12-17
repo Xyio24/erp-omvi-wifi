@@ -9,7 +9,6 @@ export interface OltEffective {
   mode: OltMode;
   reason: string | null;
   zteDryRun: boolean;
-  provisioningDryRun: boolean;
   oltLive: boolean;
 }
 

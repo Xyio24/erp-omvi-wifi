@@ -41,9 +41,19 @@ async function setSetting(key: string, value: Record<string, unknown>) {
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
 }
 
-/** Setting "provisioning" dipakai juga untuk VLAN/template: tulis lengkap, hanya dryRun yang berganti. */
-async function setProvisioning(dryRun: boolean) {
-  await setSetting("provisioning", { dryRun, pppoeVlan: 666, hotspotVlan: 999, vlanProfile: "omvinet666", tcontProfile: "100M", ssidTemplate: "OMVI-{{nomor_admin}}" });
+/**
+ * Setting "provisioning" dipakai untuk VLAN/template. legacyDryRun meniru nilai lama provisioning.dryRun yang
+ * masih tersimpan di database: harus DIABAIKAN (keputusan owner #95, satu saklar global zte.dryRun).
+ */
+async function setProvisioning(legacyDryRun?: boolean) {
+  await setSetting("provisioning", {
+    ...(legacyDryRun === undefined ? {} : { dryRun: legacyDryRun }),
+    pppoeVlan: 666,
+    hotspotVlan: 999,
+    vlanProfile: "omvinet666",
+    tcontProfile: "100M",
+    ssidTemplate: "OMVI-{{nomor_admin}}",
+  });
 }
 
 async function addOlt(over: Partial<typeof olts.$inferInsert> = {}) {
@@ -125,7 +135,7 @@ beforeEach(async () => {
   netQueue.jobs.length = 0;
   netQueue.failWith = null;
   await setSetting("zte", { dryRun: true });
-  await setProvisioning(true);
+  await setProvisioning();
 });
 
 afterEach(async () => {
@@ -237,15 +247,14 @@ describe("OLT: status, tes koneksi, saklar live, kill switch", () => {
     expect(await j(on)).toMatchObject({ liveMode: true, effective: { mode: "dry_run", zteDryRun: true } });
     expect((await audits(olt.id, "olt.live_enabled")).length).toBe(1);
 
-    // Dry-run global dimatikan lewat pengaturan (diaudit), tapi pengaturan lama provisioning masih dry-run
+    // Dry-run global dimatikan lewat pengaturan (diaudit): satu saklar global + saklar OLT = live,
+    // walau nilai lama provisioning.dryRun = true masih tersimpan (diabaikan, keputusan #95)
+    await setProvisioning(true);
     expect((await track(owner, "/api/settings/zte", { method: "PUT", body: { dryRun: false } })).status).toBe(200);
     expect((await db.select().from(auditLogs).where(eq(auditLogs.action, "zte.dry_run_disabled"))).length).toBeGreaterThan(0);
     let eff = (await j(noc("/api/olt/olts"))).find((o: { id: string }) => o.id === olt.id).effective;
-    expect(eff.mode).toBe("dry_run");
-
-    await setProvisioning(false);
-    eff = (await j(noc("/api/olt/olts"))).find((o: { id: string }) => o.id === olt.id).effective;
     expect(eff.mode).toBe("live");
+    expect(eff).not.toHaveProperty("provisioningDryRun");
 
     // kill switch menyala lagi -> dry-run walau OLT live
     expect((await owner("/api/settings/zte", { method: "PUT", body: { dryRun: true } })).status).toBe(200);

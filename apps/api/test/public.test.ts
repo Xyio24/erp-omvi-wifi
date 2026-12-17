@@ -405,7 +405,9 @@ describe("pengaturan payment_instructions", () => {
       .orderBy(sql`${auditLogs.id} desc`)
       .limit(1);
     expect(audit?.after).toMatchObject({ note: "Diubah admin" });
-    const all = await j(kasir("/api/settings"));
+    // Baca pengaturan hanya admin/NOC/owner (keputusan #130/#153): kasir ditolak
+    expect((await kasir("/api/settings")).status).toBe(403);
+    const all = await j(admin("/api/settings"));
     expect(all.payment_instructions.note).toBe("Diubah admin");
   });
 

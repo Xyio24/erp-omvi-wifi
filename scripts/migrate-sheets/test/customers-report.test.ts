@@ -21,6 +21,7 @@ function setup() {
     pppoePasswords: 0,
     photos: 27,
     powerReadings: 10,
+    relabeledReadings: 0,
   };
   return { issues, plan, result };
 }

@@ -98,7 +98,7 @@ export async function loadTopology(db: DbOrTx): Promise<TopologyData> {
 
 /**
  * Sampel terakhir per ONU (status & redaman) dalam jendela kesegaran + baseline instalasi (urutan sumber sama dengan
- * halaman "ONU bermasalah": install, technician, lainnya). Sampel lebih tua dari jendela dihilangkan (= tidak diketahui).
+ * halaman "ONU bermasalah": install, technician; redaman migrasi diabaikan, keputusan #102). Sampel lebih tua dari jendela dihilangkan (= tidak diketahui).
  */
 export async function loadOnuInputs(db: DbOrTx, now: Date, stateMaxAgeMs: number, opticalMaxAgeMs: number): Promise<OnuInput[]> {
   const stateSince = new Date(now.getTime() - stateMaxAgeMs);
@@ -115,8 +115,8 @@ export async function loadOnuInputs(db: DbOrTx, now: Date, stateMaxAgeMs: number
   const baselines = await db.execute<{ node_id: string; value_dbm: number }>(sql`
       select distinct on (node_id) node_id, value_dbm::float8 as value_dbm
       from power_readings
-      where node_type = 'subscription' and kind = 'onu_rx' and source in ('install', 'technician', 'migration')
-      order by node_id, case source when 'install' then 0 when 'technician' then 1 else 2 end, measured_at asc`);
+      where node_type = 'subscription' and kind = 'onu_rx' and source in ('install', 'technician')
+      order by node_id, case source when 'install' then 0 else 1 end, measured_at asc`);
   const byId = new Map<string, OnuInput>();
   const get = (id: string): OnuInput => {
     let o = byId.get(id);

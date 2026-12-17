@@ -131,8 +131,8 @@ async function evaluateProblemOnus(now: Date, thresholds: OpticalThresholds): Pr
       select pr.value_dbm
       from power_readings pr
       where pr.node_type = 'subscription' and pr.node_id = s.id and pr.kind = 'onu_rx'
-        and pr.source in ('install', 'technician', 'migration')
-      order by case pr.source when 'install' then 0 when 'technician' then 1 else 2 end, pr.measured_at asc
+        and pr.source in ('install', 'technician') -- "migration" (redaman sheet) bukan baseline, keputusan #102
+      order by case pr.source when 'install' then 0 else 1 end, pr.measured_at asc
       limit 1
     ) b on true
     where s.status <> 'terminated'`);

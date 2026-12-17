@@ -12,7 +12,7 @@
  * di log maupun audit; yang disimpan hanya bentuk terenkripsinya.
  */
 import { parseAssetCode } from "@omvi/core";
-import { and, eq, ne, sql, type DbOrTx } from "@omvi/db";
+import { and, eq, isNull, ne, sql, type DbOrTx } from "@omvi/db";
 import { areas, auditLogs, customers, odpPorts, odps, onuDevices, ontModels, packages, ponPorts, powerReadings, staff, subscriptions } from "@omvi/db/schema";
 import { DryRunRollback, emptyChanges, MIGRATION_ACTOR, savePhotos, type EntityChanges } from "../db-helpers";
 import type { Issues } from "../issues";
@@ -46,6 +46,8 @@ export interface CustomerApplyResult {
   pppoePasswords: number;
   photos: number;
   powerReadings: number;
+  /** Redaman hasil migrasi lama berlabel "install" yang dilabeli ulang "migration" (hanya --update). */
+  relabeledReadings: number;
 }
 
 interface PackageRow {
@@ -106,6 +108,7 @@ export async function applyCustomersTx(
     pppoePasswords: 0,
     photos: 0,
     powerReadings: 0,
+    relabeledReadings: 0,
   };
   const errorsBefore = issues.count("error");
   const audit = (action: string, entityType: string, entityId: string, after: unknown, before?: unknown) =>
@@ -280,6 +283,8 @@ export async function applyCustomersTx(
     const photosOf = (owner: "customer" | "subscription") => c.attachments.filter((a) => a.owner === owner).map(({ kind, url }) => ({ kind, url }));
     result.photos += await savePhotos(tx, "customer", customerId, photosOf("customer"));
     result.photos += await savePhotos(tx, "subscription", subscriptionId, photosOf("subscription"));
+    // Migrasi lama menyimpan redaman sheet sebagai "install": labeli ulang dulu supaya tidak jadi baseline
+    result.relabeledReadings += await relabelMigratedReadings(tx, subscriptionId);
     result.powerReadings += await saveOnuReadings(tx, subscriptionId, c);
   }
 
@@ -435,7 +440,28 @@ function checkModemOptions(plan: CustomerPlan, models: ModelRow[], issues: Issue
 // ---------------------------------------------------------------------------
 // Penulisan
 
-/** Redaman ONU saat instalasi (TX/RX). Diganti bila migrasi diulang. */
+/**
+ * Redaman sheet BUKAN baseline (keputusan owner #102): disimpan dengan sumber "migration" yang diabaikan semua
+ * query baseline NOC. Migrasi versi lama menyimpannya sebagai "install"; baris itu dikenali dari ketiadaan
+ * work order (pengukuran instalasi sungguhan dari validasi WO selalu punya work_order_id) dan dilabeli ulang.
+ */
+async function relabelMigratedReadings(tx: DbOrTx, subscriptionId: string): Promise<number> {
+  const rows = await tx
+    .update(powerReadings)
+    .set({ source: "migration" })
+    .where(
+      and(
+        eq(powerReadings.nodeType, "subscription"),
+        eq(powerReadings.nodeId, subscriptionId),
+        eq(powerReadings.source, "install"),
+        isNull(powerReadings.workOrderId),
+      ),
+    )
+    .returning({ id: powerReadings.id });
+  return rows.length;
+}
+
+/** Redaman ONU dari sheet (TX/RX) dengan sumber "migration". Diganti bila migrasi diulang. */
 async function saveOnuReadings(tx: DbOrTx, subscriptionId: string, c: PlannedCustomer): Promise<number> {
   if (!c.measuredAt) return 0;
   const rows = [
@@ -448,14 +474,14 @@ async function saveOnuReadings(tx: DbOrTx, subscriptionId: string, c: PlannedCus
       and(
         eq(powerReadings.nodeType, "subscription"),
         eq(powerReadings.nodeId, subscriptionId),
-        eq(powerReadings.source, "install"),
+        eq(powerReadings.source, "migration"),
         eq(powerReadings.measuredAt, c.measuredAt),
       ),
     );
   if (!rows.length) return 0;
   await tx
     .insert(powerReadings)
-    .values(rows.map((r) => ({ ...r, nodeType: "subscription" as const, nodeId: subscriptionId, portNo: null, source: "install" as const, measuredAt: c.measuredAt! })));
+    .values(rows.map((r) => ({ ...r, nodeType: "subscription" as const, nodeId: subscriptionId, portNo: null, source: "migration" as const, measuredAt: c.measuredAt! })));
   return rows.length;
 }
 

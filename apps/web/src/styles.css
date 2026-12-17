@@ -126,6 +126,9 @@
   --color-brand-700: #0066CC;
   --color-brand-800: #0057AE;
   --color-brand-900: #003E7E;
+  /* `rounded` dan `shadow` tanpa akhiran (29 dan beberapa pemakaian lama) membaca --radius dan --shadow */
+  --radius: 8px;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.08);
   --radius-xs: 8px;
   --radius-sm: 8px;
   --radius-md: 12px;

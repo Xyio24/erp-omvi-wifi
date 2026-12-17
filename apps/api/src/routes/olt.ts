@@ -12,6 +12,8 @@ import {
   OPEN_ROTATION_STATUSES,
   canCancelRotation,
   generatePppoePassword,
+  PPPOE_SHARED_ROTATE_MESSAGE,
+  perServicePasswordChangeAllowed,
   isOltReadAction,
   oltCliProblem,
   removalConfirmationMatches,
@@ -32,6 +34,7 @@ import { hasRole, requireRole } from "../middleware/auth";
 import { loadAcsSettings } from "../services/acs";
 import { enqueueNetworkJob } from "../services/network-actions";
 import { createOltRun, enqueueOltRun, type OltSecretPayload } from "../services/olt-actions";
+import { getPppoeMode } from "../services/pppoe-shared";
 import {
   effectiveOltMode,
   loadOnuTarget,
@@ -452,6 +455,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
   })
   .post("/subscriptions/:id/rotate-pppoe", canOperate, v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
+    await assertRotationAllowed();
     const t = await loadOnuTarget(db, id);
     const eligible = rotationEligibility({ status: t.target.status, ponPortId: t.ponPortId, onuIndex: t.onuIndex });
     if (!eligible.ok) throw new HTTPException(409, { message: eligible.reason });
@@ -480,6 +484,7 @@ export const oltRoutes = new Hono<AuthedEnv>()
   })
   .post("/rotations/:id/retry", canOperate, v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
+    await assertRotationAllowed();
     const [rotation] = await db.select().from(pppoeRotations).where(eq(pppoeRotations.id, id));
     if (!rotation) throw new HTTPException(404, { message: "Rotasi tidak ditemukan" });
     const step = rotationRetryStep(rotation.status);
@@ -547,6 +552,11 @@ export const oltRoutes = new Hono<AuthedEnv>()
     });
     return c.json(rotationPublic(row));
   });
+
+/** Mode password PPPoE bersama (#40a): rotasi per layanan (ONU + router) dinonaktifkan. */
+async function assertRotationAllowed() {
+  if (!perServicePasswordChangeAllowed(await getPppoeMode())) throw new HTTPException(409, { message: PPPOE_SHARED_ROTATE_MESSAGE });
+}
 
 type RotationRow = typeof pppoeRotations.$inferSelect;
 

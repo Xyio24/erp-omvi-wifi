@@ -8,6 +8,7 @@ import { and, eq, inArray } from "@omvi/db";
 import { auditLogs, customers, oltActionRuns, olts, onuDevices, ontModels, packages, ponPorts, pppoeRotations, settings, subscriptions, workOrders } from "@omvi/db/schema";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
+import { setPppoeMode } from "./pppoe-mode-helpers";
 import { env } from "../src/env";
 import { createSecretBox } from "../src/lib/secrets";
 import { createMemoryNetworkTransport, setNetworkJobTransport, type MemoryNetworkTransport } from "../src/services/network-actions";
@@ -105,6 +106,7 @@ async function track(client: Client, path: string, init?: { method?: string; bod
 }
 
 beforeAll(async () => {
+  await setPppoeMode("unique"); // perilaku password unik per layanan (mode bersama diuji di pppoe-shared.test.ts)
   [owner, superAdmin, admin, noc, kasir, teknisi, sales] = await Promise.all([
     loginAs("olt-owner@test.local", ["owner"]),
     loginAs("olt-super@test.local", ["super_admin"]),

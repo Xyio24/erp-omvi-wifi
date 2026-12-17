@@ -24,6 +24,7 @@ import { env } from "../env";
 import { createSecretBox } from "../lib/secrets";
 import { getSetting } from "../routes/settings";
 import type { OltSecretPayload } from "./olt-actions";
+import { provisioningPasswordEnc } from "./pppoe-shared";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
 
@@ -214,9 +215,9 @@ export async function planProvision(tx: DbOrTx, subscriptionId: string, input: P
   if (target.onuIndex !== null) {
     throw new HTTPException(409, { message: `Layanan ini sudah punya ONU (nomor ${target.onuIndex}). Hapus ONU lama dulu (WO dismantle) sebelum mendaftarkan yang baru` });
   }
-  if (!target.pppoePasswordEnc) {
-    throw new HTTPException(409, { message: "Layanan belum punya password PPPoE buatan sistem. Buat dulu di profil pelanggan (Buat ulang password)" });
-  }
+  // Mode bersama + layanan menunggu pasang: password bersama (409 menunjuk Pengaturan bila belum diisi);
+  // selain itu password tersimpan milik layanan (mode unik: harus sudah dibuat di profil pelanggan).
+  const passwordEnc = await provisioningPasswordEnc(tx, target);
   if (input.workOrderId) await requireWorkOrderFor(tx, input.workOrderId, subscriptionId, ["psb", "relocate", "device_swap"]);
 
   const snCheck = validateParam("sn", input.sn);
@@ -233,7 +234,7 @@ export async function planProvision(tx: DbOrTx, subscriptionId: string, input: P
     getSetting("provisioning"),
     getSetting("company"),
   ]);
-  const password = box.decrypt(target.pppoePasswordEnc);
+  const password = box.decrypt(passwordEnc);
   const model = await resolveOntModel(tx, sn, input.workOrderId);
   const data = {
     pon: cliPon,

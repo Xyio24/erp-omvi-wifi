@@ -10,6 +10,7 @@ import { useState } from "react";
 import { Badge, Button, Dialog, ErrorBlock, Field, Input, LoadingBlock, Select } from "../ui";
 import { api } from "../../lib/api";
 import { OLT_KEYS, subscriptionOltQuery, type OltRun, type Rotation } from "../../lib/olt";
+import { usePppoeMode } from "../../lib/pppoe";
 import { useApiMutation } from "../../lib/queries";
 import { formatDateTime } from "../../lib/utils";
 import { ModeBanner, ProvisionFlow } from "./provision-flow";
@@ -32,6 +33,8 @@ export function OnuRemotePanel({
   canReveal: boolean;
 }) {
   const q = useQuery(subscriptionOltQuery(subscriptionId));
+  // Mode password bersama: rotasi password per layanan dinonaktifkan
+  const sharedPassword = usePppoeMode() === "shared";
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [runId, setRunId] = useState<string | null>(null);
   const [wifi, setWifi] = useState({ ssid: "", password: "" });
@@ -121,9 +124,11 @@ export function OnuRemotePanel({
             <Button size="sm" variant="outline" onClick={() => setDialog("wifi")}>
               <Wifi className="size-4" /> Ganti WiFi
             </Button>
-            <Button size="sm" variant="outline" disabled={Boolean(rotation)} onClick={() => setDialog("rotate")}>
-              <KeyRound className="size-4" /> Rotasi password PPPoE
-            </Button>
+            {!sharedPassword && (
+              <Button size="sm" variant="outline" disabled={Boolean(rotation)} onClick={() => setDialog("rotate")}>
+                <KeyRound className="size-4" /> Rotasi password PPPoE
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => setDialog("remove")}>
               <Trash2 className="size-4" /> Hapus ONU
             </Button>

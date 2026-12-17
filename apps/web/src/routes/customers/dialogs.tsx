@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
+import { usePppoeMode } from "../../lib/pppoe";
 import { CUSTOMER_KEYS, packagesQuery, useApiMutation } from "../../lib/queries";
 import type { Customer, SubscriptionDetail, SubscriptionSaved, SubscriptionStatus } from "../../lib/types";
 import { cn, formatDateTime } from "../../lib/utils";
@@ -238,6 +239,7 @@ type CustomerPermissions = ReturnType<typeof useCustomerPermissions>;
  * buat ulang (admin ke atas), atau timpa manual (owner/super admin saja).
  */
 export function PppoePasswordDialog({ sub, perms, onClose }: { sub: SubscriptionDetail; perms: CustomerPermissions; onClose: () => void }) {
+  const sharedPassword = usePppoeMode() === "shared";
   const [revealed, setRevealed] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState("");
@@ -291,14 +293,24 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
       open
       onClose={onClose}
       title="Password PPPoE"
-      description={`Username: ${sub.pppoeUsername}. Password dibuat sistem, unik per layanan, dan disimpan terenkripsi.`}
+      description={
+        sharedPassword
+          ? `Username: ${sub.pppoeUsername}. Semua pelanggan memakai satu password bersama (Pengaturan > Password PPPoE); disimpan terenkripsi.`
+          : `Username: ${sub.pppoeUsername}. Password dibuat sistem, unik per layanan, dan disimpan terenkripsi.`
+      }
       footer={<Button variant="outline" onClick={onClose}>Tutup</Button>}
     >
       <div className="space-y-4">
         <div className="text-sm">
           {sub.hasPppoePassword ? (
             <p className="text-slate-700">
-              Password dibuat sistem{sub.pppoePasswordRotatedAt ? ` (${formatDateTime(sub.pppoePasswordRotatedAt)})` : ""}.
+              {sharedPassword ? "Password bersama" : "Password dibuat sistem"}
+              {sub.pppoePasswordRotatedAt ? ` (${formatDateTime(sub.pppoePasswordRotatedAt)})` : ""}.
+            </p>
+          ) : sharedPassword ? (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
+              <span className="font-medium">Belum ada password tersimpan untuk layanan ini.</span> Isi password bersama di Pengaturan &gt; Password PPPoE; layanan
+              lama perlu disetel owner/super admin (atur password manual di bawah).
             </p>
           ) : (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
@@ -336,7 +348,12 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
           </div>
         )}
 
-        {perms.canRegeneratePassword && (
+        {sharedPassword && perms.canRegeneratePassword && (
+          <p className="text-xs text-slate-500">
+            Mode password bersama: password layanan tidak dibuat ulang. Ubah password bersama di Pengaturan &gt; Password PPPoE (owner/super admin).
+          </p>
+        )}
+        {!sharedPassword && perms.canRegeneratePassword && (
           <div className="space-y-1">
             <Button
               variant="outline"

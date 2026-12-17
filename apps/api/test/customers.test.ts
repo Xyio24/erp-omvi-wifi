@@ -29,6 +29,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
+import { setPppoeMode } from "./pppoe-mode-helpers";
 import { env, webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
 import { createSecretBox } from "../src/lib/secrets";
@@ -137,6 +138,7 @@ let pkg30: string;
 const today = todayLocal();
 
 beforeAll(async () => {
+  await setPppoeMode("unique"); // perilaku password unik per layanan (mode bersama diuji di pppoe-shared.test.ts)
   [owner, admin, teknisi, kasir, noc, sales, norole] = await Promise.all([
     login(["owner"]),
     login(["admin"]),

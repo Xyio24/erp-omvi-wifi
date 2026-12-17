@@ -10,7 +10,7 @@ Yang **tidak** bisa dilakukan admin secara bawaan:
 
 - Mengubah Pengaturan, kecuali kartu **Cara pembayaran** (owner dan super admin mengubah sisanya).
 - Memvalidasi work order, kecuali owner mencentang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**. Saat ini hanya super admin (dan owner) yang boleh.
-- Membuka password PPPoE (hanya owner, super admin, NOC). Admin hanya bisa **membuat ulang** password.
+- Membuka password PPPoE (hanya owner, super admin, NOC). Pada mode **password bersama** (bawaan) semua pelanggan memakai satu password yang sama dan admin tidak membuat ulang password; password bersama diisi owner/super admin di **Pengaturan > Password PPPoE**.
 - Memberi atau mencabut peran Owner dan Super Admin (hanya owner).
 - Mengubah data akun **Owner** (nama, telepon, catatan, peran, status, password): hanya owner sendiri. Akun **Super Admin** hanya bisa diubah owner atau super admin. Tombol **Ubah** tidak tampil untuk akun-akun itu dan server menolak (403) bila dicoba lewat cara lain.
 
@@ -28,7 +28,7 @@ Biasanya pelanggan baru berasal dari lead (lihat [panduan Sales](sales.md) dan b
 1. **Pelanggan > Tambah pelanggan**.
 2. Isi **Data pelanggan** (nama, nomor HP, alamat, dan seterusnya), lalu **Layanan & port ODP**: pilih paket dan port ODP.
 3. ID pelanggan terbit otomatis dari kode ODP dan nomor port (contoh: ODP `DENG 1.1.1.1.3` port 7 menjadi `111137`). ID ini juga menjadi username PPPoE dan tidak berubah walau pelanggan pindah ODP.
-4. Simpan. Layanan dibuat dengan status **Menunggu pasang** dan password PPPoE dibuat sistem (unik, terenkripsi).
+4. Simpan. Layanan dibuat dengan status **Menunggu pasang** dan password PPPoE diisi otomatis dengan **password bersama** (terenkripsi; tidak dibuat acak per pelanggan). Bila password bersama belum diisi di Pengaturan, layanan tetap bisa dibuat tetapi tidak bisa diaktifkan atau diprovisioning sampai owner/super admin mengisinya.
 
 ### Mengubah data dan layanan
 
@@ -41,7 +41,7 @@ Di profil pelanggan:
 - **Ubah status**: Aktif, Isolir, Ditangguhkan, atau Berhenti sesuai urutan yang sah. Memilih **Isolir** atau kembali **Aktif** juga mengantrekan perintah isolir atau buka isolir ke router.
 - **Jaringan (MikroTik)** pada kartu layanan: tombol **Isolir sekarang** (layanan aktif), **Buka isolir** (layanan isolir), **Putus sesi**, **Sinkron secret**, dan **Nonaktifkan secret**. Semuanya lewat antrean aman dan masih dry-run; hasilnya muncul di riwayat di bawah tombol.
 - **Tunda isolir**: lihat bagian Penagihan di bawah.
-- **Password PPPoE**: tekan **Buat ulang password** untuk membuat password baru. Layanan ditandai "perlu diperbarui di router/ONU"; password baru dilihat oleh owner, super admin, atau NOC. Untuk mengganti password dengan urutan aman (ONU dulu, router kemudian), gunakan **Rotasi password PPPoE** di menu **Provisioning ONU** (lihat [panduan NOC](noc.md)). Pelanggan hasil migrasi masih memakai password lama bersama sampai dirotasi.
+- **Password PPPoE**: semua pelanggan memakai satu password bersama, jadi tombol **Buat ulang password** tidak tersedia (bila dipaksa lewat API, hasilnya ditolak dengan penjelasan) dan tidak ada rotasi password per pelanggan. Hanya bila owner mengembalikan mode ke **password unik** (Pengaturan > Password PPPoE), tombol **Buat ulang password** muncul lagi dan password baru dilihat oleh owner, super admin, atau NOC. Admin tidak bisa melihat password PPPoE.
 
 NIK dan foto KTP boleh dilihat admin. Foto rumah dan lampiran lain ada di kartu **Foto & lampiran**.
 

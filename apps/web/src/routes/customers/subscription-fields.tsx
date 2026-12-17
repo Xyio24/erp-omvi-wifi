@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BadgeCheck, KeyRound } from "lucide-react";
 import { Checkbox, Field, Input, Select, Spinner } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
+import { usePppoeMode } from "../../lib/pppoe";
 import { codePreviewQuery, packagesQuery } from "../../lib/queries";
 import type { LatLng } from "../../lib/types";
 import { cn } from "../../lib/utils";
@@ -61,6 +62,8 @@ export function SubscriptionFields({
   usernameHint: string;
 }) {
   const pkgs = useQuery(packagesQuery);
+  // Mode password bersama: semua layanan memakai password yang sama (Pengaturan > Password PPPoE), tidak diisi per layanan
+  const sharedPassword = usePppoeMode() === "shared";
   const set = <K extends keyof SubscriptionFormState>(k: K, v: SubscriptionFormState[K]) => setForm({ ...form, [k]: v });
   const usernameInvalid = form.pppoeUsername !== "" && !/^[A-Za-z0-9][A-Za-z0-9._@-]{0,63}$/.test(form.pppoeUsername.trim());
   const passwordInvalid = form.pppoePassword !== "" && !(form.pppoePassword.length >= 4 && /^[\x21-\x7E]+$/.test(form.pppoePassword));
@@ -144,6 +147,11 @@ export function SubscriptionFields({
             />
           )}
         </Field>
+        {sharedPassword ? (
+          <p className="flex items-start gap-1.5 self-end rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">
+            <KeyRound className="mt-0.5 size-3.5 shrink-0" /> Password PPPoE memakai password bersama (Pengaturan &gt; Password PPPoE).
+          </p>
+        ) : (
         <Field
           label={
             <span className="inline-flex items-center gap-1">
@@ -164,6 +172,7 @@ export function SubscriptionFields({
             />
           )}
         </Field>
+        )}
       </div>
     </div>
   );

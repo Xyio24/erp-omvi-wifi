@@ -250,6 +250,8 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
 
   function describe(result: PppActionResult | null, extra: { note?: string | null; routerName: string | null; commands: string[]; attempt?: NetworkAttempt }): string {
     const parts = [result?.detail ?? ""];
+    // Mode password bersama: petunjuk perbaikan yang jelas bila password layanan belum ada
+    if (result?.errorCode === "missing_password") parts.push("Isi password bersama di Pengaturan > Password PPPoE lalu aktifkan ulang layanan, atau minta owner/super admin menyetel password layanan.");
     if (extra.note) parts.push(`(${extra.note})`);
     if (extra.routerName) parts.push(`[router: ${extra.routerName}]`);
     if (extra.attempt && extra.attempt.maxAttempts > 1) parts.push(`[percobaan ${extra.attempt.attempt}/${extra.attempt.maxAttempts}]`);

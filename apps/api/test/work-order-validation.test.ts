@@ -4,7 +4,7 @@
  * email *@test.local, nomor 62812000xxxx, koordinat sekitar Monas. Semua data dihapus lagi di akhir.
  * Antrean aksi jaringan memakai transport memori (tidak ada router yang dihubungi); pesan WhatsApp hanya masuk outbox.
  */
-import { addDays, buildOdpCode, buildRkCode, ODP_PORT_COUNT, RK_PORT_COUNT, todayLocal } from "@omvi/core";
+import { addDays, buildOdpCode, buildRkCode, ODP_PORT_COUNT, PPPOE_SHARED_KEY, RK_PORT_COUNT, todayLocal } from "@omvi/core";
 import { and, eq, inArray, like, sql } from "@omvi/db";
 import {
   areas,
@@ -42,9 +42,10 @@ import {
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
-import { webOrigins } from "../src/env";
+import { env, webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
 import { storage } from "../src/lib/attachments";
+import { createSecretBox } from "../src/lib/secrets";
 import { createMemoryNetworkTransport, setNetworkJobTransport, type MemoryNetworkTransport } from "../src/services/network-actions";
 import { stockBalances } from "../src/services/inventory";
 import { registerWorkOrderValidationHooks } from "../src/services/validation-hooks";
@@ -196,10 +197,15 @@ async function buildReference() {
   hadCommissions = Boolean(com);
   originalCommissions = com?.value;
   await setSetting("commissions", { psbFeePerInstall: 50_000, aeFeePerClosing: 20_000, defaultCashback: 0 });
+  // Mode password PPPoE bersama (bawaan): aktivasi PSB butuh password bersama yang sudah diisi
+  await setSetting(PPPOE_SHARED_KEY, { passwordEnc: sharedBox.encrypt(SHARED_PASSWORD), updatedAt: new Date().toISOString() });
   const [wo] = await db.select().from(settings).where(eq(settings.key, "work_orders"));
   hadWoSetting = Boolean(wo);
   originalWoSetting = wo?.value;
 }
+
+const sharedBox = createSecretBox(env.OMVI_ENCRYPTION_KEY);
+const SHARED_PASSWORD = "contoh-bersama-123";
 
 async function setSetting(key: string, value: unknown) {
   await db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
@@ -242,6 +248,7 @@ async function cleanup() {
     await db.delete(ponPorts).where(eq(ponPorts.oltId, oltId));
     await db.delete(olts).where(eq(olts.id, oltId));
   }
+  await db.delete(settings).where(eq(settings.key, PPPOE_SHARED_KEY));
   if (hadCommissions) await setSetting("commissions", originalCommissions);
   else await db.delete(settings).where(eq(settings.key, "commissions"));
   if (hadWoSetting) await setSetting("work_orders", originalWoSetting);
@@ -769,6 +776,36 @@ describe("validasi PSB", () => {
     expect((await db.select().from(payments).where(eq(payments.subscriptionId, psb.subscriptionId))).length).toBe(1);
     expect((await db.select().from(commissions).where(and(eq(commissions.workOrderId, psb.woId), eq(commissions.type, "ae_fee")))).length).toBe(1);
     expect(transport.jobs).toHaveLength(1);
+  });
+
+  it("password PPPoE bersama (#40a): belum diisi menahan aktivasi dan membatalkan semua efek; terisi menjadi password layanan", async () => {
+    const psb = await makePsb({ over: { file: true, materials: [] } });
+    const kabelBefore = await balanceOf(itemKabel);
+    const secretBox = sharedBox;
+    // Password bersama dikosongkan sementara
+    const [saved] = await db.select().from(settings).where(eq(settings.key, PPPOE_SHARED_KEY));
+    await db.delete(settings).where(eq(settings.key, PPPOE_SHARED_KEY));
+    try {
+      const blocked = await validate(superAdmin, psb.woId);
+      expect(blocked.status).toBe(409);
+      expect((await blocked.json() as { error: string }).error).toContain("Pengaturan > Password PPPoE");
+      expect((await subRow(psb.subscriptionId)).status).toBe("pending_install");
+      expect((await db.select().from(payments).where(eq(payments.subscriptionId, psb.subscriptionId))).length).toBe(0);
+      expect(await balanceOf(itemKabel)).toBe(kabelBefore);
+      expect((await woRow(psb.woId)).status).toBe("submitted");
+    } finally {
+      await setSetting(PPPOE_SHARED_KEY, saved!.value);
+    }
+    // Layanan lama dengan password acak (mode unik dulu) diselaraskan ke password bersama saat aktivasi
+    await db.update(subscriptions).set({ pppoePasswordEnc: secretBox.encrypt("AcakLama2345") }).where(eq(subscriptions.id, psb.subscriptionId));
+    const ok = await validate(superAdmin, psb.woId);
+    expect(ok.status, await ok.clone().text()).toBe(200);
+    const sub = await subRow(psb.subscriptionId);
+    expect(sub.status).toBe("active");
+    expect(secretBox.decrypt(sub.pppoePasswordEnc!)).toBe(SHARED_PASSWORD);
+    // Audit tidak memuat nilai password
+    const audits = await db.select().from(auditLogs).where(eq(auditLogs.entityId, psb.subscriptionId));
+    expect(JSON.stringify(audits)).not.toContain(SHARED_PASSWORD);
   });
 });
 

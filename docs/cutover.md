@@ -194,8 +194,11 @@ Untuk setiap langkah:
 Catatan penting:
 
 - Langkah 1 dan 2 sebelumnya sudah diterapkan ke database lokal/pengembangan, bukan ke produksi. Database produksi mulai kosong (hanya seed).
-- Password PPPoE hasil migrasi memakai password lama bersama sampai dirotasi lewat ERP (Provisioning ONU > **Rotasi password PPPoE**: ONU dahulu, lalu router).
-  Rotasi tidak dilakukan di hari cutover; jadwalkan setelah minggu pertama stabil.
+- Password PPPoE hasil migrasi memakai password lama bersama (`LEGACY_PPPOE_PASSWORD`). Keputusan pemilik #40: password itu **tetap dipakai oleh semua
+  pelanggan, termasuk pemasangan baru**; tidak ada rotasi (tombol "Buat ulang password" dan rotasi ONU/router dinonaktifkan di mode bersama).
+  Setelah langkah 2 (customers --apply), owner/super admin mengisi **Pengaturan > Password PPPoE** dengan nilai yang SAMA persis dengan
+  `LEGACY_PPPOE_PASSWORD`; Kesiapan Go-Live memberi peringatan bila ada layanan aktif yang password tersimpannya berbeda. Pasang `only-one=yes`
+  di semua profil PPP MikroTik ([mikrotik.md](mikrotik.md) bagian 3.3).
 - Migrasi tidak mengirim pesan WhatsApp dan tidak menyentuh router/OLT.
 - Bila `--apply` gagal: tidak ada yang tersimpan (satu transaksi). Perbaiki sumber masalah, jalankan dry-run lagi. Bila ragu, pulihkan dari backup bagian 6.
 
@@ -256,7 +259,7 @@ Prasyarat dan penjelasan lengkap: [mikrotik.md](mikrotik.md) bagian 3 sampai 7.
 6. Jalankan provisioning pada ONU percobaan. Setelah selesai: periksa di OLT (CLI, hanya baca) bahwa ONU terdaftar di port yang benar dengan profil VLAN/TCONT
    yang benar, konfigurasi tersimpan (`write`), dan di ERP aksi berstatus sukses dengan verifikasi baca-ulang.
 7. Bila sesuai, matikan **hanya** bila ada masalah (kembali ke dry-run). Selebihnya biarkan live untuk PSB berikutnya, dan awasi PSB nyata pertama bersama teknisi.
-8. Jangan menjalankan rotasi password PPPoE massal di hari cutover.
+8. Jangan mengubah password PPPoE bersama di hari cutover (perangkat pelanggan memakai password lama; perubahan hanya berlaku untuk layanan baru).
 
 ### 9.3 WhatsApp (WAHA)
 
@@ -390,7 +393,7 @@ Sampaikan: jam siaga, cara menghubungi pelaksana teknis, dan aturan "jangan meng
 - [ ] WO: tidak ada yang tertahan di "Menunggu validasi" lebih dari 1 hari; stok material cocok dengan gudang
 - [ ] Tiket: SLA terlewati ditangani; penyebab berulang dicatat
 - [ ] Keluhan dari teknisi, kasir, dan pelanggan dikumpulkan (daftar masalah dan prioritasnya)
-- [ ] Tidak ada rotasi password PPPoE massal, tidak ada perubahan pengaturan perangkat tanpa persetujuan pemilik
+- [ ] Password PPPoE bersama sudah diisi di Pengaturan (sama dengan password lama), tidak ada perubahan password massal, tidak ada perubahan pengaturan perangkat tanpa persetujuan pemilik
 - [ ] H+3: rapat 30 menit (apa yang lancar, apa yang menghambat, keputusan WhatsApp otomatis tahap berikutnya)
 - [ ] H+7: rapat evaluasi dan keputusan: lanjut (nyalakan WhatsApp otomatis bertahap, rencana isolir otomatis), tahan, atau rollback tingkat B
 
@@ -398,6 +401,6 @@ Sampaikan: jam siaga, cara menghubungi pelaksana teknis, dan aturan "jangan meng
 
 1. Setelah H+7 bersih: sheet tetap **hanya-baca** dan diarsipkan (jangan dihapus; simpan minimal satu siklus tagihan sebagai bahan sengketa).
 2. Hentikan `compare` harian; sisakan sebulan sekali bila perlu.
-3. Rencanakan hal yang sengaja ditunda: rotasi password PPPoE per pelanggan (ONU dahulu, lalu router), isolir otomatis, WhatsApp otomatis penuh, fitur opsional.
+3. Rencanakan hal yang sengaja ditunda: isolir otomatis, WhatsApp otomatis penuh, fitur opsional.
 4. Perbarui [ROADMAP.md](../ROADMAP.md): tandai prasyarat go-live yang selesai dan jawaban atas pertanyaan terbuka.
 5. Jadwalkan latihan berkala: uji restore bulanan oleh orang berbeda, dan tinjau akun pegawai (nonaktifkan yang sudah keluar) di **Pegawai & Akses**.

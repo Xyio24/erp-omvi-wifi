@@ -9,6 +9,7 @@ import { areas, attachments, auditLogs, customers, odpPorts, odps, olts, package
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
+import { setPppoeMode } from "./pppoe-mode-helpers";
 import { env, webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
 import { createSecretBox } from "../src/lib/secrets";
@@ -88,6 +89,7 @@ const activate = (key: string) => admin(`/api/subscriptions/${ids[key]!.subscrip
 let savedSettings: { key: string; value: unknown }[] = [];
 
 beforeAll(async () => {
+  await setPppoeMode("unique"); // perilaku password unik per layanan (mode bersama diuji di pppoe-shared.test.ts)
   [owner, superAdmin, admin, kasir, noc, teknisi, sales, norole] = await Promise.all([
     login(["owner"]),
     login(["super_admin"]),

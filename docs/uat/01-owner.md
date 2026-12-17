@@ -56,6 +56,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Kolom Catatan diisi bila gagal atau ada hal ya
 | E1 | Buka **Pelanggan**, cari satu pelanggan hasil migrasi, buka profilnya | Profil 360° tampil dengan tab Ringkasan, Layanan, Tagihan, Perangkat, Jaringan, Tiket, Riwayat, Lokasi | [ ] Lulus [ ] Gagal | |
 | E2 | Tab **Ringkasan**: lihat NIK | NIK tampil (hanya owner, super admin, admin, kasir) | [ ] Lulus [ ] Gagal | |
 | E3 | Tab **Layanan**: klik **Tampilkan password** pada layanan uji | Password tampil; tindakan tercatat di audit log (cek bersama super admin) | [ ] Lulus [ ] Gagal | |
+| E3b | **Pengaturan > Password PPPoE**: pastikan "Sudah diisi" (nilai sama dengan password lama pelanggan); buka **Kesiapan Go-Live** | Item "Password PPPoE bersama" Siap tanpa peringatan layanan berbeda; nilai password tidak tampil di mana pun di halaman ini | [ ] Lulus [ ] Gagal | |
 | E4 | Masuk sebagai kasir/teknisi lalu buka layanan yang sama | Tombol **Tampilkan password** tidak ada | [ ] Lulus [ ] Gagal | |
 | E5 | Pelanggan uji: klik **Isolir sekarang** | Konfirmasi muncul; hasilnya tercatat sebagai **dry-run** di riwayat isolir; router tidak berubah | [ ] Lulus [ ] Gagal | |
 | E6 | Pelanggan uji: klik **Buka isolir** | Dry-run tercatat; status layanan kembali aktif di ERP | [ ] Lulus [ ] Gagal | |

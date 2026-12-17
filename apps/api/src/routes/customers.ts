@@ -27,6 +27,8 @@ import {
   escapeLikePattern,
   firstDueDate,
   generatePppoePassword,
+  PPPOE_SHARED_REGENERATE_MESSAGE,
+  perServicePasswordChangeAllowed,
   getCustomerIdStrategy,
   isAttachmentOwnerType,
   isIsolationDeferred,
@@ -78,6 +80,7 @@ import { latLngSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import { enqueueNetworkAction } from "../services/network-actions";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
+import { getPppoeMode, passwordColumnsForActivation, sharedPasswordForNewSubscription } from "../services/pppoe-shared";
 import { getSetting } from "./settings";
 
 const box = createSecretBox(env.OMVI_ENCRYPTION_KEY);
@@ -414,6 +417,9 @@ export async function insertSubscription(
         )
       : null;
 
+  // Mode password bersama (keputusan #40a): semua layanan memakai password yang sama; tidak pernah dibuat acak diam-diam
+  const shared = await sharedPasswordForNewSubscription(tx, { status: input.status, explicitPassword: input.pppoePassword });
+
   const [row] = await tx
     .insert(subscriptions)
     .values({
@@ -424,10 +430,11 @@ export async function insertSubscription(
       odpPortId: port.odpPortId,
       ponPortId: port.ponPortId,
       pppoeUsername,
-      // Password dibuat sistem bila tidak diisi (unik per layanan). Layanan yang langsung aktif belum
+      // Mode bersama: salinan password bersama (null bila belum diisi; hanya untuk layanan menunggu pasang).
+      // Mode unik: password yang diketik, atau dibuat sistem (unik per layanan). Layanan yang langsung aktif belum
       // punya password ini di router/ONU, jadi ditandai perlu sinkron (pending_install diprovisioning nanti).
-      pppoePasswordEnc: box.encrypt(input.pppoePassword || generatePppoePassword()),
-      pppoePasswordRotatedAt: new Date(),
+      pppoePasswordEnc: shared.mode === "shared" ? shared.enc : box.encrypt(input.pppoePassword || generatePppoePassword()),
+      pppoePasswordRotatedAt: shared.mode === "shared" && !shared.enc ? null : new Date(),
       pppoeSyncPending: input.status !== "pending_install",
       psbDate: activation?.psbDate ?? null,
       activatedAt: activation?.activatedAt ?? null,
@@ -999,6 +1006,10 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
           }),
         );
         Object.assign(changes, { status: plan.status, ...plan.changes });
+        // Aktivasi manual: mode password bersama wajib terisi dan menjadi password layanan (409 bila belum diisi)
+        if (before.status === "pending_install" && plan.status === "active") {
+          Object.assign(changes, await passwordColumnsForActivation(tx, before));
+        }
       }
       // Tunda isolir hanya bermakna untuk layanan aktif: berlaku habis begitu status berubah atau menjadi fasum.
       if (before.isolationDeferredUntil && ((changes.status && changes.status !== "active") || changes.isFasum === true)) {
@@ -1106,6 +1117,8 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
     const { id } = c.req.valid("param");
     const row = await db.transaction(async (tx) => {
       const before = await loadSubscriptionForUpdate(tx, id);
+      // Mode password bersama (#40a): tidak ada password per layanan yang dibuat ulang
+      if (!perServicePasswordChangeAllowed(await getPppoeMode(tx))) throw new HTTPException(409, { message: PPPOE_SHARED_REGENERATE_MESSAGE });
       if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
       const [updated] = await tx
         .update(subscriptions)
@@ -1144,7 +1157,12 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
       if (!row) throw new HTTPException(404, { message: "Layanan tidak ditemukan" });
       if (row.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
       if (!row.pppoePasswordEnc) {
-        throw new HTTPException(404, { message: "Layanan ini belum punya password buatan sistem (password lama belum dirotasi)" });
+        throw new HTTPException(404, {
+          message:
+            (await getPppoeMode(tx)) === "shared"
+              ? "Layanan ini belum punya password PPPoE tersimpan di ERP. Isi password bersama di Pengaturan > Password PPPoE; layanan lama perlu disetel owner/super admin"
+              : "Layanan ini belum punya password buatan sistem (password lama belum dirotasi)",
+        });
       }
       await audit(c, tx, {
         action: "reveal_pppoe_password",

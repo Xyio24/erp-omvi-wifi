@@ -193,6 +193,13 @@ Data awal (sekali saja) & akun owner pertama:
 Password sementara ditampilkan sekali; segera login dan ganti. Seed **jangan** dijalankan di
 setiap deploy (paket/template bawaan yang sudah dihapus akan muncul lagi).
 
+**Password PPPoE bersama (keputusan pemilik #40):** semua pelanggan memakai satu password PPPoE yang sama. Setelah login pertama,
+owner/super admin membuka **Pengaturan > Password PPPoE** dan mengisinya dengan password yang SAMA dengan password lama pelanggan
+hasil migrasi (nilainya tidak disimpan di repo atau di berkas konfigurasi apa pun; hanya di password manager pemilik dan di
+database terenkripsi). Selama belum diisi, layanan baru bisa dibuat tetapi tidak bisa diaktifkan atau diprovisioning, dan **Kesiapan
+Go-Live** menampilkan item "Password PPPoE bersama" sebagai belum siap. Mengganti password bersama sesudahnya hanya berlaku untuk
+layanan baru (perangkat lama tidak berubah). Pasang juga `only-one=yes` di profil PPP ([mikrotik.md](mikrotik.md) bagian 3.3).
+
 Perintah harian:
 
 ```bash

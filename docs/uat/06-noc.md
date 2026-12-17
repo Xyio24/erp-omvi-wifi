@@ -41,7 +41,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | C4 | Kirim (dry-run) | Riwayat aksi OLT mencatat **dry-run**; OLT tidak diubah; ONU tidak muncul di OLT | [ ] Lulus [ ] Gagal | |
 | C5 | Coba memakai SN yang tidak sama dengan SN di WO | Ditolak (SN yang diharapkan diverifikasi sebelum menulis) | [ ] Lulus [ ] Gagal | |
 | C6 | Tombol **Aktifkan live** | NOC tidak boleh menyalakan live (hanya owner/super admin); jangan dinyalakan | [ ] Lulus [ ] Gagal | |
-| C7 | **Rotasi password PPPoE**: pilih layanan uji yang belum dirotasi | Pratinjau: ONU dahulu, lalu router; status akhir bisa "dry-run"; password lama dan baru disamarkan sampai dibuka | [ ] Lulus [ ] Gagal | |
+| C7 | **Rotasi password PPPoE** (hanya mode password unik; pada mode bersama tab ini tidak ada, lewati): pilih layanan uji yang belum dirotasi | Pratinjau: ONU dahulu, lalu router; status akhir bisa "dry-run"; password lama dan baru disamarkan sampai dibuka | [ ] Lulus [ ] Gagal | |
 | C8 | Buka pratinjau dengan **Password** tampil | NOC boleh membuka password (tercatat di audit) | [ ] Lulus [ ] Gagal | |
 
 ## D. Aksi ONU dari profil pelanggan (dry-run)

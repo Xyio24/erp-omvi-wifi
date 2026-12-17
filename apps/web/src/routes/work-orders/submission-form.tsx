@@ -281,7 +281,7 @@ function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; 
       {value.map((m, i) => (
         <div key={i} className="flex items-center gap-2">
           <Select aria-label="Barang" value={m.itemId} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
-            <option value="">— pilih barang —</option>
+            <option value="">Pilih barang</option>
             {items.map((it) => (
               <option key={it.id} value={it.id}>
                 {it.name} ({it.unit})
@@ -394,7 +394,7 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
                       case "select":
                         return (
                           <Select id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
-                            <option value="">— pilih —</option>
+                            <option value="">Pilih</option>
                             {selectOptions(s.options!, options.data).map((o) => (
                               <option key={o.value} value={o.value}>
                                 {o.label}

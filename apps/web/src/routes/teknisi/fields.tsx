@@ -308,7 +308,7 @@ export function MaterialsEditor({ value, onChange, options }: { value: MaterialD
         <div key={i} className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
           <div className="flex gap-2">
             <Select aria-label="Barang" className={BIG_INPUT} value={m.itemId} onChange={(e) => setRow(i, { itemId: e.target.value })}>
-              <option value="">— pilih barang —</option>
+              <option value="">Pilih barang</option>
               {items.map((it) => (
                 <option key={it.id} value={it.id}>
                   {it.name} ({it.unit})

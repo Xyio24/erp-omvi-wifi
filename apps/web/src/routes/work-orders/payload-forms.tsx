@@ -246,7 +246,7 @@ function AreaSelect({ value, onChange, onlyWithPon }: { value: string; onChange:
     <Field label="Area">
       {(id) => (
         <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">— pilih area —</option>
+          <option value="">Pilih area</option>
           {(areas.data ?? [])
             .filter((a) => !onlyWithPon || a.ponPortId)
             .map((a) => (
@@ -270,7 +270,7 @@ function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDra
       <Field label="RK" hint={draft.areaId && tree.isSuccess && tree.data.rks.length === 0 ? "Area ini belum punya RK" : undefined}>
         {(id) => (
           <Select id={id} value={draft.rkId} disabled={!draft.areaId} onChange={(e) => set({ rkId: e.target.value, rkPort: "" })}>
-            <option value="">{tree.isFetching ? "Memuat…" : "— pilih RK —"}</option>
+            <option value="">{tree.isFetching ? "Memuat…" : "Pilih RK"}</option>
             {(tree.data?.rks ?? []).map((r) => (
               <option key={r.id} value={r.id}>
                 {r.code}
@@ -282,7 +282,7 @@ function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDra
       <Field label="Port RK (yang masih kosong)">
         {(id) => (
           <Select id={id} value={draft.rkPort} disabled={!rk} onChange={(e) => set({ rkPort: e.target.value })}>
-            <option value="">— pilih port —</option>
+            <option value="">Pilih port</option>
             {(rk?.ports ?? []).map((p) => (
               <option key={p.id} value={p.portNo} disabled={Boolean(p.odp)}>
                 Port {p.portNo} {p.odp ? `· dipakai ${p.odp.code}` : "· kosong"}
@@ -294,7 +294,7 @@ function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDra
       <Field label="ODP induk (untuk ODP terusan)" hint="Kosongkan bila ODP ini langsung dari RK">
         {(id) => (
           <Select id={id} value={draft.parentOdpId} disabled={!draft.areaId} onChange={(e) => set({ parentOdpId: e.target.value })}>
-            <option value="">— bukan ODP terusan —</option>
+            <option value="">Bukan ODP terusan</option>
             {allOdps.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.code}

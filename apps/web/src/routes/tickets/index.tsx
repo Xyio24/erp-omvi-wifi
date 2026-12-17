@@ -163,7 +163,7 @@ function TicketBoardView({ search }: { search: TicketSearch }) {
               )}
               {col.total > col.items.length && (
                 <button className="rounded-md px-2 py-1.5 text-xs font-medium text-brand-700 hover:bg-white" onClick={() => setSearch({ view: "table", status: col.status })}>
-                  +{col.total - col.items.length} lainnya — buka tampilan tabel
+                  +{col.total - col.items.length} lainnya, buka tampilan tabel
                 </button>
               )}
             </div>

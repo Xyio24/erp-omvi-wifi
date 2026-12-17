@@ -262,7 +262,7 @@ function InboundBubble({ m, canCreateTicket, onTicket }: { m: InboundItem; canCr
         {m.hasMedia && (
           <p className="mt-1 flex items-center gap-1 text-xs text-slate-500">
             <Paperclip className="size-3" /> Lampiran{m.media?.mimetype ? ` (${m.media.mimetype})` : ""}
-            {m.media?.filename ? ` · ${m.media.filename}` : ""} — berkas tidak disimpan di ERP, buka di WhatsApp.
+            {m.media?.filename ? ` · ${m.media.filename}` : ""}. Berkas tidak disimpan di ERP, buka di WhatsApp.
           </p>
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">

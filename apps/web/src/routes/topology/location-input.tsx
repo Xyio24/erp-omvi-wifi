@@ -76,7 +76,7 @@ export function LocationInput({
     <Field
       label={label}
       className={className}
-      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia — cek urutan lat/lng" : undefined}
+      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia. Cek urutan lat/lng." : undefined}
       hint={
         parsed && !outside ? (
           <span className="inline-flex flex-wrap items-center gap-1">
@@ -133,7 +133,7 @@ export function LocationInput({
           >
             <MapPickerDialog
               initial={initialPoint}
-              title={`${label} — pilih di peta`}
+              title={`${label}: pilih di peta`}
               onClose={() => setPicking(false)}
               onPick={(p) => {
                 update(formatCoordinate(p));

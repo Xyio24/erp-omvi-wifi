@@ -161,7 +161,7 @@ export function MapPickerDialog({
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         placeMarker(p);
         mapRef.current?.flyTo({ center: [p.lng, p.lat], zoom: 18 });
-        if (pos.coords.accuracy > 30) toast.warning(`Akurasi GPS ±${Math.round(pos.coords.accuracy)} m — geser penanda bila perlu`);
+        if (pos.coords.accuracy > 30) toast.warning(`Akurasi GPS ±${Math.round(pos.coords.accuracy)} m, geser penanda bila perlu`);
       },
       (err) => {
         setLocating(false);

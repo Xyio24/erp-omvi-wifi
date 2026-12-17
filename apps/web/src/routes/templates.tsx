@@ -146,7 +146,7 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
         {unknown.length > 0 && (
           <p className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-            Variabel tidak dikenal: {unknown.map((u) => `{{${u}}}`).join(", ")} — periksa ejaan. Template tidak bisa disimpan sebelum diperbaiki.
+            Variabel tidak dikenal: {unknown.map((u) => `{{${u}}}`).join(", ")}. Periksa ejaan. Template tidak bisa disimpan sebelum diperbaiki.
           </p>
         )}
 
@@ -159,7 +159,7 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
                 type="button"
                 disabled={!canEdit}
                 onClick={() => insertVariable(v.key)}
-                title={`${v.label} — contoh: ${v.example}`}
+                title={`${v.label}, contoh: ${v.example}`}
                 className={cn(
                   "rounded-md border px-2 py-1 font-mono text-xs transition-colors disabled:opacity-50",
                   suggested.has(v.key)
@@ -297,7 +297,7 @@ export function TemplatesPage() {
     <Page>
       <PageHeader
         title="Template Pesan"
-        description="Teks WhatsApp yang dipakai sistem. Ubah di sini — perubahan langsung berlaku untuk pesan berikutnya."
+        description="Teks WhatsApp yang dipakai sistem. Ubah di sini; perubahan langsung berlaku untuk pesan berikutnya."
         actions={
           canEdit && (
             <Button variant="outline" onClick={() => setCreating(true)}>

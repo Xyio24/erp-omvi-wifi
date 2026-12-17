@@ -177,7 +177,7 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
       return (
         <div key={s.path} className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
           <div className="text-sm font-semibold text-slate-800">{s.label}</div>
-          <div className="mt-0.5 font-mono text-base text-slate-900">{typeof v === "string" && v ? v : "—"}</div>
+          <div className="mt-0.5 font-mono text-base text-slate-900">{typeof v === "string" && v ? v : "–"}</div>
           <p className="mt-1 text-xs text-emerald-800">Diisi otomatis dari provisioning OLT; tidak bisa diubah di sini.</p>
         </div>
       );
@@ -200,7 +200,7 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
               return (
                 <>
                   <Select id={id} className={BIG_INPUT} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
-                    <option value="">— pilih —</option>
+                    <option value="">Pilih</option>
                     {opts.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}

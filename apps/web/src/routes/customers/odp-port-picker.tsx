@@ -90,7 +90,7 @@ export function OdpPortPicker({
         <Field label="Area">
           {(id) => (
             <Select id={id} value={value.areaId} onChange={(e) => onChange({ areaId: e.target.value, odpId: "", odpPortId: "" })}>
-              <option value="">— pilih area —</option>
+              <option value="">Pilih area</option>
               {(areas.data ?? []).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} ({a.portCode ?? a.shortCode})
@@ -107,7 +107,7 @@ export function OdpPortPicker({
               disabled={!value.areaId || tree.isPending}
               onChange={(e) => onChange({ ...value, odpId: e.target.value, odpPortId: "" })}
             >
-              <option value="">{tree.isFetching ? "Memuat…" : "— pilih ODP —"}</option>
+              <option value="">{tree.isFetching ? "Memuat…" : "Pilih ODP"}</option>
               {odps.map((o) => {
                 const free = freeCount(o);
                 return (

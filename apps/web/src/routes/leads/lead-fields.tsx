@@ -83,8 +83,8 @@ export function leadPayload(form: LeadFormState, scope: LeadScope, original?: Le
 export function coverageToast(r: LeadSaved): string {
   if (!r.coverage) return "Lead disimpan (tanpa titik rumah, coverage belum dicek)";
   return r.coverage.covered
-    ? `Lead disimpan — ter-cover ${r.coverage.candidates.length} ODP dalam ${r.coverage.maxDistanceM} m`
-    : `Lead disimpan — belum ter-cover dalam ${r.coverage.maxDistanceM} m`;
+    ? `Lead disimpan, ter-cover ${r.coverage.candidates.length} ODP dalam ${r.coverage.maxDistanceM} m`
+    : `Lead disimpan, belum ter-cover dalam ${r.coverage.maxDistanceM} m`;
 }
 
 /** Simpan hanya bila nama terisi dan koordinat (bila diisi) terbaca. */
@@ -195,7 +195,7 @@ export function LeadDetailFields({
       <Field label="Paket">
         {(id) => (
           <Select id={id} value={form.packageId} disabled={disabled} onChange={set("packageId")}>
-            <option value="">— belum memilih —</option>
+            <option value="">Belum memilih</option>
             {packageOptions.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} · Rp {formatNumber(p.price)}
@@ -229,7 +229,7 @@ export function LeadDetailFields({
           <Field label="Sales / closing" hint="Sales yang tercatat bisa melihat & mengubah lead ini selama masih Baru">
             {(id) => (
               <Select id={id} value={form.closingByStaffId} disabled={disabled} onChange={set("closingByStaffId")}>
-                <option value="">— tanpa sales —</option>
+                <option value="">Tanpa sales</option>
                 {staffOptions.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name}

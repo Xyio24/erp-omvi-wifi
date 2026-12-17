@@ -83,7 +83,9 @@ export function CableFormDialog({ target, onClose, onSaved }: { target: CableFor
         <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-2">
           <p>
             <span className="text-slate-500">Dari:</span> <span className="font-medium">{from}</span>
-            <span className="mx-2 text-slate-300">→</span>
+            <span className="mx-2 text-ink-muted" aria-hidden>
+              →
+            </span>
             <span className="text-slate-500">Ke:</span> <span className="font-medium">{to}</span>
           </p>
           <p className="mt-0.5 text-xs text-slate-500">

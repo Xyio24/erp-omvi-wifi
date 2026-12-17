@@ -10,6 +10,7 @@ import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, E
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
+import { usePppoeMode } from "../../lib/pppoe";
 import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge, type useCustomerPermissions } from "./shared";
 
 export type SubscriptionAction = "package" | "status" | "move" | "pppoe" | "defer";
@@ -56,6 +57,7 @@ export function ServicesTab({
   onAdd: () => void;
 }) {
   const { canWrite, canNetwork, canAdopt } = perms;
+  const sharedPassword = usePppoeMode() === "shared";
   if (data.subscriptions.length === 0) {
     return (
       <EmptyState icon={<PackageIcon className="size-8" />} title="Belum ada layanan">
@@ -123,11 +125,17 @@ export function ServicesTab({
                 </InfoRow>
                 <InfoRow label="Password PPPoE">
                   <span className="inline-flex flex-wrap items-center gap-1.5">
-                    {s.hasPppoePassword ? <Badge tone="green">Dibuat sistem (terenkripsi)</Badge> : <Badge tone="amber">Password lama (belum dirotasi)</Badge>}
+                    {s.hasPppoePassword ? (
+                      <Badge tone="green">{sharedPassword ? "Password bersama (terenkripsi)" : "Dibuat sistem (terenkripsi)"}</Badge>
+                    ) : sharedPassword ? (
+                      <Badge tone="amber">Belum ada password tersimpan</Badge>
+                    ) : (
+                      <Badge tone="amber">Password lama (belum dirotasi)</Badge>
+                    )}
                     {s.pppoeSyncPending && <Badge tone="amber">Belum dipasang di router/ONU</Badge>}
                   </span>
                   {s.hasPppoePassword && s.pppoePasswordRotatedAt && (
-                    <span className="block text-xs text-slate-500">Dibuat {formatDateTime(s.pppoePasswordRotatedAt)}</span>
+                    <span className="block text-xs text-slate-500">{sharedPassword ? "Disimpan" : "Dibuat"} {formatDateTime(s.pppoePasswordRotatedAt)}</span>
                   )}
                 </InfoRow>
                 <InfoRow label="Tanggal PSB">{formatDate(s.psbDate)}</InfoRow>

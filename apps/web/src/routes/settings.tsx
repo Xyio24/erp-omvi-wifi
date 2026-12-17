@@ -11,6 +11,7 @@ import { Page } from "../components/layout/app-shell";
 import { GenieacsSettingsCard } from "../components/settings/genieacs-card";
 import { PaymentGatewayCard } from "../components/settings/payment-gateway-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
+import { PppoeSettingsCard } from "../components/settings/pppoe-card";
 import { PortalSettingsCard } from "../components/settings/portal-settings-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
@@ -450,6 +451,7 @@ export function SettingsPage() {
           <HotspotSettingsCard key={JSON.stringify(settings.data.hotspot ?? null)} value={settings.data.hotspot} canEdit={canEdit} routers={routers.data ?? []} />
           <AlarmSettingsCard key={JSON.stringify(settings.data.alarms ?? null)} value={settings.data.alarms} canEdit={canEdit} />
           <InboxSettingsCard key={JSON.stringify(settings.data.inbox ?? null)} value={settings.data.inbox} canEdit={canEdit} />
+          <PppoeSettingsCard key={JSON.stringify(settings.data.pppoe ?? null)} value={settings.data.pppoe} canEdit={canEdit} />
           <PortalSettingsCard key={JSON.stringify(settings.data.portal ?? null)} value={settings.data.portal} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />

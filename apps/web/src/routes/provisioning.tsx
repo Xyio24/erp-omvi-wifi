@@ -17,6 +17,7 @@ import { Page } from "../components/layout/app-shell";
 import { Badge, Button, Card, CardContent, Dialog, EmptyState, ErrorBlock, Input, LoadingBlock, PageHeader, Tabs, type TabItem } from "../components/ui";
 import { api } from "../lib/api";
 import { OLT_KEYS, oltOpsQuery, oltRunsQuery, provisionQueueQuery, rotationsQuery, type OltOps, type OltRun, type ProvisionQueueItem, type RotationRow } from "../lib/olt";
+import { usePppoeMode } from "../lib/pppoe";
 import { meQuery, useApiMutation } from "../lib/queries";
 import { formatDate, formatDateTime } from "../lib/utils";
 
@@ -278,14 +279,18 @@ function OltTab({ isSuper }: { isSuper: boolean }) {
 export function ProvisioningPage() {
   const [tab, setTab] = useState<TabKey>("antrean");
   const { canReveal, isSuper } = useRoles();
+  // Mode password bersama (#40a): rotasi password PPPoE per layanan dinonaktifkan
+  const sharedPassword = usePppoeMode() === "shared";
+  const tabs = sharedPassword ? TABS.filter((t) => t.key !== "rotasi") : TABS;
+  const activeTab: TabKey = sharedPassword && tab === "rotasi" ? "antrean" : tab;
   return (
     <Page>
-      <PageHeader title="Provisioning ONU" description="Registrasi ONU, rotasi password PPPoE, dan riwayat aksi OLT. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live." actions={<HelpLink target="provisioning" />} />
-      <Tabs items={TABS} value={tab} onChange={setTab} className="mb-5" />
-      {tab === "antrean" && <QueueTab canReveal={canReveal} />}
-      {tab === "rotasi" && <RotationTab canReveal={canReveal} />}
-      {tab === "riwayat" && <HistoryTab />}
-      {tab === "olt" && <OltTab isSuper={isSuper} />}
+      <PageHeader title="Provisioning ONU" description={`Registrasi ONU${sharedPassword ? "" : ", rotasi password PPPoE"}, dan riwayat aksi OLT. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live.`} actions={<HelpLink target="provisioning" />} />
+      <Tabs items={tabs} value={activeTab} onChange={setTab} className="mb-5" />
+      {activeTab === "antrean" && <QueueTab canReveal={canReveal} />}
+      {activeTab === "rotasi" && <RotationTab canReveal={canReveal} />}
+      {activeTab === "riwayat" && <HistoryTab />}
+      {activeTab === "olt" && <OltTab isSuper={isSuper} />}
     </Page>
   );
 }

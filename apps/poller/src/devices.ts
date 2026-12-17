@@ -77,6 +77,12 @@ export function parseHostPort(input: string, defaultPort: number): { host: strin
   return port >= 1 && port <= 65_535 ? { host, port } : null;
 }
 
+/** Opsi TLS koneksi API router: dimatikan, CA standar (true), atau pin sidik jari SHA-256 sertifikat self-signed. */
+export function routerTls(router: { apiTls: boolean; tlsFingerprint: string | null }): RouterOsConnectOptions["tls"] {
+  if (!router.apiTls) return false;
+  return router.tlsFingerprint ? { fingerprint256: router.tlsFingerprint } : true;
+}
+
 export interface LoadDevicesOptions {
   /** Hanya perangkat dengan id/nama ini (mode poll sekali). */
   oltFilter?: string;
@@ -171,9 +177,9 @@ export async function loadDevices(
       connection: {
         host: address.host,
         port: r.apiPort,
-        // TLS (api-ssl) diverifikasi dengan CA standar. Sertifikat self-signed butuh pin sidik jari,
-        // yang belum ada kolomnya di network_devices: router seperti itu akan gagal TLS (aman).
-        tls: r.apiTls,
+        // TLS (api-ssl): bila sidik jari sertifikat tersimpan (network_devices.tls_fingerprint) sertifikat
+        // self-signed di-pin dengannya, sama seperti API dan worker; tanpa sidik jari diverifikasi dengan CA standar.
+        tls: routerTls(r),
         username: r.username,
         password,
       },

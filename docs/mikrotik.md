@@ -76,8 +76,9 @@ Aturannya ditegakkan **di kode**, bukan sekadar kebiasaan:
 6. **Dry-run global = kill switch.** Pengaturan *MikroTik* → `dryRun` (bawaan **aktif**). Perintah tulis
    hanya dikirim bila `dryRun` **mati dan** router itu sendiri diizinkan live (kolom `live_mode`, bawaan
    mati). Dry-run selalu menang. Mematikan dry-run hanya boleh owner/super admin dan diaudit.
-7. **Batas laju tulis per router** (bawaan 60 perintah/menit): bila terlampaui, job menunggu sebentar
-   atau dicoba ulang nanti, supaya job beruntun tidak membanjiri router.
+7. **Batas laju tulis per router** (bawaan 60 perintah/menit; owner/super admin mengubahnya di Pengaturan > MikroTik,
+   `mikrotik.writeRateLimitPerMinute`, 10 sampai 600, berlaku di job berikutnya tanpa restart worker): bila terlampaui,
+   job menunggu sebentar atau dicoba ulang nanti, supaya job beruntun tidak membanjiri router. Voucher hotspot punya batas sendiri.
 8. **Ganti password hanya bila diminta.** Ganti paket tidak menimpa password secret yang sudah ada
    (modem pelanggan lama masih memakai password lama). Password ERP baru ditulis ke router hanya saat
    password PPPoE diganti lewat ERP (atau centang "tulis juga password" pada aksi *Sinkron secret*).
@@ -114,6 +115,8 @@ Baca **sidik jari SHA-256** sertifikat (64 digit heksadesimal, boleh dengan ":")
 Salin nilai `fingerprint` ke kolom *Sidik jari sertifikat* di ERP. ERP mengunci koneksi ke sidik jari
 itu (pinning): sertifikat lain, termasuk milik penyadap, ditolak (`tls_failed`). Bila sertifikat
 diganti/diperbarui, sidik jari ikut berubah dan harus diperbarui di ERP. Mode live **mewajibkan TLS**.
+Sidik jari yang sama juga dipakai poller NOC saat membaca router (sesi PPPoE dan traffic), jadi router dengan sertifikat self-signed tetap bisa dipantau
+tanpa mematikan verifikasi TLS; tanpa sidik jari poller memakai CA standar dan menolak sertifikat self-signed.
 
 ### 3.2 User dan group API khusus dengan hak minimal
 

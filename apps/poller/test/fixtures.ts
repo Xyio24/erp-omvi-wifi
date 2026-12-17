@@ -41,7 +41,7 @@ export async function makeOlt(db: Db, opts: { host: string; community: string; p
   return { olt: olt!, port };
 }
 
-export async function makeRouter(db: Db, opts: { port: number; username: string; password: string; tls?: boolean }) {
+export async function makeRouter(db: Db, opts: { port: number; username: string; password: string; tls?: boolean; tlsFingerprint?: string | null }) {
   const [router] = await db
     .insert(networkDevices)
     .values({
@@ -49,6 +49,7 @@ export async function makeRouter(db: Db, opts: { port: number; username: string;
       host: "127.0.0.1",
       apiPort: opts.port,
       apiTls: opts.tls ?? false,
+      tlsFingerprint: opts.tlsFingerprint ?? null,
       username: opts.username,
       passwordEnc: testBox.encrypt(opts.password),
     })

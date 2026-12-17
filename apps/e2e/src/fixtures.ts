@@ -5,6 +5,7 @@
  *
  * Hasilnya ditulis ke .run/fixtures.json (ID, kode, nama) supaya spec bisa menemukan datanya tanpa menebak.
  */
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { RUN_DIR, type RunState } from "./env";
@@ -110,6 +111,10 @@ export async function buildFixtures(state: RunState): Promise<Fixtures> {
     method: "PUT",
     body: { bankAccounts: [{ bank: "Bank Contoh", number: "0000 0000 0000", holder: "Contoh Uji" }], ewallets: [], note: "" },
   });
+
+  // --- Password PPPoE bersama (keputusan #40a, mode bawaan "shared"): tanpa ini layanan aktif ditolak 409.
+  // Nilai acak per run, tidak pernah ditulis ke berkas.
+  await owner("/api/pppoe-shared/password", { method: "PUT", body: { password: `e2e${randomBytes(9).toString("hex")}` } });
 
   // --- Pelanggan fixture ---
   const customers: Record<string, CustomerFixture> = {};

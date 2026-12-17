@@ -156,7 +156,7 @@ Daftar istilah yang muncul di OMVI ERP, diurutkan menurut huruf.
 
 Perintah ke perangkat (router MikroTik, OLT ZTE) punya dua mode:
 
-- **Dry-run (uji)**: sistem menyusun dan mencatat perintah, tetapi perangkat tidak diubah. Ini keadaan bawaan.
-- **Live**: perintah benar-benar dijalankan, lalu sistem membaca ulang perangkat untuk memastikan hasilnya sesuai.
+- **Dry-run (uji)**: sistem menyusun dan mencatat perintah, tetapi perangkat tidak diubah. Ini keadaan bawaan. Di aplikasi hasilnya berlabel **Simulasi**.
+- **Live**: perintah benar-benar dijalankan, lalu sistem membaca ulang perangkat untuk memastikan hasilnya sesuai. Selama ada perangkat live, penanda **LIVE** tampil di bilah atas (owner, super admin, admin, NOC).
 
-Mode live butuh persetujuan owner dan beberapa saklar sekaligus. Untuk router: **Pengaturan > MikroTik** dimatikan dry-run-nya **dan** router yang bersangkutan diizinkan live. Untuk OLT: dry-run di **Pengaturan > OLT ZTE** dan **Pengaturan > Provisioning ONU** dimatikan, **dan** OLT yang bersangkutan dinyalakan live. Bila salah satu saklar masih dry-run, hasilnya dry-run, dan menyalakan kembali dry-run kapan saja menghentikan semua perubahan ke perangkat. Saat ini semuanya dry-run.
+Mode live butuh persetujuan owner dan dua saklar sekaligus. Saklar global ada di **Pengaturan > Jaringan & pengaman > Saklar perangkat live** (satu untuk router MikroTik, satu untuk OLT ZTE, satu untuk tugas tulis GenieACS), dan setiap router atau OLT punya mode live sendiri (router di menu **Router MikroTik**, OLT di **Topologi FTTH**). Bila salah satu saklar masih simulasi, hasilnya simulasi, dan menutup kembali saklar global kapan saja menghentikan semua perubahan ke perangkat. Saat ini semuanya dry-run.

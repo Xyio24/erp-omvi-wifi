@@ -169,6 +169,9 @@ function Drawer({ id, open, onClose, roles }: { id: string; open: boolean; onClo
       as="dialog"
       id={id}
       variant="frame"
+      // Laci berisi daftar teks yang panjang: refraksi mesin membuat judul halaman di belakang ikut terbaca samar
+      // di sela baris menu (QA 390px, Penuh). Batas blur CSS memberi kaca yang sama tanpa bayangan teks itu.
+      max="css"
       ref={ref as never}
       aria-label="Menu"
       onClose={(e) => {

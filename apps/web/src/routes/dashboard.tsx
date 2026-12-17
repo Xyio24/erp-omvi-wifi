@@ -255,7 +255,8 @@ function Technicians({ d }: { d: Dashboard }) {
       {items.length === 0 ? (
         <p className="text-sm text-slate-500">Belum ada work order tervalidasi pada rentang ini.</p>
       ) : (
-        <div className="overflow-x-auto">
+        // tabIndex=0: tabel yang lebih lebar dari layar HP bisa digeser dengan panah papan ketik (WCAG 2.1.1)
+        <div role="region" aria-label="Tabel kinerja teknisi" tabIndex={0} className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-xs uppercase tracking-wide text-slate-500">
               <tr>

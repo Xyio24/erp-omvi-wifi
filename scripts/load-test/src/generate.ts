@@ -324,6 +324,8 @@ cross join generate_series(0, ${plan.messagesPerConversation - 1}) m;`,
     },
     {
       name: "sampel time-series (status, redaman, traffic)",
+      // Diurutkan menurut waktu (seperti poller yang menulis tiap siklus): urutan fisik heap sama dengan produksi,
+      // sehingga pemindaian indeks waktu berjalan berurutan, bukan acak
       sql: `
 create temp table lt_mon as
 select s.id, substr(s.pppoe_username, 3)::int as i, s.status::text as status
@@ -340,17 +342,17 @@ select k.time, m.id,
     when pg_temp.h('st' || m.i, extract(epoch from k.time)::bigint) % 500 = 0 then 'dying_gasp'
     else 'working'
   end
-from lt_mon m cross join lt_ticks k;
+from lt_ticks k cross join lt_mon m order by k.time;
 insert into onu_optical (time, subscription_id, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v)
 select k.time, m.id, -(18 + (pg_temp.h('rx' || m.i, extract(epoch from k.time)::bigint) % 800) / 100.0)::real,
   (2 + (pg_temp.h('tx', m.i) % 200) / 100.0)::real, -(20 + (pg_temp.h('ox', m.i) % 500) / 100.0)::real,
   (38 + (pg_temp.h('tc', m.i) % 100) / 10.0)::real, 3.3::real
-from lt_mon m cross join lt_ticks k where m.status = 'active' and (not k.dense or extract(minute from k.time)::int % 5 = 0);
+from lt_ticks k cross join lt_mon m where m.status = 'active' and (not k.dense or extract(minute from k.time)::int % 5 = 0) order by k.time;
 insert into traffic_samples (time, subscription_id, rx_bps, tx_bps, online, ip_address)
 select k.time, m.id, (1000000 + pg_temp.h('rb' || m.i, extract(epoch from k.time)::bigint) % 80000000),
   (500000 + pg_temp.h('tb' || m.i, extract(epoch from k.time)::bigint) % 20000000), m.status = 'active',
   '192.0.2.' || (1 + m.i % 254)
-from lt_mon m cross join lt_ticks k where not k.dense or extract(minute from k.time)::int % 5 = 0;
+from lt_ticks k cross join lt_mon m where not k.dense or extract(minute from k.time)::int % 5 = 0 order by k.time;
 drop table lt_mon;
 drop table lt_ticks;`,
     },
@@ -422,6 +424,58 @@ export async function generate(pool: Pool, databaseUrl: string, plan: LoadPlan, 
     await client.query("analyze");
     const rows = await countRows(client);
     return { database, seconds: (Date.now() - started) / 1000, rows };
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Tambahkan sampel "segar" (15 menit terakhir sampai sekarang, kerapatan poller sebenarnya) untuk semua ONU.
+ * Generator mengacu pada jangkar waktu saat dimulai; pembangkitan berjam-jam membuat ringkasan NOC (yang hanya
+ * melihat sampel beberapa menit terakhir) kosong. Dipanggil sebelum mengukur supaya NOC dan mesin alarm
+ * bekerja pada data realistis. Hanya menambah baris baru (tidak mengubah yang ada); database dinilai pengaman yang sama.
+ */
+export async function refreshFreshSamples(pool: Pool, databaseUrl: string, plan: LoadPlan, options: GenerateOptions = {}): Promise<number> {
+  const database = assertLoadDatabase(databaseUrl, options.guard);
+  const client = await pool.connect();
+  try {
+    const cur = await client.query<{ db: string }>("select current_database() as db");
+    if (cur.rows[0]!.db !== database) throw new Error(`Generator data uji beban menolak berjalan: tersambung ke "${cur.rows[0]!.db}", bukan "${database}"`);
+    const now = new Date();
+    now.setUTCSeconds(0, 0);
+    await client.query("select set_config('omvi.load_seed', $1, false), set_config('omvi.load_anchor', $2, false)", [plan.seed, now.toISOString()]);
+    await client.query(HELPERS);
+    await client.query("begin");
+    try {
+      await client.query(`
+create temp table lt_mon on commit drop as
+select s.id, substr(s.pppoe_username, 3)::int as i, s.status::text as status
+from subscriptions s where s.onu_device_id is not null and s.pppoe_username ~ '^lt[0-9]{6}$';
+create temp table lt_ticks on commit drop as
+select t as time from generate_series(pg_temp.anchor() - interval '15 minutes', pg_temp.anchor(), interval '1 minute') t;
+insert into onu_state_samples (time, subscription_id, state)
+select k.time, m.id,
+  case when m.status <> 'active' then 'offline'
+       when pg_temp.h('flaky', m.i) % 100 = 0 then 'los'
+       else 'working' end
+from lt_mon m cross join lt_ticks k on conflict do nothing;
+insert into onu_optical (time, subscription_id, onu_rx_dbm, onu_tx_dbm, olt_rx_dbm, temperature_c, voltage_v)
+select k.time, m.id, -(18 + (pg_temp.h('rx' || m.i, extract(epoch from k.time)::bigint) % 800) / 100.0)::real,
+  (2 + (pg_temp.h('tx', m.i) % 200) / 100.0)::real, -(20 + (pg_temp.h('ox', m.i) % 500) / 100.0)::real,
+  (38 + (pg_temp.h('tc', m.i) % 100) / 10.0)::real, 3.3::real
+from lt_mon m cross join lt_ticks k where m.status = 'active' and extract(minute from k.time)::int % 5 = 0 on conflict do nothing;
+insert into traffic_samples (time, subscription_id, rx_bps, tx_bps, online, ip_address)
+select k.time, m.id, (1000000 + pg_temp.h('rb' || m.i, extract(epoch from k.time)::bigint) % 80000000),
+  (500000 + pg_temp.h('tb' || m.i, extract(epoch from k.time)::bigint) % 20000000), m.status = 'active',
+  '192.0.2.' || (1 + m.i % 254)
+from lt_mon m cross join lt_ticks k where extract(minute from k.time)::int % 5 = 0 on conflict do nothing;`);
+      await client.query("commit");
+    } catch (e) {
+      await client.query("rollback").catch(() => {});
+      throw new Error(`Sampel segar gagal: ${(e as Error).message}`);
+    }
+    const r = await client.query<{ n: string }>("select count(*)::text as n from onu_state_samples where time >= $1", [new Date(now.getTime() - 16 * 60_000)]);
+    return Number(r.rows[0]!.n);
   } finally {
     client.release();
   }

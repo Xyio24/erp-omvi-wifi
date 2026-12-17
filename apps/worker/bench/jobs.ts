@@ -31,9 +31,10 @@ const out = (s: string) => {
 const ms = (t0: number) => Math.round(performance.now() - t0);
 const stats = (xs: number[]) => `min ${Math.min(...xs)} / median ${[...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]} / maks ${Math.max(...xs)} ms`;
 
+// Digabung dengan nilai yang ada (bukan ditimpa): bagian lain bawaan seed tetap utuh sehingga API tetap bisa memvalidasinya
 async function putSetting(key: string, value: unknown) {
   await db.execute(sql`insert into settings (key, value) values (${key}, ${JSON.stringify(value)}::jsonb)
-    on conflict (key) do update set value = excluded.value`);
+    on conflict (key) do update set value = settings.value || excluded.value`);
 }
 
 async function count(table: string): Promise<number> {

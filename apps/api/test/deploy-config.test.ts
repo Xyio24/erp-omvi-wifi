@@ -708,6 +708,57 @@ describe("infra/backup/lib.sh", () => {
     expect(r.stdout + r.stderr).toContain("RESTIC_REPOSITORY belum diisi");
   });
 
+  it.skipIf(!bash)("compare_tsv: kunci yang beda atau hilang dihitung, kunci ekstra di hasil diabaikan", () => {
+    const want = join(dir, "want.tsv").replaceAll("\\", "/");
+    const got = join(dir, "got.tsv").replaceAll("\\", "/");
+    writeFileSync(want, "migrations\t24\nchecksum:payments\taaa\nchecksum:tickets\tbbb\nchecksum:work_orders\tccc\n");
+    writeFileSync(got, "migrations\t24\nchecksum:payments\tXXX\nchecksum:work_orders\tccc\nekstra\t1\n");
+    const r = runBash('compare_tsv PEMERIKSAAN "$1" "$2"; echo "gagal=$COMPARE_FAILURES"', want, got);
+    expect(r.stdout).toContain("gagal=2");
+    expect(r.stdout).toMatch(/checksum:payments\s+aaa\s+XXX\s+BEDA/);
+    expect(r.stdout).toMatch(/checksum:tickets\s+bbb\s+HILANG\s+BEDA/);
+    expect(r.stdout).toMatch(/migrations\s+24\s+24\s+OK/);
+    expect(r.stdout).not.toContain("ekstra");
+  });
+
+  it.skipIf(!bash)("storage_manifest + verify_storage_dir: file utuh lolos; hilang, rusak, dan ekstra terdeteksi", () => {
+    const src = join(dir, "storage-src").replaceAll("\\", "/");
+    const script = `
+      set -e
+      rm -rf "$1" "$1-ok" "$1-bad"; mkdir -p "$1/foto/2026"
+      printf 'isi-a' > "$1/foto/2026/a.jpg"; printf 'isi-b' > "$1/b.pdf"
+      storage_manifest "$1" 1 > "$1.tsv"
+      cp -a "$1" "$1-ok"
+      verify_storage_dir "$1.tsv" "$1-ok" full; echo "ok=$STORAGE_FAILURES/$STORAGE_CHECKED"
+      cp -a "$1" "$1-bad"; rm "$1-bad/b.pdf"; printf 'RUSAK' > "$1-bad/foto/2026/a.jpg"; printf 'x' > "$1-bad/ekstra.txt"
+      verify_storage_dir "$1.tsv" "$1-bad" full 2>/dev/null || true; echo "bad=$STORAGE_FAILURES/$STORAGE_CHECKED"
+      verify_storage_dir "$1.tsv" "$1-bad" subset 2>/dev/null || true; echo "subset=$STORAGE_FAILURES"
+      storage_manifest "$1" 0 | cut -f3 | sort -u
+    `;
+    const r = runBash(script, src);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain("ok=0/2");
+    // b.pdf hilang + a.jpg ukuran sama tetapi isi beda (sha256) + file ekstra = 3 beda (subset: tanpa ekstra = 2)
+    expect(r.stdout).toContain("bad=3/2");
+    expect(r.stdout).toContain("subset=2");
+    expect(r.stdout.trim().endsWith("-")).toBe(true);
+  }, 120_000);
+
+  it.skipIf(!bash)("checksum_sql menolak nama tabel yang berbahaya dan melewati tabel yang tidak ada", async () => {
+    const bad = runBash('checksum_sql "customers; drop table x"');
+    expect(bad.status).not.toBe(0);
+    expect(bad.stderr + bad.stdout).toContain("nama tabel checksum tidak valid");
+    const sqlText = runBash('checksum_sql "settings tabel_tidak_ada"').stdout;
+    const { pool } = createDb({ url: process.env.DATABASE_URL, max: 1, applicationName: "omvi-test-backup-checksum" });
+    try {
+      const { rows } = await pool.query<Record<string, string>>(sqlText);
+      const line = Object.values(rows[0]!)[0]!;
+      expect(line).toMatch(/^settings=[0-9a-f]{32}$/);
+    } finally {
+      await pool.end();
+    }
+  });
+
   it.skipIf(!bash)("ROW_COUNT_SQL menghasilkan 'tabel=jumlah' untuk semua tabel (database uji)", async () => {
     const sqlText = runBash('printf "%s" "$ROW_COUNT_SQL"').stdout;
     expect(sqlText).toMatch(/^SELECT /);

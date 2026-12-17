@@ -11,6 +11,7 @@
  *   --sample-interval <mnt>  jarak sampel time-series (bawaan 15; poller asli 1 menit status, 5 menit redaman/traffic)
  *   --sample-days <n>        hari sampel (bawaan 7)
  *   --reset                  hapus data sintetis lama dulu
+ *   --refresh-samples        hanya tambah sampel segar 15 menit terakhir (jalankan sebelum mengukur NOC; tidak membangkitkan ulang)
  *   --allow-db <nama>        izinkan database yang tidak berakhiran _load (bukan "omvi"/"omvi_test"; selalu ditolak)
  *   --allow-remote           izinkan server non-lokal
  *
@@ -22,7 +23,7 @@ import { assertLoadDatabase, parseDatabaseUrl } from "@omvi/core";
 import { createDb, runMigrations, seedDatabase } from "@omvi/db";
 import { withDatabase } from "./db-url";
 import { intFlag, parseFlags, strFlag } from "./args";
-import { generate } from "./generate";
+import { generate, refreshFreshSamples } from "./generate";
 import { makePlan } from "./plan";
 
 const rootEnv = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -62,6 +63,11 @@ async function main() {
 
   const { db, pool } = createDb({ url, max: 2, applicationName: "omvi-load-generate" });
   try {
+    if (flags.has("refresh-samples")) {
+      const n = await refreshFreshSamples(pool, url, plan, { guard });
+      console.log(`Sampel segar ditambahkan (status ONU 16 menit terakhir: ${n.toLocaleString("id-ID")} baris)`);
+      return;
+    }
     await runMigrations(db);
     await seedDatabase(db);
     const result = await generate(pool, url, plan, { reset: flags.has("reset"), guard, log });

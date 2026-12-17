@@ -13,6 +13,7 @@ import { packagesQuery, useApiMutation } from "../../lib/queries";
 import type { Package } from "../../lib/types";
 import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, Input, StatusGlyph, StatusTag, type Column } from "../ui";
 import { blockDomId } from "./anchors";
+import { useConfirm } from "../ui/confirm-dialog";
 import { BlockNote, SettingsBlock } from "./settings-layout";
 
 interface PackageForm {
@@ -59,6 +60,19 @@ export function PackagesCard({ canEdit }: { canEdit: boolean }) {
     invalidate: [["packages"]],
     success: "Status paket diperbarui",
   });
+  const { confirm } = useConfirm();
+  // Menonaktifkan paket menolak paket itu untuk layanan baru (requirePackage di API): minta konfirmasi; mengaktifkan tidak
+  const onToggle = async (p: Package) => {
+    if (p.active) {
+      const ok = await confirm({
+        title: `Nonaktifkan paket ${p.name}?`,
+        message: "Paket tidak bisa dipilih lagi saat menambah layanan atau mengganti paket. Paket bisa diaktifkan lagi kapan saja.",
+        confirmLabel: "Nonaktifkan paket",
+      });
+      if (!ok) return;
+    }
+    toggle.mutate(p);
+  };
   const rows = packages.data;
   const noProfile = (rows ?? []).filter((p) => !p.mikrotikProfile.trim());
 
@@ -88,7 +102,7 @@ export function PackagesCard({ canEdit }: { canEdit: boolean }) {
                   variant="ghost"
                   aria-label={`${p.active ? "Nonaktifkan" : "Aktifkan"} paket ${p.name}`}
                   loading={toggle.isPending && toggle.variables?.id === p.id}
-                  onClick={() => toggle.mutate(p)}
+                  onClick={() => void onToggle(p)}
                 >
                   {p.active ? "Nonaktifkan" : "Aktifkan"}
                 </Button>

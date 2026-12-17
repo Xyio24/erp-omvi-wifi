@@ -384,6 +384,8 @@ export function CommissionsTab() {
         onRetry={() => void list.refetch()}
         density="compact"
         isSelected={(r) => selected.has(r.id)}
+        // Daftar HP (kit) memberi latar primary-subtle tanpa menaikkan teks redup: ink-muted di sana di bawah 4,5:1
+        rowClassName={(r) => (selected.has(r.id) ? "[&_.text-ink-muted]:text-ink-soft" : undefined)}
         empty={
           <EmptyState icon={<HandCoins className="size-8" aria-hidden />} title="Tidak ada fee">
             Fee PSB dan AE tercatat otomatis saat PSB divalidasi, atau catat manual.

@@ -642,7 +642,9 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
         maxHeight="70vh"
         isSelected={(r) => selected.has(r.id)}
         // Perlu dicek: tint DAN label "Perlu dicek" di baris (tidak hanya warna); teks redup naik ke ink-soft di atas tint
-        rowClassName={(r) => (r.needsReview && !selected.has(r.id) ? "bg-warning-tint hover:bg-warning-tint [&_.text-ink-muted]:text-ink-soft" : undefined)}
+        rowClassName={(r) =>
+          selected.has(r.id) ? "[&_.text-ink-muted]:text-ink-soft" : r.needsReview ? "bg-warning-tint hover:bg-warning-tint [&_.text-ink-muted]:text-ink-soft" : undefined
+        }
         empty={
           activeCount > 0 ? (
             <FilteredEmptyState onClearFilter={clear} />

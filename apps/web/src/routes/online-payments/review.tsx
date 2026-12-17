@@ -85,6 +85,8 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (c) =>
         canAct ? (
@@ -118,6 +120,8 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (e) =>
         canAct ? (

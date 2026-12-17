@@ -28,6 +28,7 @@ import {
   EmptyState,
   ErrorBlock,
   Field,
+  ForbiddenState,
   Input,
   LoadingState,
   ModeStrip,
@@ -98,12 +99,23 @@ const CELL_LINK = "inline-flex items-baseline gap-1.5 font-medium text-primary-i
 export function BillingPage() {
   const search = useSearch({ from: "/app/penagihan" });
   const navigate = useNavigate({ from: "/penagihan" });
-  const { data: me } = useQuery(meQuery);
-  const roles = me?.roles ?? [];
-  const overview = useQuery(billingOverviewQuery);
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles ?? [];
+  // Sama dengan canView di API (admin, kasir; owner dan super admin selalu): peran lain tidak memicu permintaan 403
+  const canView = hasAny(roles, ["admin", "kasir"]);
+  const overview = useQuery({ ...billingOverviewQuery, enabled: canView });
   const [runOpen, setRunOpen] = useState(false);
   const canRun = hasAny(roles, ["admin"]);
   const c = overview.data?.counts;
+
+  if (me.isPending) return <LoadingState label="Memuat…" />;
+  if (!canView)
+    return (
+      <Page>
+        <PageHeader title="Penagihan" />
+        <ForbiddenState message="Penagihan hanya untuk kasir, admin, super admin, dan owner." />
+      </Page>
+    );
 
   const tabs: TabItem<BillingTab>[] = [
     { key: "isolasi", label: "Kandidat isolir", badge: c?.isolationCandidates },
@@ -213,14 +225,21 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
           {
             key: "pilih",
             header: <span className="sr-only">Pilih</span>,
+            // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+            headerClassName: "relative",
             mobile: "title" as const,
             className: "w-10",
             cell: (r: BillingIsolationRow) => (
-              <Checkbox
-                label={<span className="sr-only">Pilih {r.customerName}</span>}
-                checked={selected.has(r.subscriptionId)}
-                onChange={() => toggle(r.subscriptionId)}
-              />
+              // Label relatif berukuran 44px di layar sentuh: seluruh area bisa diketuk dan teks sr-only tetap di dalamnya
+              <label className="relative inline-flex min-h-6 min-w-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 rounded-chip accent-primary-strong"
+                  checked={selected.has(r.subscriptionId)}
+                  onChange={() => toggle(r.subscriptionId)}
+                />
+                <span className="sr-only">Pilih {r.customerName}</span>
+              </label>
             ),
           },
         ]
@@ -232,6 +251,8 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (r) =>
         canDefer ? (
@@ -250,6 +271,8 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (r) =>
         canDefer ? (
@@ -496,6 +519,8 @@ function RemindersTab() {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (r) => {
         const m = r.message;
@@ -579,6 +604,8 @@ function DismantleTab({ roles }: { roles: readonly StaffRole[] }) {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (r) =>
         r.dismantleWo ? (

@@ -182,6 +182,8 @@ export function PaymentHistoryPage() {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       mobile: "meta",
       className: "text-right",
       cell: (p) => (

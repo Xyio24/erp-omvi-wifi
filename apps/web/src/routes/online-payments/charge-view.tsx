@@ -24,7 +24,7 @@ export const CHARGE_STATUS: Record<ChargeStatus, StatusMeta> = {
 
 export function ChargeStatusBadge({ charge }: { charge: Pick<OnlineCharge, "status" | "reviewReason" | "resolvedAt"> }) {
   return (
-    <span className="inline-flex flex-wrap items-center gap-1">
+    <span className="relative inline-flex flex-wrap items-center gap-1">
       <StatusTag meta={CHARGE_STATUS[charge.status]} />
       {charge.status === "review" && charge.reviewReason && !charge.resolvedAt && <span className="sr-only">{REVIEW_REASON_LABELS[charge.reviewReason]}</span>}
     </span>

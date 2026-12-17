@@ -202,6 +202,8 @@ function ChargesPanel() {
     {
       key: "aksi",
       header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
       className: "text-right",
       cell: (c) => (
         <Button size="icon" variant="ghost" onClick={() => setDetail(c)} aria-label={`Detail tagihan ${c.customerCode}`}>
@@ -294,7 +296,7 @@ function ChargesPanel() {
 }
 
 export function OnlinePaymentsTab() {
-  const { isManager } = useFinanceRole();
+  const { isManager, ready } = useFinanceRole();
   const [tab, setTab] = useState<SubTab>("daftar");
   const summary = useQuery(gatewaySummaryQuery);
   const config = useQuery({ ...gatewayConfigQuery, enabled: isManager });
@@ -305,6 +307,8 @@ export function OnlinePaymentsTab() {
     ...(isManager ? [{ key: "rekonsiliasi" as const, label: "Rekonsiliasi" }] : []),
   ];
   const provider = config.data?.settings.provider;
+  // Catatan "belum aktif" muncul di atas tab: tunggu pengaturan dulu supaya isi tidak terdorong turun (CLS)
+  if (!ready || (isManager && config.isPending)) return <LoadingState label="Memuat pembayaran online…" />;
   return (
     <div className="space-y-4">
       {provider === "none" && (

@@ -113,7 +113,7 @@ export function AlarmDetailDialog({ alarmId, onClose }: { alarmId: string | null
                 <dt className="text-xs text-slate-500">Ack</dt>
                 <dd>
                   {formatDateTime(q.data.alarm.ackAt)} oleh {q.data.alarm.ackByName ?? "–"}
-                  {q.data.alarm.ackNote ? ` — ${q.data.alarm.ackNote}` : ""}
+                  {q.data.alarm.ackNote ? `: ${q.data.alarm.ackNote}` : ""}
                 </dd>
               </div>
             )}

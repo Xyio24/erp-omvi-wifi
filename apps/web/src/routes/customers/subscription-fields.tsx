@@ -73,7 +73,7 @@ export function SubscriptionFields({
       <Field label="Paket">
         {(id) => (
           <Select id={id} value={form.packageId} onChange={(e) => set("packageId", e.target.value)}>
-            <option value="">— pilih paket —</option>
+            <option value="">Pilih paket</option>
             {(pkgs.data ?? [])
               .filter((p) => p.active || p.id === form.packageId)
               .map((p) => (

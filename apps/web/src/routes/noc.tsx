@@ -50,7 +50,11 @@ function Stat({ label, value, hint, tone = "slate", icon }: { label: string; val
           <p className={cn("mt-1 text-2xl font-semibold tabular-nums", color)}>{value}</p>
           {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
         </div>
-        {icon && <div className="text-slate-300">{icon}</div>}
+        {icon && (
+          <div className="text-ink-muted" aria-hidden>
+            {icon}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

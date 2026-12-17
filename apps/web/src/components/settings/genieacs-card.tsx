@@ -51,6 +51,7 @@ export function GenieacsSettingsCard({ value, canEdit }: { value: Partial<Geniea
       const ok = await confirm({
         title: "Nyalakan 'Tugas tulis live'?",
         message: "Reboot dan ganti WiFi lewat ACS akan BENAR-BENAR dikirim ke ONT pelanggan.",
+        confirmLabel: "Nyalakan tugas tulis live",
         destructive: true,
       });
       if (!ok) return;

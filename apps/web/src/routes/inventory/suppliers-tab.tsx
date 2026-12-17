@@ -111,7 +111,7 @@ function SupplierDialog({ supplier, onClose }: { supplier: Supplier | null; onCl
               className="mr-auto text-red-600"
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: `Hapus supplier ${supplier!.name}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                if (await confirm({ title: `Hapus supplier ${supplier!.name}?`, confirmLabel: "Hapus supplier", destructive: true })) remove.mutate(undefined);
               }}
             >
               <Trash2 className="size-4" /> Hapus

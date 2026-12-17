@@ -87,7 +87,7 @@ function CredentialsBox({ provider, environment }: { provider: "midtrans" | "xen
               const ok = await confirm({
                 title: "Hapus semua kunci provider ini?",
                 message: "Pembayaran online akan berhenti sampai kunci diisi lagi.",
-                confirmLabel: "Ya, hapus",
+                confirmLabel: "Hapus semua kunci",
                 destructive: true,
               });
               if (ok) save.mutate({ clear: true });
@@ -236,6 +236,7 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
                   const ok = await confirm({
                     title: "Beralih ke lingkungan PRODUKSI?",
                     message: "Pembayaran pelanggan akan benar-benar diproses.",
+                    confirmLabel: "Beralih ke produksi",
                     destructive: true,
                   });
                   if (!ok) return;

@@ -224,7 +224,7 @@ function AreaDialog({ open, onClose, olts }: { open: boolean; onClose: () => voi
         <Field label="PON port OLT">
           {(id) => (
             <Select id={id} value={ponPortId} onChange={(e) => setPonPortId(e.target.value)}>
-              <option value="">— pilih PON —</option>
+              <option value="">Pilih PON</option>
               {olts.map((o) => (
                 <optgroup key={o.id} label={o.name}>
                   {o.ponPorts.map((p) => (

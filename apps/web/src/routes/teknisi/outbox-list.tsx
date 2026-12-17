@@ -24,7 +24,7 @@ export function OutboxList({ items, showWo = true }: { items: readonly OutboxIte
     void flushOutbox();
   }
   async function discard(item: OutboxItem) {
-    if (!(await confirm({ title: "Buang kiriman ini dari antrean?", message: "Draf isian tetap tersimpan di HP.", confirmLabel: "Ya, buang", destructive: true }))) return;
+    if (!(await confirm({ title: "Buang kiriman ini dari antrean?", message: "Draf isian tetap tersimpan di HP.", confirmLabel: "Buang kiriman", destructive: true }))) return;
     await outbox.discard(item.id);
     if (item.op.type === "upload") await photoStore.delete(item.op.localId).catch(() => undefined);
     toast.success("Dibuang dari antrean");

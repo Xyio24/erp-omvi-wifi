@@ -53,7 +53,7 @@ function LeadCardBody({ lead }: { lead: Lead }) {
         {lead.location ? (
           <MapPin className="size-3.5 shrink-0 text-brand-600" aria-label="Titik rumah sudah diisi" />
         ) : (
-          <MapPin className="size-3.5 shrink-0 text-slate-300" aria-label="Titik rumah belum diisi" />
+          <MapPin className="size-3.5 shrink-0 text-ink-muted" aria-label="Titik rumah belum diisi" />
         )}
       </div>
       <p className="text-xs text-slate-500">{formatPhone(lead.phone)}</p>
@@ -195,7 +195,7 @@ function LeadBoardView({ search }: { search: LeadSearch }) {
                   className="rounded-md px-2 py-1.5 text-xs font-medium text-brand-700 hover:bg-white"
                   onClick={() => setSearch({ view: "table", status: col.status })}
                 >
-                  +{col.total - col.items.length} lainnya — buka tampilan tabel
+                  +{col.total - col.items.length} lainnya, buka tampilan tabel
                 </button>
               )}
             </div>

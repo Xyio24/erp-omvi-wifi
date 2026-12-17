@@ -199,7 +199,7 @@ export function CustomerFields({
       <Field label="Closing oleh">
         {(id) => (
           <Select id={id} value={form.closingByStaffId} onChange={set("closingByStaffId")}>
-            <option value="">— pilih pegawai —</option>
+            <option value="">Pilih pegawai</option>
             {(staff.data ?? [])
               .filter((s) => s.active !== false || s.id === form.closingByStaffId)
               .map((s) => (

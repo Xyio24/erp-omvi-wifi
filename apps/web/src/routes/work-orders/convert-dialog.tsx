@@ -73,7 +73,7 @@ export function ConvertLeadDialog({ lead, onClose }: { lead: Lead; onClose: () =
           <Field label="Paket" hint={lead.packageInterest ? `Minat sales: ${lead.packageInterest}` : undefined}>
             {(id) => (
               <Select id={id} value={packageId} onChange={(e) => setPackageId(e.target.value)}>
-                <option value="">— pilih paket —</option>
+                <option value="">Pilih paket</option>
                 {(packages.data ?? [])
                   .filter((p) => p.active || p.id === packageId)
                   .map((p) => (

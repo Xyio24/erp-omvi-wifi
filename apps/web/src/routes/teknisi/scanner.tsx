@@ -137,7 +137,7 @@ export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) =
         ) : (
           <p>Barcode terbaca otomatis. SN: 4 huruf + 8 karakter (mis. ZTEG00000001).</p>
         )}
-        {lastText && !error && <p className="text-xs text-slate-300">Terbaca tapi bukan SN: {lastText}</p>}
+        {lastText && !error && <p className="text-xs text-on-primary/85">Terbaca tapi bukan SN: {lastText}</p>}
         <button type="button" onClick={onClose} className={`${BIG_OUTLINE} w-full`}>
           Ketik manual
         </button>

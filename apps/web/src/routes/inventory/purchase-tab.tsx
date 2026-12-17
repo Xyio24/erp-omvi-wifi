@@ -352,7 +352,7 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
                 className="mr-auto text-red-600"
                 loading={remove.isPending}
                 onClick={async () => {
-                  if (await confirm({ title: `Hapus ${pr.code}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                  if (await confirm({ title: `Hapus ${pr.code}?`, confirmLabel: "Hapus pengajuan", destructive: true })) remove.mutate(undefined);
                 }}
               >
                 <Trash2 className="size-4" /> Hapus

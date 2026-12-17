@@ -289,7 +289,7 @@ function Checklist({ wo }: { wo: WoDetail }) {
                 .filter((c) => c.section === sec)
                 .map((c) => (
                   <li key={c.key} className="flex items-center gap-2 text-sm">
-                    {c.done ? <CheckCircle2 className="size-4 shrink-0 text-green-600" /> : <Circle className="size-4 shrink-0 text-slate-300" />}
+                    {c.done ? <CheckCircle2 className="size-4 shrink-0 text-green-600" /> : <Circle className="size-4 shrink-0 text-outline-strong" aria-hidden />}
                     <span className={c.done ? "text-slate-700" : "text-slate-500"}>{c.label}</span>
                   </li>
                 ))}

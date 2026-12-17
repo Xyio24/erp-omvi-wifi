@@ -138,7 +138,7 @@ function OntModelDialog({ model, onClose }: { model: OntModel | null; onClose: (
               className="mr-auto text-red-600"
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: `Hapus model ${model!.name}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                if (await confirm({ title: `Hapus model ${model!.name}?`, confirmLabel: "Hapus model", destructive: true })) remove.mutate(undefined);
               }}
             >
               <Trash2 className="size-4" /> Hapus

@@ -363,6 +363,7 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
                 const ok = await confirm({
                   title: "Buat ulang password PPPoE layanan ini?",
                   message: "Password lama di router/ONU tidak berlaku lagi setelah password baru dipasang.",
+                  confirmLabel: "Buat ulang password",
                   destructive: true,
                 });
                 if (ok) regenerate.mutate(undefined);
@@ -398,7 +399,7 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
                       className="text-red-700"
                       disabled={busy}
                       onClick={async () => {
-                        const ok = await confirm({ title: "Hapus password buatan sistem?", message: "Layanan kembali memakai password lama.", confirmLabel: "Ya, hapus", destructive: true });
+                        const ok = await confirm({ title: "Hapus password buatan sistem?", message: "Layanan kembali memakai password lama.", confirmLabel: "Hapus password buatan", destructive: true });
                         if (ok) setManually.mutate(null);
                       }}
                     >

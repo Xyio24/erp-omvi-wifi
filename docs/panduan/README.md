@@ -5,7 +5,7 @@ dibundel saat build (`apps/web/src/lib/help.ts`), disaring menurut peran penggun
 
 | Berkas | Untuk siapa | Isi |
 |---|---|---|
-| [mulai-cepat.md](mulai-cepat.md) | Semua | Masuk, menu, dan hal yang perlu diketahui sejak awal |
+| [mulai-cepat.md](mulai-cepat.md) | Semua | Masuk dan keluar, tata letak layar (menu, laci menu di HP, penanda LIVE dan reboot), efek kaca, dan hal yang perlu diketahui sejak awal |
 | [owner.md](owner.md) | Owner | Memantau bisnis, keputusan, menyalakan fitur yang masih mati, go-live |
 | [super-admin.md](super-admin.md) | Super Admin | Validasi work order, pengaturan, akun, kesehatan sistem |
 | [admin-cs.md](admin-cs.md) | Admin / CS | Pelanggan, PSB, work order, validasi, tiket, inbox, penagihan |

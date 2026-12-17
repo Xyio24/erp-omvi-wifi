@@ -201,7 +201,7 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
     const ok = await confirm({
       title: `Hapus ${what} "${attachmentKindLabel(a.kind)}"?`,
       message: "Lampiran yang dihapus tidak bisa dikembalikan.",
-      confirmLabel: "Ya, hapus",
+      confirmLabel: a.hasFile ? "Hapus lampiran" : "Hapus link",
       destructive: true,
     });
     if (!ok) return;

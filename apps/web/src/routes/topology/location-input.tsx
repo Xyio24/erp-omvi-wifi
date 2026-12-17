@@ -76,7 +76,7 @@ export function LocationInput({
     <Field
       label={label}
       className={className}
-      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia — cek urutan lat/lng" : undefined}
+      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia. Cek urutan lat/lng." : undefined}
       hint={
         parsed && !outside ? (
           <span className="inline-flex flex-wrap items-center gap-1">
@@ -116,7 +116,7 @@ export function LocationInput({
               aria-invalid={invalid || Boolean(outside)}
             />
             {!bigGpsButton && (
-              <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini">
+              <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini" aria-label="Pakai lokasi GPS saat ini">
                 {!locating && <Crosshair className="size-4" />}
               </Button>
             )}
@@ -133,7 +133,7 @@ export function LocationInput({
           >
             <MapPickerDialog
               initial={initialPoint}
-              title={`${label} — pilih di peta`}
+              title={`${label}: pilih di peta`}
               onClose={() => setPicking(false)}
               onPick={(p) => {
                 update(formatCoordinate(p));

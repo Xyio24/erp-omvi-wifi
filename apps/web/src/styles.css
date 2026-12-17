@@ -1,37 +1,328 @@
 @import "tailwindcss";
 
-/* Token warna: ubah di sini untuk mengganti tema seluruh aplikasi. */
+/*
+ * Token desain OMVI ERP (gelombang 7). Spesifikasi, rasio kontras, dan alasan tiap nilai: docs/design-system.md.
+ * Tiga lapis:
+ *   1. token semantik (text-ink, bg-surface-raised, rounded-pill, ...) untuk kit dan setiap baris baru;
+ *   2. shim nama lama (slate-*, brand-*, radius, bayangan), SEMENTARA sampai halaman dipindahkan di 7b;
+ *   3. lib/palette.ts, cermin heksadesimal untuk kanvas (palette.test.ts menjaga nilainya sama).
+ * Tema terang saja atas keputusan owner (A3): komponen hanya memakai token, jadi tema gelap bisa ditambah nanti.
+ */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+  /* Huruf sistem: tanpa unduhan font (penting di jaringan lapangan yang lambat dan PWA luring) */
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  /* Mono hanya untuk pengenal (SN, MAC, IP, PPPoE, kode ODP/RK, ID pelanggan): 0/O dan 1/l harus beda */
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Roboto Mono", monospace;
 
-  --color-brand-50: #f0fdfa;
-  --color-brand-100: #ccfbf1;
-  --color-brand-200: #99f6e4;
-  --color-brand-500: #14b8a6;
-  --color-brand-600: #0d9488;
-  --color-brand-700: #0f766e;
-  --color-brand-800: #115e59;
-  --color-brand-900: #134e4a;
+  /* Netral dan teks */
+  --color-surface: #FFFFFF;
+  --color-surface-raised: #F8F9FA;
+  --color-surface-sunken: #F3F4F6;
+  --color-surface-pressed: #D1D5DB;
+  --color-outline: #E5E7EB;
+  --color-outline-strong: #858D9C;
+  --color-ink: #111827;
+  --color-ink-muted: #6B7280;
+  --color-ink-soft: #4B5563;
+  --color-mark-neutral: #374151;
+  --color-scrim: #11182752;
 
-  /* Status layanan (dipakai juga di peta) */
-  --color-status-active: #16a34a;
-  --color-status-isolated: #dc2626;
-  --color-status-pending: #d97706;
-  --color-status-fasum: #2563eb;
-  --color-status-none: #64748b;
+  /* Biru aksi; #0A84FF (primary) hanya sebagai aksen non-teks: cincin fokus, garis tab aktif, "yang ini" */
+  --color-primary: #0A84FF;
+  --color-primary-strong: #0071E3;
+  --color-primary-hover: #0062C4;
+  --color-primary-active: #0057AE;
+  --color-primary-ink: #0066CC;
+  --color-primary-subtle: #EBF5FF;
+  --color-on-primary: #FFFFFF;
+  --color-selection: #D6EBFF;
+
+  /* Status: sistem semantik terpisah, selalu bersama glyph dan label teks (lib/status.ts) */
+  --color-success: #1E7B34;
+  --color-success-tint: #F0FDF4;
+  --color-success-fill: #34C759;
+  --color-warning: #F59E0B;
+  --color-warning-ink: #B45309;
+  --color-warning-strong: #92400E;
+  --color-warning-tint: #FFFBEB;
+  --color-danger: #DC2626;
+  --color-danger-strong: #B91C1C;
+  --color-danger-deep: #991B1B;
+  --color-danger-tint: #FEF2F2;
+
+  /* Seri grafik (komponen chart membaca lib/palette.ts) */
+  --color-chart1: #0071E3;
+  --color-chart2: #0D9488;
+  --color-chart3: #A21CAF;
+  --color-chart-axis: #D1D5DB;
+
+  /* Tipografi: 12/14/16 badan, 20 judul bagian, 24 judul di HP, 32 judul halaman */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.25;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.25;
+  --text-2xl--letter-spacing: -0.01em;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 1.25;
+  --text-3xl--letter-spacing: -0.01em;
+  --text-headline: 1.25rem;
+  --text-headline--line-height: 1.25;
+  --text-headline--letter-spacing: -0.01em;
+  --text-headline--font-weight: 600;
+  --text-display: 2rem;
+  --text-display--line-height: 1.25;
+  --text-display--letter-spacing: -0.01em;
+  --text-display--font-weight: 600;
+
+  /* Radius: pill = bertindak, persegi 8/12 = membaca (R-11) */
+  --radius-chip: 8px;
+  --radius-control: 12px;
+  --radius-sheet: 18px;
+  --radius-sheet-top: 22px;
+  --radius-pill: 24px;
+
+  /* Elevasi: bayangan hanya untuk benda yang terangkat atau melayang (R-12) */
+  --shadow-raised: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-floating: 0 4px 12px rgb(0 0 0 / 0.1);
+
+  /* Lebar wadah */
+  --container-page: 78rem;
+  --container-form: 48rem;
+  --container-read: 45rem;
+
+  /* Gerak: 150ms ease (DESIGN), hanya warna, latar, tepi, bayangan, opasitas */
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: ease;
+
+  /*
+   * SHIM SEMENTARA (7.2): nama kelas lama diarahkan ke nilai baru supaya halaman lama ikut berubah tanpa
+   * disunting satu per satu. Kode baru TIDAK memakai nama di bawah ini; 7b memindahkan teks ke token semantik.
+   */
+  --color-slate-50: #F8F9FA;
+  --color-slate-100: #F3F4F6;
+  --color-slate-200: #E5E7EB;
+  --color-slate-300: #D1D5DB;
+  --color-slate-400: #6B7280;
+  --color-slate-500: #6B7280;
+  --color-slate-600: #4B5563;
+  --color-slate-700: #111827;
+  --color-slate-800: #111827;
+  --color-slate-900: #111827;
+  --color-slate-950: #030712;
+  --color-brand-50: #EBF5FF;
+  --color-brand-100: #D6EBFF;
+  --color-brand-200: #ADD6FF;
+  --color-brand-300: #7DBEFF;
+  --color-brand-400: #47A3FF;
+  --color-brand-500: #0A84FF;
+  --color-brand-600: #0A84FF;
+  --color-brand-700: #0066CC;
+  --color-brand-800: #0057AE;
+  --color-brand-900: #003E7E;
+  /* `rounded` dan `shadow` tanpa akhiran (29 dan beberapa pemakaian lama) membaca --radius dan --shadow */
+  --radius: 8px;
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  --radius-xs: 8px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 12px;
+  --radius-xl: 12px;
+  --radius-2xl: 18px;
+  --radius-3xl: 22px;
+  --shadow-2xs: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-xs: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 4px 12px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 4px 12px rgb(0 0 0 / 0.1);
+  --shadow-2xl: 0 4px 12px rgb(0 0 0 / 0.1);
 }
 
 @layer base {
+  html {
+    color-scheme: light;
+  }
   html,
   body,
   #root {
     height: 100%;
   }
   body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
+
+  /* R-39: semua kontrol aktif menunjukkan kursor tangan; yang nonaktif menunjukkan "tidak boleh" */
+  a[href],
+  button,
+  summary,
+  select,
+  label[for],
+  label:has(input[type="checkbox"], input[type="radio"]),
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  [role="button"],
+  [role="tab"],
+  [role="switch"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"] {
+    cursor: pointer;
+  }
+  :disabled,
+  [aria-disabled="true"],
+  label:has(input:disabled) {
+    cursor: not-allowed;
+  }
+
+  /* Cincin fokus: 2px biru cerah dengan celah putih 2px, jadi selalu berbatasan dengan putih (3,65:1) */
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand-600;
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--color-surface);
+  }
+
+  ::selection {
+    background-color: var(--color-selection);
+    color: var(--color-ink);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-primary-strong);
+  }
+
+  /* Gerak dikurangi: transisi seketika, semua animasi berhenti kecuali pemutar memuat */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+    .animate-spin {
+      animation-duration: 1s !important;
+      animation-iteration-count: infinite !important;
+    }
+    .animate-pulse {
+      animation: none !important;
+    }
+    [class*="active:scale"]:active {
+      scale: none !important;
+    }
+  }
+}
+
+@layer components {
+  /*
+   * Kaca (2.8): hanya lapisan navigasi dan kontrol; lapisan isi tetap padat. GlassSurface memilih renderer:
+   * engine (refraksi, Chromium), css (blur), solid (putih buram). Teks di atas kaca minimal 80% putih.
+   */
+  .glass {
+    --glass-tint: 0.8;
+    background-color: rgb(255 255 255 / var(--glass-tint));
+    -webkit-backdrop-filter: blur(16px) saturate(1.6);
+    backdrop-filter: blur(16px) saturate(1.6);
+  }
+  .glass[data-renderer="solid"] {
+    background-color: var(--color-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass {
+      background-color: var(--color-surface);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .glass {
+      background-color: var(--color-surface) !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+  }
+  @media print {
+    .glass {
+      background-color: #fff !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+  }
+
+  /* Wadah gulir horizontal (tabel, tab): bayangan tepi menandai ada isi di luar layar */
+  .scroll-fade-x {
+    background:
+      linear-gradient(to right, var(--color-surface) 30%, transparent) left / 24px 100% no-repeat local,
+      linear-gradient(to left, var(--color-surface) 30%, transparent) right / 24px 100% no-repeat local,
+      linear-gradient(to right, rgb(17 24 39 / 0.12), transparent) left / 8px 100% no-repeat scroll,
+      linear-gradient(to left, rgb(17 24 39 / 0.12), transparent) right / 8px 100% no-repeat scroll;
+  }
+
+  /* Label di atas pita ambang grafik/peta: tinta dengan halo putih 3px (15,7:1 di atas pita) */
+  .text-halo {
+    color: var(--color-ink);
+    text-shadow:
+      -1.5px -1.5px 0 var(--color-surface),
+      1.5px -1.5px 0 var(--color-surface),
+      -1.5px 1.5px 0 var(--color-surface),
+      1.5px 1.5px 0 var(--color-surface),
+      0 0 3px var(--color-surface);
+  }
+}
+
+/*
+ * Toast sonner (components/ui/toaster.tsx). Di luar @layer karena gaya sonner disisipkan tanpa layer dan
+ * akan selalu menang atas aturan berlayer. Kaca renderer css 80%; padat bila transparansi dikurangi.
+ */
+[data-sonner-toaster][data-sonner-theme].omvi-toaster {
+  --normal-bg: rgb(255 255 255 / 0.8);
+  --normal-border: var(--color-outline);
+  --normal-text: var(--color-ink);
+  --border-radius: var(--radius-control);
+  font-family: var(--font-sans);
+}
+.omvi-toaster [data-sonner-toast][data-styled="true"] {
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  box-shadow: var(--shadow-floating);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.omvi-toaster [data-sonner-toast] [data-description] {
+  color: var(--color-ink-soft);
+}
+.omvi-toaster [data-sonner-toast] [data-close-button] {
+  width: 28px;
+  height: 28px;
+  color: var(--color-ink-soft);
+}
+@media (pointer: coarse) {
+  .omvi-toaster [data-sonner-toast] [data-close-button] {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-sonner-toaster][data-sonner-theme].omvi-toaster {
+    --normal-bg: var(--color-surface);
+  }
+  .omvi-toaster [data-sonner-toast][data-styled="true"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

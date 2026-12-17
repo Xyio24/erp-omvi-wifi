@@ -290,7 +290,7 @@ function SectionCard({
   const save = useApiMutation({
     fn: async () => {
       const message = section.confirmSave?.(value, draft);
-      if (message && !(await confirm({ title: "Simpan perubahan ini?", message, confirmLabel: "Ya, simpan", destructive: true }))) throw new Error("Dibatalkan");
+      if (message && !(await confirm({ title: "Simpan perubahan ini?", message, confirmLabel: "Simpan perubahan", destructive: true }))) throw new Error("Dibatalkan");
       return api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } });
     },
     invalidate: [["settings"], ["whatsapp"], ["network"]],

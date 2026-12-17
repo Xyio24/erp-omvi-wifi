@@ -37,7 +37,7 @@ export function QueuePage() {
   }
 
   async function removeDraft(d: DraftRecord) {
-    if (!(await confirm({ title: `Hapus draf ${d.woCode} dari HP?`, message: "Isian yang belum dikirim akan hilang.", confirmLabel: "Ya, hapus", destructive: true }))) return;
+    if (!(await confirm({ title: `Hapus draf ${d.woCode} dari HP?`, message: "Isian yang belum dikirim akan hilang.", confirmLabel: "Hapus draf", destructive: true }))) return;
     await clearWoLocalData(d.woId, []);
     setDrafts((list) => list.filter((x) => x.woId !== d.woId));
   }

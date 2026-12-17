@@ -402,7 +402,7 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
               className="text-red-600"
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: `Hapus ${d!.assetCode}?`, message: "Hanya untuk salah input.", confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                if (await confirm({ title: `Hapus ${d!.assetCode}?`, message: "Hanya untuk salah input.", confirmLabel: "Hapus perangkat", destructive: true })) remove.mutate(undefined);
               }}
             >
               <Trash2 className="size-4" /> Hapus (salah input)

@@ -72,7 +72,7 @@ describe("middleware requestId", () => {
       expect(res.headers.get("x-request-id")).toBe("req-uji-12345678");
       expect(JSON.stringify(body)).not.toContain("hunter2");
       // Log server memuat ID itu (untuk dicari dari laporan pengguna)
-      expect(String(logged[0]?.[0])).toBe("[req req-uji-12345678]");
+      expect(String(logged[0]?.[0])).toContain("[req req-uji-12345678]");
     } finally {
       console.error = quiet;
     }

@@ -348,7 +348,8 @@ describe("log error tanpa parameter query", () => {
       probe.onError(errorHandler);
       const res = await probe.request("/boom");
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ error: "Terjadi kesalahan pada server" });
+      // Tanpa middleware requestId, ID permintaan bernilai null (lihat test/request-id.test.ts)
+      expect(await res.json()).toEqual({ error: "Terjadi kesalahan pada server", requestId: null });
       const logged = spy.mock.calls.map((c) => c.map(String).join(" ")).join("\n");
       expect(logged).toContain("Failed query: insert into customers");
       expect(logged).toContain("XX000");

@@ -157,6 +157,9 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/finance/transactions/:id": ADMIN_KASIR,
   "GET /api/finance/transfers": ADMIN_KASIR,
 
+  // /api/go-live (Kesiapan Go-Live: pemeriksaan baca-saja)
+  "GET /api/go-live": ADMIN,
+
   // /api/hotspot
   "GET /api/hotspot/batches": ADMIN_KASIR_NOC,
   "GET /api/hotspot/batches/:id": ADMIN_KASIR_NOC,
@@ -266,6 +269,7 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/staff": ANY_STAFF,
 
   // /api/system
+  "GET /api/system/queues": ADMIN_NOC,
   "GET /api/system/status": ADMIN_NOC,
 
   // /api/tickets

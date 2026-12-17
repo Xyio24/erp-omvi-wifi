@@ -19,14 +19,14 @@ Aplikasi hanya bisa dipasang lewat alamat HTTPS. Bila diminta peringatan keamana
 
 ### iPhone (Safari)
 
-iPhone bisa membuka aplikasi dan mengisi hasil, dengan batasan:
+iPhone bisa membuka aplikasi, mengisi hasil, dan memindai barcode SN, dengan satu batasan utama:
 
 - Pasang lewat **Safari**: tombol **Bagikan**, lalu **Tambah ke Layar Utama**. Tombol **Pasang OMVI Teknisi** tidak muncul di iPhone.
-- **Tidak ada pengiriman latar belakang.** Antrean hanya terkirim saat aplikasi sedang dibuka. Setelah sinyal kembali, buka aplikasi lalu cek tab **Antrean**.
-- **Pemindai barcode tidak tersedia.** SN ONT diketik manual.
+- **Tidak ada pengiriman latar belakang.** iOS tidak mendukung Background Sync, jadi pekerjaan yang mengantre hanya terkirim saat aplikasi sedang dibuka. Setelah sinyal kembali, buka aplikasi lalu cek tab **Antrean**.
+- **Pemindai barcode jalan.** Tekan **Pindai** di isian SN, izinkan akses kamera di Safari, lalu arahkan ke barcode Code 128, QR, atau DataMatrix di label ONT. Bila gagal terbaca, ketik SN manual.
 - iOS bisa membersihkan data situs yang lama tidak dibuka. Jangan menyimpan draf atau foto berhari-hari; kirim secepat mungkin.
 
-Fitur lengkap (pemindai barcode dan pengiriman otomatis di latar belakang) tersedia di Android dengan Chrome.
+Pengiriman otomatis di latar belakang hanya tersedia di Android dengan Chrome.
 
 ## Alur kerja sehari-hari
 
@@ -105,7 +105,7 @@ Bila di form muncul **Data work order berubah di server**, ada perubahan di serv
 
 ## Keluar dari akun
 
-Tab **Akun** berisi tombol **Keluar** dan **Buka aplikasi lengkap**. Keluar menghapus draf, foto lokal, antrean, dan cache data dari HP. Bila masih ada kiriman yang belum terkirim, muncul peringatan **Keluar dan hapus data di HP?**; tekan **Batal**, kirim dulu lewat **Antrean**, baru keluar. Keluar akun butuh sinyal; bila gagal, data di HP tidak dihapus.
+Tab **Akun** berisi tombol **Panduan** (membuka panduan ini di menu Bantuan), **Buka aplikasi lengkap**, dan **Keluar**. Keluar menghapus draf, foto lokal, antrean, dan cache data dari HP. Bila masih ada kiriman yang belum terkirim, muncul peringatan **Keluar dan hapus data di HP?**; tekan **Batal**, kirim dulu lewat **Antrean**, baru keluar. Keluar akun butuh sinyal; bila gagal, data di HP tidak dihapus.
 
 Isi KTP, data login, dan lampiran sensitif tidak disimpan di cache HP.
 
@@ -123,7 +123,7 @@ Isi KTP, data login, dan lampiran sensitif tidak disimpan di cache HP.
 | Tugas tidak muncul | Tekan **Segarkan** saat ada sinyal. Bila tetap kosong, minta admin memastikan work order sudah ditugaskan ke nama Anda. |
 | "Work order tidak bisa dibuka" | Work order mungkin dibatalkan atau dialihkan. Hubungi admin. |
 | Foto tidak bisa disimpan | Memori HP penuh. Kosongkan ruang lalu ambil ulang. |
-| Pemindai barcode tidak jalan | Gunakan Chrome Android; di iPhone ketik SN manual. |
+| Pemindai barcode tidak jalan | Pastikan akses kamera diizinkan untuk situs ini (Safari/Chrome), cahaya cukup, dan barcode tidak terlalu dekat. Bila tetap gagal, ketik SN manual. |
 | Antrean macet di "Menunggu sinyal" | Periksa sinyal, buka aplikasi, tekan **Kirim sekarang**. |
 | Tombol **Kirim hasil kerja** abu-abu | Work order belum dimulai, ada isian wajib yang kosong, atau ada **Isian yang salah**. Teks di bawah tombol menjelaskan penyebabnya. |
 | Sesi habis | Masuk lagi; draf dan antrean tidak hilang, lalu tekan **Kirim sekarang**. |

@@ -9,13 +9,17 @@ interface Setup {
   api: MikrotikApi;
 }
 
-async function setup(options: RouterOsSimulatorOptions = { autoReconnect: true }): Promise<Setup> {
+/**
+ * Batas waktu perintah sengaja longgar: saat mesin sibuk, event loop bisa macet ratusan milidetik dan batas pendek
+ * memutus perintah yang sebenarnya sehat. Hanya tes yang memang menguji timeout memakai batas pendek.
+ */
+async function setup(options: RouterOsSimulatorOptions = { autoReconnect: true }, commandTimeoutMs = 15_000): Promise<Setup> {
   const sim = await startSimulator(options);
   sim.addProfile({ name: "PAKET-10M", rateLimit: "10M/10M" });
   sim.addProfile({ name: "PAKET-20M", rateLimit: "20M/20M" });
   sim.addProfile({ name: "ISOLIR", rateLimit: "512k/512k" });
   sim.addSecret({ name: "PLG-001", password: "sandi-uji", profile: "PAKET-10M", comment: "Pelanggan Contoh" });
-  const client = await connectTo(sim, { commandTimeoutMs: 300 });
+  const client = await connectTo(sim, { commandTimeoutMs });
   return { sim, client, api: new MikrotikApi(client) };
 }
 
@@ -125,7 +129,7 @@ describe("isolate", () => {
   });
 
   it("router tidak membalas -> failed dengan errorCode timeout (tidak melempar)", async () => {
-    const { sim, api } = await setup();
+    const { sim, api } = await setup({ autoReconnect: true }, 300);
     sim.hang("/ppp/secret/print");
     const result = await api.isolate("PLG-001", "ISOLIR");
     expect(result).toMatchObject({ status: "failed", failedStep: "lookup", errorCode: "timeout" });

@@ -543,7 +543,9 @@ describe("notifikasi grup NOC", () => {
     const raiseMsgs = (await db.select().from(messageOutbox)).filter((m) => m.templateKey === "ALARM_NOC");
     expect(raiseMsgs).toHaveLength(1);
     // Setelah jeda lewat dan alarm masih terbuka, diumumkan
-    for (let i = 0; i < 14; i++) await cycle(engine, [{ ids, state: "los" }]);
+    // Jeda 15 menit dilampaui dengan memajukan jam (bukan 14 siklus penuh: tiap siklus puluhan query, lambat saat DB sibuk)
+    tick(13);
+    await cycle(engine, [{ ids, state: "los" }]);
     const raiseMsgs2 = (await db.select().from(messageOutbox)).filter((m) => m.templateKey === "ALARM_NOC");
     expect(raiseMsgs2).toHaveLength(2);
   });

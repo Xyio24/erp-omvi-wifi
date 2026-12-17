@@ -8,3 +8,5 @@ f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/geniea
 f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:105
 f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:149
 f1df3fa85b9dae902237cdd103952a3e25c4e562b6b6d64a690af4e64167f438:packages/genieacs/src/testing.ts:generic-api-key:152
+# Password PPPoE bersama contoh ("contoh-bersama-123") di tes validasi WO (gelombang 6, keputusan #40a).
+d15ae6cce031ad8d42bfd475fe84693e44acbe19d253ce5f8bc898304cce122f:apps/api/test/work-order-validation.test.ts:generic-api-key:208

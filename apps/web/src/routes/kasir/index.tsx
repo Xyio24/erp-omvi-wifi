@@ -100,7 +100,7 @@ export function CashierPage() {
   if (!perms.loaded) {
     return (
       <Page>
-        <LoadingState />
+        {perms.error ? <ErrorBlock error={perms.error} onRetry={perms.retry} /> : <LoadingState />}
       </Page>
     );
   }

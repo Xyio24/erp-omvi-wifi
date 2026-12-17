@@ -65,7 +65,7 @@ export function PaymentRecapPage() {
   if (!perms.loaded) {
     return (
       <Page>
-        <LoadingState />
+        {perms.error ? <ErrorBlock error={perms.error} onRetry={perms.retry} /> : <LoadingState />}
       </Page>
     );
   }

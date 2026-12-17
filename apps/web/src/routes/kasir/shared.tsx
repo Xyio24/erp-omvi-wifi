@@ -11,6 +11,7 @@ import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
 import { cn } from "../../lib/cn";
 import { meQuery, PAYMENT_KEYS, useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
+import { useReturnFocus } from "./return-focus";
 import type { PaymentConfirmation, PaymentDetail, PaymentMethod, PaymentSource, PaymentVoided, StaffRole } from "../../lib/types";
 
 /** Hak akses di sisi UI (server tetap memeriksa ulang). Sama dengan apps/api/src/routes/payments.ts. */
@@ -18,7 +19,15 @@ export function useCashierPermissions() {
   const me = useQuery(meQuery);
   const roles: StaffRole[] = me.data?.roles ?? [];
   const has = (...r: StaffRole[]) => roles.some((x) => x === "owner" || x === "super_admin" || r.includes(x));
-  return { loaded: me.isSuccess, canUse: has("kasir", "admin"), canVoid: has("admin"), canOverride: has("admin") };
+  return {
+    loaded: me.isSuccess,
+    // Galat memuat profil: halaman menampilkan ErrorBlock dengan "Coba lagi", bukan memuat selamanya
+    error: me.isError ? me.error : null,
+    retry: () => void me.refetch(),
+    canUse: has("kasir", "admin"),
+    canVoid: has("admin"),
+    canOverride: has("admin"),
+  };
 }
 
 export const methodLabel = (m: PaymentMethod) => PAYMENT_METHOD_LABELS[m];
@@ -190,6 +199,7 @@ export function confirmationFromDetail(p: PaymentDetail): ConfirmationState {
 // Batalkan pembayaran (admin)
 // ---------------------------------------------------------------------------
 export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail; onClose: () => void }) {
+  useReturnFocus();
   const [reason, setReason] = useState("");
   const save = useApiMutation({
     fn: () => api<PaymentVoided>(`/payments/${payment.id}/void`, { method: "POST", body: { reason } }),

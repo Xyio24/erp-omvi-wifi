@@ -8,6 +8,7 @@ import { ImagePlus, Trash2 } from "lucide-react";
 import { useRef } from "react";
 import { toast } from "sonner";
 import { api } from "../../lib/api";
+import { invalidateBrand } from "../../lib/brand";
 import { useApiMutation } from "../../lib/queries";
 import { Button, Card, CardContent, CardHeader, CardTitle } from "../ui";
 
@@ -33,11 +34,13 @@ export function CompanyLogoCard({ canEdit }: { canEdit: boolean }) {
     },
     invalidate: [["settings", "company-logo"], ["payments"]],
     success: "Logo disimpan",
+    onSuccess: invalidateBrand,
   });
   const remove = useApiMutation({
     fn: () => api("/company/logo", { method: "DELETE" }),
     invalidate: [["settings", "company-logo"], ["payments"]],
     success: "Logo dihapus",
+    onSuccess: invalidateBrand,
   });
 
   const pick = (file: File | undefined) => {

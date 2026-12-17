@@ -42,11 +42,11 @@ export async function callJson(
   return { status: res.status, json };
 }
 
-/** Pesan galat provider yang aman ditampilkan: " — <pesan>" atau kosong. */
+/** Pesan galat provider yang aman ditampilkan: ": <pesan>" atau kosong. */
 export function providerMessage(json: Record<string, unknown>, secrets: readonly (string | null)[]): string {
   const raw = [json.message, json.status_message, json.error_message, json.error_code].find((v) => typeof v === "string" && v.trim() !== "");
   if (typeof raw !== "string") return "";
   let text = raw.trim().slice(0, 200);
   for (const s of secrets) if (s && s.length >= 4) text = text.split(s).join("***");
-  return ` — ${text}`;
+  return `: ${text}`;
 }

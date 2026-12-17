@@ -15,6 +15,7 @@ import { env } from "../env";
 import { listRouters } from "../lib/mikrotik";
 import { wahaConfigured, webhookHmacKey } from "../lib/whatsapp";
 import { SETTING_SCHEMAS, type SettingKey, type SettingValue } from "../routes/settings";
+import { collectPppoeSharedFacts } from "./pppoe-shared";
 import { getBackupStatus, getRestoreTestStatus, type JobStatus } from "./host-status";
 
 const iso = (v: unknown): string | null => {
@@ -59,7 +60,7 @@ export async function readMigrationState(): Promise<GoLiveFacts["migrations"]> {
 }
 
 export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts> {
-  const [settingRows, routers, oltRows, isolationRows, staffRows, importRows, pkg, cash, targets, waSent, hotspotCount, backup, restoreTest, migrations] = await Promise.all([
+  const [settingRows, routers, oltRows, isolationRows, staffRows, importRows, pkg, cash, targets, waSent, hotspotCount, backup, restoreTest, migrations, pppoe] = await Promise.all([
     db.select().from(settings),
     listRouters(),
     db.select().from(olts),
@@ -96,6 +97,7 @@ export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts>
     getBackupStatus(now),
     getRestoreTestStatus(now),
     readMigrationState(),
+    collectPppoeSharedFacts(),
   ]);
 
   const byKey = new Map(settingRows.map((r) => [r.key, r.value]));
@@ -139,6 +141,7 @@ export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts>
       lastDryRunAt: isoAt("dry_run"),
     },
     mikrotik: { dryRun: mikrotik?.dryRun ?? true },
+    pppoe,
     routers: routers.map((r) => ({
       name: r.name,
       role: r.role,

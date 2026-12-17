@@ -34,6 +34,7 @@ import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
 import { packageRoutes } from "./routes/packages";
 import { paymentGatewayRoutes } from "./routes/payment-gateway";
+import { pppoeSharedRoutes } from "./routes/pppoe";
 import { portalRoutes } from "./routes/portal";
 import { customerPortalRoutes } from "./routes/customer-portal";
 import { publicRoutes } from "./routes/public";
@@ -103,6 +104,7 @@ const api = new Hono<AuthedEnv>()
   .route("/me", meRoutes)
   .route("/staff", staffRoutes)
   .route("/settings", settingsRoutes)
+  .route("/pppoe-shared", pppoeSharedRoutes)
   .route("/packages", packageRoutes)
   .route("/topology", topologyRoutes)
   .route("/customers", customerRoutes)

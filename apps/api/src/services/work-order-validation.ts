@@ -99,6 +99,7 @@ import { consumeMaterials, installOnu, registerOnuDevices, releaseOnu, returnMat
 import { enqueueTemplateMessage } from "./messages";
 import { enqueueNetworkAction } from "./network-actions";
 import { afterPaymentCommitted, recordPayment, type PaymentActor, type RecordPaymentResult } from "./payments";
+import { passwordColumnsForActivation } from "./pppoe-shared";
 import { createOdpNode, createRkNode } from "./topology";
 import { listAssignees, lockWorkOrder, recordWoEvent, woRule, type WorkOrderRow } from "./work-orders";
 
@@ -557,9 +558,11 @@ async function validatePsb(ctx: Ctx) {
       activation: { psbDate: installDate, nextDueDate: dueDate, cycleDays },
     }),
   );
+  // Mode password bersama (#40a): password bersama wajib terisi (409 menunjuk Pengaturan) dan menjadi password layanan
+  const passwordColumns = await passwordColumnsForActivation(ctx.tx, sub);
   const [activated] = await ctx.tx
     .update(subscriptions)
-    .set({ status: plan.status, ...plan.changes, ponPortId: pon.id, onuIndex })
+    .set({ status: plan.status, ...plan.changes, ponPortId: pon.id, onuIndex, ...passwordColumns })
     .where(eq(subscriptions.id, sub.id))
     .returning();
   await log(ctx, {

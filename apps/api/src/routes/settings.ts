@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -199,6 +199,8 @@ export const SETTING_SCHEMAS = {
   }),
   /** GenieACS (TR-069 ACS) untuk ONT. Bawaan mati & hanya-baca; kredensial NBI di baris terpisah (routes/acs.ts). */
   genieacs: genieacsSettingsSchema,
+  /** Mode password PPPoE (keputusan #40a): "shared" = satu password bersama, "unique" = unik per layanan. Password bersamanya disimpan terpisah (routes/pppoe.ts). */
+  pppoe: pppoeSettingsSchema,
   /** Alarm NOC (mesin apps/worker): debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC. docs/alarm-noc.md */
   alarms: alarmSettingsSchema,
   /**
@@ -239,7 +241,7 @@ export const settingsRoutes = new Hono<AuthedEnv>()
   .get("/", async (c) => {
     const rows = await db.select().from(settings);
     // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS) tidak pernah dikirim ke browser
-    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key)).map((r) => [r.key, r.value])));
+    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key) && !PPPOE_HIDDEN_SETTING_KEYS.includes(r.key)).map((r) => [r.key, r.value])));
   })
   .get("/customer-id-strategies", (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),
@@ -287,6 +289,14 @@ export const settingsRoutes = new Hono<AuthedEnv>()
             before: { dryRun: prevDryRun },
             after: { dryRun: nextDryRun },
           });
+        }
+      }
+      if (key === "pppoe") {
+        const prev = SETTING_SCHEMAS.pppoe.safeParse(before?.value).data ?? DEFAULT_PPPOE_SETTINGS;
+        const next = value as SettingValue<"pppoe">;
+        if (prev.mode !== next.mode) {
+          // Catatan audit tersendiri: mode menentukan apakah layanan baru memakai password bersama atau unik
+          await audit(c, tx, { action: "pppoe.mode_changed", entityType: "settings", entityId: key, before: { mode: prev.mode }, after: { mode: next.mode } });
         }
       }
       if (key === "genieacs") {

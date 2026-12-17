@@ -39,7 +39,11 @@ export function deviceModeEntries(data: DeviceModes | undefined, { liveOnly = fa
 export function liveSummary(data: DeviceModes | undefined): string | null {
   if (!data?.anyLive) return null;
   const live = deviceModeEntries(data, { liveOnly: true });
-  if (live.length === 1) return `LIVE: ${live[0]!.kind} ${live[0]!.name}`;
+  if (live.length === 1) {
+    const { kind, name } = live[0]!;
+    // Nama perangkat sering sudah memuat jenisnya ("Router Utama"): jangan jadi "Router Router Utama"
+    return `LIVE: ${name.toLowerCase().startsWith(kind.toLowerCase()) ? name : `${kind} ${name}`}`;
+  }
   return `LIVE: ${live.length || "beberapa"} perangkat`;
 }
 

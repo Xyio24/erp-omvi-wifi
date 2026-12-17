@@ -30,7 +30,8 @@ describe("device-modes", () => {
   });
 
   it("teks chip LIVE hanya saat ada perangkat LIVE", () => {
-    expect(liveSummary(DATA)).toBe("LIVE: OLT OLT Uji");
+    expect(liveSummary(DATA)).toBe("LIVE: OLT Uji");
+    expect(liveSummary({ olts: [], routers: [{ id: "r", name: "Utama", liveMode: true }], anyLive: true })).toBe("LIVE: Router Utama");
     expect(liveSummary({ ...DATA, anyLive: false })).toBeNull();
     expect(
       liveSummary({ olts: [], routers: [{ id: "a", name: "A", liveMode: true }, { id: "b", name: "B", liveMode: true }], anyLive: true }),

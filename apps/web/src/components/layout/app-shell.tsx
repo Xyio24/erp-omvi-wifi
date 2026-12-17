@@ -221,8 +221,10 @@ function LiveChip({ roles }: { roles: readonly StaffRole[] | undefined }) {
       >
         {/* Radio = siaran langsung: perintah benar-benar dikirim ke perangkat */}
         <Radio className="size-3.5 shrink-0" aria-hidden />
-        <span>LIVE</span>
-        <span className="truncate max-sm:sr-only">: {device}</span>
+        <span>
+          LIVE<span className="max-sm:sr-only">:</span>
+        </span>
+        <span className="truncate max-sm:sr-only">{device}</span>
       </span>
     </div>
   );

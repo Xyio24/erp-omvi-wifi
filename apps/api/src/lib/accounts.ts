@@ -30,6 +30,13 @@ export async function createLoginAccount(input: { name: string; email: string; p
   return user;
 }
 
+/** Periksa kebijakan password untuk akun tertentu TANPA mengubah apa pun (dipanggil sebelum transaksi yang memuat perubahan lain). */
+export async function assertLoginPasswordAllowed(userId: string, password: string) {
+  const ctx = await auth.$context;
+  const user = await ctx.internalAdapter.findUserById(userId);
+  assertPasswordPolicy(password, { email: user?.email, name: user?.name });
+}
+
 /**
  * Ganti password akun dan akhiri SEMUA sesi akun itu: sesi yang mungkin sudah dicuri tidak boleh tetap hidup
  * setelah password direset.

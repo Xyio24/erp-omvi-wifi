@@ -223,6 +223,17 @@ describe("kebijakan password & reset oleh admin", () => {
     expect(sessions).toHaveLength(0);
     expect((await signIn(u.email, "kuda-hijau-minum-teh")).status).toBe(200);
   });
+
+  it("password lemah pada PATCH pegawai menggagalkan seluruh perubahan (role/status tidak ikut tersimpan)", async () => {
+    const u = await makeUser("sec-atomic@test.local", ["teknisi"]);
+    const list = await j(admin("/api/staff"));
+    const row = list.find((s: { email: string }) => s.email === u.email);
+    const res = await admin(`/api/staff/${row.id}`, { method: "PATCH", body: { roles: ["noc"], active: false, password: "pendek" } });
+    expect(res.status).toBe(400);
+    const after = (await j(admin("/api/staff"))).find((s: { email: string }) => s.email === u.email);
+    expect(after.roles).toEqual(["teknisi"]);
+    expect(after.active).toBe(true);
+  });
 });
 
 describe("PATCH parsial tidak mengisi default (regresi: field ber-default ikut tertimpa)", () => {

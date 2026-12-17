@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
-import { createLoginAccount, setLoginPassword } from "../lib/accounts";
+import { assertLoginPasswordAllowed, createLoginAccount, setLoginPassword } from "../lib/accounts";
 import { audit } from "../lib/audit";
 import { optionalText, patchSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
@@ -106,6 +106,11 @@ export const staffRoutes = new Hono<AuthedEnv>()
       if (before.id === actor.staffId && (input.active === false || (wanted && !wanted.length))) {
         throw new HTTPException(400, { message: "Tidak bisa menonaktifkan/menghapus role akun sendiri" });
       }
+      // Validasi password SEBELUM transaksi: password lemah / pegawai tanpa akun tidak boleh meninggalkan perubahan role/status yang sudah commit.
+      if (password) {
+        if (!before.userId) throw new HTTPException(400, { message: "Pegawai ini belum punya akun login" });
+        await assertLoginPasswordAllowed(before.userId, password);
+      }
       await db.transaction(async (tx) => {
         if (Object.keys(input).length) await tx.update(staff).set(input).where(eq(staff.id, id));
         if (wanted) {
@@ -120,10 +125,7 @@ export const staffRoutes = new Hono<AuthedEnv>()
           after: { ...input, roles: wanted, passwordChanged: Boolean(password) },
         });
       });
-      if (password) {
-        if (!before.userId) throw new HTTPException(400, { message: "Pegawai ini belum punya akun login" });
-        await setLoginPassword(before.userId, password);
-      }
+      if (password) await setLoginPassword(before.userId!, password);
       return c.json((await listStaff()).find((s) => s.id === id));
     },
   );

@@ -1,3 +1,5 @@
+// Pertama: matikan JIT zod sebelum modul lain membuat skema (CSP produksi melarang eval)
+import "./lib/zod-jitless";
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";

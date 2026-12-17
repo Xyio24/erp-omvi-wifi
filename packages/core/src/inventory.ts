@@ -169,11 +169,6 @@ export function assertPurchaseTransition(from: PurchaseRequestStatus, to: Purcha
   }
 }
 
-/** Persetujuan RAB hanya oleh owner/super admin. */
-export function purchaseTransitionNeedsApprover(to: PurchaseRequestStatus): boolean {
-  return to === "approved";
-}
-
 /** Isi RAB (judul, supplier, baris) hanya bisa diubah selama masih draft. */
 export function isPurchaseRequestEditable(status: PurchaseRequestStatus): boolean {
   return status === "draft";

@@ -36,9 +36,6 @@ export const MAX_PAYMENT_PERIODS = 12;
 /** Batas nominal manual (override admin) supaya salah ketik tidak tercatat miliaran. */
 export const MAX_PAYMENT_AMOUNT = 100_000_000;
 
-/** Kategori kas sistem untuk uang masuk dari pembayaran pelanggan. */
-export const PAYMENT_CASH_CATEGORY = "Pembayaran Pelanggan";
-
 /** Prefix nomor kuitansi. */
 export const PAYMENT_CODE_PREFIX = "KW";
 

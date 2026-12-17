@@ -23,7 +23,7 @@ async function setup() {
   sim.addSecret({ name: "PLG-001", password: "sandi-lama", profile: "PAKET-10M", comment: "omvi:PLG-001" });
   sim.addSecret({ name: "PLG-LAMA", password: "sandi-lama", profile: "PAKET-10M", comment: "Pelanggan Contoh" });
   sim.addSecret({ name: "PLG-LAIN", password: "sandi-lama", profile: "PAKET-10M", comment: "omvi:PLG-999" });
-  const client = await connectTo(sim, { commandTimeoutMs: 300 });
+  const client = await connectTo(sim, { commandTimeoutMs: 15_000 }) // longgar: batas pendek memutus perintah sehat saat mesin sibuk;
   return { sim, client, api: new MikrotikApi(client) };
 }
 

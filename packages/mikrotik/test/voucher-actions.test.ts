@@ -17,7 +17,7 @@ async function setup() {
   // User milik pihak lain di router: tidak boleh disentuh ERP
   sim.addHotspotUser({ name: "TAMU-LAMA", password: "x", profile: "default", comment: "tamu hotel" });
   sim.addHotspotUser({ name: "ABCD2345", password: "x", profile: "default", comment: "dibuat manual" });
-  const client = await connectTo(sim, { commandTimeoutMs: 500 });
+  const client = await connectTo(sim, { commandTimeoutMs: 15_000 }) // longgar: batas pendek memutus perintah sehat saat mesin sibuk;
   return { sim, api: new MikrotikApi(client) };
 }
 

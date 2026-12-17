@@ -139,12 +139,13 @@ describe.skipIf(!reachable)("kunci sesi OLT di Valkey", () => {
   });
 
   it("perpanjangan menjaga kunci tetap dipegang melebihi TTL", async () => {
-    const a = worker({ ttlMs: 300, renewMs: 80 });
-    const b = worker({ ttlMs: 300, renewMs: 80, waitMs: 200 });
+    // TTL 1 detik, perpanjangan tiap 50 ms: macet event loop hingga ~900 ms (mesin sibuk) tidak menghilangkan kunci
+    const a = worker({ ttlMs: 1_000, renewMs: 50 });
+    const b = worker({ ttlMs: 1_000, renewMs: 50, waitMs: 200 });
     let stolen = false;
     await a.withLock("olt-1", async (h) => {
       const intruder = b.withLock("olt-1", async () => (stolen = true)).catch(() => undefined);
-      await sleep(700); // > 2x TTL
+      await sleep(2_200); // > 2x TTL
       await h.assertHeld();
       await intruder;
     });

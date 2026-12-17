@@ -12,13 +12,10 @@ import {
   assertTicketTransition,
   DEFAULT_HELPDESK_SETTINGS,
   formatDateId,
-  formatTicketCode,
   slaDueAt,
   TICKET_ACTIVE_STATUSES,
   TICKET_CATEGORY_LABELS,
-  ticketCounterKey,
   TicketTransitionError,
-  ticketYymm,
   todayLocal,
   type HelpdeskSettings,
   type TicketCategory,
@@ -28,12 +25,11 @@ import {
   type TicketStatus,
   type TicketVisibility,
 } from "@omvi/core";
-import { and, desc, eq, inArray, type DbOrTx } from "@omvi/db";
-import { customers, messageTemplates, subscriptions, ticketEvents, tickets } from "@omvi/db/schema";
+import { and, desc, eq, inArray, insertTicketEvent, insertTicketWithEvents, writeTicketStatusChange, type DbOrTx } from "@omvi/db";
+import { customers, messageTemplates, subscriptions, tickets } from "@omvi/db/schema";
 import { HTTPException } from "hono/http-exception";
 import { db } from "../db";
 import { writeAudit, type AuditActor } from "../lib/audit";
-import { nextCounterValue } from "../lib/counters";
 import { wahaConfigured } from "../lib/whatsapp";
 import { getSetting, getSettingOrDefault } from "../routes/settings";
 import { enqueueTemplateMessage, type PublicMessage } from "./messages";
@@ -59,10 +55,7 @@ export function getHelpdeskSettings(): Promise<HelpdeskSettings> {
 // ---------------------------------------------------------------------------
 
 /** Nomor tiket berikutnya. Baris counter terkunci sampai transaksi selesai, jadi tidak ada nomor ganda. */
-export async function nextTicketCode(tx: DbOrTx, now = new Date()): Promise<string> {
-  const yymm = ticketYymm(now);
-  return formatTicketCode(yymm, await nextCounterValue(tx, ticketCounterKey(yymm)));
-}
+export { nextTicketCode } from "@omvi/db";
 
 /** Kunci baris tiket untuk perubahan (FOR UPDATE). */
 export async function lockTicket(tx: DbOrTx, id: string): Promise<TicketRow> {
@@ -106,17 +99,7 @@ export interface TicketEventInput {
 }
 
 export async function recordTicketEvent(tx: DbOrTx, actor: AuditActor, e: TicketEventInput): Promise<void> {
-  await tx.insert(ticketEvents).values({
-    ticketId: e.ticketId,
-    kind: e.kind,
-    visibility: e.visibility ?? "internal",
-    body: e.body ?? null,
-    fromStatus: e.fromStatus ?? null,
-    toStatus: e.toStatus ?? null,
-    workOrderId: e.workOrderId ?? null,
-    meta: e.meta ?? null,
-    actorUserId: actor.userId,
-  });
+  await insertTicketEvent(tx, { ...e, actorUserId: actor.userId });
 }
 
 // ---------------------------------------------------------------------------
@@ -136,35 +119,21 @@ export interface CreateTicketInput {
 }
 
 export async function createTicket(tx: DbOrTx, actor: AuditActor, input: CreateTicketInput): Promise<TicketRow> {
-  const now = input.now ?? new Date();
   const settings = await getHelpdeskSettings();
-  const code = await nextTicketCode(tx, now);
-  const [row] = await tx
-    .insert(tickets)
-    .values({
-      code,
-      customerId: input.customerId,
-      subscriptionId: input.subscriptionId,
-      channel: input.channel,
-      category: input.category,
-      priority: input.priority,
-      subject: input.subject,
-      description: input.description ?? null,
-      assigneeStaffId: input.assigneeStaffId ?? null,
-      slaStartedAt: now,
-      slaDueAt: slaDueAt(now, input.priority, settings.slaHours),
-      createdBy: actor.userId,
-    })
-    .returning();
-  const ticket = row!;
-  await recordTicketEvent(tx, actor, {
-    ticketId: ticket.id,
-    kind: "created",
-    toStatus: "open",
-    body: `Tiket dibuat (${TICKET_CATEGORY_LABELS[ticket.category]})`,
+  return insertTicketWithEvents(tx, {
+    customerId: input.customerId,
+    subscriptionId: input.subscriptionId,
+    channel: input.channel,
+    category: input.category,
+    priority: input.priority,
+    subject: input.subject,
+    description: input.description ?? null,
+    assigneeStaffId: input.assigneeStaffId ?? null,
+    now: input.now ?? new Date(),
+    slaHours: settings.slaHours,
+    actor,
+    createdEventBody: `Tiket dibuat (${TICKET_CATEGORY_LABELS[input.category]})`,
   });
-  await writeAudit(tx, actor, { action: "ticket.create", entityType: "ticket", entityId: ticket.id, after: ticket });
-  return ticket;
 }
 
 // ---------------------------------------------------------------------------
@@ -192,31 +161,16 @@ export async function applyTicketStatus(
   customerNote: string | null = null,
 ): Promise<StatusChange> {
   ticketRule(() => assertTicketTransition(ticket.status, to, { note }));
-  const changes: Partial<typeof tickets.$inferInsert> = { status: to };
-  if (!ticket.firstResponseAt && to !== "open") changes.firstResponseAt = now;
-  if (to === "resolved") {
-    changes.resolvedAt = now;
-    changes.resolution = note;
-  }
-  if (to === "closed") changes.closedAt = now;
-  if (to === "cancelled") changes.cancelReason = note;
-  const [after] = await tx.update(tickets).set(changes).where(eq(tickets.id, ticket.id)).returning();
-  await recordTicketEvent(tx, actor, {
-    ticketId: ticket.id,
-    kind: "status",
-    fromStatus: ticket.status,
-    toStatus: to,
-    body: note,
-    meta: customerNote ? { customerNote } : null,
+  const after = await writeTicketStatusChange(tx, {
+    ticket,
+    to,
+    note,
+    now,
+    actor,
+    eventMeta: customerNote ? { customerNote } : null,
+    auditAfter: { status: to, note, ...(customerNote ? { customerNote } : {}) },
   });
-  await writeAudit(tx, actor, {
-    action: "ticket.status",
-    entityType: "ticket",
-    entityId: ticket.id,
-    before: { status: ticket.status },
-    after: { status: to, note, ...(customerNote ? { customerNote } : {}) },
-  });
-  return { ticket: after!, resolvedNow: to === "resolved" };
+  return { ticket: after, resolvedNow: to === "resolved" };
 }
 
 /** Buka lagi tiket yang selesai/ditutup (maks. 7 hari sejak diselesaikan); SLA dihitung ulang dari sekarang. */

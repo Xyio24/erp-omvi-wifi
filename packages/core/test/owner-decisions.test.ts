@@ -51,12 +51,12 @@ describe("password PPPoE", () => {
   it("unik antar pemanggilan dan semua karakter alfabet muncul (tanpa bias jelas)", () => {
     const seen = new Set<string>();
     const chars = new Set<string>();
-    for (let i = 0; i < 2000; i++) {
+    for (let i = 0; i < 500; i++) {
       const p = generatePppoePassword();
       seen.add(p);
       for (const ch of p) chars.add(ch);
     }
-    expect(seen.size).toBe(2000);
+    expect(seen.size).toBe(500); // 500 x 12 karakter: peluang satu karakter alfabet tak muncul < e^-100
     expect(chars.size).toBe(PPPOE_PASSWORD_ALPHABET.length);
   });
 

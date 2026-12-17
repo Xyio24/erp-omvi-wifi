@@ -12,11 +12,56 @@ import { X509Certificate } from "node:crypto";
 import { createServer as createNetServer, type AddressInfo, type Server, type Socket } from "node:net";
 import { createServer as createTlsServer } from "node:tls";
 import type { RouterOsConnectOptions } from "../client";
-import { encodeSentence, SentenceDecoder } from "../protocol";
+import { decodeLength, encodeSentence, SentenceDecoder } from "../protocol";
 
 /** Satu item RouterOS dengan kunci asli (kebab-case), termasuk ".id". */
 export type SimulatorItem = Record<string, string>;
 type ReplySentence = string[];
+
+/** Potongan terbesar di bagian isi word yang tidak rawan; cukup kecil supaya satu word panjang tetap terbelah beberapa kali. */
+const COARSE_CHUNK = 1500;
+/** Byte di sekitar prefix panjang, tepi word, dan karakter non-ASCII dipotong 1-3 byte. */
+const FINE_MARGIN = 6;
+
+/**
+ * Rencana pemotongan balasan. Memotong SETIAP byte 1-3 byte membuat word 16 KB butuh ~8.000 tulis socket + tick
+ * setImmediate; di mesin yang sedang sibuk itu melewati batas waktu tes tanpa menguji hal tambahan, karena isi word
+ * yang seragam tidak berbeda dari byte sebelahnya. Yang diuji adalah batas: prefix panjang (1-5 byte) yang
+ * terbelah, awal/akhir word, dan karakter UTF-8 multibyte yang terbelah. Hanya itu yang dipotong halus.
+ */
+export function fragmentPlan(bytes: Uint8Array): number[] {
+  const fine = new Uint8Array(bytes.length);
+  const mark = (from: number, to: number) => {
+    for (let i = Math.max(0, from); i < Math.min(bytes.length, to); i++) fine[i] = 1;
+  };
+  for (let i = 0; i < bytes.length; i++) if (bytes[i]! >= 0x80) mark(i - 3, i + 4);
+  let offset = 0;
+  while (offset < bytes.length) {
+    const prefix = decodeLength(bytes, offset);
+    if (!prefix) break;
+    const start = offset + prefix.size;
+    const end = start + prefix.length;
+    mark(offset - FINE_MARGIN, start + FINE_MARGIN);
+    mark(end - FINE_MARGIN, end + FINE_MARGIN);
+    offset = end;
+  }
+  const plan: number[] = [];
+  let pos = 0;
+  let n = 1;
+  while (pos < bytes.length) {
+    let size: number;
+    if (fine[pos]) {
+      size = Math.min(n, bytes.length - pos);
+      n = (n % 3) + 1;
+    } else {
+      size = 1;
+      while (pos + size < bytes.length && !fine[pos + size] && size < COARSE_CHUNK) size++;
+    }
+    plan.push(size);
+    pos += size;
+  }
+  return plan;
+}
 
 export interface SimulatorUser {
   name: string;
@@ -30,7 +75,11 @@ export interface RouterOsSimulatorOptions {
   tls?: { key: string; cert: string };
   /** Port; default 0 (acak). Host selalu 127.0.0.1. */
   port?: number;
-  /** Kirim balasan dalam potongan 1-3 byte di tick berbeda (menguji data TCP terpotong). */
+  /**
+   * Kirim balasan terpotong di tick berbeda (menguji data TCP terpotong): potongan 1-3 byte di tempat yang rawan
+   * (prefix panjang, awal/akhir word, karakter UTF-8 multibyte), potongan besar di isi word yang seragam
+   * (lihat fragmentPlan).
+   */
   fragmentReplies?: boolean;
   /** Kirim !empty bila print tidak menemukan data (perilaku RouterOS >= 7.18). */
   emptyReplies?: boolean;
@@ -345,8 +394,12 @@ class SimConnection {
     if (!this.#fragment) {
       this.#outbox.push(bytes);
     } else {
-      // Potongan 1, 2, 3, 1, 2, 3, ... byte: prefix panjang & karakter UTF-8 ikut terpotong.
-      for (let i = 0, n = 1; i < bytes.length; i += n, n = (n % 3) + 1) this.#outbox.push(bytes.subarray(i, i + n));
+      // Potongan 1, 2, 3, ... byte di titik rawan (prefix panjang, tepi word, UTF-8 multibyte), besar di isi word.
+      let i = 0;
+      for (const size of fragmentPlan(bytes)) {
+        this.#outbox.push(bytes.subarray(i, i + size));
+        i += size;
+      }
     }
     this.#flush();
   }

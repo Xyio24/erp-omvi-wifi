@@ -59,7 +59,7 @@ export const CHARGE_STATUS_LABELS: Record<ChargeStatus, string> = {
 };
 
 /** Alasan sebuah charge masuk antrean tinjauan (review). */
-export const REVIEW_REASONS = ["amount_mismatch", "period_paid", "poll_paid", "environment_mismatch", "post_failed"] as const;
+export const REVIEW_REASONS = ["amount_mismatch", "period_paid", "poll_paid", "environment_mismatch", "post_failed", "payment_voided"] as const;
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
 export const REVIEW_REASON_LABELS: Record<ReviewReason | "unknown_charge", string> = {
   amount_mismatch: "Nominal yang dibayar berbeda dengan tagihan",
@@ -67,6 +67,7 @@ export const REVIEW_REASON_LABELS: Record<ReviewReason | "unknown_charge", strin
   poll_paid: "Provider melaporkan lunas lewat pengecekan status, webhook belum masuk",
   environment_mismatch: "Notifikasi berasal dari lingkungan (sandbox/produksi) yang berbeda dengan tagihan",
   post_failed: "Pembayaran tidak bisa diposting ke layanan (mis. layanan sudah berhenti)",
+  payment_voided: "Pembayarannya dibatalkan kasir; uang sudah diterima provider, pengembalian dana dilakukan manual",
   unknown_charge: "Notifikasi untuk tagihan yang tidak dikenal",
 };
 

@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { addDays, todayLocal } from "@omvi/core";
-import { and, eq, inArray, sql } from "@omvi/db";
+import { and, asc, eq, inArray, sql } from "@omvi/db";
 import {
   auditLogs,
   cashAccounts,
@@ -159,7 +159,8 @@ beforeAll(async () => {
   pkg = p!;
   const [bank] = await db.insert(cashAccounts).values({ name: "Rekening Gateway Uji", type: "bank", openingBalance: 0 }).returning();
   gwAccount = bank!.id;
-  cashAccount = (await db.select().from(cashAccounts)).find((a) => a.type === "cash")!.id;
+  // sama seperti pilihan kas tunai bawaan API (aktif, tertua dulu); berkas tes lain menambah akun kas di DB bersama
+  cashAccount = (await db.select().from(cashAccounts).where(and(eq(cashAccounts.type, "cash"), eq(cashAccounts.active, true))).orderBy(asc(cashAccounts.createdAt), asc(cashAccounts.name)))[0]!.id;
   originalSetting = (await db.select().from(settings).where(eq(settings.key, "payment_gateway")))[0]?.value;
   await putGateway();
   // {{info_rekening}} wajib terisi untuk template KONFIRMASI_BAYAR; dikembalikan di afterAll
@@ -602,6 +603,86 @@ describe("biaya admin & biaya provider di buku kas", () => {
     await simWebhook(charge);
     const rows = await db.select().from(cashTransactions).where(eq(cashTransactions.refId, charge.id));
     expect(rows).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("kasir membatalkan (void) pembayaran dari gateway", () => {
+  it("baris kas biaya admin & provider dibalik, charge pindah ke Tinjauan (payment_voided), refund tetap manual", async () => {
+    await putGateway({ adminFee: 2500, recordProviderFee: true, providerFee: { qris: { fixed: 0, percentBps: 70 }, va: { fixed: 4000, percentBps: 0 } } });
+    try {
+      const s = await makeSubscription();
+      const charge = await newCharge(s.subscriptionId);
+      await simWebhook(charge);
+      const paid = await loadCharge(charge.id);
+      expect(paid.status).toBe("paid");
+      const before = await db.select().from(cashTransactions).where(eq(cashTransactions.refId, charge.id));
+      expect(before).toHaveLength(2);
+
+      // RBAC: kasir tidak boleh membatalkan; admin boleh
+      expect((await kasir(`/api/payments/${paid.paymentId}/void`, { method: "POST", body: { reason: "Salah nominal uji" } })).status).toBe(403);
+      const voided = await admin(`/api/payments/${paid.paymentId}/void`, { method: "POST", body: { reason: "Salah nominal uji" } });
+      expect(voided.status, await voided.clone().text()).toBe(200);
+
+      // Dua baris pembalik (arah berlawanan, nominal sama, terkait baris asli); saldo bersih kembali nol
+      const rows = await db.select().from(cashTransactions).where(eq(cashTransactions.refId, charge.id));
+      expect(rows).toHaveLength(4);
+      for (const original of before) {
+        const reversal = rows.find((r) => r.reversalOfId === original.id);
+        expect(reversal, `pembalik untuk ${original.description}`).toBeDefined();
+        expect(reversal).toMatchObject({ direction: original.direction === "in" ? "out" : "in", amount: original.amount, accountId: original.accountId, categoryId: original.categoryId, refType: "gateway_charge" });
+      }
+      const net = rows.reduce((sum, r) => sum + (r.direction === "in" ? r.amount : -r.amount), 0);
+      expect(net).toBe(0);
+
+      // Charge menunggu tinjauan staf dengan alasan yang jelas, tidak bisa diposting ulang
+      const after = await loadCharge(charge.id);
+      expect(after).toMatchObject({ status: "review", reviewReason: "payment_voided", paymentId: paid.paymentId, resolvedAt: null });
+      expect(after.failureReason).toContain("dibatalkan kasir");
+      expect((await admin(`/api/payment-gateway/charges/${charge.id}/post`, { method: "POST" })).status).toBe(409);
+      const review = await j(admin("/api/payment-gateway/review"));
+      expect(JSON.stringify(review)).toContain(charge.externalId);
+
+      // Webhook susulan untuk charge ini tidak memposting lagi
+      const replay = await simWebhook(charge);
+      expect(replay.status).toBe(200);
+      expect((await paymentsOf(s.subscriptionId)).filter((p) => !p.voidedAt)).toHaveLength(0);
+      expect(await loadCharge(charge.id)).toMatchObject({ status: "review", reviewReason: "payment_voided" });
+
+      // Audit: pembalikan kas dan pergantian status charge tercatat
+      const audits = await db.select().from(auditLogs).where(and(eq(auditLogs.entityId, charge.id), eq(auditLogs.action, "gateway.charge_review")));
+      expect(audits.some((a) => (a.after as { reason?: string }).reason === "payment_voided")).toBe(true);
+
+      // Staf menutup tagihan dengan catatan pengembalian dana manual
+      const closed = await admin(`/api/payment-gateway/charges/${charge.id}/dismiss`, { method: "POST", body: { note: "Dana dikembalikan manual lewat dashboard provider" } });
+      expect(closed.status).toBe(200);
+      expect(await loadCharge(charge.id)).toMatchObject({ status: "failed" });
+    } finally {
+      await putGateway();
+    }
+  });
+
+  it("tanpa biaya admin/provider: tidak ada baris kas gateway, charge tetap pindah ke Tinjauan; void ganda ditolak", async () => {
+    const s = await makeSubscription();
+    const charge = await newCharge(s.subscriptionId);
+    await simWebhook(charge);
+    const paid = await loadCharge(charge.id);
+    const voided = await admin(`/api/payments/${paid.paymentId}/void`, { method: "POST", body: { reason: "Pelanggan salah bayar" } });
+    expect(voided.status).toBe(200);
+    expect(await db.select().from(cashTransactions).where(eq(cashTransactions.refId, charge.id))).toHaveLength(0);
+    expect(await loadCharge(charge.id)).toMatchObject({ status: "review", reviewReason: "payment_voided" });
+    expect((await admin(`/api/payments/${paid.paymentId}/void`, { method: "POST", body: { reason: "sekali lagi" } })).status).toBe(409);
+  });
+
+  it("pembayaran kasir biasa (bukan gateway) tidak menyentuh charge mana pun", async () => {
+    const s = await makeSubscription();
+    const { payment } = await db.transaction((tx) =>
+      recordPayment(tx, { subscriptionId: s.subscriptionId, method: "cash", cashAccountId: cashAccount, source: "cashier", idempotencyKey: randomUUID(), actor: { userId: null, label: "Uji kasir", staffId: null } }),
+    );
+    expect(payment.source).toBe("cashier");
+    const voided = await admin(`/api/payments/${payment.id}/void`, { method: "POST", body: { reason: "Uji batal kasir" } });
+    expect(voided.status).toBe(200);
+    expect(await db.select().from(paymentGatewayCharges).where(eq(paymentGatewayCharges.paymentId, payment.id))).toHaveLength(0);
   });
 });
 

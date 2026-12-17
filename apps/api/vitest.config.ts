@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { baseDatabaseUrl, testDatabaseUrl } from "./test/test-db.ts";
+import { baseDatabaseUrl, testDatabaseUrl, testKeyPrefix } from "./test/test-db.ts";
 import { testHostDirs, testStorageDir } from "./test/test-storage.ts";
 
 const hostDirs = testHostDirs(testDatabaseUrl());
@@ -7,6 +7,8 @@ const hostDirs = testHostDirs(testDatabaseUrl());
 export default defineConfig({
   test: {
     globalSetup: ["./test/global-setup.ts"],
+    // Pengaturan (tabel settings) dipulihkan setelah tiap berkas tes: tidak ada kebocoran antar berkas
+    setupFiles: ["./test/isolate-settings.ts"],
     env: {
       NODE_ENV: "test",
       OMVI_BASE_DATABASE_URL: baseDatabaseUrl(),
@@ -27,8 +29,9 @@ export default defineConfig({
       WAHA_API_KEY: "",
       WAHA_SESSION: "default",
       WAHA_WEBHOOK_HMAC_KEY: "",
-      // Status NOC di Valkey memakai prefix khusus tes supaya tidak bentrok dengan poller sungguhan
-      NOC_KEY_PREFIX: "noc_apitest",
+      // Status NOC di Valkey memakai prefix khusus tes (unik per database uji) supaya tidak bentrok dengan poller sungguhan
+      // maupun proses tes lain di mesin yang sama
+      NOC_KEY_PREFIX: testKeyPrefix("noc_apitest"),
     },
     fileParallelism: false,
     testTimeout: 20_000,

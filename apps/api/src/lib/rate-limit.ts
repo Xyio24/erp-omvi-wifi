@@ -141,11 +141,6 @@ export function setRateLimitStore(next: RateLimitStore | undefined): void {
   store = next;
 }
 
-export function closeRateLimit(): void {
-  store?.close?.();
-  store = undefined;
-}
-
 export interface RateLimitOptions {
   /** Nama kelompok (bagian kunci). */
   name: string;

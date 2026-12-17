@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_API_PORT,
   DEFAULT_API_SSL_PORT,
+  decodeLength,
+  encodeSentence,
   MikrotikApi,
   normalizeFingerprint,
   RouterOsArgumentError,
@@ -16,6 +18,7 @@ import {
   RouterOsTrapError,
 } from "../src";
 import { createTestCertificate, SIMULATOR_DEFAULT_USER } from "../src/testing";
+import { fragmentPlan } from "../src/testing/simulator";
 import {
   connectTo,
   delay,
@@ -138,6 +141,34 @@ describe("perintah & balasan", () => {
     const { records } = await client.execute({ command: "/ppp/secret/print", where: { name: "PLG-003" } });
     expect(records).toHaveLength(1);
     expect(records[0]?.comment).toBe(comment);
+  });
+
+  it("rencana pemotongan: jumlah byte tetap, prefix panjang & karakter UTF-8 terbelah, isi seragam tidak dipotong per byte", () => {
+    const comment = `${"x".repeat(0x4000)} Pelanggan Contoh ☕ é`;
+    const bytes = encodeSentence(["!re", "=name=PLG-003", `=comment=${comment}`]);
+    const plan = fragmentPlan(bytes);
+    expect(plan.reduce((a, b) => a + b, 0)).toBe(bytes.length);
+    expect(plan.every((n) => n >= 1)).toBe(true);
+    // Batas potongan (offset kumulatif)
+    const cuts = new Set<number>();
+    plan.reduce((acc, n) => (cuts.add(acc + n), acc + n), 0);
+    // Prefix 3 byte milik word komentar (panjang 0x4000+) terbelah: ada batas potongan di dalamnya
+    let offset = 0;
+    const prefixStarts: Array<{ start: number; size: number; length: number }> = [];
+    while (offset < bytes.length) {
+      const p = decodeLength(bytes, offset)!;
+      prefixStarts.push({ start: offset, size: p.size, length: p.length });
+      offset += p.size + p.length;
+    }
+    const long = prefixStarts.find((p) => p.length > 0x4000)!;
+    expect(long.size).toBe(3);
+    expect(cuts.has(long.start + 1) || cuts.has(long.start + 2)).toBe(true);
+    // Karakter UTF-8 multibyte (☕ = 3 byte) terbelah
+    const coffee = Buffer.from("☕");
+    const at = Buffer.from(bytes).indexOf(coffee);
+    expect(cuts.has(at + 1) || cuts.has(at + 2)).toBe(true);
+    // Isi seragam 16 KB tidak menjadi ribuan tulisan
+    expect(plan.length).toBeLessThan(200);
   });
 
   it("filter ?name= berisi spasi, '=', '?' dan koma tetap satu word (tanpa injeksi)", async () => {

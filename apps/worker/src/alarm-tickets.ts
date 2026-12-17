@@ -1,7 +1,7 @@
 /**
- * Tiket otomatis dari alarm NOC. Logikanya sejajar dengan createTicket / applyTicketStatus di
- * apps/api/src/services/tickets.ts (worker tidak mengimpor kode API): nomor dari tabel counters, SLA dari pengaturan
- * "helpdesk", event timeline + audit log pada transaksi yang sama. Aktor: "Sistem NOC" (tanpa user).
+ * Tiket otomatis dari alarm NOC. Penulisan tiketnya memakai inti bersama di @omvi/db (insertTicketWithEvents,
+ * writeTicketStatusChange) yang juga dipakai apps/api/src/services/tickets.ts: nomor dari tabel counters, SLA dari
+ * pengaturan "helpdesk", event timeline + audit log pada transaksi yang sama. Aktor: "Sistem NOC" (tanpa user).
  *
  * Aturan:
  * - SATU tiket per gangguan: alarm akar membuat tiket; alarm anak memakai tiket induknya (ticket_id disalin).
@@ -14,30 +14,19 @@ import {
   assertTicketTransition,
   ALARM_TICKET_PRIORITY,
   formatAlarmDuration,
-  formatTicketCode,
-  slaDueAt,
-  ticketCounterKey,
-  ticketYymm,
   type AlarmSeverity,
   type AlarmScopeType,
   type TicketSlaHours,
   TICKET_ACTIVE_STATUSES,
 } from "@omvi/core";
-import { and, eq, inArray, isNull, sql, type DbOrTx } from "@omvi/db";
-import { alarms, auditLogs, counters, ticketEvents, tickets } from "@omvi/db/schema";
+import { and, eq, inArray, insertTicketEvent, insertTicketWithEvents, isNull, sql, writeTicketStatusChange, type DbOrTx, type TicketActor } from "@omvi/db";
+import { alarms, tickets } from "@omvi/db/schema";
 
 export const SYSTEM_NOC_LABEL = "Sistem NOC";
 
 type AlarmRow = typeof alarms.$inferSelect;
 
-async function nextCounterValue(tx: DbOrTx, key: string): Promise<number> {
-  const [row] = await tx
-    .insert(counters)
-    .values({ key, value: 1 })
-    .onConflictDoUpdate({ target: counters.key, set: { value: sql`${counters.value} + 1` } })
-    .returning({ value: counters.value });
-  return row!.value;
-}
+const SYSTEM_ACTOR: TicketActor = { userId: null, label: SYSTEM_NOC_LABEL };
 
 export interface AutoTicketContext {
   now: Date;
@@ -103,10 +92,9 @@ export async function createAutoTicket(tx: DbOrTx, alarm: AlarmRow, ctx: AutoTic
   const reusable = await findReusableTicket(tx, alarm);
   if (reusable) {
     await tx.update(alarms).set({ ticketId: reusable.id }).where(eq(alarms.id, alarm.id));
-    await tx.insert(ticketEvents).values({
+    await insertTicketEvent(tx, {
       ticketId: reusable.id,
       kind: "update",
-      visibility: "internal",
       body:
         reusable.via === "child"
           ? `Gangguan meluas: alarm "${alarm.title}" kini menjadi alarm induk tiket ini.`
@@ -122,42 +110,23 @@ export async function createAutoTicket(tx: DbOrTx, alarm: AlarmRow, ctx: AutoTic
     ctx.startedAtText,
   );
   const priority = ALARM_TICKET_PRIORITY[alarm.severity as AlarmSeverity];
-  const yymm = ticketYymm(ctx.now);
-  const code = formatTicketCode(yymm, await nextCounterValue(tx, ticketCounterKey(yymm)));
-  const [ticket] = await tx
-    .insert(tickets)
-    .values({
-      code,
-      customerId: ctx.customer?.customerId ?? null,
-      subscriptionId: ctx.customer?.subscriptionId ?? null,
-      channel: "alarm",
-      category: "internet_mati",
-      priority,
-      subject: texts.subject,
-      description: texts.description,
-      slaStartedAt: ctx.now,
-      slaDueAt: slaDueAt(ctx.now, priority, ctx.slaHours),
-      createdBy: null,
-    })
-    .returning();
-  await tx.insert(ticketEvents).values({
-    ticketId: ticket!.id,
-    kind: "created",
-    visibility: "internal",
-    body: "Tiket dibuat otomatis dari alarm NOC (Internet mati)",
-    toStatus: "open",
-    meta: { alarmId: alarm.id, source: "alarm" },
+  const ticket = await insertTicketWithEvents(tx, {
+    customerId: ctx.customer?.customerId ?? null,
+    subscriptionId: ctx.customer?.subscriptionId ?? null,
+    channel: "alarm",
+    category: "internet_mati",
+    priority,
+    subject: texts.subject,
+    description: texts.description,
+    now: ctx.now,
+    slaHours: ctx.slaHours,
+    actor: SYSTEM_ACTOR,
+    createdEventBody: "Tiket dibuat otomatis dari alarm NOC (Internet mati)",
+    createdEventMeta: { alarmId: alarm.id, source: "alarm" },
+    auditAfter: (t) => ({ code: t.code, channel: "alarm", priority, alarmId: alarm.id, scopeType: alarm.scopeType }),
   });
-  await tx.insert(auditLogs).values({
-    actorUserId: null,
-    actorLabel: SYSTEM_NOC_LABEL,
-    action: "ticket.create",
-    entityType: "ticket",
-    entityId: ticket!.id,
-    after: { code, channel: "alarm", priority, alarmId: alarm.id, scopeType: alarm.scopeType },
-  });
-  await tx.update(alarms).set({ ticketId: ticket!.id }).where(eq(alarms.id, alarm.id));
-  return { ticketId: ticket!.id, code, outcome: "created" };
+  await tx.update(alarms).set({ ticketId: ticket.id }).where(eq(alarms.id, alarm.id));
+  return { ticketId: ticket.id, code: ticket.code, outcome: "created" };
 }
 
 /** Anak yang masih terbuka memakai tiket induknya. Dipanggil setiap siklus (idempoten). */
@@ -173,10 +142,9 @@ export async function inheritParentTickets(tx: DbOrTx): Promise<number> {
 /** Catat "alarm pulih" di tiket (sekali per alarm yang padam). */
 export async function recordAlarmRecovered(tx: DbOrTx, alarm: AlarmRow, clearedAt: Date): Promise<void> {
   if (!alarm.ticketId) return;
-  await tx.insert(ticketEvents).values({
+  await insertTicketEvent(tx, {
     ticketId: alarm.ticketId,
     kind: "update",
-    visibility: "internal",
     body: `Alarm pulih: ${alarm.title} (durasi ${formatAlarmDuration(clearedAt.getTime() - alarm.startedAt.getTime())}).`,
     meta: { alarmId: alarm.id, source: "alarm", event: "pulih" },
   });
@@ -193,19 +161,13 @@ export async function maybeAutoResolveTicket(tx: DbOrTx, ticketId: string, now: 
   if (!t || !(TICKET_ACTIVE_STATUSES as readonly string[]).includes(t.status)) return false;
   const note = "Semua alarm terkait sudah pulih (diselesaikan otomatis oleh Sistem NOC).";
   assertTicketTransition(t.status, "resolved", { note });
-  await tx
-    .update(tickets)
-    .set({ status: "resolved", resolvedAt: now, resolution: note, ...(t.firstResponseAt ? {} : { firstResponseAt: now }) })
-    .where(eq(tickets.id, ticketId));
-  await tx.insert(ticketEvents).values({ ticketId, kind: "status", fromStatus: t.status, toStatus: "resolved", body: note, meta: { source: "alarm" } });
-  await tx.insert(auditLogs).values({
-    actorUserId: null,
-    actorLabel: SYSTEM_NOC_LABEL,
-    action: "ticket.status",
-    entityType: "ticket",
-    entityId: ticketId,
-    before: { status: t.status },
-    after: { status: "resolved", note },
+  await writeTicketStatusChange(tx, {
+    ticket: t,
+    to: "resolved",
+    note,
+    now,
+    actor: SYSTEM_ACTOR,
+    eventMeta: { source: "alarm" },
   });
   return true;
 }

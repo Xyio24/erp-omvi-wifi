@@ -49,9 +49,6 @@ const DEFS: Record<WoType, StepDef[]> = {
   device_swap: SIMPLE_STEPS,
 };
 
-/** Id langkah terakhir (ringkasan + kirim): bukan isian, selalu ada. */
-export const REVIEW_STEP_ID = "periksa";
-
 /**
  * Langkah per jenis WO untuk daftar isian (`paths`) yang ada. Isian yang tidak cocok langkah mana pun
  * dimasukkan ke langkah terakhir supaya tidak ada isian yang hilang dari form. Langkah kosong dibuang.

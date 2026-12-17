@@ -2,6 +2,9 @@ import { zValidator } from "@hono/zod-validator";
 import type { ValidationTargets } from "hono";
 import { z } from "zod";
 
+// Pesan bawaan zod (mis. "Invalid input: expected string") tampil apa adanya di form; pakai locale Indonesia.
+z.config(z.locales.id());
+
 /** zValidator dengan format error yang seragam (bahasa Indonesia). */
 export const v = <T extends z.ZodType, Target extends keyof ValidationTargets>(target: Target, schema: T) =>
   zValidator(target, schema, (result, c) => {

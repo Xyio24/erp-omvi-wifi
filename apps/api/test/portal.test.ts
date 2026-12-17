@@ -587,7 +587,10 @@ describe("sesi", () => {
     expect(profile.phoneMasked).toMatch(/^6281\*+\d{4}$/);
     expect(profile.phoneMasked).not.toBe(f.phone);
     expect(JSON.stringify(profile)).not.toContain(f.phone!);
-    expect(JSON.stringify(profile)).not.toMatch(/nik|3171/i);
+    // Yang dilarang: kunci "nik" dan nilai NIK utuh. Awalan "3171" sendiri bukan rahasia dan bisa muncul kebetulan di
+    // kode pelanggan (angka dari jam), id acak (UUID heksadesimal) atau stempel waktu, jadi tidak dipakai sebagai pola.
+    expect(Object.keys(profile).some((k) => /nik|ktp/i.test(k))).toBe(false);
+    expect(JSON.stringify(profile)).not.toContain("3171000000000001");
   });
 
   it("keluar mencabut sesi; keluar dari semua perangkat mencabut sesi lain", async () => {
@@ -913,7 +916,7 @@ describe("pembayaran & kuitansi", () => {
     const receipt = await j(portal(`/payments/${pa.id}/receipt`, { cookie: cookieA }));
     expect(receipt).toMatchObject({ code: pa.code, amount: 150_000, customerCode: a.code, methodLabel: "Tunai", periods: 1, periodEnd: "2026-12-01" });
     expect(receipt.company.name).toBeTruthy();
-    expect(JSON.stringify(receipt)).not.toMatch(/Kasir Rahasia|CATATAN-KASIR|cashAccount|nik|3171/i);
+    expect(JSON.stringify(receipt)).not.toMatch(/Kasir Rahasia|CATATAN-KASIR|cashAccount|"nik"|3171000000000001/i);
 
     // IDOR: kuitansi orang lain & pembayaran dibatalkan = 404 yang sama dengan id yang tidak ada
     const other = await portal(`/payments/${pb.id}/receipt`, { cookie: cookieA });

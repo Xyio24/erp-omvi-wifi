@@ -37,7 +37,7 @@ export const paymentGatewayCharges = pgTable(
     channel: text().$type<"qris" | "va">().notNull(),
     bankCode: text(),
     status: text().$type<"pending" | "paid" | "expired" | "failed" | "review">().notNull().default("pending"),
-    reviewReason: text().$type<"amount_mismatch" | "period_paid" | "poll_paid" | "environment_mismatch" | "post_failed">(),
+    reviewReason: text().$type<"amount_mismatch" | "period_paid" | "poll_paid" | "environment_mismatch" | "post_failed" | "payment_voided">(),
     /** Teks QRIS (EMV) untuk dibuat menjadi gambar QR. */
     qrString: text(),
     vaNumber: text(),

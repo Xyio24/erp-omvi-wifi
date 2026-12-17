@@ -1,8 +1,11 @@
 /** Siapkan database uji poller: buat bila belum ada, migrasi, kosongkan, lalu seed. */
 import { createDb, runMigrations, seedDatabase, sql } from "@omvi/db";
+import { waitOutWibMidnight } from "../../../tools/clock-guard.mjs";
 import { baseDatabaseUrl, pollerTestDatabaseUrl } from "./test-db";
 
 export default async function setup() {
+  // Jangan mulai tes mendekati tengah malam WIB: tanggal acuan berkas tes bisa berbeda dari tanggal server
+  await waitOutWibMidnight();
   const testUrl = pollerTestDatabaseUrl();
   const testName = new URL(testUrl).pathname.slice(1);
   // Pengaman: tabel hanya boleh dikosongkan di database uji.

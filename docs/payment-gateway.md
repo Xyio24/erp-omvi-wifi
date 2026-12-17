@@ -127,8 +127,12 @@ ditolak, dan tombol simulasi menolak tagihan production.
 - **Biaya provider**: bila *Catat biaya provider* aktif, perkiraan biaya (tetap + persen, per kanal) dicatat
   sebagai pengeluaran kas kategori **Biaya Payment Gateway**. Angkanya perkiraan; cocokkan dengan laporan
   settlement provider. Bawaan: tidak dicatat.
-- Membatalkan (void) pembayaran di Kasir **tidak** membalik baris biaya admin/provider; koreksi manual lewat
-  pemasukan/pengeluaran kas.
+- Membatalkan (void) pembayaran asal gateway di Kasir (admin) **membalik** baris biaya admin dan biaya provider
+  milik charge-nya dengan baris pembalik (jejak lengkap, tidak ada yang dihapus), lalu memindahkan charge dari
+  **Lunas** ke **Perlu ditinjau** dengan alasan "pembayarannya dibatalkan kasir". Charge itu tidak bisa diposting
+  ulang. **Pengembalian dana ke pelanggan tetap manual** lewat dashboard provider: ERP tidak pernah memanggil
+  refund. Setelah dana dikembalikan, staf menutup tagihan (**Tutup tagihan tanpa posting**) dengan catatan.
+  Pembayaran yang dicatat kasir (tunai/transfer) tidak punya charge sehingga tidak terpengaruh.
 
 ## 6. Pekerja latar (worker)
 

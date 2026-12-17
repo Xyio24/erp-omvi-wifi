@@ -85,6 +85,3 @@ export function createLogger(options: LoggerOptions = {}): Logger {
     child: (fields) => createLogger({ ...options, base: { ...base, ...fields } }),
   };
 }
-
-/** Logger yang tidak menulis apa pun. */
-export const silentLogger: Logger = createLogger({ write: () => {} });

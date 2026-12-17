@@ -5,6 +5,7 @@
 import { nocKeys, parseLiveTrafficSample, type LiveTrafficSample } from "@omvi/core";
 import { createDb } from "@omvi/db";
 import { RouterOsSimulator, SIMULATOR_DEFAULT_USER } from "@omvi/mikrotik/testing";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeviceInventory, RouterTarget } from "../src/devices";
 import { attachLiveTrafficHandler, LiveTrafficHandler, LIVE_MIN_GAP_MS, type LiveBusClient } from "../src/live";
@@ -14,7 +15,8 @@ import { cleanup, makeRouter, makeSubscription } from "./fixtures";
 import { DEFAULT_NOC_SETTINGS, type NocSettings } from "@omvi/core";
 
 const { db, pool } = createDb({ max: 3, applicationName: "omvi-poller-live-test" });
-const PREFIX = "noc_livetest";
+// Valkey dipakai bersama proses lain: prefix unik per proses tes
+const PREFIX = `noc_livetest_${randomUUID().slice(0, 8)}`;
 const keys = nocKeys(PREFIX);
 
 class Clock {

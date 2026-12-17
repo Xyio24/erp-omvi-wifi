@@ -7,7 +7,7 @@
  * - Kartu memakai StatusTag (glyph + teks); judul kartu tanpa ikon hiasan.
  */
 import { useQuery } from "@tanstack/react-query";
-import { HardDrive } from "lucide-react";
+import { HardDrive, RefreshCw } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import { ApproveRebootDialog, canSeeReboot, REBOOT_STATE_LABEL, useCancelReboot, windowText } from "../components/system/reboot";
@@ -21,6 +21,7 @@ import {
   ErrorBlock,
   ErrorState,
   FactList,
+  ForbiddenState,
   LoadingState,
   PageHeader,
   StatusGlyph,
@@ -222,18 +223,40 @@ function QueueCard({ query }: { query: { data: QueueStatusReport | undefined; is
 }
 
 export function SystemPage() {
-  const { data: me } = useQuery(meQuery);
-  const { data, error, isLoading, refetch } = useQuery(systemStatusQuery);
-  const showQueues = canSeeQueues(me?.roles ?? []);
-  const queues = useQuery({ ...queueStatusQuery, enabled: showQueues });
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles;
+  // Sama dengan GET /api/system/status dan /api/system/queues (admin, NOC; owner & super admin selalu):
+  // role lain langsung melihat ForbiddenState tanpa permintaan 403
+  const canView = roles ? canSeeQueues(roles) : undefined;
+  const { data, error, isFetching, refetch } = useQuery({ ...systemStatusQuery, enabled: canView === true });
+  const queues = useQuery({ ...queueStatusQuery, enabled: canView === true });
   const verdictId = useId();
   // Antrean yang belum/gagal dimuat tidak ikut putusan; kartunya sendiri menampilkan keadaannya
-  const verdict = data?.configured ? systemVerdict(data, showQueues ? (queues.data ?? null) : undefined) : null;
+  const verdict = data?.configured ? systemVerdict(data, queues.data ?? null) : null;
 
   return (
     <Page>
-      <PageHeader title="Status Server" description="Backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar. Data dari skrip di server dan Valkey, diperbarui otomatis." />
-      {isLoading && <LoadingState label="Memuat status server…" />}
+      <PageHeader
+        title="Status Server"
+        description="Backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar. Data dari skrip di server dan Valkey, diperbarui otomatis."
+        actions={
+          canView && (
+            <Button
+              variant="outline"
+              loading={isFetching || queues.isFetching}
+              onClick={() => {
+                void refetch();
+                void queues.refetch();
+              }}
+            >
+              <RefreshCw className="size-4" aria-hidden /> Periksa ulang
+            </Button>
+          )
+        }
+      />
+      {me.isError && <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />}
+      {canView === false && <ForbiddenState />}
+      {(me.isPending || (canView && !data && !error)) && <LoadingState label="Memuat status server…" />}
       {error && <ErrorBlock error={error} onRetry={() => void refetch()} />}
       {verdict && (
         <section aria-labelledby={verdictId} className="mb-8 max-w-read">
@@ -272,11 +295,11 @@ export function SystemPage() {
             ]}
           />
           <div className="lg:col-span-2">
-            <RebootCard reboot={data.reboot} canApprove={data.canApprove && canSeeReboot(me?.roles ?? [])} />
+            <RebootCard reboot={data.reboot} canApprove={data.canApprove && canSeeReboot(roles ?? [])} />
           </div>
         </div>
       )}
-      {showQueues && (
+      {canView && (
         <div className="mt-5">
           <QueueCard query={queues} />
         </div>

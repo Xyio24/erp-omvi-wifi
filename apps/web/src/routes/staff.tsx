@@ -215,6 +215,8 @@ export function StaffPage() {
     {
       key: "actions",
       header: <span className="sr-only">Aksi</span>,
+      // HP: tombol Ubah di baris judul, rata kanan sejajar nama (bukan terselip di antara data)
+      mobile: "title",
       className: "text-right",
       cell: (s) =>
         canManage && canEditStaffAccount(roles, s.roles) ? (

@@ -14,8 +14,8 @@ import { ListChecks, RefreshCw } from "lucide-react";
 import { useId } from "react";
 import { Page } from "../components/layout/app-shell";
 import { settingsAnchorFor } from "../components/settings/anchors";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ErrorBlock, LoadingState, PageHeader, Stat, StatRow, StatusTag } from "../components/ui";
-import { goLiveQuery } from "../lib/queries";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ErrorBlock, ForbiddenState, LoadingState, PageHeader, Stat, StatRow, StatusTag } from "../components/ui";
+import { goLiveQuery, meQuery } from "../lib/queries";
 import { cn, formatDateTime } from "../lib/utils";
 import { goLiveVerdict, READINESS_STATUS } from "./go-live-verdict";
 
@@ -48,7 +48,10 @@ function CheckRow({ check }: { check: ReadinessCheck }) {
 }
 
 export function GoLivePage() {
-  const { data, error, isLoading, isFetching, refetch } = useQuery(goLiveQuery);
+  const me = useQuery(meQuery);
+  // Sama dengan GET /api/go-live (admin; owner & super admin selalu): role lain tidak memicu permintaan 403
+  const canView = me.data ? me.data.roles.some((r) => r === "owner" || r === "super_admin" || r === "admin") : undefined;
+  const { data, error, isLoading, isFetching, refetch } = useQuery({ ...goLiveQuery, enabled: canView === true });
   const summary = data?.summary;
   const groups = data ? groupChecks(data.checks) : [];
   const verdict = data && summary ? goLiveVerdict(summary, data.checks) : null;
@@ -60,12 +63,16 @@ export function GoLivePage() {
         title="Kesiapan Go-Live"
         description="Pemeriksaan konfigurasi sebelum ERP dipakai penuh. Halaman ini hanya membaca: tidak menghubungi router, OLT, WhatsApp, atau layanan luar. Langkah cutover lengkap ada di docs/cutover.md."
         actions={
-          <Button variant="outline" loading={isFetching} onClick={() => void refetch()}>
-            <RefreshCw className="size-4" aria-hidden /> Periksa ulang
-          </Button>
+          canView && (
+            <Button variant="outline" loading={isFetching} onClick={() => void refetch()}>
+              <RefreshCw className="size-4" aria-hidden /> Periksa ulang
+            </Button>
+          )
         }
       />
-      {isLoading && <LoadingState label="Memeriksa kesiapan…" />}
+      {me.isError && <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />}
+      {canView === false && <ForbiddenState />}
+      {(me.isPending || isLoading) && <LoadingState label="Memeriksa kesiapan…" />}
       {error && <ErrorBlock error={error} onRetry={() => void refetch()} />}
       {data && summary && verdict && (
         <div className="space-y-5">

@@ -25,7 +25,7 @@ import { HotspotSettingsCard } from "./hotspot/settings-card";
 import { AlarmSettingsCard } from "./alarms/settings-card";
 import { HelpdeskSettingsCard } from "./tickets/settings-card";
 import { InboxSettingsCard } from "./inbox/settings-card";
-import { Checkbox, ErrorBlock, ErrorState, Field, Input, LoadingState, PageHeader, Select, Textarea } from "../components/ui";
+import { Checkbox, ErrorBlock, ErrorState, Field, ForbiddenState, Input, LoadingState, PageHeader, Select, Textarea } from "../components/ui";
 import { api } from "../lib/api";
 import { useDeviceModes } from "../lib/device-modes";
 import { saveMessage } from "../lib/settings-messages";
@@ -430,13 +430,16 @@ function LookupError({ what, error, onRetry }: { what: string; error: unknown; o
 }
 
 export function SettingsPage() {
-  const settings = useQuery(settingsQuery);
   const me = useQuery(meQuery);
+  // Sama dengan GET /api/settings (admin, NOC; owner & super admin selalu): role lain tidak memicu permintaan 403
+  const canRead = me.data ? me.data.roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc") : undefined;
+  const settings = useQuery({ ...settingsQuery, enabled: canRead === true });
   const strategies = useQuery({
     queryKey: ["settings", "customer-id-strategies"],
     queryFn: () => api<{ key: string; label: string; description: string }[]>("/settings/customer-id-strategies"),
+    enabled: canRead === true,
   });
-  const routers = useQuery({ ...routersQuery, retry: false });
+  const routers = useQuery({ ...routersQuery, retry: false, enabled: canRead === true });
   const deviceModes = useDeviceModes(me.data?.roles);
   const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin"));
   // Cara pembayaran (halaman publik) juga boleh diubah admin
@@ -485,7 +488,11 @@ export function SettingsPage() {
         title="Pengaturan"
         description={canEdit ? "Perubahan tercatat di audit log. Setiap blok disimpan sendiri." : "Hanya Owner / Super Admin yang dapat mengubah pengaturan (admin: cara pembayaran dan paket layanan)."}
       />
-      {settings.isPending ? (
+      {me.isError ? (
+        <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />
+      ) : canRead === false ? (
+        <ForbiddenState />
+      ) : settings.isPending ? (
         <LoadingState label="Memuat pengaturan…" rows={4} />
       ) : settings.isError ? (
         <ErrorBlock error={settings.error} onRetry={() => void settings.refetch()} />

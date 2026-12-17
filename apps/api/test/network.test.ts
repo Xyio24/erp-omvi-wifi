@@ -328,12 +328,30 @@ describe("pengaturan mikrotik (dry-run)", () => {
     expect((await admin("/api/settings")).status).toBe(200);
     expect((await j(admin("/api/settings"))).mikrotik).toEqual({ dryRun: true, defaultRouterId: null });
 
-    expect(await j(owner("/api/settings/mikrotik", { method: "PUT", body: { dryRun: false, defaultRouterId: null } }))).toEqual({ dryRun: false, defaultRouterId: null });
-    expect(await j(owner("/api/settings/mikrotik", { method: "PUT", body: { dryRun: true, defaultRouterId: null } }))).toEqual({ dryRun: true, defaultRouterId: null });
+    expect(await j(owner("/api/settings/mikrotik", { method: "PUT", body: { dryRun: false, defaultRouterId: null } }))).toEqual({ dryRun: false, defaultRouterId: null, writeRateLimitPerMinute: 60 });
+    expect(await j(owner("/api/settings/mikrotik", { method: "PUT", body: { dryRun: true, defaultRouterId: null } }))).toEqual({ dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 60 });
     const actions = (await db.select().from(auditLogs).where(eq(auditLogs.entityId, "mikrotik"))).map((l) => l.action);
     expect(actions).toContain("mikrotik.dry_run_disabled");
     expect(actions).toContain("mikrotik.dry_run_enabled");
     expect(actions).toContain("settings.update");
+  });
+
+  it("batas tulis router per menit (#56): bawaan 60, rentang 10-600, hanya owner/super admin, diaudit", async () => {
+    const put = (c: typeof owner, body: unknown) => c("/api/settings/mikrotik", { method: "PUT", body });
+    expect((await put(owner, { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 120 }))).toMatchObject({ status: 200 });
+    expect((await j(admin("/api/settings"))).mikrotik).toMatchObject({ writeRateLimitPerMinute: 120 });
+    expect((await put(admin, { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 200 })).status).toBe(403);
+    expect((await put(noc, { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 200 })).status).toBe(403);
+    for (const bad of [9, 601, 0, -5, 60.5, "60", null]) {
+      expect((await put(owner, { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: bad })).status, String(bad)).toBe(400);
+    }
+    for (const edge of [10, 600]) {
+      expect((await j(put(owner, { dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: edge }))).writeRateLimitPerMinute).toBe(edge);
+    }
+    const changes = await db.select().from(auditLogs).where(eq(auditLogs.entityId, "mikrotik"));
+    expect(changes.some((l) => l.action === "settings.update" && JSON.stringify(l.after).includes("\"writeRateLimitPerMinute\":120"))).toBe(true);
+    // tanpa kolom batas (klien lama) -> bawaan 60
+    expect((await j(put(owner, { dryRun: true, defaultRouterId: null }))).writeRateLimitPerMinute).toBe(60);
   });
 
   it("validasi: router bawaan harus ada, berperan PPPoE, dan aktif", async () => {

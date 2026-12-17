@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   networkActionForStatusChange,
   DEFAULT_MIKROTIK_SETTINGS,
+  MIKROTIK_WRITE_RATE_LIMIT,
   desiredSecretState,
   NETWORK_ACTION_KINDS,
   NETWORK_JOB_ACTIONS,
@@ -19,7 +20,8 @@ import {
 
 describe("pengaturan & daftar aksi", () => {
   it("bawaan dry-run aktif, tanpa router bawaan", () => {
-    expect(DEFAULT_MIKROTIK_SETTINGS).toEqual({ dryRun: true, defaultRouterId: null });
+    expect(DEFAULT_MIKROTIK_SETTINGS).toEqual({ dryRun: true, defaultRouterId: null, writeRateLimitPerMinute: 60 });
+    expect(MIKROTIK_WRITE_RATE_LIMIT).toEqual({ min: 10, max: 600, default: 60 });
   });
 
   it("aksi publik = isolate/restore/sync_secret/disable_secret; job juga mengenal kick_session & adopt_secret", () => {

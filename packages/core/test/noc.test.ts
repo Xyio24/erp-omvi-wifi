@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_NOC_SETTINGS,
+  LIVE_CHART_LIMITS,
+  LIVE_TRAFFIC_MAX_DURATION_MS,
+  LIVE_TRAFFIC_MAX_STREAMS_PER_USER,
+  LIVE_TRAFFIC_MAX_STREAMS_TOTAL,
   NOC_SETTING_LIMITS,
   ONU_STATE_LABELS,
   ONU_STATES,
@@ -22,6 +26,20 @@ describe("pengaturan NOC", () => {
     expect(DEFAULT_NOC_SETTINGS.enabled).toBe(false);
     for (const [key, [min, max]] of Object.entries(NOC_SETTING_LIMITS)) {
       const value = DEFAULT_NOC_SETTINGS[key as keyof typeof NOC_SETTING_LIMITS];
+      expect(value, key).toBeGreaterThanOrEqual(min);
+      expect(value, key).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it("batas grafik live: bawaan = konstanta lama dan berada di dalam rentang (#103)", () => {
+    expect(DEFAULT_NOC_SETTINGS.liveCharts).toEqual({
+      perUser: LIVE_TRAFFIC_MAX_STREAMS_PER_USER,
+      total: LIVE_TRAFFIC_MAX_STREAMS_TOTAL,
+      durationMinutes: LIVE_TRAFFIC_MAX_DURATION_MS / 60_000,
+    });
+    expect(LIVE_CHART_LIMITS).toEqual({ perUser: [1, 10], total: [5, 100], durationMinutes: [1, 30] });
+    for (const [key, [min, max]] of Object.entries(LIVE_CHART_LIMITS)) {
+      const value = DEFAULT_NOC_SETTINGS.liveCharts[key as keyof typeof LIVE_CHART_LIMITS];
       expect(value, key).toBeGreaterThanOrEqual(min);
       expect(value, key).toBeLessThanOrEqual(max);
     }

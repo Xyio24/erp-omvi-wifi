@@ -2,6 +2,7 @@
  * Pengumpul SNMP OLT terhadap agent SNMP lokal (net-snmp, 127.0.0.1 port acak) yang melayani
  * OID fixture tabel ZTE. Tidak ada host lain yang dihubungi.
  */
+import { DEFAULT_NOC_SETTINGS } from "@omvi/core";
 import { createDb, eq } from "@omvi/db";
 import { olts, onuOptical, onuStateSamples } from "@omvi/db/schema";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -152,7 +153,7 @@ describe("pengumpul SNMP OLT", () => {
       { db, snmpFactory: createNetSnmpClient, routerReader: readRouter },
       target,
       { state: true, optical: true },
-      { enabled: true, onuStateIntervalSec: 60, opticalIntervalSec: 300, trafficIntervalSec: 300, snmpTimeoutMs: 2000, maxConcurrentDevices: 2 },
+      { ...DEFAULT_NOC_SETTINGS, enabled: true, snmpTimeoutMs: 2000 },
       { write: true },
     );
     expect(job.written).toEqual({ state: 3, optical: 2 });

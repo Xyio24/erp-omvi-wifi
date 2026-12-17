@@ -822,6 +822,7 @@ export type RouterTestResult =
 export interface MikrotikSettings {
   dryRun: boolean;
   defaultRouterId: string | null;
+  writeRateLimitPerMinute?: number;
 }
 
 export type NetworkMode = "dry_run" | "live";

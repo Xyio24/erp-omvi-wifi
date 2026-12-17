@@ -83,9 +83,18 @@ export interface MikrotikSettings {
   dryRun: boolean;
   /** Router PPPoE yang dipakai; null = satu-satunya router PPPoE aktif. */
   defaultRouterId: string | null;
+  /** Batas perintah tulis per router per menit (keputusan owner #56). Voucher hotspot punya batas sendiri. */
+  writeRateLimitPerMinute: number;
 }
 
-export const DEFAULT_MIKROTIK_SETTINGS: Readonly<MikrotikSettings> = { dryRun: true, defaultRouterId: null };
+/** Rentang batas tulis router per menit yang boleh diatur di Pengaturan. */
+export const MIKROTIK_WRITE_RATE_LIMIT = { min: 10, max: 600, default: 60 } as const;
+
+export const DEFAULT_MIKROTIK_SETTINGS: Readonly<MikrotikSettings> = {
+  dryRun: true,
+  defaultRouterId: null,
+  writeRateLimitPerMinute: MIKROTIK_WRITE_RATE_LIMIT.default,
+};
 
 export type NetworkMode = "dry_run" | "live";
 

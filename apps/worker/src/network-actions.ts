@@ -33,6 +33,7 @@
 import {
   DEFAULT_ISOLATE_PROFILE,
   DEFAULT_MIKROTIK_SETTINGS,
+  MIKROTIK_WRITE_RATE_LIMIT,
   NETWORK_ACTION_LABELS,
   NETWORK_ACTION_REASONS,
   NETWORK_JOB_ACTIONS,
@@ -87,6 +88,13 @@ const JobSchema = z.object({
 const MikrotikSettingSchema = z.object({
   dryRun: z.boolean(),
   defaultRouterId: z.uuid().nullable().default(null),
+  /** Nilai di luar rentang / belum ada -> bawaan 60 (tidak boleh membatalkan dryRun yang sah). */
+  writeRateLimitPerMinute: z
+    .number()
+    .int()
+    .min(MIKROTIK_WRITE_RATE_LIMIT.min)
+    .max(MIKROTIK_WRITE_RATE_LIMIT.max)
+    .catch(MIKROTIK_WRITE_RATE_LIMIT.default),
 });
 const IsolationSettingSchema = z.object({ isolateProfile: z.string().trim().min(1) });
 
@@ -120,7 +128,10 @@ export interface NetworkActionProcessorOptions {
   encryptionKey?: string | null;
   connectTimeoutMs?: number;
   commandTimeoutMs?: number;
-  /** Batas perintah tulis per router per jendela (default 60 per menit). */
+  /**
+   * Penimpa tetap batas perintah tulis per router (dipakai tes). Tanpa maxWrites, batas diambil dari
+   * pengaturan mikrotik.writeRateLimitPerMinute (bawaan 60 per menit) setiap job dimulai.
+   */
   rateLimit?: { maxWrites?: number; windowMs?: number; maxWaitMs?: number };
 }
 
@@ -146,14 +157,24 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
   const box = opts.encryptionKey ? createSecretBox(opts.encryptionKey) : null;
   const limiters = new Map<string, WriteRateLimiter>();
 
+  /** Batas tulis per menit terakhir dari pengaturan (diperbarui tiap job; lihat applyWriteRateLimit). */
+  let writeRateLimit: number = MIKROTIK_WRITE_RATE_LIMIT.default;
+
   /** Satu pembatas laju per router, dipakai bersama semua job (worker hanya satu instance). */
   function limiterFor(routerId: string): WriteRateLimiter {
     let limiter = limiters.get(routerId);
     if (!limiter) {
-      limiter = new WriteRateLimiter(opts.rateLimit ?? {});
+      limiter = new WriteRateLimiter({ ...(opts.rateLimit ?? {}), maxWrites: opts.rateLimit?.maxWrites ?? writeRateLimit });
       limiters.set(routerId, limiter);
     }
     return limiter;
+  }
+
+  /** Pengaturan diubah di web -> berlaku di job berikutnya tanpa restart (pembatas yang ada disesuaikan). */
+  function applyWriteRateLimit(perMinute: number): void {
+    writeRateLimit = perMinute;
+    if (opts.rateLimit?.maxWrites !== undefined) return;
+    for (const limiter of limiters.values()) limiter.setMaxWrites(perMinute);
   }
 
   async function loadSettings(): Promise<{ mikrotik: MikrotikSettings; isolateProfile: string }> {
@@ -165,6 +186,7 @@ export function createNetworkActionProcessor(opts: NetworkActionProcessorOptions
     // Pengaturan tidak ada / rusak = dry-run (aman)
     const mikrotik = MikrotikSettingSchema.safeParse(value("mikrotik")).data ?? { ...DEFAULT_MIKROTIK_SETTINGS };
     const isolateProfile = IsolationSettingSchema.safeParse(value("isolation")).data?.isolateProfile ?? DEFAULT_ISOLATE_PROFILE;
+    applyWriteRateLimit(mikrotik.writeRateLimitPerMinute);
     return { mikrotik, isolateProfile };
   }
 

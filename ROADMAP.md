@@ -3,7 +3,7 @@
 Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
 [riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
 
-**Terakhir diperbarui:** 15 Desember 2026
+**Terakhir diperbarui:** 17 Desember 2026
 
 Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
@@ -43,13 +43,14 @@ portal pelanggan, payment gateway QRIS/VA (mati bawaan; live menunggu akun & kun
 (dry-run), GenieACS opsional, laporan lanjutan & ekspor CSV/XLSX, kunci sesi OLT lintas proses + penyapu aksi macet,
 alat parallel run (`migrate:sheets compare`).
 
-🔄 **Gelombang 5 (terakhir)**:
-- Uji E2E Playwright untuk alur utama
-- Review keamanan menyeluruh
-- Panduan pengguna per peran
-- Checklist UAT & cutover: selesai (halaman Kesiapan Go-Live, `docs/uat/`, `docs/cutover.md`, `docs/cutover-checklist.md`)
-- Uji restore backup dan uji beban
-- Persiapan deploy produksi
+✅ **Gelombang 5 (terakhir) selesai**: uji E2E Playwright 12 alur utama + pemeriksaan CSP produksi
+([docs/e2e.md](docs/e2e.md)), review keamanan menyeluruh dengan 15 perbaikan ([docs/keamanan.md](docs/keamanan.md)),
+panduan pengguna per peran + menu **Bantuan** ([docs/panduan](docs/panduan/README.md)), halaman **Kesiapan Go-Live**,
+daftar UAT per peran ([docs/uat](docs/uat/README.md)) dan runbook cutover ([docs/cutover.md](docs/cutover.md)), uji beban
+2.000/10.000 pelanggan ([docs/performa.md](docs/performa.md)), latihan restore ([docs/backup-restore.md](docs/backup-restore.md)),
+preflight produksi (`./infra/prod.sh preflight`), QA tampilan di browser ([docs/qa-tampilan.md](docs/qa-tampilan.md)),
+dan stabilitas tes. Yang tersisa adalah langkah di server dan keputusan owner (lihat daftar di bawah dan
+[Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
 
 ## Butuh keputusan Anda
 
@@ -149,6 +150,16 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 125 | Laporan: piutang perlu akumulasi seluruh bulan tertunggak? Sales perlu laporan sendiri? | Tidak (satu periode per layanan, #84); sales tidak punya laporan, admin/kasir/NOC sesuai bagian dashboard |
 | 126 | Selama parallel run, pembayaran dicatat siapa dan di mana? Form Log Barang Keluar di sheet stok masih dipakai? | Disarankan kasir mencatat di ERP; Log Barang Keluar dikurangkan seperti migrasi stok (barang bernama unik) |
 | 127 | Batas sapuan aksi OLT macet (running lebih dari 10 menit, queued lebih dari 30 menit) sesuai? | 10 dan 30 menit; aksi baca diulang maksimal 6 kali |
+| 128 | Kebijakan password staf: minimal 10 karakter + daftar password lemah. Tetap, atau diubah? | 10-128 karakter, password umum ditolak; akun lama tidak terpengaruh sampai reset |
+| 129 | Image `waha` dan `cloudflared` dikunci per digest saat go-live? | Belum dikunci (tag lewat variabel env) |
+| 130 | `GET /api/settings` dibatasi hanya untuk peran yang membutuhkan? | Semua staf boleh membaca (sesuai keputusan keterbukaan data); rahasia tidak pernah dikirim |
+| 131 | Pasang password Valkey di produksi (perubahan compose + env)? | Tanpa password; Valkey hanya di jaringan internal Docker |
+| 132 | GitHub Actions dikunci per SHA? | Dikunci per versi mayor |
+| 133 | Admin boleh mengubah data biasa milik akun owner? | Boleh, kecuali reset password dan menonaktifkan owner/super admin (ditolak) |
+| 134 | Batas 50 percobaan login gagal per email per jam (plus 5 per email+IP per 15 menit) sesuai? | Ya, dipakai |
+| 135 | Konfirmasi bayar (KONFIRMASI_BAYAR) gagal dibuat bila info rekening perusahaan kosong. Isi info rekening, atau buat variabel itu boleh kosong? | Pembayaran tetap tersimpan; konfirmasi tidak dibuat sampai info rekening diisi di Pengaturan > Perusahaan |
+| 136 | Label tombol peta "Edit jalur kabel" diganti "Ubah jalur kabel"? | Label lama dipakai |
+| 137 | Perlu tabel perubahan status ONU yang ditulis poller (perubahan skema) dan halaman daftar penagihan berhalaman sebelum pelanggan mendekati 10.000? | Belum; hitung dari sampel dengan cache 15 dtk (cukup untuk 2.000 pelanggan, lihat docs/performa.md) |
 
 ### Sudah diputuskan
 
@@ -204,6 +215,9 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [ ] OID SNMP ZTE diverifikasi NOC sebelum poller diaktifkan
 - [x] Konfigurasi on-prem: NPM, backup harian ke NAS, notifikasi reboot ke NOC (artefak siap, belum dijalankan)
 - [ ] Server Ubuntu, hardening & seed produksi dijalankan sesuai `docs/deploy.md`
+- [ ] `./infra/prod.sh preflight` tanpa GAGAL di server produksi
+- [ ] Halaman **Kesiapan Go-Live** tanpa status Belum untuk pemeriksaan wajib
+- [ ] UAT per peran (`docs/uat/`) ditandatangani, lalu cutover mengikuti `docs/cutover.md`
 
 ---
 
@@ -348,3 +362,9 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 15 Des 2026 | Gelombang 4 — Kunci sesi OLT lintas proses (Valkey) + penyapu aksi OLT macet, alat parallel run `migrate:sheets compare` |
 | 15 Des 2026 | Gelombang 4 — Integrasi 8 paket (migrasi 0018–0023); semua tes lulus (api 906, core 567, worker 208, mikrotik 206, migrasi 218, zte 117, web 108, genieacs 44, poller 43, payment-gateway 20, waha 21, db 10) |
 | 15 Des 2026 | Gelombang 4 — Review & perbaikan; semua tes lulus (api 912, core 568, worker 215, web 110, migrasi 220) dan gelombang 4 ditutup |
+| 17 Des 2026 | Gelombang 5 — Stabilitas tes (akar masalah tes flaky diperbaiki, 3 putaran penuh berturut-turut hijau), inti tiket bersama API & worker di `@omvi/db`, void kasir membalik biaya gateway |
+| 17 Des 2026 | Gelombang 5 — Review keamanan: 15 temuan diperbaiki (CSRF, pembatas login, kebijakan password, eskalasi hak admin, PATCH parsial, SSRF, log tanpa data pribadi), matriks otorisasi semua route |
+| 17 Des 2026 | Gelombang 5 — Uji beban 2.000/10.000 pelanggan, latihan restore, preflight produksi, status antrean di Status Server, ID permintaan di log |
+| 17 Des 2026 | Gelombang 5 — Kesiapan Go-Live, UAT per peran, runbook & checklist cutover; panduan pengguna per peran + menu Bantuan |
+| 17 Des 2026 | Gelombang 5 — QA tampilan di browser (desktop & HP, 7 peran) dan uji E2E Playwright 12 alur utama + CSP produksi; JIT zod dimatikan di aplikasi staf agar patuh CSP |
+| 17 Des 2026 | Gelombang 5 — Integrasi 7 paket (tanpa migrasi baru); semua tes lulus (api 1048, core 628, worker 218, migrasi 220, mikrotik 207, web 195, zte 117, genieacs 44, poller 43, payment-gateway 22, waha 21, load-test 18, db 14) dan E2E 24 tes hijau |

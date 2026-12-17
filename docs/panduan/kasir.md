@@ -45,7 +45,7 @@ Bila layanan sedang **Isolir**, setelah pembayaran tersimpan status berubah menj
 Di panel hasil:
 
 - **Kuitansi A5** atau **Struk 58 mm**: membuka halaman cetak di tab baru.
-- **Konfirmasi WhatsApp**: karena kirim otomatis mati, statusnya **Menunggu dikirim kasir**. Tekan **Buka WhatsApp** (teks sudah terisi), kirim ke pelanggan, lalu tekan **Tandai terkirim**. Alternatif: **Salin teks** lalu tempel sendiri. Bila pesan belum ada, tekan **Buat pesan konfirmasi**.
+- **Konfirmasi WhatsApp**: selama kirim otomatis mati (parallel run), statusnya **Menunggu dikirim kasir**. Sejak H0 kirim otomatis menyala dan konfirmasi terkirim sendiri; langkah berikut hanya bila statusnya masih menunggu. Tekan **Buka WhatsApp** (teks sudah terisi), kirim ke pelanggan, lalu tekan **Tandai terkirim**. Alternatif: **Salin teks** lalu tempel sendiri. Bila pesan belum ada, tekan **Buat pesan konfirmasi**.
 - **Bukti transfer**: untuk pembayaran transfer, unggah atau lihat bukti di kartu **Bukti transfer**.
 - **Pembayaran baru**: kembali ke pencarian pelanggan.
 
@@ -87,7 +87,7 @@ Menu **Penagihan** punya empat tab: **Kandidat isolir**, **Reminder hari ini**, 
 
 ### Reminder hari ini
 
-Setiap hari pukul 09:00 WIB sistem menyiapkan pesan pengingat jatuh tempo (H-2 dan H-1) untuk pelanggan yang akan jatuh tempo. Karena kirim otomatis mati, pesannya menunggu Anda:
+Setiap hari pukul 09:00 WIB sistem menyiapkan pesan pengingat jatuh tempo (H-2, H-1, dan hari jatuh tempo itu sendiri dengan teks "jatuh tempo hari ini") untuk pelanggan terkait. Selama kirim otomatis mati (parallel run), pesannya menunggu Anda; sejak H0 pesan terkirim sendiri dan tab ini hanya untuk memeriksa statusnya:
 
 1. Buka tab **Reminder hari ini**.
 2. Untuk tiap baris, tekan **WhatsApp** (membuka chat dengan teks terisi), atau **Salin**.
@@ -120,5 +120,5 @@ Di menu **Voucher Hotspot**, tab **Penjualan** dipakai untuk menjual voucher: sc
 | Tombol Proses abu-abu | Akun kas belum dipilih, tanggal bukti transfer di masa depan, atau layanan tidak bisa dibayar. |
 | "Belum ada akun kas yang cocok" | Belum ada akun kas bertipe tunai (untuk tunai) atau bank (untuk transfer). Minta admin menambahkannya di **Keuangan**. |
 | Pelanggan sudah bayar tetapi internet masih mati | Router masih dry-run atau perintah buka isolir gagal. Beri tahu NOC; cek tab **Riwayat** (bagian **Riwayat isolir**) di profil pelanggan. |
-| Pesan WhatsApp tidak terkirim sendiri | Normal: kirim otomatis mati. Kirim manual lewat **Buka WhatsApp**. |
+| Pesan WhatsApp tidak terkirim sendiri | Selama parallel run kirim otomatis mati: kirim manual lewat **Buka WhatsApp**. Sejak H0 kirim otomatis menyala; bila status **Gagal** atau **Ditahan**, beri tahu admin. Pesan Ditahan lebih dari 24 jam sengaja tidak dikirim otomatis (isinya bisa sudah tidak berlaku). |
 | Salah mencatat pembayaran | Minta admin membatalkan, lalu catat ulang. |

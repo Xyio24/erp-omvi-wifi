@@ -126,7 +126,7 @@ Menu **Penagihan** (admin dan kasir) punya empat tab. Kartu di atas menunjukkan 
 
 - Setiap hari worker menghitung **kandidat isolir**, menyiapkan **reminder** H-2 dan H-1 (bawaan pukul 09:00 WIB), dan menghitung **kandidat cabut**.
 - Pada mode **Manual**, job tidak mengisolir siapa pun. Isolir hanya terjadi saat admin menekan tombol.
-- Pesan reminder dan isolir tersimpan dengan status menunggu karena kirim otomatis WhatsApp mati; kasir atau admin mengirimnya manual dari tab **Reminder hari ini**.
+- Pesan reminder dan isolir tersimpan dengan status menunggu selama kirim otomatis WhatsApp mati (parallel run); kasir atau admin mengirimnya manual dari tab **Reminder hari ini**. Sejak H0 kirim otomatis menyala dan pesan terkirim sendiri. Pelanggan yang jatuh tempo hari ini mendapat template **REMINDER_H0** (jatuh tempo hari ini), H-1 memakai REMINDER_H1, H-2 atau lebih memakai REMINDER_H2 (atur di **Template Pesan**).
 
 ### Mengisolir kandidat
 
@@ -152,10 +152,15 @@ Tombol **Jalankan sekarang** membuka dialog **Jalankan job sekarang**: pilih **S
 - Admin boleh memakai **Kasir** seperti kasir (lihat [panduan Kasir](kasir.md)) dan punya dua hak tambahan: **Nominal manual (admin)** dengan alasan wajib (tercatat di kuitansi dan audit), dan **Batalkan** pembayaran dari **Riwayat pembayaran**.
 - **Keuangan** memuat tab **Ringkasan**, **Buku Kas**, **Transfer**, **Kategori**, **Fee & Cashback**, **Kasbon**, **Pembayaran Online**, dan **Laporan**. Nominal fee dan cashback saat ini 0 sampai owner mengisinya di **Pengaturan > Fee & cashback**.
 - Baris kas hasil migrasi yang ditandai perlu dicek difilter lewat **Perlu dicek** di **Buku Kas**; admin yang memeriksa dan mengategorikannya.
+- **Menautkan baris kas lama ke pegawai tanpa menghitung uang dua kali.** Buka baris di **Buku Kas** (hanya baris manual atau hasil migrasi yang belum dikoreksi; baris dari Kasir, Fee, atau Kasbon terkunci):
+  - **Ubah keterangan**: untuk kategori fee (Fee PSB Teknisi, Fee AE/Sales) dan kasbon muncul isian **Pegawai**. Pilih pegawainya lalu **Simpan**; tidak ada baris kas baru.
+  - **Jadikan kasbon** (uang keluar): pilih pegawai dan keterangan, lalu **Jadikan kasbon**. Baris yang sudah ada ditautkan sebagai kasbon; tidak dibuat baris kas baru dan saldo tidak berubah. Kasbon muncul di tab **Kasbon**.
+  - **Tautkan pengembalian** (uang masuk): pilih pegawai, pilih kasbon terbuka yang dikembalikan (hanya yang sisanya cukup untuk nominal baris), lalu **Tautkan pengembalian**. Saldo kas tidak berubah, sisa kasbon berkurang.
+  - Nominal baris harus sama dengan kasbon/pengembaliannya; salah arah (keluar/masuk) ditolak. Pembatalan tetap lewat tab **Kasbon**.
 
 ## Inventaris
 
-Menu **Inventaris** (tab **Barang**, **Mutasi**, **Aset ONT**, **Model ONT**, **RAB / Pembelian**, **Supplier**): catat penerimaan barang, mutasi, dan aset ONT. Stok keluar tidak pernah membuat saldo negatif; koreksi stok (adjust) hanya admin. RAB disetujui owner atau super admin.
+Menu **Inventaris** (tab **Barang**, **Mutasi**, **Aset ONT**, **Model ONT**, **RAB / Pembelian**, **Supplier**): catat penerimaan barang, mutasi, dan aset ONT. Stok keluar tidak pernah membuat saldo negatif; koreksi stok (adjust) hanya admin. RAB disetujui owner atau super admin; **Admin boleh menyetujui RAB yang totalnya sampai batas nominal yang ditentukan owner** (Pengaturan > Inventaris). RAB di atas batas, atau selama batas masih 0, menunggu owner/super admin; tombol **Setujui** hanya tampil bila Anda boleh menyetujuinya dan dialog RAB menjelaskan bila belum.
 
 ## Topologi, peta, dan jaringan
 
@@ -178,6 +183,7 @@ Menu **Laporan** memuat laporan Pendapatan, Piutang & umur tunggakan, Pelanggan,
 | Pelanggan sudah bayar tetapi internet masih terisolir | Router masih dry-run atau perintah buka isolir gagal. Cek profil pelanggan (tab **Riwayat**, bagian **Riwayat isolir**); minta NOC memeriksa dan, bila perlu, tekan **Buka isolir** atau **Sinkron secret** di tab **Layanan**. |
 | Tombol **Validasi** tidak ada | Anda tidak punya hak validasi (hanya super admin dan owner, kecuali pengaturan mengizinkan admin), atau work order belum **Menunggu validasi**. |
 | Validasi ditolak karena stok kurang | Lengkapi stok di Inventaris, atau centang **Validasi tanpa potong stok** dengan alasan. |
-| Pesan WhatsApp tidak terkirim | Normal: kirim otomatis mati. Kirim manual dari **Pesan WhatsApp** atau tombol **Buka WhatsApp**. |
+| Pesan WhatsApp tidak terkirim | Selama parallel run kirim otomatis mati: kirim manual dari **Pesan WhatsApp** atau tombol **Buka WhatsApp**. Sejak H0 kirim otomatis menyala; pesan yang status **Gagal** bisa dicoba ulang dari **Pesan WhatsApp**. Pesan **Ditahan** lebih dari 24 jam tidak dikirim otomatis: kirim manual atau batalkan. |
+| Pesan Ditahan tiba-tiba **Dibatalkan** | Saat owner menyalakan kirim otomatis, pesan Ditahan yang basi (lebih dari 24 jam, reminder yang sudah dibayar, isolir yang sudah tidak berlaku) dibatalkan otomatis dengan alasan "basi saat kirim otomatis dinyalakan" supaya tidak terkirim ke pelanggan. Bila masih perlu dikirim, kirim manual atau buat pesan baru. |
 | Layanan tidak muncul di kandidat isolir | FASUM, sedang ditunda, belum lewat jatuh tempo, atau bukan layanan aktif. |
 | Port ODP penuh saat konversi | Pilih ODP lain dari hasil **Cek coverage**. |

@@ -43,7 +43,7 @@ Perintah: `corepack pnpm migrate:sheets <nama>` lalu `... <nama> --apply`. Varia
 | OLT: provisioning dry-run, lalu live ON + dry-run ZTE OFF | 1 ONU percobaan, cek di OLT (`write` tersimpan) | ____ | [ ] ok | dry-run ZTE ON; Matikan live |
 | WAHA: QR dipindai, pesan percobaan ke nomor pemilik | Terkirim; webhook masuk | ____ | [ ] ok | tetap manual |
 | Isolir otomatis | **TIDAK** hari ini (tetap manual) | | | |
-| WhatsApp otomatis | **TIDAK** hari ini (mulai H+1 satu template: KONFIRMASI_BAYAR) | | | |
+| WhatsApp otomatis | **YA** sejak H0 untuk semua template, setelah pesan percobaan ke nomor uji berhasil (cutover.md 9.3); balasan otomatis kata kunci tetap MATI | | | matikan kembali Aktifkan kirim otomatis |
 
 ## E. Go-live (H0 sore)
 

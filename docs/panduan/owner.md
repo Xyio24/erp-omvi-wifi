@@ -8,7 +8,7 @@ Selama keputusan di bawah belum Anda ubah, sistem berjalan seperti ini:
 
 | Hal | Keadaan saat ini | Di mana mengubahnya |
 |---|---|---|
-| Kirim WhatsApp otomatis | Mati; semua pesan menunggu dikirim manual (wa.me atau salin) | Pengaturan > WhatsApp (WAHA), **Aktifkan kirim otomatis**, plus status per template |
+| Kirim WhatsApp otomatis | Mati selama parallel run (pesan menunggu dikirim manual); **menyala sejak H0** untuk semua template | Pengaturan > WhatsApp (WAHA), **Aktifkan kirim otomatis**, plus status per template |
 | Isolir pelanggan | Manual; job harian hanya menghitung kandidat | Pengaturan > Isolir, **Mode isolir** |
 | Perintah ke router MikroTik | Dry-run (hanya dicatat) | Pengaturan > MikroTik, dan **Izinkan mode live** per router |
 | Perintah ke OLT ZTE | Dry-run (hanya dicatat) | Pengaturan > OLT ZTE dan Provisioning ONU, dan saklar live per OLT |
@@ -16,7 +16,8 @@ Selama keputusan di bawah belum Anda ubah, sistem berjalan seperti ini:
 | Fee PSB, fee AE, cashback | 0 (tidak dicatat) | Pengaturan > Fee & cashback |
 | Payment gateway (QRIS atau VA) | Tidak dipakai | Pengaturan > Payment gateway (QRIS / virtual account) |
 | Portal pelanggan | Mati | Pengaturan > Portal pelanggan |
-| Balasan otomatis WhatsApp | Mati | Pengaturan > Kotak Masuk WhatsApp |
+| Balasan otomatis WhatsApp | Mati (tetap mati walau kirim otomatis menyala) | Pengaturan > Kotak Masuk WhatsApp |
+| Persetujuan RAB oleh Admin | Tidak boleh (batas Rp0); hanya Anda dan super admin | Pengaturan > Inventaris (persetujuan RAB) |
 | Siklus tagihan | 30 hari, prabayar bergulir | Pengaturan > Siklus tagihan |
 | Validasi work order | Hanya super admin dan owner | Pengaturan > Work order |
 | GenieACS (TR-069) | Opsional, mati | Pengaturan > GenieACS (TR-069) untuk ONT |
@@ -65,6 +66,7 @@ Menu **Pengaturan** (hanya owner dan super admin yang dapat mengubah; admin hany
 - **Siklus tagihan**, **Isolir** (mode, toleransi hari, nama profil `ISOLIR`, batas masa isolir), **Reminder jatuh tempo** (H-2 dan H-1 pukul 09:00 WIB), dan **Job harian penagihan**.
 - **Cara pembayaran (halaman publik)**: rekening bank atau e-wallet yang tampil di halaman isolir dan cek tagihan. Kosong bawaan; selama kosong pelanggan diminta menghubungi admin.
 - **Fee & cashback**: nominal fee PSB, fee AE, dan cashback (bawaan 0).
+- **Inventaris (persetujuan RAB)**: **Batas persetujuan Admin (rupiah)**. RAB dengan total sampai batas ini boleh disetujui Admin; di atasnya hanya owner dan super admin. Isi 0 (bawaan) bila semua persetujuan harus lewat Anda. Total dihitung server dari baris RAB.
 - **Work order**: grup WhatsApp teknisi dan **Izinkan Admin ikut memvalidasi work order**.
 - **Ambang redaman (NOC)**, **Poller NOC**, **Alarm NOC**, **WhatsApp (WAHA)** (batas 200 pesan per hari, jeda 5 sampai 20 detik).
 
@@ -74,9 +76,11 @@ Prinsip bersama: nyalakan satu per satu, uji dengan satu pelanggan percobaan, da
 
 ### Kirim otomatis WhatsApp
 
-1. Pastikan layanan WAHA berjalan di server dan sesinya sudah terhubung (kartu status WhatsApp di Pengaturan).
-2. Aktifkan **Aktifkan kirim otomatis**. Pesan yang berstatus menunggu akan mengikuti mode tiap template (otomatis atau manual) di menu **Template Pesan**; pesan alarm NOC memang hanya otomatis.
-3. Awasi menu **Pesan WhatsApp** beberapa hari pertama (batas 200 pesan per hari).
+1. Pastikan layanan WAHA berjalan di server dan sesinya sudah terhubung (kartu status WhatsApp di Pengaturan). Kirim satu pesan percobaan ke nomor uji dari menu **Pesan WhatsApp**.
+2. Pada hari H0 (cutover), setelah pesan percobaan berhasil, aktifkan **Aktifkan kirim otomatis** untuk semua template sekaligus. Mode tiap template (otomatis atau manual) tetap diatur di menu **Template Pesan**; pesan alarm NOC memang hanya otomatis. Balasan otomatis kata kunci Inbox tetap mati.
+3. **Pesan Ditahan yang basi dibatalkan, bukan dikirim.** Saat Anda menyimpan dengan kirim otomatis berubah dari mati ke nyala, sistem membatalkan pesan Ditahan yang menunggu lebih dari 24 jam, reminder yang tagihannya sudah dibayar, dan pemberitahuan isolir untuk pelanggan yang sudah tidak terisolir. Setelah menyimpan muncul pemberitahuan jumlah pesan yang dibatalkan (alasan "basi saat kirim otomatis dinyalakan", tercatat di audit). Pesan Ditahan yang masih segar ikut terkirim.
+4. Awasi menu **Pesan WhatsApp** pada hari pertama (batas 200 pesan per hari). Bila ada yang janggal, matikan kembali **Aktifkan kirim otomatis**: pesan baru kembali Ditahan.
+5. Pesan reminder untuk pelanggan yang jatuh tempo **hari ini** memakai template **REMINDER_H0** (jatuh tempo hari ini); H-1 memakai REMINDER_H1 dan H-2 atau lebih memakai REMINDER_H2. Template baru ini muncul di **Template Pesan** setelah seed dijalankan saat update; teks yang sudah Anda ubah tidak pernah ditimpa.
 
 ### Router MikroTik live
 

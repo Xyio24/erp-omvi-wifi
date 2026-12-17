@@ -12,7 +12,7 @@ import { enqueueAndFlush, useOutboxItems } from "../../pwa/hooks";
 import { photoStore } from "../../pwa/local-store";
 import { isLocalRef, localIdOf } from "../../pwa/outbox";
 import { outbox } from "../../pwa/runtime";
-import { supportsBarcodeScan } from "../../pwa/scan";
+import { scanBackend } from "../../pwa/scan";
 import type { LatLng, WoOptions } from "../../lib/types";
 import type { MaterialDraft } from "../work-orders/submission-form";
 import { tekAttachmentsQuery } from "./queries";
@@ -255,7 +255,7 @@ export function GpsField({
 
 export function SnField({ id, value, onChange, error }: { id: string; value: string; onChange: (v: string) => void; error?: string }) {
   const [scanning, setScanning] = useState(false);
-  const canScan = supportsBarcodeScan();
+  const canScan = scanBackend() !== null;
   return (
     <div className="space-y-2">
       <div className="flex gap-2">

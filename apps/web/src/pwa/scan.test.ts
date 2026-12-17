@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractGponSn, supportsBarcodeScan } from "./scan";
+import { extractGponSn, scanBackend, supportsBarcodeScan } from "./scan";
 
 describe("SN dari barcode", () => {
   it("mengambil SN murni", () => {
@@ -23,5 +23,14 @@ describe("SN dari barcode", () => {
   it("deteksi dukungan BarcodeDetector", () => {
     expect(supportsBarcodeScan({})).toBe(false);
     expect(supportsBarcodeScan({ BarcodeDetector: class {} as never })).toBe(true);
+  });
+
+  it("pilih cara memindai: BarcodeDetector, dekoder JS (iPhone), atau manual", () => {
+    const cam = { navigator: { mediaDevices: { getUserMedia: () => undefined } }, isSecureContext: true };
+    expect(scanBackend({ ...cam, BarcodeDetector: class {} as never })).toBe("native");
+    expect(scanBackend(cam)).toBe("decoder"); // iOS Safari: tanpa BarcodeDetector, kamera ada
+    expect(scanBackend({ ...cam, isSecureContext: false })).toBeNull(); // getUserMedia butuh HTTPS
+    expect(scanBackend({ navigator: { mediaDevices: {} } })).toBeNull(); // tanpa kamera
+    expect(scanBackend({})).toBeNull();
   });
 });

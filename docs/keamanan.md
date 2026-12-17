@@ -99,6 +99,7 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 | SSRF alamat perangkat | DIPERBAIKI | F-11: link-local 169.254/16 (metadata cloud), 0.x, multicast, `fe80::/10`, hostname metadata ditolak untuk router, OLT, GenieACS NBI; loopback dan jaringan privat tetap boleh (perangkat memang di LAN) |
 | Klien HTTP keluar tidak mengikuti redirect | DIPERBAIKI | F-12: payment gateway `redirect: "error"`; WAHA dan GenieACS sudah |
 | Header keamanan | OK | Caddy: CSP ketat (lebih ketat lagi untuk portal dan isolir), HSTS, `frame-ancestors 'none'`, `nosniff`, Referrer-Policy |
+| Pemindai barcode iPhone | OK | Dekoder JS murni `@zxing/library` 0.23.0 (dikunci tepat), dimuat malas hanya di pemindai teknisi; tanpa WebAssembly/`eval`/`new Function`, jadi CSP `script-src 'self'` tidak dilonggarkan (tanpa `wasm-unsafe-eval`). `Permissions-Policy` sudah `camera=(self)`; gambar kamera diproses di perangkat dan tidak dikirim ke server |
 
 ### Rahasia dan log
 

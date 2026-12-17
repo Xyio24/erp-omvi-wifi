@@ -92,7 +92,9 @@ ketika pelanggan bertambah.
   di [docs/panduan](docs/panduan/README.md); tampil di menu **Bantuan** (disaring menurut peran, bisa dicari) dengan tautan "?" dari halaman Kasir, Validasi, Penagihan, dan Provisioning.
 - **Uji E2E Playwright**: 12 alur utama di Chromium, database terpisah, tanpa panggilan ke WhatsApp/MikroTik/OLT ([panduan](docs/e2e.md)).
 
-**Direncanakan (gelombang 5)**: checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
+- **Review keamanan & kesiapan go-live**: hardening (CSRF, pembatas login, kebijakan password, SSRF, log tanpa data
+  pribadi; [docs/keamanan.md](docs/keamanan.md)), halaman **Kesiapan Go-Live**, daftar UAT per peran, dan runbook cutover
+  ([docs/cutover.md](docs/cutover.md)).
 
 ## Stack
 
@@ -247,6 +249,58 @@ Semua konfigurasi lewat `.env` (lihat [`.env.example`](.env.example)). Yang pent
 - **Teks WhatsApp**: menu *Template Pesan* di aplikasi, tanpa mengubah kode.
 - **Aturan bisnis** (siklus tagihan, isolir, reminder, ambang redaman, VLAN): menu *Pengaturan*.
 - **Format ID pelanggan baru**: tambah strategi di `packages/core/src/customer-id/`, lalu pilih di Pengaturan.
+
+## Dokumentasi
+
+Semua dokumen berbahasa Indonesia dan memakai contoh fiktif.
+
+**Pengguna (per peran)**: [indeks panduan](docs/panduan/README.md) ·
+[mulai cepat](docs/panduan/mulai-cepat.md) ·
+[owner](docs/panduan/owner.md) ·
+[super admin](docs/panduan/super-admin.md) ·
+[admin/CS](docs/panduan/admin-cs.md) ·
+[kasir](docs/panduan/kasir.md) ·
+[teknisi](docs/panduan/teknisi.md) ·
+[NOC](docs/panduan/noc.md) ·
+[sales](docs/panduan/sales.md) ·
+[istilah](docs/panduan/istilah.md) ·
+[FAQ](docs/panduan/faq.md). Isi yang sama tampil di menu **Bantuan** aplikasi.
+
+**Go-live & UAT**: [UAT (indeks)](docs/uat/README.md) ·
+[owner](docs/uat/01-owner.md) ·
+[super admin](docs/uat/02-super-admin.md) ·
+[admin/CS](docs/uat/03-admin-cs.md) ·
+[kasir](docs/uat/04-kasir.md) ·
+[teknisi](docs/uat/05-teknisi.md) ·
+[NOC](docs/uat/06-noc.md) ·
+[sales](docs/uat/07-sales.md) ·
+[runbook cutover](docs/cutover.md) ·
+[checklist cutover (1 halaman)](docs/cutover-checklist.md) ·
+[parallel run](docs/parallel-run.md) ·
+[migrasi spreadsheet](docs/migrasi.md)
+
+**Operasional & server**: [deploy produksi (termasuk preflight)](docs/deploy.md) ·
+[backup, restore & latihan bulanan](docs/backup-restore.md) ·
+[performa 2.000/10.000 pelanggan](docs/performa.md) ·
+[keamanan](docs/keamanan.md) ·
+[integrasi MikroTik](docs/mikrotik.md) ·
+[verifikasi SNMP OLT](docs/noc-verifikasi-snmp.md) ·
+[GenieACS](docs/genieacs.md)
+
+**Fitur**: [dashboard & grafik NOC](docs/dashboard-noc.md) ·
+[alarm NOC](docs/alarm-noc.md) ·
+[halaman isolir & cek tagihan](docs/halaman-isolir.md) ·
+[portal pelanggan](docs/portal-pelanggan.md) ·
+[Kotak Masuk WhatsApp](docs/kotak-masuk-wa.md) ·
+[pembayaran online](docs/payment-gateway.md) ·
+[voucher hotspot](docs/hotspot-voucher.md) ·
+[laporan & ekspor](docs/laporan.md) ·
+[PWA teknisi](docs/pwa-teknisi.md)
+
+**Pengembang & QA**: [uji E2E Playwright](docs/e2e.md) ·
+[QA tampilan](docs/qa-tampilan.md) ·
+[ROADMAP](ROADMAP.md) ·
+[SECURITY.md](SECURITY.md)
 
 ## Keamanan
 

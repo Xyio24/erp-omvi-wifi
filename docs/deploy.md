@@ -24,6 +24,16 @@ kunci, dan pemecahan masalah.
 12. [Pemecahan masalah](#12-pemecahan-masalah)
 13. [Catatan untuk pengembang](#13-catatan-untuk-pengembang)
 
+Dokumen terkait sebelum dan saat go-live:
+
+- **Preflight produksi**: `./infra/prod.sh preflight` (baca-saja), lihat
+  [Preflight produksi (sebelum go-live)](#preflight-produksi-sebelum-go-live).
+- **Latihan restore bulanan**: `infra/backup/restore-drill.sh`, langkah dan cara membaca hasil di
+  [backup-restore.md](backup-restore.md).
+- **Kesiapan & cutover**: halaman **Kesiapan Go-Live** di aplikasi, [runbook cutover](cutover.md),
+  [checklist cutover](cutover-checklist.md), [UAT per peran](uat/README.md).
+- **Keamanan & performa**: [keamanan.md](keamanan.md), [performa.md](performa.md).
+
 ---
 
 ## 1. Gambaran arsitektur

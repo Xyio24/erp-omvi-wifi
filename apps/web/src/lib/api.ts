@@ -20,6 +20,9 @@ export class ApiError extends Error {
   }
 }
 
+/** 403: pengguna login tetapi rolenya tidak boleh membuka data ini (mis. membuka URL halaman yang tidak ada di menunya). */
+export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
+
 export const isUnauthorized = (e: unknown) => e instanceof ApiError && e.status === 401;
 
 /**

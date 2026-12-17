@@ -287,7 +287,7 @@ async function visit(context, role, vpName, path, results, { dialogs }) {
     await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
     await page.waitForTimeout(600);
     entry.finalUrl = new URL(page.url()).pathname + new URL(page.url()).search;
-    entry.issues.push(...(await page.evaluate(pageChecks, { mobile: vpName === "mobile" })));
+    entry.issues.push(...(await page.evaluate(pageChecks, { mobile: vpName === "mobile" && !path.includes("/cetak") })));
     // Konten utama menggulir di dalam <main> (tinggi layar tetap): perbesar viewport sementara agar seluruh isi terfoto
     const full = await page.evaluate(() => {
       const m = document.querySelector("main");

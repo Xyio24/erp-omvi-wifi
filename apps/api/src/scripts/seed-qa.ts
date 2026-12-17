@@ -86,11 +86,13 @@ async function login(email: string, password: string): Promise<Client> {
   if (res.status !== 200) throw new Error(`Login ${email} gagal: ${res.status}`);
   const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
   return (path, init = {}) =>
-    app.request(path, {
-      method: init.method ?? "GET",
-      headers: { cookie, origin: ORIGIN, "content-type": "application/json", ...init.headers },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    Promise.resolve(
+      app.request(path, {
+        method: init.method ?? "GET",
+        headers: { cookie, origin: ORIGIN, "content-type": "application/json", ...init.headers },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      }),
+    );
 }
 
 async function must(label: string, res: Response, ok: number[] = [200, 201]) {

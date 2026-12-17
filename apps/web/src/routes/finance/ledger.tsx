@@ -395,12 +395,12 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <div className="w-44">
+        <div className="w-full sm:w-44">
           <AccountSelect value={filters.accountId ?? ""} onChange={(v) => set({ accountId: v || undefined })} allLabel="Semua akun" includeInactive />
         </div>
-        <Input type="date" className="w-40" aria-label="Dari tanggal" value={filters.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} />
-        <Input type="date" className="w-40" aria-label="Sampai tanggal" value={filters.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} />
-        <Select className="w-44" aria-label="Kategori" value={filters.categoryId ?? ""} onChange={(e) => set({ categoryId: e.target.value || undefined })}>
+        <Input type="date" className="w-[calc(50%-0.375rem)] sm:w-40" aria-label="Dari tanggal" value={filters.from ?? ""} onChange={(e) => set({ from: e.target.value || undefined })} />
+        <Input type="date" className="w-[calc(50%-0.375rem)] sm:w-40" aria-label="Sampai tanggal" value={filters.to ?? ""} onChange={(e) => set({ to: e.target.value || undefined })} />
+        <Select className="w-full sm:w-44" aria-label="Kategori" value={filters.categoryId ?? ""} onChange={(e) => set({ categoryId: e.target.value || undefined })}>
           <option value="">Semua kategori</option>
           <option value="none">Tanpa kategori</option>
           {(categories.data ?? []).map((c) => (
@@ -409,12 +409,12 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
             </option>
           ))}
         </Select>
-        <Select className="w-36" aria-label="Arah" value={filters.direction ?? ""} onChange={(e) => set({ direction: (e.target.value || undefined) as CashDirection | undefined })}>
+        <Select className="w-full sm:w-36" aria-label="Arah" value={filters.direction ?? ""} onChange={(e) => set({ direction: (e.target.value || undefined) as CashDirection | undefined })}>
           <option value="">Masuk & keluar</option>
           <option value="in">{CASH_DIRECTION_LABELS.in}</option>
           <option value="out">{CASH_DIRECTION_LABELS.out}</option>
         </Select>
-        <div className="relative min-w-48 flex-1">
+        <div className="relative w-full min-w-48 sm:w-auto sm:flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <Input className="pl-8" aria-label="Cari transaksi" placeholder="Cari keterangan, pelanggan, pegawai…" value={qInput} onChange={(e) => setQInput(e.target.value)} />
         </div>

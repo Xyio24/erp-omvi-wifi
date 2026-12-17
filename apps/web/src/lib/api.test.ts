@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, NETWORK_ERROR_MESSAGE, shouldRetryQuery } from "./api";
+import { ApiError, errorMessage, isForbidden, NETWORK_ERROR_MESSAGE, shouldRetryQuery } from "./api";
 
 describe("shouldRetryQuery", () => {
   it("galat 4xx (403 tanpa akses, 404, 400, 401) tidak diulang: pesan langsung tampil, bukan 'Memuat data' berlama-lama", () => {
@@ -25,5 +25,13 @@ describe("errorMessage", () => {
     expect(errorMessage(new ApiError("Data tidak valid", 400, [{ path: "name", message: "wajib diisi" }]))).toBe("Data tidak valid: name – wajib diisi");
     expect(errorMessage(new Error("Pesan khusus"))).toBe("Pesan khusus");
     expect(errorMessage("x")).toBe("Terjadi kesalahan");
+  });
+});
+
+describe("isForbidden", () => {
+  it("hanya mengenali ApiError 403", () => {
+    expect(isForbidden(new ApiError("Anda tidak punya akses", 403))).toBe(true);
+    expect(isForbidden(new ApiError("x", 401))).toBe(false);
+    expect(isForbidden(new Error("403"))).toBe(false);
   });
 });

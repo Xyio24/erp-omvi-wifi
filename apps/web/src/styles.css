@@ -202,8 +202,8 @@
   }
   /* Input tanggal/jam bawaan: fokus berpindah antar-segmen (jam, menit, tombol pemilih). Saat tombol pemilih di
      dalamnya terfokus, Chrome tidak menganggap input itu :focus maupun :focus-visible (hanya :focus-within), jadi
-     cincin dipasang pada keduanya supaya tiap segmen tetap terlihat terfokus */
-  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]):is(:focus, :focus-within) {
+     cincin dipasang pada :focus-within (juga cocok saat input sendiri terfokus) supaya tiap segmen tetap terlihat terfokus */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]):focus-within {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }

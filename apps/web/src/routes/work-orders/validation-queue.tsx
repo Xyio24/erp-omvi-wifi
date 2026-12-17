@@ -1,26 +1,31 @@
 /**
  * Halaman "Menunggu validasi": WO yang hasilnya sudah dikirim teknisi, terlama dulu, dengan filter jenis,
- * area & teknisi. Validasi dilakukan dari detail WO (panel Validasi). Juga memuat badge jumlah untuk menu samping.
+ * area & teknisi. Validasi dilakukan dari detail WO (panel Validasi).
+ * Tata letak "List" (rencana 6): h1 ringkas, FilterBar kaca, DataTable penuh dengan baris yang bisa diklik
+ * (tautan membentang di judul), tanpa rail atau angka besar.
  */
 import { WO_TYPE_LABELS, WO_TYPES, type WoType } from "@omvi/core";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ClipboardCheck, FilterX } from "lucide-react";
 import { useState } from "react";
+import { mapQuery } from "../../components/board/query-helpers";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
-import { Badge, Button, Card, EmptyState, ErrorBlock, LoadingBlock, PageHeader, Select } from "../../components/ui";
+import { DataTable, EmptyState, Field, FilterBar, PageHeader, QuerySelect, Select, StatusTag, STRETCHED_LINK, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import { areasQuery, woOptionsQuery } from "../../lib/queries";
 import type { WoPendingValidationItem } from "../../lib/types";
 import { formatDateTime } from "../../lib/utils";
-import { WoPriorityBadge, WoTypeBadge } from "./shared";
+import { WoPriorityBadge } from "./shared";
 
 interface Filters {
   type: WoType | "";
   areaId: string;
   technicianId: string;
 }
+
+const NO_FILTERS: Filters = { type: "", areaId: "", technicianId: "" };
 
 export const pendingValidationQuery = (f: Filters) => {
   const params = new URLSearchParams();
@@ -44,91 +49,140 @@ function waitingFor(iso: string | null): string {
   return `${Math.floor(hours / 24)} hari`;
 }
 
+const COLUMNS: readonly Column<WoPendingValidationItem>[] = [
+  {
+    key: "title",
+    header: "Pekerjaan",
+    mobile: "title",
+    cell: (wo) => (
+      <div className="min-w-0">
+        <Link to="/work-orders/$woId" params={{ woId: wo.id }} className={cn("font-medium text-ink hover:text-primary-ink hover:underline", STRETCHED_LINK)}>
+          {wo.title}
+        </Link>
+        <p className="text-xs font-normal text-ink-muted">
+          <span className="font-mono">{wo.code}</span> · {WO_TYPE_LABELS[wo.type]}
+        </p>
+      </div>
+    ),
+  },
+  {
+    key: "state",
+    header: "Kelengkapan",
+    mobile: "title",
+    cell: (wo) => (
+      <div className="flex flex-wrap items-center gap-1.5">
+        {wo.missing > 0 ? <StatusTag meta={{ family: "danger", label: `${wo.missing} isian belum lengkap` }} /> : <StatusTag meta={{ family: "success", label: "Lengkap" }} />}
+        <WoPriorityBadge priority={wo.priority} />
+      </div>
+    ),
+  },
+  { key: "tech", header: "Teknisi", cell: (wo) => (wo.assignees.length ? wo.assignees.map((a) => a.name).join(", ") : "–") },
+  {
+    key: "where",
+    header: "Pelanggan / area",
+    cell: (wo) =>
+      wo.customerCode ? (
+        <span>
+          <span className="font-mono">{wo.customerCode}</span> · {wo.customerName}
+        </span>
+      ) : (
+        (wo.areaName ?? "–")
+      ),
+  },
+  {
+    key: "waiting",
+    header: "Menunggu",
+    cell: (wo) => (
+      <span>
+        <span className="whitespace-nowrap">{waitingFor(wo.submittedAt)}</span>
+        <span className="block text-xs text-ink-muted">dikirim {formatDateTime(wo.submittedAt)}</span>
+      </span>
+    ),
+  },
+];
+
 export function ValidationQueuePage() {
-  const [filters, setFilters] = useState<Filters>({ type: "", areaId: "", technicianId: "" });
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const list = useQuery(pendingValidationQuery(filters));
   const areas = useQuery(areasQuery);
   const options = useQuery({ ...woOptionsQuery, retry: false });
-  const filtered = Boolean(filters.type || filters.areaId || filters.technicianId);
+  const activeCount = [filters.type, filters.areaId, filters.technicianId].filter(Boolean).length;
 
   return (
     <Page>
       <PageHeader title="Menunggu validasi" description="Hasil kerja teknisi yang menunggu pemeriksaan. Yang terlama ada di atas." actions={<HelpLink target="validasi" />} />
 
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <Select aria-label="Jenis WO" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as WoType | "" })}>
-          <option value="">Semua jenis</option>
-          {WO_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {WO_TYPE_LABELS[t]}
-            </option>
-          ))}
-        </Select>
-        <Select aria-label="Area" value={filters.areaId} onChange={(e) => setFilters({ ...filters, areaId: e.target.value })}>
-          <option value="">Semua area</option>
-          {(areas.data ?? []).map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </Select>
-        <Select aria-label="Teknisi" value={filters.technicianId} onChange={(e) => setFilters({ ...filters, technicianId: e.target.value })}>
-          <option value="">Semua teknisi</option>
-          {(options.data?.technicians ?? []).map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
-        {filtered && (
-          <Button variant="outline" onClick={() => setFilters({ type: "", areaId: "", technicianId: "" })}>
-            <FilterX className="size-4" /> Reset filter
-          </Button>
-        )}
-      </div>
+      <FilterBar
+        activeCount={activeCount}
+        onClear={() => setFilters(NO_FILTERS)}
+        resultCount={list.data ? `${list.data.items.length} work order` : undefined}
+        filters={
+          <>
+            <Field label="Jenis WO" className="w-full sm:w-44">
+              {(id) => (
+                <Select id={id} controlSize="sm" value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value as WoType | "" })}>
+                  <option value="">Semua jenis</option>
+                  {WO_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {WO_TYPE_LABELS[t]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Area" className="w-full sm:w-44">
+              {(id) => (
+                <QuerySelect
+                  id={id}
+                  controlSize="sm"
+                  query={areas}
+                  placeholder="Semua area"
+                  emptyLabel="Belum ada area"
+                  optionValue={(a) => a.id}
+                  optionLabel={(a) => a.name}
+                  value={filters.areaId}
+                  onChange={(e) => setFilters({ ...filters, areaId: e.target.value })}
+                />
+              )}
+            </Field>
+            <Field label="Teknisi" className="w-full sm:w-44">
+              {(id) => (
+                <QuerySelect
+                  id={id}
+                  controlSize="sm"
+                  query={mapQuery(options, (o) => o.technicians)}
+                  placeholder="Semua teknisi"
+                  emptyLabel="Belum ada teknisi"
+                  optionValue={(t) => t.id}
+                  optionLabel={(t) => t.name}
+                  value={filters.technicianId}
+                  onChange={(e) => setFilters({ ...filters, technicianId: e.target.value })}
+                />
+              )}
+            </Field>
+          </>
+        }
+      />
 
-      {list.isPending && <LoadingBlock />}
-      {list.isError && <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />}
-      {list.data && list.data.items.length === 0 && (
-        <EmptyState icon={<ClipboardCheck className="size-8" />} title="Tidak ada yang menunggu validasi">
-          {filtered ? "Tidak ada work order yang cocok dengan filter." : "Semua hasil kerja teknisi sudah diperiksa."}
-        </EmptyState>
-      )}
-      {list.data && list.data.items.length > 0 && (
-        <ul className="space-y-3">
-          {list.data.items.map((wo) => (
-            <li key={wo.id}>
-              <Link to="/work-orders/$woId" params={{ woId: wo.id }} className="block">
-                <Card className="p-4 transition-colors hover:border-brand-300">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-mono text-xs font-semibold text-slate-600">{wo.code}</p>
-                      <p className="font-medium text-slate-900">{wo.title}</p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <WoTypeBadge type={wo.type} />
-                      <WoPriorityBadge priority={wo.priority} />
-                      {wo.missing > 0 && <Badge tone="red">{wo.missing} isian belum lengkap</Badge>}
-                    </div>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-500">
-                    <span>Teknisi: {wo.assignees.length ? wo.assignees.map((a) => a.name).join(", ") : "–"}</span>
-                    {wo.areaName && <span>Area: {wo.areaName}</span>}
-                    {wo.customerCode && (
-                      <span>
-                        Pelanggan: {wo.customerCode} · {wo.customerName}
-                      </span>
-                    )}
-                    <span>
-                      Dikirim {formatDateTime(wo.submittedAt)} · menunggu {waitingFor(wo.submittedAt)}
-                    </span>
-                  </div>
-                </Card>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <DataTable
+        label="Work order menunggu validasi"
+        columns={COLUMNS}
+        rows={list.data?.items}
+        rowKey={(wo) => wo.id}
+        loading={list.isPending}
+        error={list.isError ? list.error : undefined}
+        onRetry={() => void list.refetch()}
+        interactiveRows
+        empty={
+          activeCount > 0 ? (
+            <EmptyState title="Tidak ada hasil untuk filter ini" onClearFilter={() => setFilters(NO_FILTERS)}>
+              Tidak ada work order menunggu validasi yang cocok dengan filter.
+            </EmptyState>
+          ) : (
+            <EmptyState title="Tidak ada yang menunggu validasi">Semua hasil kerja teknisi sudah diperiksa.</EmptyState>
+          )
+        }
+      />
     </Page>
   );
 }

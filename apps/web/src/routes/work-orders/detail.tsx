@@ -18,7 +18,7 @@ import { WO_KEYS, woDetailQuery, useApiMutation } from "../../lib/queries";
 import type { OutboxMessage, WoDetail, WoDispatch, WoValidationResult } from "../../lib/types";
 import { formatDate, formatDateTime, formatPhone } from "../../lib/utils";
 import { TechnicianPicker } from "./new";
-import { displayValue, WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
+import { displayValue, useWoPermissions, WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
 import { SubmissionForm, SubmissionView } from "./submission-form";
 import { ValidationPanel, ValidationResultDialog } from "./validation-panel";
 
@@ -380,6 +380,9 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
 function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoValidationResult) => void }) {
   const [dialog, setDialog] = useState<"assign" | "edit" | "return" | "cancel" | null>(null);
   const { actions } = wo;
+  // Admin dan NOC (keputusan owner #50) boleh mengunggah foto semua WO di semua status; hapus tetap khusus admin
+  const { perms } = useWoPermissions();
+  const canAddPhotos = Boolean(perms?.viewAll);
 
   const start = useApiMutation({
     fn: () => api<WoDetail>(`/work-orders/${wo.id}/start`, { method: "POST", body: {} }),
@@ -487,7 +490,7 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
                 <AttachmentGallery
                   ownerType="work_order"
                   ownerId={wo.id}
-                  editable={actions.saveSubmission || actions.update}
+                  editable={actions.saveSubmission || actions.update || canAddPhotos}
                   emptyText="Belum ada foto untuk work order ini."
                 />
               </CardContent>

@@ -126,6 +126,10 @@ describe("aturan lampiran", () => {
     expect(canAccessAttachments(["teknisi"], "payment")).toBe(false);
     expect(canAccessAttachments(["sales"], "lead")).toBe(true);
     expect(canAccessAttachments(["teknisi"], "work_order")).toBe(true);
+    // Keputusan owner #50: NOC melihat/mengunggah foto WO, kasir dan sales tidak; hapus tetap admin
+    expect(canAccessAttachments(["noc"], "work_order")).toBe(true);
+    expect(canAccessAttachments(["kasir"], "work_order")).toBe(false);
+    expect(canAccessAttachments(["sales"], "work_order")).toBe(false);
     expect(canAccessAttachments(["kasir", "teknisi"], "customer")).toBe(true);
     expect(canAccessAttachments(["owner"], "payment")).toBe(true);
     expect(canAccessAttachments(["super_admin"], "lead")).toBe(true);

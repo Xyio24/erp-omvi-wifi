@@ -58,7 +58,8 @@ export const ATTACHMENT_OWNERS = {
   payment: { label: "Pembayaran", roles: ["admin", "kasir"], kinds: ["transfer_proof", "other"] },
   work_order: {
     label: "Work order",
-    roles: ["admin", "teknisi"],
+    // NOC boleh melihat dan mengunggah foto semua jenis WO seperti admin (keputusan owner #50); hapus tetap admin
+    roles: ["admin", "teknisi", "noc"],
     kinds: ["before", "after", "wo_location", "install_inside", "install_far", "house", "ont", "power_reading", "other"],
   },
   lead: { label: "Calon pelanggan", roles: ["admin", "sales"], kinds: ["house", "ktp", "other"] },

@@ -121,7 +121,8 @@ function CredentialsPanel({ provider, environment }: { provider: "midtrans" | "x
 export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentGatewaySettings> | undefined; canEdit: boolean }) {
   const initial: PaymentGatewaySettings = { ...DEFAULT_PAYMENT_GATEWAY_SETTINGS, ...value };
   const [draft, setDraft] = useState<PaymentGatewaySettings>(initial);
-  const accounts = useQuery(accountsQuery);
+  // Daftar akun kas hanya untuk yang boleh mengubah (NOC tidak punya akses Keuangan: tanpa permintaan 403)
+  const accounts = useQuery({ ...accountsQuery, enabled: canEdit });
   const { confirm } = useConfirm();
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const patch = (p: Partial<PaymentGatewaySettings>) => setDraft((d) => ({ ...d, ...p }));
@@ -192,7 +193,12 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
         {draft.provider !== "none" && (
           <>
             <Field label="Akun kas tujuan" hint="Rekening bank/e-wallet tempat provider mencairkan dana. Pembayaran online dicatat ke akun ini.">
-              {(id, describedBy) => (
+              {(id, describedBy) =>
+                !canEdit ? (
+                  <Select id={id} aria-describedby={describedBy} disabled value="">
+                    <option value="">{draft.cashAccountId ? "Sudah dipilih" : "Belum dipilih"}</option>
+                  </Select>
+                ) : (
                 <QuerySelect
                   id={id}
                   aria-describedby={describedBy}
@@ -205,7 +211,8 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
                   value={draft.cashAccountId ?? ""}
                   onChange={(e) => patch({ cashAccountId: e.target.value || null })}
                 />
-              )}
+                )
+              }
             </Field>
             <Field label="Masa berlaku QR/VA (menit)" hint={`${GATEWAY_EXPIRY_LIMITS.min}-${GATEWAY_EXPIRY_LIMITS.max}. 1440 = 24 jam.`}>
               {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="number" disabled={!canEdit} value={draft.expiryMinutes} onChange={(e) => patch({ expiryMinutes: Number(e.target.value) })} />}

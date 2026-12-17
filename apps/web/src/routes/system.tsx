@@ -228,7 +228,8 @@ export function SystemPage() {
   // Sama dengan GET /api/system/status dan /api/system/queues (admin, NOC; owner & super admin selalu):
   // role lain langsung melihat ForbiddenState tanpa permintaan 403
   const canView = roles ? canSeeQueues(roles) : undefined;
-  const { data, error, isFetching, refetch } = useQuery({ ...systemStatusQuery, enabled: canView === true });
+  const { data, error, refetch } = useQuery({ ...systemStatusQuery, enabled: canView === true });
+  const [manualRefresh, setManualRefresh] = useState(false);
   const queues = useQuery({ ...queueStatusQuery, enabled: canView === true });
   const verdictId = useId();
   // Antrean yang belum/gagal dimuat tidak ikut putusan; kartunya sendiri menampilkan keadaannya
@@ -243,10 +244,11 @@ export function SystemPage() {
           canView && (
             <Button
               variant="outline"
-              loading={isFetching || queues.isFetching}
+              // Hanya berputar saat diklik: polling latar (30 dtk) tidak membuat tombol berkedip/nonaktif
+              loading={manualRefresh}
               onClick={() => {
-                void refetch();
-                void queues.refetch();
+                setManualRefresh(true);
+                void Promise.allSettled([refetch(), queues.refetch()]).finally(() => setManualRefresh(false));
               }}
             >
               <RefreshCw className="size-4" aria-hidden /> Periksa ulang

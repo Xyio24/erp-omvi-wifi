@@ -126,6 +126,7 @@ export function Menu({ trigger, triggerLabel, items, header, variant = "outline"
                   </p>
                 );
               const radio = item.type === "radio";
+              const hintId = radio && item.hint ? `${menuId}-hint-${idx}` : undefined;
               return (
                 <button
                   key={idx}
@@ -135,6 +136,9 @@ export function Menu({ trigger, triggerLabel, items, header, variant = "outline"
                   type="button"
                   role={radio ? "menuitemradio" : "menuitem"}
                   aria-checked={radio ? item.checked : undefined}
+                  // Nama = label saja; keterangan kecil di bawahnya dibacakan sebagai deskripsi
+                  aria-label={hintId ? item.label : undefined}
+                  aria-describedby={hintId}
                   tabIndex={-1}
                   disabled={item.disabled}
                   onClick={() => {
@@ -153,7 +157,14 @@ export function Menu({ trigger, triggerLabel, items, header, variant = "outline"
                   ) : (
                     item.icon && <span aria-hidden className="shrink-0 [&_svg]:size-4">{item.icon}</span>
                   )}
-                  <span className="min-w-0 flex-1">{item.label}</span>
+                  <span className="min-w-0 flex-1 py-1.5">
+                    {item.label}
+                    {hintId && (
+                      <span id={hintId} className="block text-xs font-normal text-ink-soft">
+                        {radio ? item.hint : null}
+                      </span>
+                    )}
+                  </span>
                 </button>
               );
             })}

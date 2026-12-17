@@ -75,7 +75,7 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
   if (logoUrl && failedUrl !== logoUrl) {
     const size = MARK_SIZE[variant];
     return (
-      <span className={cn("inline-flex items-center gap-2", className)}>
+      <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
         <img
           src={logoUrl}
           alt={isReceipt || !showWordmark ? `Logo ${label}` : ""}
@@ -91,7 +91,7 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
   }
 
   return (
-    <span className={cn("inline-flex items-center gap-2", variant === "receipt-58" && "mx-auto grayscale", className)}>
+    <span className={cn("inline-flex min-w-0 items-center gap-2", variant === "receipt-58" && "mx-auto grayscale", className)}>
       <BrandMark size={MARK_SIZE[variant]} title={showWordmark ? undefined : `Logo ${label}`} />
       {showWordmark && <Wordmark variant={variant} text={label} />}
     </span>
@@ -100,6 +100,7 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
 
 function Wordmark({ variant, text }: { variant: BrandLogoVariant; text: string }) {
   return (
-    <span className={cn("font-semibold tracking-tight text-ink", variant === "header" ? "text-xl" : "text-base")}>{text}</span>
+    // min-w-0 + truncate: nama perusahaan panjang tidak keluar dari bilah 248px atau bilah atas HP
+    <span className={cn("min-w-0 truncate font-semibold tracking-tight text-ink", variant === "header" ? "text-xl" : "text-base")}>{text}</span>
   );
 }

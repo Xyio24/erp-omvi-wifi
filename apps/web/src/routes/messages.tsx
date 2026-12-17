@@ -2,24 +2,14 @@
  * Menu "Pesan WhatsApp": log antrean (otomatis via WAHA & manual), tulis pesan dari template
  * (Salin / Buka WhatsApp / Antrekan via WAHA), dan kelola grup tujuan (grup teknisi, grup NOC).
  * Pengiriman otomatis dilakukan worker; halaman ini hanya membaca & mengubah status antrean.
+ *
+ * Tata letak halaman daftar (rencana 6): h1 ringkas dengan satu tombol terisi ("Tulis pesan"), tab ARIA
+ * (Log pesan / Grup tujuan), bilah filter kaca, lalu daftar pesan sebagai titik fokus. Status pesan memakai satu
+ * peta (OUTBOX_STATUS di lib/status.ts) yang juga dipakai Kotak Masuk.
  */
-import { ACK_LABELS, OUTBOX_STATUS_LABELS, outboxActionAllowed } from "@omvi/core";
+import { ACK_LABELS, outboxActionAllowed } from "@omvi/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import {
-  Ban,
-  CheckCheck,
-  Copy,
-  ExternalLink,
-  Eye,
-  MessageCircle,
-  Pencil,
-  Plus,
-  RotateCw,
-  Search,
-  Send,
-  Trash2,
-  UsersRound,
-} from "lucide-react";
+import { Ban, CheckCheck, Copy, ExternalLink, Eye, MessageCircle, Pencil, Plus, RotateCw, Send, Trash2, UsersRound } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import {
@@ -30,12 +20,23 @@ import {
   Dialog,
   EmptyState,
   ErrorBlock,
+  ErrorState,
   Field,
+  FilterBar,
+  FilteredEmptyState,
+  ForbiddenState,
   Input,
   LoadingBlock,
+  LoadingState,
   PageHeader,
+  Pagination,
+  SegmentedControl,
   Select,
   Spinner,
+  StatusGlyph,
+  StatusTag,
+  TabPanel,
+  Tabs,
 } from "../components/ui";
 import { useConfirm } from "../components/ui/confirm-dialog";
 import { WhatsAppBubble } from "../components/whatsapp-text";
@@ -43,6 +44,7 @@ import { WhatsappStatusStrip } from "../components/whatsapp-status-card";
 import { api, errorMessage } from "../lib/api";
 import { copyWithToast, openWhatsApp } from "../lib/clipboard";
 import { meQuery, messagesQuery, templatesQuery, templateVariablesQuery, useApiMutation, waTargetsQuery } from "../lib/queries";
+import { OUTBOX_STATUS, resolveStatus } from "../lib/status";
 import type {
   EnqueueResult,
   MessagePreview,
@@ -62,17 +64,6 @@ const TARGET_MANAGER_ROLES: StaffRole[] = ["owner", "super_admin", "admin", "noc
 const PAGE_SIZE = 25;
 const INVALIDATE = [["messages"], ["whatsapp"]];
 
-type Tone = "slate" | "green" | "red" | "amber" | "blue" | "brand" | "purple";
-const STATUS_TONE: Record<OutboxStatus, Tone> = {
-  queued: "blue",
-  held: "amber",
-  sending: "blue",
-  sent: "green",
-  failed: "red",
-  manual_pending: "purple",
-  manual_done: "green",
-  cancelled: "slate",
-};
 /** Urutan filter status (yang perlu tindakan lebih dulu). */
 const STATUS_ORDER: OutboxStatus[] = ["failed", "held", "manual_pending", "queued", "sending", "sent", "manual_done", "cancelled"];
 
@@ -81,14 +72,25 @@ function formatDateTime(iso: string | null | undefined): string {
   return iso ? dateTimeFmt.format(new Date(iso)) : "–";
 }
 
-
 function chatKind(chatId: string): string {
   if (chatId.endsWith("@g.us")) return "grup";
   return chatId.replace(/@c\.us$/, "");
 }
 
+const statusLabel = (s: OutboxStatus) => resolveStatus(OUTBOX_STATUS, s).label;
+
 function StatusBadge({ m }: { m: OutboxMessage }) {
-  return <Badge tone={STATUS_TONE[m.status]}>{OUTBOX_STATUS_LABELS[m.status]}</Badge>;
+  return <StatusTag map={OUTBOX_STATUS} value={m.status} />;
+}
+
+/** Catatan di dalam detail (alasan ditahan, galat terakhir): tint plus glyph, bukan warna saja. */
+function Notice({ tone, children }: { tone: "warning" | "danger"; children: ReactNode }) {
+  return (
+    <p className={cn("flex items-start gap-2 rounded-control px-3 py-2 text-sm", tone === "warning" ? "bg-warning-tint text-warning-strong" : "bg-danger-tint text-danger-strong")}>
+      <StatusGlyph shape={tone === "warning" ? "triangle" : "square"} className="mt-1" />
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -130,28 +132,29 @@ function MessageActions({ m, actions, compact }: { m: OutboxMessage; actions: Re
   return (
     <>
       {m.waMeLink && manualFlow && (
+        // ExternalLink: tombol membuka aplikasi/tab WhatsApp di luar ERP
         <Button size="sm" variant="outline" onClick={() => openWhatsApp(m.waMeLink!)} title="Buka chat di WhatsApp">
-          <ExternalLink className="size-3.5" /> {compact ? "WA" : "Buka WhatsApp"}
+          <ExternalLink className="size-3.5" aria-hidden /> {compact ? "WA" : "Buka WhatsApp"}
         </Button>
       )}
       {!compact && (
         <Button size="sm" variant="outline" onClick={() => void copyWithToast(m.body)}>
-          <Copy className="size-3.5" /> Salin
+          <Copy className="size-3.5" aria-hidden /> Salin
         </Button>
       )}
       {outboxActionAllowed("markSent", m) && (m.status === "manual_pending" || !compact) && (
         <Button size="sm" variant="outline" disabled={actions.pending} onClick={() => actions.markSent(m)} title="Sudah dikirim manual">
-          <CheckCheck className="size-3.5" /> {compact ? "Terkirim" : "Tandai terkirim"}
+          <CheckCheck className="size-3.5" aria-hidden /> {compact ? "Terkirim" : "Tandai terkirim"}
         </Button>
       )}
       {outboxActionAllowed("retry", m) && (
         <Button size="sm" variant="outline" disabled={actions.pending} onClick={() => actions.retry(m)}>
-          <RotateCw className="size-3.5" /> Coba ulang
+          <RotateCw className="size-3.5" aria-hidden /> Coba ulang
         </Button>
       )}
       {outboxActionAllowed("cancel", m) && !compact && (
-        <Button size="sm" variant="ghost" className="text-red-700 hover:bg-red-50" disabled={actions.pending} onClick={() => actions.cancel(m)}>
-          <Ban className="size-3.5" /> Batalkan
+        <Button size="sm" variant="ghost" className="text-danger-strong" disabled={actions.pending} onClick={() => actions.cancel(m)}>
+          <Ban className="size-3.5" aria-hidden /> Batalkan
         </Button>
       )}
     </>
@@ -160,9 +163,9 @@ function MessageActions({ m, actions, compact }: { m: OutboxMessage; actions: Re
 
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[130px_minmax(0,1fr)] gap-2 py-1 text-sm">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="break-words text-slate-900">{children}</dd>
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-2 py-1.5 text-sm max-sm:grid-cols-1 max-sm:gap-0.5">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="break-words text-ink">{children}</dd>
     </div>
   );
 }
@@ -175,12 +178,12 @@ function MessageDetailDialog({ m, templateName, onClose }: { m: OutboxMessage; t
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge m={m} />
           <Badge tone="slate">{m.channel === "waha" ? "Otomatis (WAHA)" : "Manual"}</Badge>
-          {m.ack !== null && <Badge tone={m.ack < 0 ? "red" : "green"}>{ACK_LABELS[m.ack] ?? `ack ${m.ack}`}</Badge>}
+          {m.ack !== null && <StatusTag meta={{ label: ACK_LABELS[m.ack] ?? `ack ${m.ack}`, family: m.ack < 0 ? "danger" : "success" }} />}
         </div>
-        {m.holdReason && <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">{m.holdReason}</p>}
-        {m.lastError && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{m.lastError}</p>}
+        {m.holdReason && <Notice tone="warning">{m.holdReason}</Notice>}
+        {m.lastError && <Notice tone="danger">{m.lastError}</Notice>}
         <WhatsAppBubble text={m.body} />
-        <dl className="divide-y divide-slate-100">
+        <dl className="divide-y divide-outline">
           <DetailRow label="Chat ID">
             <span className="font-mono text-xs">{m.toChatId}</span>
           </DetailRow>
@@ -200,7 +203,7 @@ function MessageDetailDialog({ m, templateName, onClose }: { m: OutboxMessage; t
           {m.ackAt && <DetailRow label="Status baca">{`${ACK_LABELS[m.ack ?? 0] ?? ""} · ${formatDateTime(m.ackAt)}`}</DetailRow>}
           {m.refType && <DetailRow label="Rujukan">{m.refType}</DetailRow>}
         </dl>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-outline pt-3">
           <MessageActions m={m} actions={actions} />
         </div>
       </div>
@@ -240,130 +243,115 @@ function MessageLog() {
 
   const counts = list.data?.counts;
   const allCount = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : undefined;
-  const totalPages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.pageSize)) : 1;
   const detail = list.data?.items.find((m) => m.id === detailId);
+  const activeCount = [status, templateKey, target, q].filter(Boolean).length;
+  const clear = () => {
+    setStatus(undefined);
+    setTemplateKey("");
+    setTarget("");
+    setSearch("");
+  };
+  const withCount = (label: string, n: number | undefined) => (n === undefined ? label : `${label} (${formatNumber(n)})`);
 
   return (
     <div className="space-y-4">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
-        <FilterPill active={!status} onClick={() => setStatus(undefined)} label="Semua" count={allCount} />
-        {STATUS_ORDER.map((s) => (
-          <FilterPill key={s} active={status === s} onClick={() => setStatus(s)} label={OUTBOX_STATUS_LABELS[s]} count={counts?.[s]} tone={STATUS_TONE[s]} />
-        ))}
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px_180px]">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
-          <Input className="pl-8" placeholder="Cari tujuan, nomor, atau isi pesan…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Cari pesan" />
-        </div>
-        <Select value={templateKey} onChange={(e) => setTemplateKey(e.target.value)} aria-label="Filter template">
-          <option value="">Semua template</option>
-          {(templates.data ?? []).map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
-        <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Filter grup tujuan">
-          <option value="">Semua tujuan</option>
-          {(targets.data ?? []).map((t) => (
-            <option key={t.key} value={t.key}>
-              {t.name}
-            </option>
-          ))}
-        </Select>
-      </div>
+      <FilterBar
+        search={{ label: "Cari pesan", value: search, onChange: setSearch, placeholder: "Cari tujuan, nomor, atau isi pesan…" }}
+        chips={[
+          { key: "semua", label: withCount("Semua", allCount), pressed: !status, onToggle: () => setStatus(undefined) },
+          ...STATUS_ORDER.map((s) => ({
+            key: s,
+            label: withCount(statusLabel(s), counts?.[s]),
+            pressed: status === s,
+            onToggle: () => setStatus((cur) => (cur === s ? undefined : s)),
+          })),
+        ]}
+        filters={
+          <>
+            <Field label="Template" className="w-full sm:w-52">
+              {(id) => (
+                <Select id={id} controlSize="sm" value={templateKey} disabled={templates.isError} onChange={(e) => setTemplateKey(e.target.value)}>
+                  <option value="">{templates.isError ? "Daftar template gagal dimuat" : "Semua template"}</option>
+                  {(templates.data ?? []).map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Grup tujuan" className="w-full sm:w-48">
+              {(id) => (
+                <Select id={id} controlSize="sm" value={target} disabled={targets.isError} onChange={(e) => setTarget(e.target.value)}>
+                  <option value="">{targets.isError ? "Daftar grup gagal dimuat" : "Semua tujuan"}</option>
+                  {(targets.data ?? []).map((t) => (
+                    <option key={t.key} value={t.key}>
+                      {t.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </>
+        }
+        activeCount={activeCount}
+        resultCount={list.data ? `${formatNumber(list.data.total)} pesan` : undefined}
+        onClear={clear}
+      />
 
       {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
+        <LoadingState rows={5} />
+      ) : list.isError && !list.data ? (
         <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.items.length === 0 ? (
-        <EmptyState icon={<MessageCircle className="size-8" />} title="Belum ada pesan">
-          {status || templateKey || target || q ? "Tidak ada pesan yang cocok dengan filter." : "Pesan yang dikirim dari menu ini atau modul lain akan tercatat di sini."}
-        </EmptyState>
+        activeCount > 0 ? (
+          <FilteredEmptyState onClearFilter={clear} />
+        ) : (
+          <EmptyState icon={<MessageCircle className="size-8" />} title="Belum ada pesan">
+            Pesan yang dikirim dari menu ini atau modul lain akan tercatat di sini.
+          </EmptyState>
+        )
       ) : (
-        <Card className={cn("divide-y divide-slate-100", list.isPlaceholderData && "opacity-60")}>
-          {list.data.items.map((m) => (
-            <div key={m.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
-              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setDetailId(m.id)}>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <StatusBadge m={m} />
-                  <span className="font-medium text-slate-900">{m.toLabel ?? chatKind(m.toChatId)}</span>
-                  <span className="text-xs text-slate-500">{m.toChatId.endsWith("@g.us") ? "grup" : chatKind(m.toChatId)}</span>
-                  {m.channel === "waha" && m.attempts > 0 && <span className="text-xs text-slate-500">· {m.attempts}× dicoba</span>}
-                  {m.ack !== null && m.ack >= 2 && <span className="text-xs text-green-700">· {ACK_LABELS[m.ack]}</span>}
-                </div>
-                <p className="mt-0.5 truncate text-sm text-slate-600">
-                  <span className="text-slate-500">{(m.templateKey && templateNames.get(m.templateKey)) ?? m.templateKey ?? "Pesan"} · </span>
-                  {m.body.replace(/\s+/g, " ")}
-                </p>
-                {m.holdReason && <p className="mt-0.5 text-xs text-amber-700">{m.holdReason}</p>}
-                {m.lastError && m.status !== "sent" && <p className="mt-0.5 text-xs text-red-700">{m.lastError}</p>}
-              </button>
-              <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
-                <span className="text-xs text-slate-500" title={`Dibuat ${formatDateTime(m.createdAt)}`}>
-                  {formatDateTime(m.sentAt ?? m.createdAt)}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  <MessageActions m={m} actions={actions} compact />
-                  <Button size="sm" variant="ghost" onClick={() => setDetailId(m.id)} aria-label="Detail pesan" title="Detail">
-                    <Eye className="size-3.5" />
-                  </Button>
+        <>
+          {list.isError && <ErrorState title="Daftar terbaru gagal dimuat" message="Yang tampil hasil sebelumnya." onRetry={() => void list.refetch()} />}
+          <Card className={cn("divide-y divide-outline", list.isPlaceholderData && "opacity-60")} aria-busy={list.isPlaceholderData || undefined}>
+            {list.data.items.map((m) => (
+              <div key={m.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:gap-4">
+                <button type="button" className="min-w-0 flex-1 rounded-chip text-left" onClick={() => setDetailId(m.id)}>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <StatusBadge m={m} />
+                    <span className="font-medium text-ink">{m.toLabel ?? chatKind(m.toChatId)}</span>
+                    <span className="text-xs text-ink-muted">{chatKind(m.toChatId)}</span>
+                    {m.channel === "waha" && m.attempts > 0 && <span className="text-xs text-ink-muted">· {m.attempts}× dicoba</span>}
+                    {m.ack !== null && m.ack >= 2 && <span className="text-xs text-success">· {ACK_LABELS[m.ack]}</span>}
+                  </span>
+                  <span className="mt-0.5 block truncate text-sm text-ink">
+                    <span className="text-ink-muted">{(m.templateKey && templateNames.get(m.templateKey)) ?? m.templateKey ?? "Pesan"} · </span>
+                    {m.body.replace(/\s+/g, " ")}
+                  </span>
+                  {m.holdReason && <span className="mt-0.5 block text-xs text-warning-ink">{m.holdReason}</span>}
+                  {m.lastError && m.status !== "sent" && <span className="mt-0.5 block text-xs text-danger">{m.lastError}</span>}
+                </button>
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+                  <span className="text-xs text-ink-muted tabular-nums" title={`Dibuat ${formatDateTime(m.createdAt)}`}>
+                    {formatDateTime(m.sentAt ?? m.createdAt)}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <MessageActions m={m} actions={actions} compact />
+                    <Button size="icon" variant="ghost" onClick={() => setDetailId(m.id)} aria-label="Detail pesan" title="Detail">
+                      <Eye className="size-4" aria-hidden />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
-        </Card>
-      )}
-
-      {list.data && list.data.total > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-          <span>
-            {formatNumber((page - 1) * PAGE_SIZE + 1)}–{formatNumber(Math.min(page * PAGE_SIZE, list.data.total))} dari {formatNumber(list.data.total)} pesan
-          </span>
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Sebelumnya
-            </Button>
-            <span>
-              {page}/{totalPages}
-            </span>
-            <Button size="sm" variant="outline" disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>
-              Berikutnya
-            </Button>
-          </div>
-        </div>
+            ))}
+          </Card>
+          <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPageChange={setPage} />
+        </>
       )}
 
       {detail && <MessageDetailDialog m={detail} templateName={detail.templateKey ? templateNames.get(detail.templateKey) : undefined} onClose={() => setDetailId(null)} />}
     </div>
-  );
-}
-
-function FilterPill({ active, onClick, label, count, tone }: { active: boolean; onClick: () => void; label: string; count?: number; tone?: Tone }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
-        active ? "border-brand-700 bg-brand-700 text-white" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
-      )}
-    >
-      {label}
-      {count !== undefined && (
-        <span
-          className={cn(
-            "rounded-full px-1.5 text-xs",
-            active ? "bg-white/20" : count > 0 && (tone === "red" || tone === "amber") ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-600",
-          )}
-        >
-          {formatNumber(count)}
-        </span>
-      )}
-    </button>
   );
 }
 
@@ -391,12 +379,12 @@ function CustomerPicker({ value, onChange }: { value: RecipientCustomer | null; 
 
   if (value) {
     return (
-      <div className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-control bg-surface-raised px-3 py-2">
         <div className="min-w-0 text-sm">
-          <p className="truncate font-medium text-slate-900">
-            {value.name} <span className="font-mono text-xs text-slate-500">{value.code}</span>
+          <p className="truncate font-medium text-ink">
+            {value.name} <span className="font-mono text-xs text-ink-muted">{value.code}</span>
           </p>
-          <p className="truncate text-xs text-slate-500">{value.phone ?? "tanpa nomor"}</p>
+          <p className="truncate text-xs text-ink-muted">{value.phone ?? "tanpa nomor"}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
           Ganti
@@ -406,20 +394,15 @@ function CustomerPicker({ value, onChange }: { value: RecipientCustomer | null; 
   }
   return (
     <div className="space-y-1.5">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
-        <Input className="pl-8" placeholder="Nama, ID pelanggan, atau nomor…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Cari pelanggan" autoFocus />
-      </div>
+      <Input placeholder="Nama, ID pelanggan, atau nomor…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Cari pelanggan" autoFocus />
       {q.length >= 2 && (
-        <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200">
+        <div className="max-h-56 overflow-y-auto rounded-control border border-outline">
           {results.isPending ? (
-            <div className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
-              <Spinner className="size-4" /> Mencari…
-            </div>
+            <LoadingState label="Mencari…" className="py-3" />
           ) : results.isError ? (
-            <p className="px-3 py-2 text-sm text-red-700">{errorMessage(results.error)}</p>
+            <ErrorState title="Pencarian gagal" error={results.error} onRetry={() => void results.refetch()} className="rounded-none" />
           ) : results.data.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-slate-500">Pelanggan tidak ditemukan</p>
+            <p className="px-3 py-2 text-sm text-ink-muted">Pelanggan tidak ditemukan</p>
           ) : (
             results.data.map((c) => (
               <button
@@ -427,12 +410,12 @@ function CustomerPicker({ value, onChange }: { value: RecipientCustomer | null; 
                 type="button"
                 disabled={!c.hasValidPhone}
                 onClick={() => onChange(c)}
-                className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-0 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-outline px-3 py-2 text-left text-sm text-ink last:border-0 not-disabled:hover:bg-surface-raised disabled:opacity-50"
               >
                 <span className="min-w-0 truncate">
-                  {c.name} <span className="font-mono text-xs text-slate-500">{c.code}</span>
+                  {c.name} <span className="font-mono text-xs text-ink-muted">{c.code}</span>
                 </span>
-                <span className="shrink-0 text-xs text-slate-500">{c.hasValidPhone ? c.phone : "nomor tidak valid"}</span>
+                <span className="shrink-0 text-xs text-ink-muted">{c.hasValidPhone ? c.phone : "nomor tidak valid"}</span>
               </button>
             ))
           )}
@@ -545,7 +528,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
             </Button>
             {result.message.status === "manual_pending" && (
               <Button loading={markSent.isPending} onClick={() => markSent.mutate(result.message.id)}>
-                <CheckCheck className="size-4" /> Tandai terkirim
+                <CheckCheck className="size-4" aria-hidden /> Tandai terkirim
               </Button>
             )}
             <Button variant={result.message.status === "manual_pending" ? "ghost" : "primary"} onClick={onClose}>
@@ -557,7 +540,7 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
             {canManual && (
               <>
                 <Button variant="outline" disabled={!ready || send.isPending} onClick={() => void sendManual("copy")}>
-                  <Copy className="size-4" /> Salin
+                  <Copy className="size-4" aria-hidden /> Salin
                 </Button>
                 <Button
                   variant="outline"
@@ -565,13 +548,13 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
                   title={type === "group" ? "Grup tidak bisa dibuka lewat wa.me: salin lalu tempel di grup" : undefined}
                   onClick={() => void sendManual("open")}
                 >
-                  <ExternalLink className="size-4" /> Buka WhatsApp
+                  <ExternalLink className="size-4" aria-hidden /> Buka WhatsApp
                 </Button>
               </>
             )}
             {canAuto && (
               <Button disabled={!ready} loading={send.isPending && send.variables === "auto"} onClick={() => send.mutate("auto")}>
-                <Send className="size-4" /> Antrekan via WAHA
+                <Send className="size-4" aria-hidden /> Antrekan via WAHA
               </Button>
             )}
           </>
@@ -582,12 +565,14 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
         <ComposeResult result={result} />
       ) : templates.isPending ? (
         <LoadingBlock />
+      ) : templates.isError ? (
+        <ErrorBlock error={templates.error} onRetry={() => void templates.refetch()} />
       ) : (
         <div className="space-y-4">
           <Field label="Template">
             {(id) => (
               <Select id={id} value={templateKey} onChange={(e) => chooseTemplate(e.target.value)}>
-                <option value="">Pilih template…</option>
+                <option value="">Pilih template</option>
                 {active.map((t) => (
                   <option key={t.key} value={t.key}>
                     {t.name}
@@ -599,41 +584,41 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
 
           {template && (
             <>
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium text-slate-700">Tujuan</p>
-                <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5" role="tablist">
-                  {(Object.keys(RECIPIENT_LABEL) as RecipientType[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="tab"
-                      aria-selected={type === t}
-                      onClick={() => setType(t)}
-                      className={cn("rounded px-3 py-1 text-sm", type === t ? "bg-white font-medium text-slate-900 shadow-xs" : "text-slate-600 hover:text-slate-900")}
-                    >
-                      {RECIPIENT_LABEL[t]}
-                    </button>
-                  ))}
-                </div>
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-ink">Tujuan</p>
+                {/* Pilihan tunggal tanpa panel tab: tombol aria-pressed, bukan role=tab */}
+                <SegmentedControl
+                  label="Jenis tujuan"
+                  size="sm"
+                  options={(Object.keys(RECIPIENT_LABEL) as RecipientType[]).map((t) => ({ value: t, label: RECIPIENT_LABEL[t] }))}
+                  value={type}
+                  onChange={setType}
+                />
                 {type === "customer" && <CustomerPicker value={customer} onChange={setCustomer} />}
                 {type === "phone" && (
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Input placeholder="Nomor WhatsApp (08… / 62…)" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Nomor WhatsApp" />
-                    <Input placeholder="Nama (opsional)" value={phoneName} onChange={(e) => setPhoneName(e.target.value)} aria-label="Nama penerima" />
+                    <Field label="Nomor WhatsApp">
+                      {(id) => <Input id={id} placeholder="08… / 62…" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />}
+                    </Field>
+                    <Field label="Nama penerima (opsional)">{(id) => <Input id={id} value={phoneName} onChange={(e) => setPhoneName(e.target.value)} />}</Field>
                   </div>
                 )}
                 {type === "group" && (
-                  <Select value={targetKey} onChange={(e) => setTargetKey(e.target.value)} aria-label="Grup tujuan">
-                    <option value="">Pilih grup…</option>
-                    {(targets.data ?? [])
-                      .filter((g) => g.active)
-                      .map((g) => (
-                        <option key={g.key} value={g.key} disabled={!g.chatId}>
-                          {g.name}
-                          {g.chatId ? "" : " (chat ID belum diatur)"}
-                        </option>
-                      ))}
-                  </Select>
+                  <Field label="Grup tujuan">
+                    {(id) => (
+                      <Select id={id} value={targetKey} disabled={targets.isError} onChange={(e) => setTargetKey(e.target.value)}>
+                        <option value="">{targets.isError ? "Daftar grup gagal dimuat" : "Pilih grup"}</option>
+                        {(targets.data ?? [])
+                          .filter((g) => g.active)
+                          .map((g) => (
+                            <option key={g.key} value={g.key} disabled={!g.chatId}>
+                              {g.name}
+                              {g.chatId ? "" : " (chat ID belum diatur)"}
+                            </option>
+                          ))}
+                      </Select>
+                    )}
+                  </Field>
                 )}
               </div>
 
@@ -644,12 +629,13 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
                     const missing = upToDate && p?.missing.includes(key);
                     return (
                       <Field key={key} label={meta?.label ?? key} error={missing ? "Wajib diisi" : undefined}>
-                        {(id) => (
+                        {(id, describedBy) => (
                           <Input
                             id={id}
                             value={variables[key] ?? ""}
                             placeholder={meta?.example}
                             aria-invalid={missing || undefined}
+                            aria-describedby={describedBy}
                             onChange={(e) => setVariables((v) => ({ ...v, [key]: e.target.value }))}
                           />
                         )}
@@ -659,26 +645,28 @@ function ComposeDialog({ onClose }: { onClose: () => void }) {
                 </div>
               )}
 
-              <div>
-                <p className="mb-1.5 flex items-center gap-2 text-sm font-medium text-slate-700">
-                  Pratinjau {p && <span className="font-normal text-slate-500">→ {p.recipient.label}</span>}
-                  {preview.isFetching && <Spinner className="size-3.5" />}
-                </p>
+              <section aria-labelledby="pratinjau-pesan">
+                <h3 id="pratinjau-pesan" className="mb-1.5 flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                  Pratinjau {p && <span className="font-normal text-ink-muted">untuk {p.recipient.label}</span>}
+                  {preview.isFetching && p && <Spinner className="size-3.5" label="Memperbarui pratinjau" />}
+                </h3>
                 {!recipient ? (
-                  <p className="rounded-md border border-dashed border-slate-300 px-3 py-6 text-center text-sm text-slate-500">Pilih tujuan untuk melihat pratinjau.</p>
+                  <p className="rounded-control border border-dashed border-outline-strong px-3 py-6 text-center text-sm text-ink-muted">Pilih tujuan untuk melihat pratinjau.</p>
                 ) : preview.isError ? (
-                  <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{errorMessage(preview.error)}</p>
+                  <ErrorState title="Pratinjau gagal dimuat" error={preview.error} onRetry={() => void preview.refetch()} />
                 ) : p ? (
                   <>
                     <WhatsAppBubble text={p.text} />
                     {p.missing.length > 0 && (
-                      <p className="mt-2 text-xs text-amber-700">Isi dulu variabel yang disorot: {p.missing.map((m) => `{{${m}}}`).join(", ")}</p>
+                      <p className="mt-2 flex items-start gap-1.5 text-xs text-warning-ink">
+                        <StatusGlyph shape="triangle" className="mt-[3px]" /> Isi dulu variabel yang disorot: {p.missing.map((m) => `{{${m}}}`).join(", ")}
+                      </p>
                     )}
                   </>
                 ) : (
-                  <LoadingBlock label="Menyiapkan pratinjau…" />
+                  <LoadingState label="Menyiapkan pratinjau…" className="py-6" />
                 )}
-              </div>
+              </section>
             </>
           )}
         </div>
@@ -692,29 +680,31 @@ function ComposeResult({ result }: { result: EnqueueResult }) {
   return (
     <div className="space-y-4">
       {m.status === "manual_pending" ? (
-        <div className="rounded-md bg-purple-50 px-3 py-2 text-sm text-purple-900">
+        <div className="rounded-control bg-primary-subtle px-3 py-2 text-sm text-ink">
           Pesan dicatat sebagai <strong>menunggu kirim manual</strong>. Kirim lewat WhatsApp, lalu klik <strong>Tandai terkirim</strong>.
           {!result.waMeLink && " Untuk grup: tempel teks yang sudah disalin di grup WhatsApp."}
         </div>
       ) : m.status === "held" ? (
-        <div className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <Notice tone="warning">
           Pesan masuk antrean tapi <strong>ditahan</strong>: {m.holdReason}. Pesan dikirim otomatis begitu kendalanya beres.
-        </div>
+        </Notice>
       ) : (
-        <div className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-900">Pesan masuk antrean WAHA dan akan dikirim worker dengan jeda acak.</div>
+        <p className="flex items-start gap-2 rounded-control bg-success-tint px-3 py-2 text-sm text-success">
+          <StatusGlyph shape="dot" className="mt-1" /> Pesan masuk antrean WAHA dan akan dikirim worker dengan jeda acak.
+        </p>
       )}
-      {!result.created && <p className="text-sm text-slate-500">Pesan yang sama sudah pernah dibuat; pesan lama ditampilkan.</p>}
-      <p className="text-sm text-slate-600">
+      {!result.created && <p className="text-sm text-ink-muted">Pesan yang sama sudah pernah dibuat; pesan lama ditampilkan.</p>}
+      <p className="text-sm text-ink">
         Ke <strong>{m.toLabel}</strong>
       </p>
       <WhatsAppBubble text={result.text} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => void copyWithToast(result.text)}>
-          <Copy className="size-3.5" /> Salin lagi
+          <Copy className="size-3.5" aria-hidden /> Salin lagi
         </Button>
         {result.waMeLink && (
           <Button size="sm" variant="outline" onClick={() => openWhatsApp(result.waMeLink!)}>
-            <ExternalLink className="size-3.5" /> Buka WhatsApp
+            <ExternalLink className="size-3.5" aria-hidden /> Buka WhatsApp
           </Button>
         )}
       </div>
@@ -784,23 +774,21 @@ function TargetDialog({ target, onClose }: { target: WaTarget | null; onClose: (
         <Field label="Chat ID" hint="Grup: 1203…@g.us. Bisa juga nomor pribadi (08… / 62…). Kosongkan bila belum ada.">
           {(id) => (
             <div className="flex gap-2">
-              <Input id={id} className="font-mono" value={form.chatId} placeholder="120363000000000000@g.us" onChange={(e) => setForm({ ...form, chatId: e.target.value })} />
+              <Input id={id} className="min-w-0 font-mono" value={form.chatId} placeholder="120363000000000000@g.us" onChange={(e) => setForm({ ...form, chatId: e.target.value })} />
               <Button variant="outline" onClick={() => setPicking(true)} title="Ambil daftar grup dari WAHA">
-                <UsersRound className="size-4" /> Pilih
+                <UsersRound className="size-4" aria-hidden /> Pilih
               </Button>
             </div>
           )}
         </Field>
         {picking && (
-          <div className="max-h-56 overflow-y-auto rounded-md border border-slate-200">
+          <div className="max-h-56 overflow-y-auto rounded-control border border-outline">
             {groups.isPending ? (
-              <div className="flex items-center gap-2 px-3 py-2 text-sm text-slate-500">
-                <Spinner className="size-4" /> Mengambil grup dari WAHA…
-              </div>
+              <LoadingState label="Mengambil grup dari WAHA…" className="py-3" />
             ) : groups.isError ? (
-              <p className="px-3 py-2 text-sm text-red-700">{errorMessage(groups.error)}</p>
+              <ErrorState title="Daftar grup WAHA gagal dimuat" error={groups.error} onRetry={() => void groups.refetch()} className="rounded-none" />
             ) : groups.data.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-slate-500">Nomor WAHA belum bergabung di grup mana pun.</p>
+              <p className="px-3 py-2 text-sm text-ink-muted">Nomor WAHA belum bergabung di grup mana pun.</p>
             ) : (
               groups.data.map((g) => (
                 <button
@@ -810,10 +798,10 @@ function TargetDialog({ target, onClose }: { target: WaTarget | null; onClose: (
                     setForm((f) => ({ ...f, chatId: g.id, name: f.name || g.name }));
                     setPicking(false);
                   }}
-                  className="flex w-full items-center justify-between gap-3 border-b border-slate-100 px-3 py-2 text-left text-sm last:border-0 hover:bg-slate-50"
+                  className="flex min-h-11 w-full items-center justify-between gap-3 border-b border-outline px-3 py-2 text-left text-sm text-ink last:border-0 hover:bg-surface-raised"
                 >
                   <span className="truncate">{g.name}</span>
-                  <span className="shrink-0 font-mono text-xs text-slate-500">{g.id}</span>
+                  <span className="shrink-0 font-mono text-xs text-ink-muted">{g.id}</span>
                 </button>
               ))
             )}
@@ -838,50 +826,55 @@ function TargetsPanel({ canManage }: { canManage: boolean }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">Grup bawaan dipakai work order (grup teknisi) dan alarm NOC (grup NOC).</p>
+        <p className="text-sm text-ink-muted">Grup bawaan dipakai work order (grup teknisi) dan alarm NOC (grup NOC).</p>
         {canManage && (
           <Button variant="outline" size="sm" onClick={() => setEditing("new")}>
-            <Plus className="size-3.5" /> Grup tujuan
+            <Plus className="size-3.5" aria-hidden /> Grup tujuan
           </Button>
         )}
       </div>
       {targets.isPending ? (
-        <LoadingBlock />
+        <LoadingState rows={3} />
       ) : targets.isError ? (
         <ErrorBlock error={targets.error} onRetry={() => void targets.refetch()} />
       ) : targets.data.length === 0 ? (
         <EmptyState icon={<UsersRound className="size-8" />} title="Belum ada grup tujuan" />
       ) : (
-        <Card className="divide-y divide-slate-100">
+        <Card className="divide-y divide-outline">
           {targets.data.map((t) => (
             <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2 font-medium text-slate-900">
+                <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
                   {t.name}
-                  {t.isBuiltIn && <Badge tone="brand">bawaan</Badge>}
-                  {!t.active && <Badge tone="slate">nonaktif</Badge>}
+                  {t.isBuiltIn && <Badge tone="slate">Bawaan</Badge>}
+                  {!t.active && <StatusTag meta={{ label: "Nonaktif", family: "neutral" }} />}
                 </p>
-                <p className="mt-0.5 font-mono text-xs text-slate-500">
-                  {t.key} · {t.chatId ?? <span className="font-sans text-amber-700">chat ID belum diatur</span>}
+                <p className="mt-0.5 font-mono text-xs break-all text-ink-muted">
+                  {t.key} ·{" "}
+                  {t.chatId ?? (
+                    <span className="inline-flex items-center gap-1 font-sans text-warning-ink">
+                      <StatusGlyph shape="triangle" /> chat ID belum diatur
+                    </span>
+                  )}
                 </p>
               </div>
               {canManage && (
                 <div className="flex gap-1.5">
                   <Button size="sm" variant="outline" onClick={() => setEditing(t)}>
-                    <Pencil className="size-3.5" /> Ubah
+                    <Pencil className="size-3.5" aria-hidden /> Ubah
                   </Button>
                   {!t.isBuiltIn && (
                     <Button
-                      size="sm"
+                      size="icon"
                       variant="ghost"
-                      className="text-red-700 hover:bg-red-50"
+                      className="text-danger-strong"
                       disabled={remove.isPending}
                       onClick={async () => {
                         if (await confirm({ title: `Hapus grup tujuan "${t.name}"?`, confirmLabel: "Hapus grup", destructive: true })) remove.mutate(t.id);
                       }}
                       aria-label={`Hapus ${t.name}`}
                     >
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-4" aria-hidden />
                     </Button>
                   )}
                 </div>
@@ -898,21 +891,35 @@ function TargetsPanel({ canManage }: { canManage: boolean }) {
 // ---------------------------------------------------------------------------
 // Halaman
 // ---------------------------------------------------------------------------
+const TABS = [
+  { key: "log", label: "Log pesan" },
+  { key: "targets", label: "Grup tujuan" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+const TAB_BASE = "pesan";
+
 export function MessagesPage() {
   const me = useQuery(meQuery);
   const roles = me.data?.roles ?? [];
   const canSend = roles.some((r) => SENDER_ROLES.includes(r));
   const canManageTargets = roles.some((r) => TARGET_MANAGER_ROLES.includes(r));
-  const [tab, setTab] = useState<"log" | "targets">("log");
+  const [tab, setTab] = useState<TabKey>("log");
   const [composing, setComposing] = useState(false);
 
-  if (me.data && !canSend) {
+  // Peran tanpa akses tidak pernah memicu permintaan ke /api/messages (langsung ForbiddenState)
+  if (!me.data) {
     return (
       <Page>
         <PageHeader title="Pesan WhatsApp" />
-        <EmptyState icon={<MessageCircle className="size-8" />} title="Tidak ada akses">
-          Menu ini untuk Admin, Kasir, dan NOC.
-        </EmptyState>
+        {me.isError ? <ErrorBlock error={me.error} onRetry={() => void me.refetch()} /> : <LoadingState />}
+      </Page>
+    );
+  }
+  if (!canSend) {
+    return (
+      <Page>
+        <PageHeader title="Pesan WhatsApp" />
+        <ForbiddenState message="Menu ini untuk Admin, Kasir, dan NOC." />
       </Page>
     );
   }
@@ -924,36 +931,16 @@ export function MessagesPage() {
         description="Antrean otomatis via WAHA, kirim manual lewat wa.me, dan log semua pesan."
         actions={
           <Button onClick={() => setComposing(true)}>
-            <Send className="size-4" /> Tulis pesan
+            <Send className="size-4" aria-hidden /> Tulis pesan
           </Button>
         }
       />
       <WhatsappStatusStrip />
-      <div className="mb-4 flex gap-4 border-b border-slate-200" role="tablist">
-        {(
-          [
-            ["log", "Log pesan"],
-            ["targets", "Grup tujuan"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={tab === key}
-            onClick={() => setTab(key)}
-            className={cn(
-              "-mb-px border-b-2 px-1 pb-2 text-sm",
-              tab === key ? "border-brand-700 font-medium text-brand-800" : "border-transparent text-slate-500 hover:text-slate-800",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === "log" ? <MessageLog /> : <TargetsPanel canManage={canManageTargets} />}
+      <Tabs items={TABS} value={tab} onChange={setTab} label="Bagian pesan" idBase={TAB_BASE} className="mb-4" />
+      <TabPanel idBase={TAB_BASE} tabKey={tab}>
+        {tab === "log" ? <MessageLog /> : <TargetsPanel canManage={canManageTargets} />}
+      </TabPanel>
       {composing && <ComposeDialog onClose={() => setComposing(false)} />}
     </Page>
   );
 }
-

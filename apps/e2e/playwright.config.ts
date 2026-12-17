@@ -29,6 +29,9 @@ export default defineConfig({
     navigationTimeout: 30_000,
     // Service worker PWA dimatikan di E2E supaya cache tidak membawa data antar-tes
     serviceWorkers: "block",
+    // Tema terang saja (keputusan owner A3) dan tanpa gerak: transisi dan efek kaca tidak membuat tes goyah
+    colorScheme: "light",
+    reducedMotion: "reduce",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 });

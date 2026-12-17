@@ -55,3 +55,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# --- Keluaran alat QA tampilan (screenshot, PDF, hasil crawler): publik, jangan di-commit ---
+qa-out/
+**/qa-out/

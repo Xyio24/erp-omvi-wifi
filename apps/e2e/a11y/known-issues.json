@@ -1,0 +1,5 @@
+{
+  "description": "Pelanggaran axe serius/kritis yang sudah ada sebelum redesain (gelombang 7). Hanya boleh turun. Gerbang akhir memakai E2E_AXE_STRICT=1 dan mengabaikan daftar ini.",
+  "baseline": "9cd35ad",
+  "issues": []
+}

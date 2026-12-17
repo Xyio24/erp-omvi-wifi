@@ -55,7 +55,21 @@ corepack pnpm --filter @omvi/e2e down           # hentikan sisa server E2E bila 
 
 Variabel opsional: `E2E_SKIP_RESET=1` (pakai database yang ada), `E2E_SKIP_BUILD=1` (pakai build web sebelumnya),
 `E2E_WEB_MODE=dev` (vite dev server, tanpa build), `E2E_REUSE_SERVERS=1`, `E2E_API_PORT`, `E2E_WEB_PORT`,
-`E2E_DATABASE_URL`.
+`E2E_DATABASE_URL`, `E2E_QUEUE_PREFIX` dan `E2E_NOC_PREFIX` (awalan kunci Valkey), `E2E_AXE_STRICT=1` (spec 14, bagian 6).
+
+### Beberapa agen atau worktree di satu mesin
+
+Port, database dan awalan Valkey bawaan (3211, 5211, `omvi-e2e`) dipakai bersama, jadi saat beberapa worktree menjalankan E2E bersamaan
+SEMUA variabel berikut harus diisi sendiri-sendiri (reset menghapus dan membuat ulang database E2E; Valkey dan pratinjau pemilik dipakai bersama):
+
+```
+E2E_API_PORT=<port api>  E2E_WEB_PORT=<port web>  E2E_DATABASE_URL=postgres://.../<nama>_e2e
+E2E_QUEUE_PREFIX=omvi-<kunci>-e2e  E2E_NOC_PREFIX=noc_<kunci>_e2e
+```
+
+Jangan memakai port 3000, 3100 dan 5173 (pratinjau pemilik). Vite menolak dua proses `preview` untuk proyek yang sama (kunci perintah): bila Anda
+juga menyajikan build lain untuk crawler QA, pakai `tools/qa/serve-dist.mjs`, bukan `vite preview`. Bila disk sistem hampir penuh, arahkan
+`TEMP` dan `TMP` ke disk lain, karena Playwright menulis profil browser sementara di sana.
 
 ## 3. Fixture
 
@@ -88,6 +102,11 @@ Fixture ditulis ke `apps/e2e/.run/fixtures.json` dan dibaca spec lewat `fixtures
 | `12-laporan` | Semua tab laporan dan unduhan CSV serta XLSX |
 | `13-csp-produksi` | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen: dashboard (ECharts), peta (MapLibre), NOC, laporan, Bantuan, Kesiapan Go-Live, kuitansi, cetak voucher, halaman publik (CSP portal untuk `/portal`) dan service worker `/teknisi` tanpa pelanggaran CSP; permintaan ke host luar dibatalkan |
 
+| `14-aksesibilitas` | axe (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) pada masuk, kerangka aplikasi, dashboard dan Bantuan, di desktop dan HP sentuh: 0 pelanggaran serius atau kritis (bagian 6) |
+
+Spec 13 juga memuat kerangka staf di bawah CSP produksi untuk tiga pilihan "Efek kaca" (`omvi.glass`: penuh, ringan, mati).
+Konfigurasi Playwright memakai tema terang dan `reducedMotion: "reduce"` supaya transisi tidak membuat tes goyah.
+
 Setiap spec mandiri dan bisa diulang: spec yang mengubah status fixture (mis. isolir) mengembalikannya di awal, dan
 data yang harus unik (nomor ONU, subjek tiket, nama profil) dibuat per run.
 
@@ -111,6 +130,18 @@ data yang harus unik (nomor ONU, subjek tiket, nama profil) dibuat per run.
   (SQL baca/tulis ke database E2E, parameter selalu di-bind).
 - Jangan menambah panggilan ke layanan luar. Bila fitur butuh WhatsApp/MikroTik/OLT, tetap dry-run dan periksa catatannya.
 - Pastikan spec bisa diulang tanpa reset database.
+
+## 6. Aksesibilitas (spec 14)
+
+`apps/e2e/a11y/axe.ts` memindai halaman dengan `@axe-core/playwright` (dependensi dev, lisensi MPL-2.0). Yang menggagalkan tes: pelanggaran berdampak
+serius atau kritis. Hasil "incomplete" (perlu ditinjau manusia, mis. kontras di atas gambar) dilampirkan ke laporan HTML (`axe-<halaman>.json`) dan dicetak ke konsol.
+
+`apps/e2e/a11y/known-issues.json` adalah ratchet untuk pelanggaran lama: tiap entri `{ page, rule, maxNodes, note }` menoleransi paling banyak
+sekian node; bertambah = gagal, berkurang = pesan "perbarui known-issues.json". Pada commit awal gelombang 7 daftar itu kosong (0 pelanggaran serius atau kritis
+di empat halaman kunci). Gerbang akhir menjalankan `E2E_AXE_STRICT=1 corepack pnpm e2e tests/14`, yang mengabaikan daftar. Semua halaman dan role dicakup
+crawler `tools/qa/crawl.mjs --axe` (lihat `docs/qa-tampilan.md`); spec 14 hanya menjaga halaman kunci di dalam suite E2E.
+
+Menambah halaman ke spec 14: tambahkan satu entri ke `TARGETS` (kunci, jalur, penanda siap, dan selektor pihak ketiga yang dikecualikan seperti `canvas`).
 
 ## 7. CI
 

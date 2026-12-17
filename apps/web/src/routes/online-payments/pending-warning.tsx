@@ -4,9 +4,9 @@
  */
 import { formatRupiah } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { QrCode as QrIcon, TriangleAlert } from "lucide-react";
+import { QrCode as QrIcon } from "lucide-react";
 import { useState } from "react";
-import { Button } from "../../components/ui";
+import { Button, StatusGlyph } from "../../components/ui";
 import { formatDateTime } from "../../lib/utils";
 import { CheckoutDialog } from "./checkout-dialog";
 import { channelText } from "./charge-view";
@@ -21,25 +21,26 @@ export function OnlineChargeNotice({ subscriptionId, payable, unitPrice, package
   return (
     <div className="space-y-2">
       {items.length > 0 && (
-        <div role="alert" className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-          <div>
+        // Muncul saat layanan dipilih (bukan akibat aksi pengguna): status sopan, bukan alert yang memotong pembaca layar
+        <div role="status" className="flex gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-ink">
+          <StatusGlyph shape="triangle" className="mt-0.5 text-warning-strong" />
+          <div className="min-w-0">
             <p className="font-medium">Ada tagihan online yang menunggu pembayaran</p>
-            <ul className="mt-0.5 text-xs">
+            <ul className="mt-0.5 text-ink-soft">
               {items.map((c) => (
                 <li key={c.id}>
-                  {channelText(c)} · {formatRupiah(c.amount)} · berlaku sampai {formatDateTime(c.expiresAt)}
+                  {channelText(c)}, {formatRupiah(c.amount)}, berlaku sampai {formatDateTime(c.expiresAt)}
                 </li>
               ))}
             </ul>
-            <p className="mt-1 text-xs">Pastikan pelanggan belum membayar lewat QR/VA sebelum mencatat pembayaran di kasir, supaya tidak terbayar dua kali.</p>
+            <p className="mt-1 text-ink-soft">Pastikan pelanggan belum membayar lewat QR/VA sebelum mencatat pembayaran di kasir, supaya tidak terbayar dua kali.</p>
           </div>
         </div>
       )}
       {payable && settings.data?.enabled && (
         <>
           <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-            <QrIcon className="size-3.5" /> Buat QR / VA
+            <QrIcon className="size-3.5" aria-hidden /> Buat QR / VA
           </Button>
           {open && <CheckoutDialog subscriptionId={subscriptionId} unitPrice={unitPrice} packageLabel={packageLabel} onClose={() => setOpen(false)} />}
         </>

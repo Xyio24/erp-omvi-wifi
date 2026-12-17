@@ -2,10 +2,10 @@
 import { formatRupiah, GATEWAY_CHANNEL_LABELS, GATEWAY_MAX_PERIODS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Dialog, ErrorBlock, Field, LoadingBlock, Select } from "../../components/ui";
+import { Button, Dialog, ErrorBlock, Field, LoadingState, Select } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
-import { ChargePayload } from "./charge-view";
+import { ChargePayload, GatewayOffNotice } from "./charge-view";
 import { GATEWAY_KEYS, publicSettingsQuery } from "./queries";
 import type { CheckoutResponse, OnlineCharge } from "./types";
 
@@ -71,16 +71,16 @@ export function CheckoutDialog({
       {created ? (
         <ChargePayload charge={created} />
       ) : settings.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat pengaturan pembayaran online…" />
       ) : settings.isError ? (
-        <ErrorBlock error={settings.error} />
+        <ErrorBlock error={settings.error} onRetry={() => void settings.refetch()} />
       ) : !settings.data.enabled ? (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Pembayaran online belum aktif. Owner dapat mengaktifkannya di Pengaturan › Payment gateway.</p>
+        <GatewayOffNotice>Pembayaran online belum aktif. Owner dapat mengaktifkannya di Pengaturan › Payment gateway.</GatewayOffNotice>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Jumlah periode" hint={unitPrice ? `Perkiraan ${formatRupiah(unitPrice * periods)} (belum termasuk biaya admin)` : undefined}>
-            {(id) => (
-              <Select id={id} value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
+            {(id, describedBy) => (
+              <Select id={id} aria-describedby={describedBy} value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
                 {Array.from({ length: GATEWAY_MAX_PERIODS }, (_, i) => i + 1).map((n) => (
                   <option key={n} value={n}>
                     {n} periode

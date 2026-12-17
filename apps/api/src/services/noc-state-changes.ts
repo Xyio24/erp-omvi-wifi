@@ -9,6 +9,7 @@
  */
 import { sql } from "@omvi/db";
 import { db } from "../db";
+import { createTtlCache } from "../lib/ttl-cache";
 
 export type StateChangeRow = {
   time: string;
@@ -63,7 +64,20 @@ async function queryWindow(since: Date, limit: number, exact: boolean): Promise<
   return rows;
 }
 
-export async function findStateChanges(options: { hours: number; limit: number; now?: number }): Promise<StateChangeRow[]> {
+/** Hasil dipakai ulang sebentar: poller menulis status tiap menit, sedangkan halaman NOC dibuka banyak orang. */
+const stateChangeCache = createTtlCache<StateChangeRow[]>(process.env.VITEST ? 0 : 15_000);
+
+export function clearStateChangeCache(): void {
+  stateChangeCache.clear();
+}
+
+export function findStateChanges(options: { hours: number; limit: number; now?: number }): Promise<StateChangeRow[]> {
+  // Panggilan dengan `now` eksplisit (tes, pembacaan historis) tidak di-cache
+  if (options.now !== undefined) return searchStateChanges(options);
+  return stateChangeCache.get(`${options.hours}:${options.limit}`, () => searchStateChanges(options));
+}
+
+async function searchStateChanges(options: { hours: number; limit: number; now?: number }): Promise<StateChangeRow[]> {
   const now = options.now ?? Date.now();
   const windows = stateChangeWindows(options.hours);
   let rows: StateChangeRow[] = [];

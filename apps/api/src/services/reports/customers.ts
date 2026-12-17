@@ -7,7 +7,19 @@ import { sql, type SQL } from "@omvi/db";
 import { AREA_JOIN, JOINED_DATE, TZ, col, monthLabel, monthOf, num, rowsOf, subFilters, sumBy, type ReportCtx, type ReportModule, type TableBody } from "./shared";
 
 /** Kelompok (bulan bergabung, bulan berhenti) -> jumlah layanan non-FASUM; dasar pertumbuhan dan retensi. */
-async function loadGroups(ctx: ReportCtx): Promise<CohortInput[]> {
+// Pertumbuhan dan retensi memakai kelompok yang sama: satu permintaan laporan cukup menghitungnya sekali
+const groupsCache = new WeakMap<ReportCtx, Promise<CohortInput[]>>();
+function loadGroups(ctx: ReportCtx): Promise<CohortInput[]> {
+  let cached = groupsCache.get(ctx);
+  if (!cached) {
+    cached = queryGroups(ctx);
+    groupsCache.set(ctx, cached);
+    cached.catch(() => groupsCache.delete(ctx));
+  }
+  return cached;
+}
+
+async function queryGroups(ctx: ReportCtx): Promise<CohortInput[]> {
   const rows = await rowsOf<{ joined: string; ended: string | null; n: number }>(sql`
     select ${monthOf(JOINED_DATE)} as joined, ${monthOf(sql`s.terminated_at at time zone ${TZ}`)} as ended, count(*)::int as n
     from subscriptions s ${AREA_JOIN}

@@ -34,7 +34,7 @@ nomor telepon, atau isi spreadsheet ke dokumen ini, ke catatan rapat, atau ke re
 - **Pemulihan sudah dilatih sebelum hari H.** Latihan restore pertama dilakukan **manual di server produksi selama parallel run
   (H-14 sampai H-7)** oleh pelaksana teknis dengan **pemilik hadir** ([backup-restore.md](backup-restore.md) bagian 3), lalu bulanan.
   Target yang disetujui pemilik: **RTO di bawah 1 jam, RPO maksimal 24 jam**.
-- **Pelanggan di jaringan nyata tidak boleh terganggu.** Isolir/buka isolir/rotasi password hanya setelah router/OLT dinyatakan siap, dan
+- **Pelanggan di jaringan nyata tidak boleh terganggu.** Isolir/buka isolir/sinkron secret PPPoE hanya setelah router/OLT dinyatakan siap, dan
   dimulai dari satu pelanggan percobaan yang sudah diberi tahu.
 
 | Peran | Tugas saat cutover | Nama |

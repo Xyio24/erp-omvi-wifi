@@ -18,39 +18,21 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 | 4 | Inventaris & aset ONT | ██████████ 100% | 5/5 ✅ |
 | 5 | NOC (MikroTik, OLT ZTE, ONT) | ██████████ 100% | 9/9 ✅ |
 | 6 | Fitur lanjutan | ██████████ 100% | 7/7 ✅ |
+| 7 | Kualitas & kesiapan go-live | ██████████ 100% | 7/7 ✅ |
 | – | Deploy & operasional | ██░░░░░░░░ 16% | 1/6 |
-| | **Total** | █████████░ **90%** | **58/64** |
+| | **Total** | █████████░ **91%** | **65/71** |
 
 ## Sedang dikerjakan
 
-Pengerjaan dibagi per **gelombang**. Modul yang tidak saling bergantung dibangun paralel,
-lalu digabung, dites penuh, di-review, dan diperbaiki sebelum di-push.
+Tidak ada gelombang pengembangan berikutnya. Semua gelombang pengembangan (1-5) sudah selesai dan digabung;
+langkah selanjutnya milik owner, berurutan:
 
-✅ **Gelombang 1 selesai**: pelanggan & profil 360°, lead & coverage, upload foto & lampiran,
-WhatsApp (antrean WAHA + manual), driver MikroTik & OLT ZTE (dengan simulator), artefak deploy,
-skrip migrasi pelanggan (dry-run).
+1. Siapkan server & prasyarat ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
+2. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
+3. UAT per peran ([docs/uat/](docs/uat/README.md)).
+4. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
 
-✅ **Gelombang 2 selesai**: work order inti + konversi lead, kasir & billing, integrasi MikroTik
-(dry-run), keuangan, inventaris & aset ONT, poller NOC, editor peta, hak akses sesuai keputusan owner,
-konfigurasi deploy on-prem, skrip migrasi pembayaran/kas/stok (dry-run). Rinciannya di [Log progres](#log-progres).
-
-✅ **Gelombang 3 selesai**: PWA teknisi (offline, antrean kirim), validasi super admin + aktivasi otomatis,
-job isolir & reminder, halaman isolir pelanggan, helpdesk/tiket dasar, provisioning & remote ONU (dry-run),
-dashboard bisnis & NOC dengan grafik traffic live, skrip migrasi lead & WO terbuka (dry-run).
-
-✅ **Gelombang 4 selesai**: alarm NOC dengan korelasi root cause + tiket otomatis, Inbox WhatsApp (tiket dari WA),
-portal pelanggan, payment gateway QRIS/VA (mati bawaan; live menunggu akun & kunci provider owner), voucher hotspot
-(dry-run), GenieACS opsional, laporan lanjutan & ekspor CSV/XLSX, kunci sesi OLT lintas proses + penyapu aksi macet,
-alat parallel run (`migrate:sheets compare`).
-
-✅ **Gelombang 5 (terakhir) selesai**: uji E2E Playwright 12 alur utama + pemeriksaan CSP produksi
-([docs/e2e.md](docs/e2e.md)), review keamanan menyeluruh dengan 15 perbaikan ([docs/keamanan.md](docs/keamanan.md)),
-panduan pengguna per peran + menu **Bantuan** ([docs/panduan](docs/panduan/README.md)), halaman **Kesiapan Go-Live**,
-daftar UAT per peran ([docs/uat](docs/uat/README.md)) dan runbook cutover ([docs/cutover.md](docs/cutover.md)), uji beban
-2.000/10.000 pelanggan ([docs/performa.md](docs/performa.md)), latihan restore ([docs/backup-restore.md](docs/backup-restore.md)),
-preflight produksi (`./infra/prod.sh preflight`), QA tampilan di browser ([docs/qa-tampilan.md](docs/qa-tampilan.md)),
-dan stabilitas tes. Yang tersisa adalah langkah di server dan keputusan owner (lihat daftar di bawah dan
-[Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
+Ringkasan gelombang yang sudah selesai ada di [Log progres](#log-progres).
 
 ## Butuh keputusan Anda
 
@@ -160,6 +142,24 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 135 | Konfirmasi bayar (KONFIRMASI_BAYAR) gagal dibuat bila info rekening perusahaan kosong. Isi info rekening, atau buat variabel itu boleh kosong? | Pembayaran tetap tersimpan; konfirmasi tidak dibuat sampai info rekening diisi di Pengaturan > Perusahaan |
 | 136 | Label tombol peta "Edit jalur kabel" diganti "Ubah jalur kabel"? | Label lama dipakai |
 | 137 | Perlu tabel perubahan status ONU yang ditulis poller (perubahan skema) dan halaman daftar penagihan berhalaman sebelum pelanggan mendekati 10.000? | Belum; hitung dari sampel dengan cache 15 dtk (cukup untuk 2.000 pelanggan, lihat docs/performa.md) |
+| 138 | Kapan UAT bersama tim dan parallel run 1 siklus tagihan dimulai, dan siapa penanggung jawab tiap peran? | Menunggu owner; skenario di docs/uat/ dan prosedur di docs/parallel-run.md |
+| 139 | Siapa pemegang akun owner/super admin produksi dan salinan kunci enkripsi? | Owner; salinan `.env.production` & kunci disimpan di NAS sesuai prasyarat go-live |
+| 140 | Tes API/worker dijalankan di CI dengan database dan Valkey khusus (bukan mesin dev bersama)? Saat mesin dev dipakai banyak agen, satu putaran penuh bisa 7-20 menit | Tidak ada perubahan CI; hanya catatan |
+| 141 | Pembayaran gateway yang dibatalkan kasir: perlu pengingat/notifikasi otomatis agar dana pelanggan dikembalikan manual di dashboard provider? | Tidak ada notifikasi; masuk antrean Tinjauan dengan alasan "dibatalkan kasir", refund tetap manual |
+| 142 | Postgres, Valkey dan WAHA tanpa `read_only`/`cap_drop`: dikeraskan setelah diuji di server asli? | Tidak diubah (R-05); hanya di jaringan internal tanpa port publik |
+| 143 | Kapan latihan restore bulanan pertama dijalankan di server produksi, siapa pelaksananya, dan target RTO/RPO? | Usulan RTO < 1 jam dan RPO <= 24 jam di docs/backup-restore.md; jadwal & pelaksana belum ditetapkan |
+| 144 | Preflight (`./infra/prod.sh preflight --strict`) jadi syarat wajib pada hari go-live dan sebelum deploy besar? | Disarankan di docs/deploy.md, tidak dipaksa |
+| 145 | Paket (profil MikroTik, harga) belum punya halaman web, hanya lewat API. Perlu halaman kelola paket sebelum go-live? | Tidak; Kesiapan Go-Live menandai paket tanpa profil sebagai peringatan |
+| 146 | Profil SNMP OLT terverifikasi belum punya kartu di Pengaturan; cukup lewat `PUT /api/settings/noc_snmp_profile`? | Tetap lewat API; Kesiapan Go-Live hanya membaca penandanya |
+| 147 | Status sesi WAHA tidak dicek halaman Kesiapan Go-Live (agar tidak menghubungi layanan luar). Cukup bukti pesan terakhir terkirim? | Ya, tanpa kontak ke WAHA |
+| 148 | Isolir otomatis dan WhatsApp otomatis tetap tidak dinyalakan saat cutover (WhatsApp bertahap mulai H+1 per template; isolir otomatis setelah satu siklus tagihan). Setuju? | Ya, sesuai keputusan owner (isolir & WhatsApp manual) |
+| 149 | Migrasi produksi memakai container penerus socat + terowongan SSH karena Postgres produksi tidak dipublikasikan. Setuju, atau skrip migrasi dimasukkan ke image produksi? | socat+SSH sebagai opsi sementara, dilatih di salinan database (H-3); image tidak diubah |
+| 150 | Panduan Teknisi ditautkan juga dari tab Akun di PWA (butuh Bantuan di cache offline)? | Tidak; teknisi membuka Bantuan lewat "Buka aplikasi lengkap" |
+| 151 | Admin melihat panduan Kasir, Teknisi, NOC dan Sales di Bantuan. Sudah sesuai, atau hanya panduan Admin/CS? | Admin melihat panduan Admin/CS, Kasir, Teknisi, NOC, Sales; Owner & Super Admin hanya untuk owner/super admin |
+| 152 | Panduan memuat nilai bawaan yang bisa berubah (SLA, jam reminder, radius coverage, jendela reboot, masa isolir). Siapa memperbarui panduan setelah pengaturan diubah? | Ditulis sebagai "bawaan"/"saat ini"; pembaruan manual lewat commit ke docs/panduan |
+| 153 | Menu Pegawai & Akses, Template Pesan dan Pengaturan disembunyikan untuk kasir/sales/teknisi (kini tampil hanya-baca)? | Tetap tampil hanya-baca; server menolak perubahan |
+| 154 | Rute besar (Pelanggan, Work Order, Tiket, Inbox, Topologi, Pengaturan) dibuat lazy-load untuk memperkecil bundel awal 235 kB gzip? | Tidak diubah; cache service worker dan jaringan LAN/Cloudflare dianggap cukup |
+| 155 | E2E dijadikan pemeriksaan wajib (required check) di branch protection main? (21 tes, kira-kira 5 menit di runner) | Tidak wajib dulu; berjalan di setiap push/PR sebagai informasi |
 
 ### Sudah diputuskan
 
@@ -300,6 +300,16 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 - [x] Voucher hotspot (dry-run sampai router live; docs/hotspot-voucher.md)
 - [x] Laporan lanjutan (pendapatan, piutang, churn, kinerja teknisi, keuangan, stok) dengan ekspor CSV/XLSX
 
+## Fase 7: Kualitas & kesiapan go-live ✅
+
+- [x] Uji E2E Playwright alur utama (CI) (docs/e2e.md)
+- [x] QA tampilan di browser (desktop & HP) (docs/qa-tampilan.md)
+- [x] Review keamanan menyeluruh + matriks hak akses (docs/keamanan.md)
+- [x] Halaman Kesiapan Go-Live + skenario UAT + runbook cutover (docs/uat, docs/cutover.md)
+- [x] Panduan pengguna per peran + menu Bantuan (docs/panduan)
+- [x] Uji beban, latihan restore backup & preflight produksi (docs/performa.md, docs/backup-restore.md)
+- [x] Stabilitas tes & perapian kode
+
 ## Deploy & operasional
 
 - [x] Artefak deploy siap (Docker, Caddy, Cloudflare Tunnel, backup, hardening), belum dijalankan di server
@@ -368,3 +378,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 17 Des 2026 | Gelombang 5 — Kesiapan Go-Live, UAT per peran, runbook & checklist cutover; panduan pengguna per peran + menu Bantuan |
 | 17 Des 2026 | Gelombang 5 — QA tampilan di browser (desktop & HP, 7 peran) dan uji E2E Playwright 12 alur utama + CSP produksi; JIT zod dimatikan di aplikasi staf agar patuh CSP |
 | 17 Des 2026 | Gelombang 5 — Integrasi 7 paket (tanpa migrasi baru); semua tes lulus (api 1048, core 628, worker 218, migrasi 220, mikrotik 207, web 195, zte 117, genieacs 44, poller 43, payment-gateway 22, waha 21, load-test 18, db 14) dan E2E 24 tes hijau |
+| 17 Des 2026 | Gelombang 5 — Ditutup: semua gelombang pengembangan selesai (Fase 7 selesai, 65/71 item); sisa pekerjaan milik owner: deploy, parallel run, UAT, cutover |

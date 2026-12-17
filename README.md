@@ -10,7 +10,7 @@ work order teknisi, billing & isolir, keuangan, inventaris, sampai NOC (MikroTik
 Dibuat untuk menggantikan pengelolaan berbasis spreadsheet + Apps Script yang mulai rapuh
 ketika pelanggan bertambah.
 
-> Status: **dalam pengembangan aktif** (gelombang 4 selesai, gelombang 5 berikutnya: E2E, review keamanan, UAT & persiapan produksi). Lihat [Roadmap](#roadmap).
+> Status: **dalam pengembangan aktif** (semua gelombang pengembangan selesai; tersisa deploy, parallel run, UAT & cutover oleh owner: lihat docs/deploy.md, docs/parallel-run.md, docs/uat, docs/cutover.md). Lihat [Roadmap](#roadmap).
 
 ## Fitur
 
@@ -58,6 +58,11 @@ ketika pelanggan bertambah.
   dites ke simulator.
 - **PWA teknisi**: kirim hasil WO dari HP (foto, GPS, redaman, material, SN ONT) dengan draf dan antrean
   kirim offline; data lokal terikat ke akun pemilik.
+- **Kualitas & kesiapan go-live**: uji E2E Playwright di CI ([docs/e2e.md](docs/e2e.md)), review keamanan dengan
+  matriks hak akses ([docs/keamanan.md](docs/keamanan.md)), halaman **Kesiapan Go-Live**, skenario UAT per peran
+  ([docs/uat](docs/uat/README.md)), runbook cutover ([docs/cutover.md](docs/cutover.md)), panduan per peran + menu
+  **Bantuan** ([docs/panduan](docs/panduan/README.md)), uji beban ([docs/performa.md](docs/performa.md)), latihan
+  restore ([docs/backup-restore.md](docs/backup-restore.md)) dan `./infra/prod.sh preflight` untuk pemeriksaan server.
 - **Validasi super admin**: checklist kelengkapan, lalu aktivasi otomatis (pelanggan aktif, pembayaran
   pertama, secret PPPoE, fee, pesan AKTIVASI) dan potong stok dari WO.
 - **Job harian isolir & reminder H-n**: mode isolir tetap manual; job menghitung kandidat dan membuat
@@ -326,6 +331,7 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 | 4 | Inventaris & aset ONT | ✅ selesai |
 | 5 | NOC (SNMP ZTE, traffic, alarm, provisioning) | ✅ selesai (poller & live OLT menunggu owner) |
 | 6 | Fitur lanjutan (helpdesk, portal, gateway, hotspot, GenieACS, laporan) | ✅ selesai (gateway, hotspot & ACS mati/dry-run) |
+| 7 | Kualitas & kesiapan go-live (E2E, keamanan, UAT, panduan, uji beban) | ✅ selesai |
 | – | Deploy & operasional | 🔄 16% (artefak siap, belum di server) |
 
 ## Lisensi

@@ -96,7 +96,21 @@ export function pagesForRole(role, pages, filt) {
   if (role === "teknisi") return [...pages.technician, ...filt(pages.staff).slice(0, 3)];
   if (role === "owner") return [...filt(pages.staff), ...filt(pages.tabs), ...filt(pages.print), ...pages.technician];
   if (role === "super_admin" || role === "admin") return [...filt(pages.staff), ...filt(pages.tabs).slice(0, 8), ...filt(pages.print)];
-  return filt(pages.staff);
+  // Role lain: satu contoh per pola halaman rinci (detail WO, tiket, pelanggan); keadaan lain dicakup owner
+  return firstPerPattern(filt(pages.staff));
+}
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+
+/** Pertahankan hanya halaman pertama untuk setiap pola jalur setelah ID diganti `:id`. */
+export function firstPerPattern(list) {
+  const seen = new Set();
+  return list.filter((p) => {
+    const key = p.replace(UUID, ":id").split("?")[0];
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Halaman PWA teknisi memakai target sentuh 48px (rencana 9.1). */

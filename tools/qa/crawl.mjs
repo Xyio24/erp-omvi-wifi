@@ -57,6 +57,7 @@ const args = readArgs({
   "no-fail": { type: "boolean", default: false },
   "no-public": { type: "boolean", default: false },
   "max-pages": { type: "string" },
+  "idle-ms": { type: "string" },
 });
 
 if (!args.base) fail("Wajib: --base <url> (tidak ada bawaan; pakai port yang ditugaskan, bukan 3000/3100/5173).");
@@ -91,6 +92,8 @@ const flags = {
 };
 const csp = flags.csp ? readProductionCsp(REPO_ROOT) : null;
 const concurrency = Math.max(1, Number(args.concurrency ?? 2));
+/** Batas tunggu "jaringan tenang"; halaman dengan polling tidak pernah tenang, jadi batas pendek menghemat waktu. */
+const IDLE_MS = Number(args["idle-ms"] ?? 8000);
 const viewportNames = csv(args.viewports, ALL_VIEWPORTS).filter((v) => v in VIEWPORTS);
 const only = csv(args.only);
 const filt = (list) => (only.length ? list.filter((p) => only.some((o) => p === o || (o !== "/" && p.startsWith(o)))) : list);
@@ -301,7 +304,7 @@ async function visit(context, state, { role, vpName, path, group }) {
     await prepareClient(page, flags);
     const resp = await page.goto(BASE + path, { waitUntil: "load", timeout: 60_000 });
     entry.status = resp?.status() ?? null;
-    await page.waitForLoadState("networkidle", { timeout: 12_000 }).catch(() => {});
+    await page.waitForLoadState("networkidle", { timeout: IDLE_MS }).catch(() => {});
     await page.waitForTimeout(flags.cpuThrottle > 1 ? 1500 : 700);
     const u = new URL(page.url());
     entry.finalUrl = u.pathname + u.search;

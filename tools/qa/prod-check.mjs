@@ -1,26 +1,27 @@
 #!/usr/bin/env node
 /**
- * Pemeriksaan build produksi (vite build + vite preview): service worker terdaftar, halaman publik tidak
- * memuat bundel aplikasi staf, dan ukuran JS yang diunduh per rute (indikasi rute yang belum di-lazy-load).
+ * Pemeriksaan build produksi: service worker terdaftar, halaman publik tidak memuat bundel aplikasi staf, ukuran JS dan
+ * CSS (byte) yang diunduh per rute dengan cache kosong, dan (dengan --baseline) jalur publik tidak membesar lebih dari 5%.
+ * Disajikan dengan `node tools/qa/serve-dist.mjs` atau `vite preview` (tidak boleh port 3000, 3100, 5173 atau port gelombang lain):
  *
  *   corepack pnpm --filter @omvi/web build
- *   OMVI_API_URL=http://127.0.0.1:<api> corepack pnpm --filter @omvi/web exec vite preview --port 5212 --strictPort
- *   node tools/qa/prod-check.mjs --base http://localhost:5212 --creds <qa-credentials.json> [--out <folder>]
+ *   node tools/qa/serve-dist.mjs --dist apps/web/dist --port <port> --api http://127.0.0.1:<port api> --api-origin <WEB_ORIGIN API>
+ *   node tools/qa/prod-check.mjs --base http://localhost:<port> --creds <qa-credentials.json> --out <folder> [--baseline <prod-check.json sebelumnya>]
+ *
+ * Bila --baseline diberikan: JS atau CSS jalur publik (/login, /isolir, /cek-tagihan, /portal) yang naik lebih dari 5%
+ * dibanding baseline dilaporkan GAGAL dan kode keluar 1. Ukuran CSS dicatat dalam byte untuk docs/performa.md.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseArgs } from "node:util";
 import { chromium } from "playwright";
+import { assertAllowedBase, fail, readArgs } from "./lib/config.mjs";
 
-const { values: args } = parseArgs({
-  options: { base: { type: "string", default: "http://localhost:5212" }, creds: { type: "string" }, out: { type: "string", default: "qa-out" } },
-});
-if (!args.creds) {
-  console.error("Wajib: --creds <qa-credentials.json>");
-  process.exit(1);
-}
-const BASE = args.base.replace(/\/$/, "");
+const args = readArgs({ baseline: { type: "string" } });
+if (!args.base) fail("Wajib: --base <url> (tidak ada bawaan; pakai port yang ditugaskan)");
+if (!args.creds) fail("Wajib: --creds <qa-credentials.json>");
+const BASE = assertAllowedBase(args.base);
 const creds = JSON.parse(readFileSync(args.creds, "utf8")).credentials;
+args.out ??= "qa-out";
 mkdirSync(args.out, { recursive: true });
 
 const kb = (n) => `${(n / 1024).toFixed(0)} kB`;
@@ -92,3 +93,24 @@ console.log("\nHalaman publik (JS dimuat, bundel berat yang ikut termuat):");
 for (const p of report.public) console.log(`  ${p.path.padEnd(14)} JS ${kb(p.js).padStart(8)}  CSS ${kb(p.css).padStart(7)}  ${p.heavy.length ? "BERAT: " + p.heavy.join(", ") : "ok"}`);
 console.log("\nRute staf (JS diunduh dengan cache kosong):");
 for (const s of report.staff) console.log(`  ${s.path.padEnd(14)} JS ${kb(s.js).padStart(8)}  CSS ${kb(s.css).padStart(7)}  terbesar: ${s.top.join("; ")}`);
+
+console.log("\nUkuran CSS (byte, cache kosong):");
+for (const s of [...report.public, ...report.staff]) console.log(`  ${s.path.padEnd(14)} ${String(s.css).padStart(8)} B`);
+
+// Gerbang akhir: jalur publik dalam 5% dari baseline (rencana 9.1 "Bundle")
+if (args.baseline) {
+  const before = JSON.parse(readFileSync(args.baseline, "utf8"));
+  let failed = false;
+  console.log("\nPerbandingan jalur publik dengan baseline (batas +5%):");
+  for (const p of report.public) {
+    const b = before.public.find((x) => x.path === p.path);
+    if (!b) continue;
+    for (const key of ["js", "css"]) {
+      const delta = b[key] ? (p[key] - b[key]) / b[key] : 0;
+      const bad = delta > 0.05;
+      failed ||= bad;
+      console.log(`  ${bad ? "GAGAL" : "ok   "} ${p.path.padEnd(14)} ${key.toUpperCase()} ${b[key]} B menjadi ${p[key]} B (${(delta * 100).toFixed(1)}%)`);
+    }
+  }
+  if (failed) process.exit(1);
+}

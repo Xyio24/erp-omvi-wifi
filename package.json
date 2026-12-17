@@ -23,6 +23,7 @@
     "migrate:sheets": "corepack pnpm --filter @omvi/migrate-sheets migrate"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0"
   }

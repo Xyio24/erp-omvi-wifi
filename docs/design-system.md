@@ -139,6 +139,8 @@ Lapisan isi (kartu, tabel, form, badan dialog, grafik, laporan, kuitansi) tetap 
 - Kaca berteks minimal 80% putih: di atas latar terburuk (hitam) ink 11,05 dan ink-soft 4,71. Teks di kaca hanya
   ink atau ink-soft; tautan, teks status, glyph berwarna, dan chip mode di kaca duduk di chip padat.
 - Tidak ada kaca di atas kaca: menu yang dibuka dari bilah kaca dirender padat.
+- Permukaan berisi daftar teks panjang (laci menu HP) dibatasi `max="css"`: refraksi mesin membuat judul halaman
+  di belakangnya terbaca samar di sela baris menu (QA 390px, Penuh).
 - Item terpilih di dalam kaca putih padat (aksen #0A84FF di kaca 80% di atas hitam hanya 2,27).
 - Hanya isi asli di belakang kaca; tidak ada gumpalan, gradien, atau kisi tambahan.
 - Tinjauan mesin, hash, dan hasil spike: `apps/web/src/vendor/liquidglass/README.md`.
@@ -201,3 +203,29 @@ Shim di `@theme` (sementara sampai gelombang 7b selesai): `slate-50..300` menjad
 menjadi #6B7280, `slate-600` #4B5563, `slate-700..900` ink #111827, `brand-500/600` aksen #0A84FF, `brand-700`
 #0066CC, radius `sm` 8 / `md..xl` 12 / `2xl` 18 / `3xl` 22, bayangan kecil menjadi `raised` dan besar menjadi
 `floating`. Kode baru hanya memakai token semantik; kelas `slate-*` dan `brand-*` tidak ditambah lagi.
+
+## 7. Kerangka, judul, dan kepala dokumen
+
+- **Satu navigasi.** `nav-model.ts` memegang urutan menu dan predikat `visible` per peran (diuji per peran). Di
+  layar 1024px ke atas menu ada di sidebar kaca; di bawahnya menu pindah ke `<dialog>` modal ("Buka menu"), dan
+  kedua versi tidak pernah ada di DOM bersamaan. Pembaca layar selalu menemukan tepat satu landmark "Menu utama".
+- **Item aktif** dihitung dengan awalan terpanjang (`activeNavTo`), sehingga `/work-orders/validation` hanya
+  menyalakan Menunggu Validasi. Item aktif: baris putih padat, teks `primary-ink`, ikon `primary`.
+- **Bilah atas** memuat penanda reboot (kuning, owner/super admin/NOC, menaut ke Status Server), penanda LIVE
+  (merah padat, owner/super admin/admin/NOC, dari `GET /api/system/device-modes`), dan tombol akun berisi
+  Efek kaca dan Keluar. Kaki sidebar: nama perusahaan dan `Versi <id build>`.
+- **Id build** (`__APP_BUILD_ID__`): `OMVI_BUILD_ID` bila diisi, selain itu sha git 10 karakter, "lokal" bila
+  tidak ada git (mis. build di dalam Docker tanpa `.git`), "dev" di server pengembangan. Sha dipilih, bukan waktu
+  build, supaya build ulang dari kode yang sama tidak mengubah berkas dan memaksa service worker memuat ulang.
+- **Judul tab** bertumpuk: shell mendaftarkan judul cadangan dari label menu (prioritas 0), `PageHeader` dan
+  halaman mendaftarkan prioritas 1. Format `Judul · OMVI ERP`.
+- **Status rute**: memuat (setelah 300 ms), galat (dengan "Muat ulang" dan "Coba tampilkan lagi"), dan 404 tampil
+  di dalam kerangka. Chunk lama yang hilang setelah rilis memicu satu kali muat ulang (`vite:preloadError` dan
+  galat rute, dijaga sessionStorage 30 detik).
+- **Kepala dokumen per jalur** (`head-links.ts`): `/portal` memakai `portal.webmanifest` ("OMVI NET", putih,
+  standalone); halaman publik (isolir, cek tagihan) tanpa manifest dan tanpa judul aplikasi Apple; jalur staf
+  tetap memakai manifest teknisi. Scope manifest portal `/portal` (bukan `/portal/`) karena `start_url` dan
+  tautan Beranda `/portal` harus berada di dalam scope. Chrome menyatakan portal bisa dipasang tanpa service
+  worker (`Page.getInstallabilityErrors` kosong), jadi portal tidak mendapat service worker.
+- **Em dash** tidak dipakai di teks UI maupun komentar; `apps/web/tools/emdash-guard.test.ts` memindai
+  `apps/web/src` (kecuali `src/vendor`), `index.html`, dan `public`.

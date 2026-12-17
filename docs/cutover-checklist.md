@@ -9,7 +9,7 @@ Tanggal go-live: ____ / ____ / ________   Pelaksana teknis: ______________   Pem
 - [ ] UAT semua peran selesai; kegagalan punya solusi   ____
 - [ ] Sheet dibekukan (hanya-baca) pukul ______; nota darurat disiapkan untuk transaksi sesudahnya
 - [ ] Export akhir diunduh ke `data/sheets/`; sidik jari dicatat; salinan arsip di NAS
-- [ ] Backup penuh sukses (**Status Server** hijau), uji restore sukses; ID snapshot: ____________
+- [ ] Backup penuh sukses (**Status Server**: kartu **Backup malam ke NAS** berstatus **Berhasil**), uji restore sukses (kartu **Uji restore mingguan** berstatus **Berhasil**); ID snapshot: ____________
 - [ ] Pesan teknisi/kasir sudah dikirim; pemilik, pelaksana, NOC siaga
 
 ## B. Migrasi (H0 pagi): dry-run -> baca laporan -> [OK] -> `--apply`

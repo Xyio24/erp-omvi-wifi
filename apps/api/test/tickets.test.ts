@@ -76,6 +76,7 @@ let techB: Client;
 let sales: Client;
 let adminStaff = "";
 let kasirStaff = "";
+let kasirUserId = "";
 let techAStaff = "";
 let techBStaff = "";
 let ownerUserId = "";
@@ -130,6 +131,7 @@ beforeAll(async () => {
   ]);
   adminStaff = a.staffId;
   kasirStaff = k.staffId;
+  kasirUserId = k.userId;
   techAStaff = ta.staffId;
   techBStaff = tb.staffId;
   ownerUserId = o.userId;
@@ -157,6 +159,7 @@ afterAll(async () => {
       await db.delete(messageOutbox).where(and(eq(messageOutbox.refType, "work_order"), inArray(messageOutbox.refId, woIds)));
       await db.delete(workOrders).where(inArray(workOrders.id, woIds));
     }
+    await db.delete(staff).where(eq(staff.name, "Teknisi Contoh Tiket C"));
     if (madeCustomers.length) {
       await db.delete(subscriptions).where(inArray(subscriptions.customerId, madeCustomers));
       await db.delete(customers).where(inArray(customers.id, madeCustomers));
@@ -550,6 +553,13 @@ describe("tiket: daftar, papan, ringkasan, SLA terlambat", () => {
     const names = o.handlers.map((h: any) => h.name);
     expect(names).toContain("Uji Tiket Admin");
     expect(names).not.toContain("Teknisi Contoh Tiket A");
+    // Daftar teknisi untuk dialog "Buat WO gangguan" (id + nama saja), juga untuk kasir yang tidak punya /work-orders/options
+    expect(o.technicians.map((t: any) => t.name)).toContain("Teknisi Contoh Tiket A");
+    expect(o.technicians.map((t: any) => t.name)).not.toContain("Uji Tiket Admin");
+    const asKasir = await j(kasir("/api/tickets/options"));
+    expect(asKasir.technicians).toEqual(o.technicians);
+    for (const t of asKasir.technicians) expect(Object.keys(t).sort()).toEqual(["id", "name"]);
+    expect((await kasir("/api/work-orders/options")).status).toBe(403);
   });
 });
 
@@ -615,7 +625,33 @@ describe("tiket: WO gangguan", () => {
     expect(audits).toHaveLength(2);
   });
 
-  it("syarat: layanan tertaut, tiket berjalan, hak membuat WO (kasir tidak), teknisi valid", async () => {
+  it("kasir membuat WO gangguan dari tiket dan memilih teknisi, tanpa akses ke menu Work Order (keputusan owner #90)", async () => {
+    const c = await makeCustomer(31);
+    const t = await createTicket(admin, { customerId: c.customerId, subject: "Uji WO oleh kasir", notifyCustomer: false });
+    expect((await j(kasir(`/api/tickets/${t.id}`))).actions.createWorkOrder).toBe(true);
+    // Teknisi tanpa akun login dibuat khusus supaya tiket teknisi A/B di tes lain tidak berubah
+    const [tech] = await db.insert(staff).values({ name: "Teknisi Contoh Tiket C" }).returning();
+    await db.insert(staffRoles).values({ staffId: tech!.id, role: "teknisi" });
+    const r = await post(kasir, `/api/tickets/${t.id}/work-order`, { technicianIds: [tech!.id] });
+    expect(r.status, await r.clone().text()).toBe(201);
+    const d = await j(r);
+    expect(d.workOrder.code).toMatch(/^WO-GGN-/);
+    expect(d.status).toBe("in_progress");
+    expect(d.actions.createWorkOrder).toBe(false);
+    const [wo] = await db.select().from(workOrders).where(eq(workOrders.id, d.workOrder.id));
+    expect(wo!.type).toBe("gangguan");
+    expect(wo!.createdBy).toBe(kasirUserId);
+    // Kasir tetap tanpa menu Work Order: daftar, detail, dan pembuatan langsung ditolak
+    expect((await kasir("/api/work-orders")).status).toBe(403);
+    expect((await kasir(`/api/work-orders/${d.workOrder.id}`)).status).toBeGreaterThanOrEqual(403);
+    expect((await post(kasir, "/api/work-orders", { type: "gangguan", subscriptionId: c.subscriptionIds[0], technicianIds: [] })).status).toBe(403);
+    // Pegawai yang bukan teknisi tetap ditolak untuk kasir juga
+    const other = await makeCustomer(32);
+    const t2 = await createTicket(admin, { customerId: other.customerId, notifyCustomer: false });
+    expect((await post(kasir, `/api/tickets/${t2.id}/work-order`, { technicianIds: [adminStaff] })).status).toBe(400);
+  });
+
+  it("syarat: layanan tertaut, tiket berjalan, hak membuat WO (teknisi dan sales tidak), teknisi valid", async () => {
     const anon = await createTicket(admin, { subject: "Tanpa pelanggan" });
     const noSub = await post(admin, `/api/tickets/${anon.id}/work-order`, {});
     expect(noSub.status).toBe(400);
@@ -623,12 +659,11 @@ describe("tiket: WO gangguan", () => {
 
     const c = await makeCustomer(10);
     const t = await createTicket(admin, { customerId: c.customerId, notifyCustomer: false });
-    expect((await post(kasir, `/api/tickets/${t.id}/work-order`, {})).status).toBe(403);
     expect((await post(techA, `/api/tickets/${t.id}/work-order`, {})).status).toBe(403);
     expect((await post(sales, `/api/tickets/${t.id}/work-order`, {})).status).toBe(403);
     expect((await post(admin, `/api/tickets/${t.id}/work-order`, { technicianIds: [adminStaff] })).status).toBe(400); // bukan teknisi
     expect((await post(admin, `/api/tickets/${t.id}/work-order`, { scheduledDate: "besok" })).status).toBe(400);
-    expect((await j(kasir(`/api/tickets/${t.id}`))).actions.createWorkOrder).toBe(false);
+    expect((await j(kasir(`/api/tickets/${t.id}`))).actions.createWorkOrder).toBe(true);
     expect((await j(noc(`/api/tickets/${t.id}`))).actions.createWorkOrder).toBe(true);
 
     await post(admin, `/api/tickets/${t.id}/status`, { status: "resolved", note: "Selesai tanpa WO", notifyCustomer: false });

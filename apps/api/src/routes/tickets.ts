@@ -5,7 +5,7 @@
  *  - owner, super_admin, admin, noc, kasir: lihat semua, buat, ubah, tugaskan, komentar, ubah status.
  *  - teknisi: hanya membaca tiket yang terhubung ke work order yang ditugaskan kepadanya (lainnya 404).
  *  - sales: tidak punya akses.
- * "Buat WO gangguan" tetap memakai hak membuat work order (admin & NOC; kasir tidak boleh).
+ * "Buat WO gangguan" boleh dilakukan semua penangani tiket (admin, NOC, kasir; keputusan owner #90), tanpa menu Work Order.
  * Setiap mutasi menulis ticket_events + audit log di transaksi yang sama; pesan WhatsApp diantrekan
  * setelah commit (mode manual/otomatis mengikuti template & pengaturan WhatsApp).
  */
@@ -24,7 +24,7 @@ import {
   ticketPermissions,
   canUseTickets,
   canAccessAttachments,
-  woPermissions,
+  canCreateWorkOrderFromTicket,
   WO_OPEN_STATUSES,
   type TicketPermissions,
 } from "@omvi/core";
@@ -354,8 +354,8 @@ async function detail(a: TicketActor, id: string) {
     hasSubscription: Boolean(ticket.subscriptionId),
     hasActiveWorkOrder,
   });
-  // Pembuatan WO mengikuti hak work order (admin & NOC), bukan hak tiket
-  const canCreateWo = woPermissions(a.user.roles).createTypes.includes("gangguan");
+  // Pembuatan WO gangguan dari tiket terbuka untuk semua penangani tiket termasuk kasir (keputusan owner #90)
+  const canCreateWo = canCreateWorkOrderFromTicket(a.user.roles);
   // Teknisi hanya perlu memperbaiki gangguan: tanpa komentar internal, catatan status, pesan WhatsApp
   // pelanggan, hasil/alasan penyelesaian internal.
   const manage = a.perms.manage;
@@ -506,8 +506,15 @@ export const ticketRoutes = new Hono<AuthedEnv>()
       .innerJoin(staffRoles, and(eq(staffRoles.staffId, staff.id), inArray(staffRoles.role, ["owner", "super_admin", "admin", "noc", "kasir"])))
       .where(eq(staff.active, true))
       .orderBy(asc(staff.name));
+    // Teknisi aktif untuk dialog "Buat WO gangguan" (kasir tidak punya akses ke /work-orders/options): hanya id + nama
+    const technicians = await db
+      .selectDistinct({ id: staff.id, name: staff.name })
+      .from(staff)
+      .innerJoin(staffRoles, and(eq(staffRoles.staffId, staff.id), eq(staffRoles.role, "teknisi")))
+      .where(eq(staff.active, true))
+      .orderBy(asc(staff.name));
     const settings = await getHelpdeskSettings();
-    return c.json({ handlers, slaHours: settings.slaHours });
+    return c.json({ handlers, technicians, slaHours: settings.slaHours });
   })
 
   .get("/:id", v("param", uuidParam), async (c) => {
@@ -655,11 +662,11 @@ export const ticketRoutes = new Hono<AuthedEnv>()
 
   /**
    * Buat WO gangguan dari tiket (sumber "ticket"): lewat layanan WO yang sama dengan menu Work Order,
-   * lalu tautkan ke tiket. Hanya untuk yang boleh membuat WO gangguan (admin & NOC).
+   * lalu tautkan ke tiket. Untuk semua penangani tiket (admin, NOC, kasir; keputusan owner #90), tanpa membuka menu Work Order.
    */
   .post("/:id/work-order", v("param", uuidParam), v("json", WorkOrderInput), async (c) => {
     const a = manageActor(c);
-    if (!woPermissions(a.user.roles).createTypes.includes("gangguan")) {
+    if (!canCreateWorkOrderFromTicket(a.user.roles)) {
       throw new HTTPException(403, { message: "Anda tidak punya akses untuk membuat work order gangguan" });
     }
     const { id } = c.req.valid("param");

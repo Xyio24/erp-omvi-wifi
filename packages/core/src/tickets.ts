@@ -264,6 +264,15 @@ export function ticketPermissions(roles: readonly string[]): TicketPermissions {
   return { viewAll: manage, viewAssigned: roles.includes("teknisi"), manage };
 }
 
+/**
+ * Keputusan owner #90: semua penangani tiket (admin, NOC, kasir, owner, super admin) boleh membuat WO gangguan
+ * dari halaman tiket dan memilih teknisinya. Ini TIDAK memberi kasir menu Work Order: hak itu terpisah
+ * (woPermissions.createTypes tidak memuat kasir), hanya jalur "buat dari tiket" yang dibuka.
+ */
+export function canCreateWorkOrderFromTicket(roles: readonly string[]): boolean {
+  return ticketPermissions(roles).manage;
+}
+
 export function canUseTickets(p: TicketPermissions): boolean {
   return p.viewAll || p.viewAssigned;
 }

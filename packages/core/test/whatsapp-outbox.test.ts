@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   decideAfterFailure,
+  isObsoleteBillingMessage,
+  isStaleOutbox,
+  STALE_OUTBOX_MAX_AGE_MS,
+  staleOutboxCutoff,
   evaluateSendGate,
   formatLocalDateTime,
   localDayRange,
@@ -141,5 +145,31 @@ describe("gerbang kirim", () => {
       session: { reachable: false, error: "x" },
     });
     expect(g).toMatchObject({ reason: "auto_disabled" });
+  });
+});
+
+describe("pesan basi", () => {
+  const now = new Date("2026-12-20T03:00:00Z");
+
+  it("basi bila jadwal kirimnya lebih dari 24 jam lalu", () => {
+    expect(staleOutboxCutoff(now).getTime()).toBe(now.getTime() - STALE_OUTBOX_MAX_AGE_MS);
+    expect(isStaleOutbox(new Date("2026-12-19T02:59:59Z"), now)).toBe(true);
+    expect(isStaleOutbox(new Date("2026-12-19T03:00:00Z"), now)).toBe(false);
+    expect(isStaleOutbox(new Date("2026-12-20T02:00:00Z"), now)).toBe(false);
+  });
+
+  it("reminder tidak berlaku bila layanan sudah dibayar melewati jatuh tempo pesan", () => {
+    const msg = { templateKey: "REMINDER_H2", reminderDueDate: "2026-12-17" };
+    expect(isObsoleteBillingMessage(msg, { status: "active", nextDueDate: "2027-01-16" })).toBe(true);
+    expect(isObsoleteBillingMessage(msg, { status: "active", nextDueDate: "2026-12-17" })).toBe(false);
+    expect(isObsoleteBillingMessage(msg, { status: "isolated", nextDueDate: "2026-12-17" })).toBe(false);
+    expect(isObsoleteBillingMessage({ templateKey: "REMINDER_H0", reminderDueDate: null }, { status: "active", nextDueDate: "2027-01-16" })).toBe(false);
+  });
+
+  it("ISOLIR tidak berlaku bila layanan tidak lagi terisolir; template lain tidak disentuh", () => {
+    const msg = { templateKey: "ISOLIR", reminderDueDate: null };
+    expect(isObsoleteBillingMessage(msg, { status: "active", nextDueDate: "2027-01-16" })).toBe(true);
+    expect(isObsoleteBillingMessage(msg, { status: "isolated", nextDueDate: "2026-12-01" })).toBe(false);
+    expect(isObsoleteBillingMessage({ templateKey: "AKTIVASI", reminderDueDate: null }, { status: "active", nextDueDate: null })).toBe(false);
   });
 });

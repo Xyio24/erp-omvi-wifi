@@ -36,13 +36,13 @@ Menu **Pengaturan**: super admin dan owner dapat mengubah semua kartu; setiap pe
 | Reminder jatuh tempo | **Kirim H-...** (bawaan 2 dan 1) dan **Jam kirim** (09:00 WIB) |
 | Job harian penagihan | Aktif atau tidak, jam job isolir, batas kandidat cabut (bulan) |
 | Ambang redaman (NOC) | Peringatan, kritis, terlalu kuat, penurunan dari baseline |
-| Provisioning ONU (ZTE C320) | VLAN PPPoE dan hotspot, profil VLAN dan T-CONT, **Template SSID hotspot**, mode uji |
+| Provisioning ONU (ZTE C320) | VLAN PPPoE dan hotspot, profil VLAN dan T-CONT, **Template SSID hotspot** (tanpa mode uji sendiri; dry-run OLT ada di kartu OLT ZTE) |
 | Cek coverage lead | **Radius maksimum ke ODP (meter)** (250) dan **Jumlah ODP kandidat yang ditampilkan** (5) |
 | Fee & cashback | Nominal fee PSB, fee AE, cashback (bawaan 0) |
 | Work order | Grup teknisi, kirim otomatis saat ditugaskan, siapa boleh memvalidasi |
-| Poller NOC | Aktif atau tidak, interval, batas waktu SNMP |
+| Poller NOC | Aktif atau tidak, interval, batas waktu SNMP, batas grafik traffic live (per pengguna, total, lama) |
 | WhatsApp (WAHA) | **Aktifkan kirim otomatis** (mati), jeda minimum dan maksimum, batas per hari |
-| MikroTik (aksi jaringan) | **Mode uji (dry-run)** global (aktif) |
+| MikroTik (aksi jaringan) | **Mode uji (dry-run)** global (aktif) dan batas perintah tulis per router per menit (bawaan 60) |
 | OLT ZTE | **Mode uji (dry-run)** global (aktif) |
 | Format ID pelanggan | Skema ID (bawaan: angka kode ODP ditambah nomor port) |
 | Cara pembayaran | Rekening dan e-wallet untuk halaman publik (admin juga boleh mengubah) |

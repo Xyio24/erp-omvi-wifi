@@ -250,3 +250,21 @@ Penulisan poller memakai batch 1.000 baris dan hypertable TimescaleDB; waktu ter
 Ulangi setelah perubahan besar pada query, skema, atau jumlah pelanggan; simpan angka barunya di sini.
 Jangan menjalankan pengukuran terhadap database kerja: alatnya menolak. Bila API uji beban dijalankan di
 mesin yang sama dengan server lain, matikan pekerjaan berat lain dulu (derau di atas).
+
+## 8. Pengukuran lab untuk tampilan (gelombang 7)
+
+Bagian 2 sampai 7 mengukur server. Pekerjaan tampilan baru (efek kaca, gerak, tata letak) diukur dengan alat di
+`tools/qa/` (cara pakai di `docs/qa-tampilan.md`). Semuanya pengukuran LAB di satu mesin dengan data seed fiktif,
+bukan data pengguna sungguhan; angka di sini tidak boleh dibaca sebagai kinerja di HP pelanggan atau teknisi.
+
+| Pertanyaan | Alat | Cara membaca |
+|---|---|---|
+| Berapa biaya efek kaca? | `crawl.mjs --cpu-throttle 4 --cls`, jalankan sekali dengan pilihan Penuh dan sekali dengan Ringan atau Mati (`--glass=penuh\|ringan\|mati`) | Bandingkan jumlah tugas panjang (long task) dan lama tugas per halaman antara dua keadaan. Selisihnya adalah biaya kaca pada CPU yang diperlambat 4 kali. |
+| Apakah tata letak bergeser saat dimuat? | `crawl.mjs --cls` | Pergeseran tata letak kumulatif (CLS) lab per halaman; ambang peringatan 0,1 (batas "baik" web vitals). Dalam satu sesi tanpa interaksi pengguna, jadi tidak mewakili CLS lapangan. |
+| Apakah CSS bertambah di jalur publik? | `prod-check.mjs --baseline <prod-check.json lama>` | Gagal bila byte CSS jalur publik (/login, /isolir, /cek-tagihan, /portal) naik lebih dari 5% dari build sebelumnya. |
+| Apakah halaman tetap muat di bawah CSP produksi? | `crawl.mjs --csp=prod` pada build produksi | Setiap pelanggaran CSP dilaporkan sebagai kegagalan. |
+
+Titik awal (sebelum gelombang 7, build gelombang 6): dua berkas CSS, `styles` 59.552 byte dan `nodes` 71.243 byte
+(tidak dikompresi), 49 berkas JS di `assets/`. Pengukuran ini dilakukan dengan `wc -c` pada salinan build
+(`prod-check.mjs` pada build ini menghasilkan `prod-check.json` sebagai baseline pembanding untuk build setelah paket tampilan selesai). Angka kompresi gzip dan CPU nyata di perangkat
+belum diukur; jangan menyatakan efek kaca "ringan" tanpa menjalankan dua pengukuran di atas pada perangkat sasaran.

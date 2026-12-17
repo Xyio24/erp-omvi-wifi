@@ -16,7 +16,7 @@
  * berkas statis dan meneruskan /api ke API uji; berhenti saat skrip selesai. --api-origin adalah asal web yang
  * diizinkan API (WEB_ORIGIN), dipakai untuk menulis ulang header Origin.
  */
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { assertAllowedBase, fail, readArgs, readCreds } from "./lib/config.mjs";
@@ -36,26 +36,37 @@ const OLD = resolve(args["old-dist"]);
 let NEW = args["new-dist"] ? resolve(args["new-dist"]) : null;
 for (const d of [OLD, NEW].filter(Boolean)) if (!existsSync(join(d, "index.html"))) fail(`Bukan folder build (index.html tidak ada): ${d}`);
 
+/** Nama berkas CSS utama (styles-*.css) sebuah build. */
+const mainCss = (dir) => readdirSync(join(dir, "assets")).find((f) => /^styles-.*\.css$/.test(f)) ?? null;
+
 /** Build baru tiruan: salin build lama, ubah isi CSS (nama berkas ikut berubah) dan sw.js. Hanya untuk menguji alat ini. */
 function simulateNew() {
   const dir = join(OUT, "dist-baru-tiruan");
   rmSync(dir, { recursive: true, force: true });
   cpSync(OLD, dir, { recursive: true });
   const assets = join(dir, "assets");
-  const css = readdirSync(assets).find((f) => f.endsWith(".css"));
-  if (!css) fail("Tidak ada berkas CSS di build lama");
-  const renamed = css.replace(/(-)[A-Za-z0-9_]+(\.css)$/, "$1TIRUAN01$2");
+  const css = mainCss(dir);
+  if (!css) fail("Tidak ada berkas CSS utama (styles-*.css) di build lama");
+  const renamed = css.replace(/-[A-Za-z0-9_-]+(\.css)$/, "-TIRUAN01$1");
   writeFileSync(join(assets, renamed), `${readFileSync(join(assets, css), "utf8")}\n/* build tiruan */`);
   rmSync(join(assets, css));
+  // Stylesheet dipasang oleh modul JS (bukan tag di index.html): acuannya diganti di semua berkas yang memuatnya.
+  for (const f of readdirSync(assets).filter((n) => n.endsWith(".js"))) {
+    const text = readFileSync(join(assets, f), "utf8");
+    if (text.includes(css)) writeFileSync(join(assets, f), text.replaceAll(css, renamed));
+  }
   writeFileSync(join(dir, "index.html"), readFileSync(join(dir, "index.html"), "utf8").replaceAll(css, renamed));
-  writeFileSync(join(dir, "sw.js"), `${readFileSync(join(dir, "sw.js"), "utf8")}\n/* build tiruan */`);
+  // sw.js membawa daftar berkas dan nama cache berawalan hash isi build: keduanya ikut diubah supaya pemasangan SW baru
+  // memuat ulang index.html dari server, bukan dari cache lama.
+  const sw = readFileSync(join(dir, "sw.js"), "utf8").replaceAll(css, renamed).replace(/(\$\{\w+\}-)[0-9a-f]{12}(`)/, "$1tiruan000001$2");
+  writeFileSync(join(dir, "sw.js"), `${sw}\n/* build tiruan */`);
   return dir;
 }
 if (args["simulate-new"]) NEW = simulateNew();
 
-const cssOf = (dir) => (readFileSync(join(dir, "index.html"), "utf8").match(/assets\/[^"']+\.css/) ?? [null])[0];
+const cssOf = (dir) => mainCss(dir);
 let root = OLD;
-const server = createDistServer({ root: () => root, api: args.api, apiOrigin: args["api-origin"], port: PORT });
+const server = createDistServer({ root: () => root, api: args.api, apiOrigin: args["api-origin"], port: PORT, noStoreAssets: Boolean(args["simulate-new"]) });
 await server.listen();
 
 const checks = [];
@@ -80,7 +91,7 @@ try {
   await page.waitForFunction(async () => (await navigator.serviceWorker.getRegistration())?.active?.state === "activated", null, { timeout: 30_000 });
   await page.reload({ waitUntil: "load" });
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, { timeout: 15_000 });
-  const oldCss = await page.evaluate(() => document.querySelector("link[rel=stylesheet]")?.getAttribute("href") ?? "");
+  const oldCss = await page.evaluate(() => ([...document.querySelectorAll("link[rel=stylesheet]")].map((l) => l.getAttribute("href") ?? "").find((h) => /\/styles-/.test(h)) ?? ""));
   check("build lama aktif dan dikendalikan service worker", Boolean(oldCss), oldCss);
 
   // 2) Data lokal: draf dan antrean kirim berstatus "failed" (tidak dikirim ulang otomatis)
@@ -119,9 +130,9 @@ try {
   if (bannerShown) {
     await Promise.all([page.waitForNavigation({ waitUntil: "load", timeout: 20_000 }).catch(() => null), page.getByRole("button", { name: "Perbarui" }).click()]);
     await page.waitForLoadState("load");
-    const newCss = await page.evaluate(() => document.querySelector("link[rel=stylesheet]")?.getAttribute("href") ?? "");
+    const newCss = await page.evaluate(() => ([...document.querySelectorAll("link[rel=stylesheet]")].map((l) => l.getAttribute("href") ?? "").find((h) => /\/styles-/.test(h)) ?? ""));
     const expected = cssOf(NEW);
-    check('"Perbarui" memuat CSS build baru', Boolean(expected) && newCss.endsWith(expected.replace(/^assets\//, "assets/")) && newCss !== oldCss, `${oldCss} menjadi ${newCss}`);
+    check('"Perbarui" memuat CSS build baru', Boolean(expected) && newCss.endsWith(expected) && newCss !== oldCss, `${oldCss} menjadi ${newCss}`);
   } else {
     check('"Perbarui" memuat CSS build baru', false, "banner tidak muncul");
   }

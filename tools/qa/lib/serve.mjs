@@ -27,8 +27,9 @@ const MIME = {
  * @param {string} o.api               asal API, mis. http://127.0.0.1:3242
  * @param {string} [o.apiOrigin]       nilai header Origin yang dikirim ke API (harus sama dengan WEB_ORIGIN API)
  * @param {number} o.port
+ * @param {boolean} [o.noStoreAssets]  semua berkas no-cache (build tiruan memakai nama berkas yang sama dengan isi berbeda)
  */
-export function createDistServer({ root, api, apiOrigin, port }) {
+export function createDistServer({ root, api, apiOrigin, port, noStoreAssets = false }) {
   const upstream = new URL(api);
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
@@ -57,7 +58,7 @@ export function createDistServer({ root, api, apiOrigin, port }) {
       res.writeHead(404);
       return res.end();
     }
-    const cache = /sw\.js$|index\.html$/.test(file) ? "no-cache" : "public, max-age=31536000, immutable";
+    const cache = noStoreAssets || /sw\.js$|index\.html$/.test(file) ? "no-cache" : "public, max-age=31536000, immutable";
     res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream", "cache-control": cache });
     res.end(readFileSync(file));
   });

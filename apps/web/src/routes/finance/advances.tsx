@@ -26,7 +26,7 @@ import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
 import { cn } from "../../lib/utils";
 import { ADVANCE_STATUS } from "./model";
-import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect } from "./shared";
+import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect, useReturnFocus } from "./shared";
 import type { AdvanceRow } from "./types";
 
 const RUPIAH = new Intl.NumberFormat("id-ID");
@@ -239,6 +239,7 @@ export function AdvancesTab() {
   const outstanding = useQuery(advancesOutstandingQuery);
   const [adding, setAdding] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const focus = useReturnFocus();
   const activeCount = [filters.staffId, filters.status].filter(Boolean).length;
 
   const columns: Column<AdvanceRow>[] = [
@@ -249,7 +250,12 @@ export function AdvancesTab() {
       mobile: "title",
       cell: (a) => (
         // Seluruh baris bisa diklik lewat tombol yang direntangkan (bisa juga lewat Tab + Enter)
-        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)} onClick={() => setDetailId(a.id)}>
+        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}
+          onClick={() => {
+            focus.remember();
+            setDetailId(a.id);
+          }}
+        >
           {a.staffName}
           <span className="sr-only">, buka detail kasbon</span>
         </button>
@@ -355,7 +361,15 @@ export function AdvancesTab() {
         }
       />
       {adding && <AdvanceDialog onClose={() => setAdding(false)} />}
-      {detailId && <AdvanceDetailDialog id={detailId} onClose={() => setDetailId(null)} />}
+      {detailId && (
+        <AdvanceDetailDialog
+          id={detailId}
+          onClose={() => {
+            setDetailId(null);
+            focus.restore();
+          }}
+        />
+      )}
     </div>
   );
 }

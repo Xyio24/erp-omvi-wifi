@@ -72,21 +72,21 @@ const ACTIVE_STATUSES = sql`('active', 'isolated')`;
 
 /** Topologi FTTH + ONU aktif. Query kecil (ratusan baris), dibaca penuh setiap siklus. */
 export async function loadTopology(db: DbOrTx): Promise<TopologyData> {
-  const [onus, odps, rks, pons, olts] = await Promise.all([
-    db.execute<{ id: string; label: string; odp_id: string | null; pon_port_id: string | null }>(sql`
+  // Berurutan, bukan Promise.all: handle ini bisa berupa transaksi (satu koneksi); query serentak pada satu koneksi
+  // dilarang di pg 9 dan hanya diantrekan di pg 8
+  const onus = await db.execute<{ id: string; label: string; odp_id: string | null; pon_port_id: string | null }>(sql`
       select s.id, c.code as label, op.odp_id, s.pon_port_id
       from subscriptions s
       join customers c on c.id = s.customer_id
       left join odp_ports op on op.id = s.odp_port_id
-      where s.status in ${ACTIVE_STATUSES} and (s.pon_port_id is not null or s.odp_port_id is not null)`),
-    db.execute<{ id: string; code: string; parent_odp_id: string | null; rk_id: string | null }>(sql`
+      where s.status in ${ACTIVE_STATUSES} and (s.pon_port_id is not null or s.odp_port_id is not null)`);
+  const odps = await db.execute<{ id: string; code: string; parent_odp_id: string | null; rk_id: string | null }>(sql`
       select d.id, d.code, d.parent_odp_id, rp.rk_id
-      from odps d left join rk_ports rp on rp.id = d.rk_port_id`),
-    db.execute<{ id: string; code: string; pon_port_id: string | null }>(sql`
-      select r.id, r.code, a.pon_port_id from rks r join areas a on a.id = r.area_id`),
-    db.execute<{ id: string; code: string; olt_id: string }>(sql`select id, code, olt_id from pon_ports`),
-    db.execute<{ id: string; name: string }>(sql`select id, name from olts`),
-  ]);
+      from odps d left join rk_ports rp on rp.id = d.rk_port_id`);
+  const rks = await db.execute<{ id: string; code: string; pon_port_id: string | null }>(sql`
+      select r.id, r.code, a.pon_port_id from rks r join areas a on a.id = r.area_id`);
+  const pons = await db.execute<{ id: string; code: string; olt_id: string }>(sql`select id, code, olt_id from pon_ports`);
+  const olts = await db.execute<{ id: string; name: string }>(sql`select id, name from olts`);
   return {
     onus: onus.rows.map((r) => ({ subscriptionId: r.id, label: r.label, odpId: r.odp_id, ponPortId: r.pon_port_id })),
     odps: odps.rows.map((r) => ({ id: r.id, code: r.code, parentOdpId: r.parent_odp_id, rkId: r.rk_id })),
@@ -103,21 +103,20 @@ export async function loadTopology(db: DbOrTx): Promise<TopologyData> {
 export async function loadOnuInputs(db: DbOrTx, now: Date, stateMaxAgeMs: number, opticalMaxAgeMs: number): Promise<OnuInput[]> {
   const stateSince = new Date(now.getTime() - stateMaxAgeMs);
   const opticalSince = new Date(now.getTime() - opticalMaxAgeMs);
-  const [states, optical, baselines] = await Promise.all([
-    db.execute<{ subscription_id: string; time: Date; state: string }>(sql`
+  // Berurutan: lihat catatan di loadTopology (satu koneksi transaksi)
+  const states = await db.execute<{ subscription_id: string; time: Date; state: string }>(sql`
       select distinct on (subscription_id) subscription_id, time, state
       from onu_state_samples where time >= ${stateSince} and time <= ${now}
-      order by subscription_id, time desc`),
-    db.execute<{ subscription_id: string; time: Date; rx: number | null }>(sql`
+      order by subscription_id, time desc`);
+  const optical = await db.execute<{ subscription_id: string; time: Date; rx: number | null }>(sql`
       select distinct on (subscription_id) subscription_id, time, onu_rx_dbm::float8 as rx
       from onu_optical where time >= ${opticalSince} and time <= ${now} and onu_rx_dbm is not null
-      order by subscription_id, time desc`),
-    db.execute<{ node_id: string; value_dbm: number }>(sql`
+      order by subscription_id, time desc`);
+  const baselines = await db.execute<{ node_id: string; value_dbm: number }>(sql`
       select distinct on (node_id) node_id, value_dbm::float8 as value_dbm
       from power_readings
       where node_type = 'subscription' and kind = 'onu_rx' and source in ('install', 'technician', 'migration')
-      order by node_id, case source when 'install' then 0 when 'technician' then 1 else 2 end, measured_at asc`),
-  ]);
+      order by node_id, case source when 'install' then 0 when 'technician' then 1 else 2 end, measured_at asc`);
   const byId = new Map<string, OnuInput>();
   const get = (id: string): OnuInput => {
     let o = byId.get(id);
@@ -152,10 +151,8 @@ export interface DeviceRow {
 
 /** OLT yang dipantau poller (alamat manajemen + community terisi) dan router PPPoE aktif. */
 export async function loadMonitoredDevices(db: DbOrTx): Promise<DeviceRow[]> {
-  const [olts, routers] = await Promise.all([
-    db.execute<{ id: string; name: string }>(sql`select id, name from olts where mgmt_host is not null and snmp_community_enc is not null order by name`),
-    db.execute<{ id: string; name: string }>(sql`select id, name from network_devices where active = true and kind = 'mikrotik' and username is not null and password_enc is not null order by name`),
-  ]);
+  const olts = await db.execute<{ id: string; name: string }>(sql`select id, name from olts where mgmt_host is not null and snmp_community_enc is not null order by name`);
+  const routers = await db.execute<{ id: string; name: string }>(sql`select id, name from network_devices where active = true and kind = 'mikrotik' and username is not null and password_enc is not null order by name`);
   return [
     ...olts.rows.map((r) => ({ kind: "olt" as const, id: r.id, name: r.name })),
     ...routers.rows.map((r) => ({ kind: "router" as const, id: r.id, name: r.name })),

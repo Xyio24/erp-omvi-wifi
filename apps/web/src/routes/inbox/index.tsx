@@ -9,7 +9,7 @@
  * posisi dan latar, bukan warna saja. Status pesan keluar memakai satu peta (OUTBOX_STATUS) yang sama dengan menu
  * Pesan WhatsApp.
  */
-import { ticketDraftFromMessage, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, type TicketCategory, type TicketPriority } from "@omvi/core";
+import { canUseInbox, ticketDraftFromMessage, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, type TicketCategory, type TicketPriority } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CheckCheck, Copy, Download, ExternalLink, Inbox as InboxIcon, Link2, LifeBuoy, Paperclip, Send } from "lucide-react";
@@ -26,6 +26,7 @@ import {
   Field,
   FilterBar,
   FilteredEmptyState,
+  ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
@@ -38,7 +39,7 @@ import {
 import { Page } from "../../components/layout/app-shell";
 import { api, errorMessage } from "../../lib/api";
 import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
-import { ticketOptionsQuery, useApiMutation } from "../../lib/queries";
+import { meQuery, ticketOptionsQuery, useApiMutation } from "../../lib/queries";
 import { OUTBOX_STATUS } from "../../lib/status";
 import { cn, formatDateTime, formatPhone } from "../../lib/utils";
 import { CustomerPicker } from "../finance/shared";
@@ -69,7 +70,31 @@ const STATUS_OPTIONS = [
   { value: "all", label: "Semua" },
 ] as const;
 
-export function InboxPage({ conversationId, onSelect }: { conversationId: string | undefined; onSelect: (id: string | undefined) => void }) {
+type InboxPageProps = { conversationId: string | undefined; onSelect: (id: string | undefined) => void };
+
+export function InboxPage(props: InboxPageProps) {
+  const me = useQuery(meQuery);
+  // Peran tanpa akses tidak pernah memicu permintaan ke /api/inbox (langsung ForbiddenState)
+  if (!me.data) {
+    return (
+      <Page>
+        <PageHeader title="Kotak Masuk WhatsApp" />
+        {me.isError ? <ErrorBlock error={me.error} onRetry={() => void me.refetch()} /> : <LoadingState />}
+      </Page>
+    );
+  }
+  if (!canUseInbox(me.data.roles)) {
+    return (
+      <Page>
+        <PageHeader title="Kotak Masuk WhatsApp" />
+        <ForbiddenState message="Menu ini untuk Admin, Kasir, dan NOC." />
+      </Page>
+    );
+  }
+  return <InboxContent {...props} />;
+}
+
+function InboxContent({ conversationId, onSelect }: InboxPageProps) {
   const [filters, setFilters] = useState<InboxFilters>({ status: "open", unread: false, mine: false, q: "" });
   const list = useQuery(inboxListQuery(filters));
   const activeCount = (filters.status !== "open" ? 1 : 0) + (filters.unread ? 1 : 0) + (filters.mine ? 1 : 0) + (filters.q.trim() ? 1 : 0);
@@ -244,7 +269,7 @@ function Thread({ id, onBack }: { id: string; onBack: () => void }) {
                   <Link
                     to="/customers/$customerId"
                     params={{ customerId: c.customerId }}
-                    className="inline-flex items-center font-mono font-medium text-primary-ink hover:underline pointer-coarse:min-h-11"
+                    className="inline-flex items-center font-mono font-medium text-primary-ink hover:underline pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
                   >
                     {c.customerCode}
                   </Link>

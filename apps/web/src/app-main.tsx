@@ -4,7 +4,7 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@ta
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Toaster } from "sonner";
+import { AppToaster } from "./components/ui/toaster";
 import { ConfirmProvider } from "./components/ui/confirm-dialog";
 import { isUnauthorized, shouldRetryQuery } from "./lib/api";
 import { clearApiCache } from "./pwa/register";
@@ -40,7 +40,7 @@ createRoot(document.getElementById("root")!).render(
       <ConfirmProvider>
         <RouterProvider router={router} />
       </ConfirmProvider>
-      <Toaster richColors position="top-right" closeButton />
+      <AppToaster />
     </QueryClientProvider>
   </StrictMode>,
 );

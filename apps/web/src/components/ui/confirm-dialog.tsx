@@ -8,17 +8,39 @@
  *
  * Dibangun di atas <Dialog> (elemen <dialog> asli): fokus terkunci di dalam kotak, Esc membatalkan,
  * klik latar membatalkan, Enter menyetujui. Pemanggilan beruntun diantre satu per satu.
+ * Konfirmasi merusak (destructive) memfokuskan "Batal" lebih dulu, jadi Enter tidak langsung menghapus.
+ * Beri setiap konfirmasi merusak confirmLabel yang spesifik (mis. "Hapus supplier"), bukan "Ya, lanjutkan".
  */
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input } from "./index";
+import { Button } from "./button";
+import { Dialog } from "./dialog";
+import { Field, Input } from "./form";
+import { ModeChip } from "./mode-chip";
 
 export interface ConfirmOptions {
   title: string;
   message?: string;
   /** Teks tombol setuju; bawaan "Ya, lanjutkan". */
   confirmLabel?: string;
-  /** Tombol setuju berwarna merah (hapus, batalkan, tindakan yang tak bisa dibalik). */
+  /** Tombol setuju berwarna merah (hapus, batalkan, tindakan yang tak bisa dibalik). Fokus awal ke "Batal". */
   destructive?: boolean;
+  /**
+   * Mode perangkat untuk aksi yang menulis ke OLT/router: chip mode tampil di samping tombol setuju dan
+   * label tombol diberi akhiran "(LIVE)" bila perangkat diubah sungguhan.
+   */
+  mode?: { live: boolean; device: string };
+}
+
+/** Label tombol setuju dengan akhiran LIVE bila perlu. Murni (diuji). */
+export function confirmButtonLabel(opts: Pick<ConfirmOptions, "confirmLabel" | "mode">): string {
+  const base = opts.confirmLabel ?? DEFAULT_CONFIRM_LABEL;
+  return opts.mode?.live ? `${base} (LIVE)` : base;
+}
+
+/** Tombol yang difokus saat kotak terbuka. Murni (diuji). */
+export function initialFocusTarget(item: DialogItem): "input" | "cancel" | "confirm" {
+  if (item.kind === "prompt") return "input";
+  return item.opts.destructive === true ? "cancel" : "confirm";
 }
 
 export interface PromptOptions {
@@ -129,6 +151,7 @@ function ConfirmView({ item, open, onSettle }: { item: DialogItem; open: boolean
   const settled = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
   const [value, setValue] = useState(item.kind === "prompt" ? (item.opts.initialValue ?? "") : "");
   const [error, setError] = useState<string | null>(null);
 
@@ -139,11 +162,13 @@ function ConfirmView({ item, open, onSettle }: { item: DialogItem; open: boolean
     onSettle(item, result);
   }
 
-  // Efek anak (Dialog.showModal) jalan lebih dulu; fokus awal dipindah ke isian atau tombol setuju
+  // Efek anak (Dialog.showModal) jalan lebih dulu; fokus awal dipindah ke isian, "Batal" (konfirmasi
+  // merusak), atau tombol setuju
   useEffect(() => {
     if (!open) return;
-    (item.kind === "prompt" ? inputRef.current : confirmRef.current)?.focus();
-  }, [open, item.kind]);
+    const target = initialFocusTarget(item);
+    (target === "input" ? inputRef.current : target === "cancel" ? cancelRef.current : confirmRef.current)?.focus();
+  }, [open, item]);
 
   function submit() {
     if (item.kind === "prompt") {
@@ -161,20 +186,22 @@ function ConfirmView({ item, open, onSettle }: { item: DialogItem; open: boolean
 
   const opts = item.opts;
   const destructive = item.kind === "confirm" && item.opts.destructive === true;
-  const message = opts.message ? <p className="whitespace-pre-line text-sm text-slate-600">{opts.message}</p> : null;
+  const mode = item.kind === "confirm" ? item.opts.mode : undefined;
+  const message = opts.message ? <p className="whitespace-pre-line text-sm text-ink-soft">{opts.message}</p> : null;
 
   return (
     <Dialog
       open={open}
+      dismissOnBackdrop
       onClose={() => finish(item.kind === "confirm" ? false : null)}
       title={opts.title}
       footer={
         <>
-          <Button variant="outline" onClick={() => finish(item.kind === "confirm" ? false : null)}>
+          <Button ref={cancelRef} variant="outline" onClick={() => finish(item.kind === "confirm" ? false : null)}>
             {CANCEL_LABEL}
           </Button>
-          <Button ref={confirmRef} type="submit" form={formId} variant={destructive ? "danger" : "primary"}>
-            {opts.confirmLabel ?? DEFAULT_CONFIRM_LABEL}
+          <Button ref={confirmRef} type="submit" form={formId} variant={destructive || mode?.live ? "danger" : "primary"}>
+            {item.kind === "confirm" ? confirmButtonLabel(item.opts) : (opts.confirmLabel ?? DEFAULT_CONFIRM_LABEL)}
           </Button>
         </>
       }
@@ -189,6 +216,12 @@ function ConfirmView({ item, open, onSettle }: { item: DialogItem; open: boolean
         }}
       >
         {message}
+        {mode && (
+          // Chip mode di badan yang buram (tidak langsung di atas kaca), sejajar kanan dengan tombol setuju
+          <div className="flex justify-end">
+            <ModeChip mode={mode.live ? "live" : "dry_run"} device={mode.device} />
+          </div>
+        )}
         {item.kind === "prompt" && (
           <Field label={item.opts.label} error={error ?? undefined}>
             {(id) => (

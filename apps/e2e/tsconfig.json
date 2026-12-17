@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM hanya untuk fungsi yang dijalankan di dalam browser lewat page.evaluate (mis. makeJpeg)
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"]
+  },
+  "include": ["src", "tests", "playwright.config.ts"]
+}

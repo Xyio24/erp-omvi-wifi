@@ -90,6 +90,77 @@ jobs:
       - name: Build web
         run: pnpm --filter @omvi/web build
 
+  e2e:
+    # Uji alur utama di browser sungguhan (Playwright, Chromium). Berjalan paralel dengan job lain; database
+    # "omvi_e2e" dibuat dan direset oleh paket apps/e2e sendiri. Lihat docs/e2e.md.
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: timescale/timescaledb-ha:pg18
+        env:
+          # Container sementara khusus CI, tidak bisa dijangkau dari luar runner: tanpa password
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: omvi
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d omvi"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      valkey:
+        image: valkey/valkey:9-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Nama database E2E diturunkan dari sini (menjadi omvi_e2e). Kunci & kata sandi uji dibuat acak oleh E2E sendiri.
+      DATABASE_URL: postgres://postgres@localhost:5432/omvi
+      REDIS_URL: redis://localhost:6379
+      # Retry 1x di CI (playwright.config.ts membaca CI)
+      CI: "true"
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Aktifkan pnpm (corepack)
+        run: corepack enable
+
+      - name: Install dependensi
+        run: pnpm install --frozen-lockfile
+
+      - name: Pasang Chromium untuk Playwright
+        run: pnpm --filter @omvi/e2e exec playwright install --with-deps chromium
+
+      - name: Tes E2E
+        run: pnpm e2e
+
+      - name: Unggah laporan HTML & trace bila gagal
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            apps/e2e/playwright-report/
+            apps/e2e/test-results/
+            apps/e2e/.run/*.log
+          retention-days: 7
+          if-no-files-found: ignore
+
   docker:
     # Image produksi & stack compose harus selalu bisa dibangun dan dijalankan (tanpa push)
     name: Image Docker & stack produksi

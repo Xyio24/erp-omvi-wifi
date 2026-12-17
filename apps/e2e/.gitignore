@@ -1,0 +1,4 @@
+# Keluaran uji E2E (laporan, jejak, log server, storage sementara)
+.run/
+playwright-report/
+test-results/

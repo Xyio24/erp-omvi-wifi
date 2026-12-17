@@ -90,9 +90,9 @@ ketika pelanggan bertambah.
   status antrean latar di menu Status Server, dan ID permintaan di log API.
 - **Panduan pengguna & menu Bantuan**: panduan Indonesia per peran (owner, super admin, admin/CS, kasir, teknisi, NOC, sales) plus mulai cepat, istilah, dan FAQ
   di [docs/panduan](docs/panduan/README.md); tampil di menu **Bantuan** (disaring menurut peran, bisa dicari) dengan tautan "?" dari halaman Kasir, Validasi, Penagihan, dan Provisioning.
+- **Uji E2E Playwright**: 12 alur utama di Chromium, database terpisah, tanpa panggilan ke WhatsApp/MikroTik/OLT ([panduan](docs/e2e.md)).
 
-**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh,
-checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
+**Direncanakan (gelombang 5)**: checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
 
 ## Stack
 
@@ -194,6 +194,7 @@ diisi di `.env`.
 |---|---|
 | `corepack pnpm test` | Semua tes. Tes API memakai database terpisah `<db>_test` yang dibuat otomatis |
 | `corepack pnpm typecheck` | Pemeriksaan tipe seluruh workspace |
+| `corepack pnpm e2e` | Uji E2E Playwright (browser sungguhan, database `<db>_e2e` terpisah, port 3211/5211). Lihat [docs/e2e.md](docs/e2e.md) |
 | `corepack pnpm db:generate` | Buat migrasi dari perubahan skema di `packages/db/src/schema` |
 | `corepack pnpm db:studio` | Drizzle Studio (lihat isi database) |
 | `corepack pnpm --filter @omvi/worker dev` | Jalankan worker saja (antrean WhatsApp); `corepack pnpm dev` sudah termasuk worker |

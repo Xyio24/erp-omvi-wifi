@@ -15,6 +15,7 @@ import {
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { errorMessage, isForbidden } from "../../lib/api";
 import { cn } from "../../lib/cn";
 
 // ---------------------------------------------------------------------------
@@ -205,12 +206,14 @@ export function EmptyState({ icon, title, children }: { icon?: ReactNode; title:
 }
 
 export function ErrorBlock({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const msg = error instanceof Error ? error.message : "Gagal memuat data";
+  const msg = error instanceof Error ? errorMessage(error) : "Gagal memuat data";
+  // Akses ditolak tidak akan berubah bila diulang: judul sendiri dan tanpa tombol "Coba lagi"
+  const forbidden = isForbidden(error);
   return (
     <div className="rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
-      <p className="font-medium">Gagal memuat data</p>
+      <p className="font-medium">{forbidden ? "Akses ditolak" : "Gagal memuat data"}</p>
       <p className="mt-1">{msg}</p>
-      {onRetry && (
+      {onRetry && !forbidden && (
         <Button size="sm" variant="outline" className="mt-3" onClick={onRetry}>
           Coba lagi
         </Button>

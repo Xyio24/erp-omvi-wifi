@@ -5,6 +5,7 @@ import { Download, LogOut, Monitor } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "../../components/ui";
+import { errorMessage } from "../../lib/api";
 import { meQuery } from "../../lib/queries";
 import { ROLE_LABELS } from "../../lib/types";
 import { useOnline } from "../../pwa/hooks";
@@ -43,7 +44,7 @@ export function AccountPage() {
       qc.clear();
       await navigate({ to: "/login" });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Gagal keluar");
+      toast.error(e instanceof Error ? errorMessage(e) : "Gagal keluar");
       setBusy(false);
       setConfirming(false);
     }

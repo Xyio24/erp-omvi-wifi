@@ -240,7 +240,7 @@ export function MapPage() {
   });
   const [pickMode, setPickMode] = useState(false);
   const [nearest, setNearest] = useState<{ loading: boolean; items: NearestOdp[]; error?: string } | null>(null);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
 
   // ----- Mode edit kabel -----
   const editorRef = useRef<CableEditor | null>(null);

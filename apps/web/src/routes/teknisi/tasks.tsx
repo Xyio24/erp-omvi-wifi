@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, ClipboardCheck, MapPin, Navigation, Phone, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
 import { EmptyState, LoadingBlock } from "../../components/ui";
+import { errorMessage } from "../../lib/api";
 import { formatDate } from "../../lib/utils";
 import type { WoListItem } from "../../lib/types";
 import { useOnline, useOutboxItems } from "../../pwa/hooks";
@@ -99,7 +100,7 @@ export function TasksPage() {
         <LoadingBlock />
       ) : list.isError ? (
         <Notice tone="danger" title={online ? "Gagal memuat tugas" : "Belum ada data tersimpan"}>
-          {online ? list.error.message : "Tidak ada sinyal dan daftar tugas belum pernah dimuat di HP ini. Hubungkan ke internet sekali untuk memuatnya."}
+          {online ? errorMessage(list.error) : "Tidak ada sinyal dan daftar tugas belum pernah dimuat di HP ini. Hubungkan ke internet sekali untuk memuatnya."}
         </Notice>
       ) : groups.length === 0 ? (
         <EmptyState icon={<ClipboardCheck className="size-8" />} title="Tidak ada tugas">

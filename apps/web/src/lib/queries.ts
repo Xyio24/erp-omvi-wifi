@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import type { GoLiveReport } from "@omvi/core";
 import { toast } from "sonner";
-import { api, ApiError, errorMessage } from "./api";
+import { api, errorMessage, shouldRetryQuery } from "./api";
 import type {
   AreaSummary,
   BillingDismantleList,
@@ -204,7 +204,7 @@ export const leadQuery = (id: string) =>
     queryKey: ["leads", "detail", id],
     queryFn: () => api<LeadDetail>(`/leads/${id}`),
     // 404 (lead dihapus / milik sales lain) tidak perlu dicoba ulang
-    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 404)) && count < 2,
+    retry: shouldRetryQuery,
   });
 export const leadHistoryQuery = (id: string) =>
   queryOptions({ queryKey: ["leads", "detail", id, "history"], queryFn: () => api<LeadHistoryEntry[]>(`/leads/${id}/history`) });
@@ -339,7 +339,7 @@ export const paymentQuery = (id: string) =>
   queryOptions({
     queryKey: ["payments", "detail", id],
     queryFn: () => api<PaymentDetail>(`/payments/${id}`),
-    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) && count < 2,
+    retry: shouldRetryQuery,
   });
 export const paymentRecapQuery = (date: string) =>
   queryOptions({ queryKey: ["payments", "recap", date], queryFn: () => api<PaymentRecap>(`/payments/recap${queryString({ date })}`) });
@@ -382,7 +382,7 @@ export const woDetailQuery = (id: string) =>
   queryOptions({
     queryKey: ["work-orders", "detail", id],
     queryFn: () => api<WoDetail>(`/work-orders/${id}`),
-    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 404)) && count < 2,
+    retry: shouldRetryQuery,
   });
 export const woOptionsQuery = queryOptions({
   queryKey: ["work-orders", "options"],
@@ -491,7 +491,7 @@ export const ticketDetailQuery = (id: string) =>
   queryOptions({
     queryKey: ["tickets", "detail", id],
     queryFn: () => api<TicketDetail>(`/tickets/${id}`),
-    retry: (count, e) => !(e instanceof ApiError && (e.status === 401 || e.status === 403 || e.status === 404)) && count < 2,
+    retry: shouldRetryQuery,
   });
 export const ticketOptionsQuery = queryOptions({
   queryKey: ["tickets", "options"],

@@ -118,7 +118,7 @@ export function MaintenancePanel() {
           <ul className="divide-y divide-slate-100">
             {q.data.items.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-[12rem] flex-1">
                   <p className="font-medium text-slate-900">
                     {ALARM_SCOPE_LABELS[m.scopeType as AlarmScopeType]} {m.scopeLabel ?? ""}
                     {m.active ? <Badge tone="amber" className="ml-2">Sedang berlaku</Badge> : <Badge tone="slate" className="ml-2">Terjadwal</Badge>}

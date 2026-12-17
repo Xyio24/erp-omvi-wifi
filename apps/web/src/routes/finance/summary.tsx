@@ -169,7 +169,7 @@ export function SummaryTab({ onOpenLedger }: { onOpenLedger: (accountId?: string
               {s.accounts.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
                   <Landmark className="size-5 shrink-0 text-slate-400" />
-                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenLedger(a.id)}>
+                  <button type="button" className="min-w-[9rem] flex-1 text-left" onClick={() => onOpenLedger(a.id)}>
                     <p className={a.active ? "font-medium text-slate-900" : "font-medium text-slate-400"}>
                       {a.name} {!a.active && <Badge tone="red">nonaktif</Badge>}
                     </p>

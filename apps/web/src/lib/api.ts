@@ -20,7 +20,19 @@ export class ApiError extends Error {
   }
 }
 
+/** 403: pengguna login tetapi rolenya tidak boleh membuka data ini (mis. membuka URL halaman yang tidak ada di menunya). */
+export const isForbidden = (e: unknown) => e instanceof ApiError && e.status === 403;
+
 export const isUnauthorized = (e: unknown) => e instanceof ApiError && e.status === 401;
+
+/**
+ * Kebijakan ulang bawaan query: galat 4xx (tidak punya akses, tidak ditemukan, input salah) tidak akan
+ * berubah bila diulang, jadi langsung ditampilkan; hanya gangguan jaringan/5xx yang dicoba ulang (2 kali).
+ */
+export function shouldRetryQuery(failureCount: number, e: Error): boolean {
+  if (e instanceof ApiError && e.status >= 400 && e.status < 500) return false;
+  return failureCount < 2;
+}
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -45,8 +57,12 @@ export async function api<T>(
   return data as T;
 }
 
+/** Pesan untuk kegagalan jaringan: fetch melempar TypeError berbahasa Inggris ("Failed to fetch") yang tak boleh sampai ke layar. */
+export const NETWORK_ERROR_MESSAGE = "Tidak dapat menghubungi server. Periksa koneksi internet lalu coba lagi.";
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.detail;
+  if (e instanceof TypeError) return NETWORK_ERROR_MESSAGE;
   if (e instanceof Error) return e.message;
   return "Terjadi kesalahan";
 }

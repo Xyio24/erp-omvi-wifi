@@ -169,7 +169,7 @@ export function AccountSelect({
   const accounts = useQuery(accountsQuery);
   const list = (accounts.data ?? []).filter((a) => (includeInactive || a.active || a.id === value) && a.id !== exclude);
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select id={id} aria-label={id ? undefined : (allLabel ?? "Akun kas")} value={value} onChange={(e) => onChange(e.target.value)}>
       {allLabel !== undefined ? <option value="">{allLabel}</option> : <option value="">Pilih akun…</option>}
       {list.map((a) => (
         <option key={a.id} value={a.id}>
@@ -184,7 +184,7 @@ export function AccountSelect({
 export function StaffSelect({ id, value, onChange, placeholder = "Pilih pegawai…" }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   const staff = useQuery(staffQuery);
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Select id={id} aria-label={id ? undefined : placeholder} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">{placeholder}</option>
       {(staff.data ?? [])
         .filter((s) => s.active !== false || s.id === value)

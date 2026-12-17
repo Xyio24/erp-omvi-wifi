@@ -53,11 +53,11 @@ jobs:
       WEB_ORIGIN: http://localhost:5173
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -129,11 +129,11 @@ jobs:
       CI: "true"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -151,7 +151,7 @@ jobs:
 
       - name: Unggah laporan HTML & trace bila gagal
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report
           path: |
@@ -167,14 +167,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Shellcheck skrip infra
         run: >-
           docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:stable -x
-          infra/prod.sh infra/preflight.sh infra/server/setup.sh infra/server/reboot-watch.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh infra/backup/restore-drill.sh
+          infra/prod.sh infra/preflight.sh infra/acs-image.sh infra/server/setup.sh infra/server/reboot-watch.sh infra/backup/lib.sh infra/backup/backup.sh infra/backup/restore-test.sh infra/backup/restore-drill.sh
 
       - name: Env produksi sementara (rahasia acak sekali pakai)
         run: |
@@ -186,12 +186,15 @@ jobs:
           host_approval="$RUNNER_TEMP/host-approval"
           mkdir -p "$host_status" "$host_approval" && chmod 755 "$host_status" && chmod 777 "$host_approval"
           pg_pw="$(openssl rand -hex 32)"
+          valkey_pw="$(openssl rand -hex 32)"
           auth_secret="$(openssl rand -base64 32)"
           enc_key="$(openssl rand -base64 32)"
           echo "::add-mask::$pg_pw"
+          echo "::add-mask::$valkey_pw"
           echo "::add-mask::$auth_secret"
           echo "::add-mask::$enc_key"
           sed -e "s#^POSTGRES_PASSWORD=.*#POSTGRES_PASSWORD=$pg_pw#" \
+              -e "s#^VALKEY_PASSWORD=.*#VALKEY_PASSWORD=$valkey_pw#" \
               -e "s#^BETTER_AUTH_SECRET=.*#BETTER_AUTH_SECRET=$auth_secret#" \
               -e "s#^OMVI_ENCRYPTION_KEY=.*#OMVI_ENCRYPTION_KEY=$enc_key#" \
               -e "s#^BETTER_AUTH_URL=.*#BETTER_AUTH_URL=http://127.0.0.1:8080#" \
@@ -227,6 +230,20 @@ jobs:
           # Listener NPM menolak sambungan selain TRUSTED_PROXY (default 127.0.0.1: tidak ada yang cocok)
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/health)" = 403
 
+      - name: Pengerasan postgres & valkey terpasang dan Valkey meminta password
+        run: |
+          # read_only + cap_drop ALL benar-benar berlaku pada container yang berjalan (bukan hanya di berkas compose)
+          for svc in postgres valkey; do
+            id="$(./infra/prod.sh ps -q "$svc")"
+            test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$id")" = true
+            test "$(docker inspect -f '{{json .HostConfig.CapDrop}}' "$id")" = '["ALL"]'
+          done
+          # Tanpa password ditolak; dengan password (REDISCLI_AUTH di container) dijawab PONG
+          ./infra/prod.sh exec -T -e REDISCLI_AUTH= valkey valkey-cli ping 2>&1 | grep -q NOAUTH
+          ./infra/prod.sh exec -T valkey valkey-cli ping | grep -q PONG
+          # Postgres menerima koneksi dan menjalankan query
+          ./infra/prod.sh exec -T postgres sh -c 'psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "select 1"' | grep -qx 1
+
       - name: Log container bila gagal
         if: failure()
         run: ./infra/prod.sh logs --no-color --tail 200 || true
@@ -243,10 +260,10 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@v3
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

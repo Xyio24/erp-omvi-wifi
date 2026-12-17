@@ -31,13 +31,16 @@ nomor telepon, atau isi spreadsheet ke dokumen ini, ke catatan rapat, atau ke re
   Yang diaktifkan saat cutover hanya yang sudah diuji dan disetujui pemilik.
 - **Tidak ada langkah `--apply` tanpa persetujuan pemilik.** Setiap titik persetujuan ditandai **[OK PEMILIK]**.
 - **Uang tidak pernah "dibetulkan" dengan menghapus.** Pembayaran dibatalkan (void) lalu dicatat ulang; kas dikoreksi dengan baris pembalik.
+- **Pemulihan sudah dilatih sebelum hari H.** Latihan restore pertama dilakukan **manual di server produksi selama parallel run
+  (H-14 sampai H-7)** oleh pelaksana teknis dengan **pemilik hadir** ([backup-restore.md](backup-restore.md) bagian 3), lalu bulanan.
+  Target yang disetujui pemilik: **RTO di bawah 1 jam, RPO maksimal 24 jam**.
 - **Pelanggan di jaringan nyata tidak boleh terganggu.** Isolir/buka isolir/rotasi password hanya setelah router/OLT dinyatakan siap, dan
   dimulai dari satu pelanggan percobaan yang sudah diberi tahu.
 
 | Peran | Tugas saat cutover | Nama |
 |---|---|---|
 | Pemilik (owner) | Memberi semua **[OK PEMILIK]**, menyalakan mode live, memutuskan rollback | |
-| Pelaksana teknis | Menjalankan perintah server dan migrasi, mengambil backup | |
+| Pelaksana teknis | Menjalankan perintah server dan migrasi, mengambil backup, memimpin latihan restore (pemilik mendampingi) | |
 | Admin/CS | Verifikasi data, menangani pelanggan dan tiket, menjaga sheet tetap beku | |
 | Kasir | Berhenti mengisi sheet; mencatat pembayaran di ERP setelah go-live | |
 | NOC | Uji router/OLT live, memantau alarm | |
@@ -50,6 +53,16 @@ perbaikan; item mode live router/OLT memang baru menjadi "Siap" pada langkah bag
 
 ### 2.1 Dari ROADMAP ("Prasyarat sebelum go-live")
 
+- [ ] **`./infra/prod.sh preflight` tanpa satu pun GAGAL** (keputusan #144), dijalankan lagi pada H-1 dan pagi H0; tiap PERINGATAN dibaca satu per satu
+  dan diputuskan (diperbaiki atau dicatat sebagai diterima). Aturan yang sama berlaku sebelum **setiap update besar** setelah go-live
+  ([deploy.md](deploy.md) bagian 8). Hasil keluarannya dicatat di lembar cutover: GAGAL ___ / PERINGATAN ___ (diputuskan: ___)
+- [ ] **Isian saat deploy** lengkap ([deploy.md](deploy.md) bagian 4, "Isian saat deploy"): `VALKEY_PASSWORD`, IP NPM, IP Cloudflare + `real_ip_header` di NPM,
+  80/443 hanya dari Cloudflare, jaringan listener isolir, `WAHA_IMAGE` versi + digest, `ACS_CWMP_BIND`
+- [ ] Postgres, Valkey, dan WAHA berjalan dengan pengerasan produksi (`read_only`, `cap_drop: ALL`) dan Valkey berpassword: sudah ada di compose; cukup `up -d` tanpa mengubahnya
+- [ ] **Latihan restore pertama di server produksi** selesai dan lulus pada H-14 s.d. H-7 (pelaksana teknis, pemilik hadir; RTO terukur di bawah 1 jam), hasilnya dicatat di
+  [backup-restore.md](backup-restore.md) bagian 5
+- [ ] CI hijau (termasuk E2E) untuk commit yang dipasang di server ([deploy.md](deploy.md) bagian 8)
+- [ ] GenieACS: image dibangun lokal dan **diarsipkan ke NAS** (`./infra/prod.sh acs-image-archive`); port 7547 dibatasi ke rentang ONT; uji dengan **satu ONT kantor** ([genieacs.md](genieacs.md))
 - [ ] Sertifikat `api-ssl` dan akun API khusus ERP di router MikroTik siap; port 8729 dari server ERP terjangkau ([mikrotik.md](mikrotik.md) bagian 3)
 - [ ] Sidik jari sertifikat router dicatat di ERP (Router MikroTik); mode live baru dinyalakan pemilik di bagian 9
 - [ ] Profil **ISOLIR** ada di router dan akan diuji dengan satu pelanggan percobaan (bagian 9.1)
@@ -85,8 +98,8 @@ Pilih hari dengan transaksi paling sepi (mis. awal pekan, bukan tanggal penagiha
 
 | Waktu | Kegiatan | Bagian |
 |---|---|---|
-| H-14 s.d. H-7 | UAT per peran, parallel run mingguan terakhir, uji restore | 2, UAT |
-| H-3 | Pemberitahuan ke teknisi dan kasir (jadwal pembekuan); uji coba migrasi dry-run di salinan database | 7, 11 |
+| H-14 s.d. H-7 | UAT per peran, parallel run mingguan terakhir, **latihan restore pertama di server produksi** (pelaksana teknis + pemilik hadir, target RTO < 1 jam, RPO <= 24 jam; selanjutnya bulanan), preflight tanpa GAGAL | 2, UAT, [backup-restore.md](backup-restore.md) |
+| H-3 | Pemberitahuan ke teknisi dan kasir (jadwal pembekuan); **latihan migrasi produksi lewat socat + terowongan SSH** (keputusan #149) dan uji coba migrasi dry-run di salinan database | 7, 11 |
 | H-1 sore | Pembekuan spreadsheet (read-only) setelah entri terakhir; export akhir; backup penuh | 4, 5, 6 |
 | H0 pagi | Migrasi berurutan (dry-run, **[OK PEMILIK]**, apply), verifikasi compare | 7, 8 |
 | H0 siang | Mode live satu per satu: router, OLT, WhatsApp | 9 |
@@ -140,8 +153,10 @@ Setiap perintah **dry-run** kecuali diberi `--apply`; `--apply` memakai satu tra
 
 ### 7.1 Menyambungkan ke database produksi
 
-Database produksi tidak dipublikasikan ke host (jaringan `data` internal). Cara sementara yang aman, memakai satu container penerus di loopback
-server (hapus setelah selesai; **belum diuji di dokumen ini: lakukan pada latihan di salinan database, bagian 3 hari H-3**):
+Database produksi tidak dipublikasikan ke host (jaringan `data` internal). Cara yang dipakai (keputusan #149): satu container penerus **socat**
+di loopback server + **terowongan SSH** dari mesin pelaksana (hapus setelah selesai). Cara ini **dilatih pada H-3** (bagian 3), pada salinan
+database, sebelum dipakai di hari H0; catat di lembar cutover bahwa latihan H-3 berhasil. Pengerasan Postgres (`read_only`, `cap_drop: ALL`)
+tidak memengaruhi cara ini karena container penerus berdiri sendiri dan hanya menyambung ke port 5432:
 
 ```bash
 # di server ERP: container penerus, hanya bisa dicapai lewat loopback server

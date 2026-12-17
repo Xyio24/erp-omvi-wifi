@@ -29,31 +29,64 @@ ERP API ──▶ antrean "acs-actions" ──▶ worker ──▶ NBI
 - API tidak pernah berbicara dengan GenieACS; ia hanya mencatat permintaan di `acs_action_runs` dan mengantre job.
 - NBI hanya dijangkau worker (jaringan compose `acs`); API, Caddy, dan host tidak.
 
+## Keputusan pemasangan (owner, 17 Des 2026)
+
+- **GenieACS DIPASANG di VLAN manajemen ONT** (#119): `ACS_CWMP_BIND` = IP server **di VLAN manajemen itu**, port 7547 dibatasi di
+  firewall/MikroTik **hanya dari rentang ONT**, dan **diuji dengan satu ONT dulu**.
+- **Bertahap** (#120): satu ONT uji **milik kantor** dibaca dulu (hanya-baca), lalu **dry-run** ganti WiFi; **`liveWrites` dinyalakan
+  owner hanya setelah itu berhasil** (bagian "Verifikasi di lapangan").
+- **Dibangun sendiri dan diarsipkan** (#121): image dibangun **lokal** dari paket npm `genieacs@1.2.13` (versi dikunci), lalu
+  **diarsipkan ke NAS** dengan `docker save` supaya server bisa dipulihkan tanpa npm/internet (`./infra/prod.sh acs-image-archive` dan
+  `acs-image-restore`, di bawah).
+
 ## Pemasangan (compose produksi)
 
-GenieACS dan MongoDB ada di compose profile **`acs`** (mati bawaan). Image GenieACS dibangun dari paket npm resmi `genieacs`
-dengan versi dikunci (`GENIEACS_VERSION`, bawaan 1.2.13); MongoDB memakai versi terkunci (`MONGO_IMAGE`).
+GenieACS dan MongoDB ada di compose profile **`acs`** (mati bawaan sampai dipasang sesuai langkah ini). Image GenieACS dibangun dari
+paket npm resmi `genieacs` dengan versi dikunci (`GENIEACS_VERSION`, bawaan 1.2.13); MongoDB memakai versi terkunci (`MONGO_IMAGE`).
 
-1. Isi di `.env.production`:
+1. Isi di `.env.production` (contoh memakai rentang dokumentasi `192.0.2.0/24`; ganti dengan IP VLAN manajemen ONT yang sebenarnya):
 
    ```
    COMPOSE_PROFILES=acs            # tambahkan ke profile yang sudah ada, mis. wa,acs
-   ACS_CWMP_BIND=<IP LAN/VLAN manajemen server yang bisa dijangkau ONT>
+   ACS_CWMP_BIND=192.0.2.50        # IP server DI VLAN manajemen ONT (bukan 0.0.0.0, bukan 127.0.0.1)
    ACS_CWMP_PORT=7547
    GENIEACS_NBI_URL=http://genieacs-nbi:7557
    ```
 
-2. Bangun dan jalankan:
+   Server perlu antarmuka/IP di VLAN itu (mis. sub-interface VLAN di Ubuntu atau port trunk dari switch). `./infra/prod.sh preflight`
+   GAGAL bila `ACS_CWMP_BIND=0.0.0.0` dan memberi peringatan untuk container CWMP yang terbuka ke semua antarmuka.
+
+2. **Batasi port 7547 hanya dari rentang ONT** sebelum menyalakan apa pun. Port yang dipublikasikan Docker **melewati `ufw`**, jadi `ufw`
+   saja **tidak melindungi** (aturan ufw tidak berlaku untuk port container). Pasang aturan di MikroTik (atau firewall di antara
+   VLAN ONT dan server), contoh dengan rentang ONT `192.0.2.64/26` dan server `192.0.2.50`:
 
    ```
-   ./infra/prod.sh build genieacs-cwmp
-   ./infra/prod.sh up -d
-   ./infra/prod.sh ps
+   /ip firewall filter add chain=forward action=accept protocol=tcp dst-address=192.0.2.50 dst-port=7547 src-address=192.0.2.64/26 comment="ACS: hanya rentang ONT"
+   /ip firewall filter add chain=forward action=drop protocol=tcp dst-address=192.0.2.50 dst-port=7547 comment="ACS: selain ONT ditolak"
    ```
 
-3. Di ERP: **Pengaturan > GenieACS**: isi alamat NBI (tombol saran server mengisi `GENIEACS_NBI_URL`), centang
+   Letakkan sebelum aturan accept umum, lalu uji dari komputer di luar rentang ONT: `curl -m 5 http://192.0.2.50:7547/` harus gagal/timeout.
+   Bila server dan ONT satu segmen L2 tanpa router di antaranya, pasang pembatasan yang sama di host (rantai `DOCKER-USER` iptables/nftables).
+
+3. Bangun, arsipkan ke NAS, dan jalankan:
+
+   ```
+   ./infra/prod.sh build genieacs-cwmp                         # butuh internet sekali (npm); versi dikunci GENIEACS_VERSION
+   ./infra/prod.sh acs-image-archive /mnt/nas-omvi/acs-image   # docker save + gzip + .sha256 ke folder NAS
+   ./infra/prod.sh up -d --wait
+   ./infra/prod.sh ps                                          # mongodb, genieacs-cwmp, genieacs-nbi, genieacs-fs healthy
+   ```
+
+   Memulihkan image di server baru (tanpa internet): `./infra/prod.sh acs-image-restore /mnt/nas-omvi/acs-image/omvi-genieacs-1.2.13.tar.gz`.
+   Perintah itu memeriksa checksum (`.sha256` di samping arsip) lalu `docker load`; compose memakai `pull_policy: never` untuk image ini,
+   jadi **harus** sudah ada di server sebelum `up -d`. Ulangi `acs-image-archive` setiap kali `GENIEACS_VERSION` dinaikkan.
+
+4. Uji **satu ONT milik kantor** (bukan pelanggan) dengan urutan di bagian "Verifikasi di lapangan": arahkan ACS URL ONT itu, uji hanya-baca,
+   lalu dry-run ganti WiFi, dan **baru sesudah itu** owner menyalakan `liveWrites`. ONT pelanggan baru dihubungkan setelah uji ini berhasil.
+
+5. Di ERP: **Pengaturan > GenieACS**: isi alamat NBI (tombol saran server mengisi `GENIEACS_NBI_URL`), centang
    **Aktifkan integrasi**, simpan, lalu **Tes koneksi** dan **Sinkron sekarang**.
-4. Antarmuka web GenieACS (opsional, untuk membuat preset/provision dan melihat parameter mentah): profile `acs-ui`, hanya di
+6. Antarmuka web GenieACS (opsional, untuk membuat preset/provision dan melihat parameter mentah): profile `acs-ui`, hanya di
    `127.0.0.1:3300`. Isi `GENIEACS_JWT_SECRET` (min. 32 karakter acak: `openssl rand -hex 32`), jalankan
    `COMPOSE_PROFILES=acs,acs-ui`, akses lewat SSH tunnel (`ssh -L 3300:127.0.0.1:3300 server`). Buat pengguna admin
    pada akses pertama. Matikan lagi bila tidak dipakai.
@@ -109,11 +142,16 @@ sendiri **tidak punya otentikasi NBI bawaan**; pertahanan utamanya adalah isolas
 - **Jangan** mengarahkan 7547 lewat Nginx Proxy Manager/Cloudflare ke internet. Tidak ada rute publik untuk ACS; ONT pelanggan
   menjangkaunya lewat jaringan manajemen, bukan lewat domain publik.
 - **NBI (7557)** dan **FS (7567)** tidak dipublikasikan. Jangan menambahkan `ports:` untuk keduanya.
-- MongoDB hanya di jaringan `data` (internal, tanpa akses keluar) dan tidak dipublikasikan.
+- MongoDB hanya di jaringan `acsdb` (internal, tanpa akses keluar, terpisah dari jaringan `data` milik Postgres/Valkey) dan tidak dipublikasikan.
 - Pasang autentikasi koneksi di GenieACS (ACS username/password pada ONT dan `cwmp.auth` di konfigurasi GenieACS) agar
   hanya ONT milik ERP yang terdaftar; ganti ACS username/password bawaan ONT.
 
-## Verifikasi di lapangan (wajib sebelum liveWrites)
+## Verifikasi di lapangan (wajib sebelum liveWrites; satu ONT kantor dulu)
+
+Urutan bertahap (keputusan #120): **1.** satu ONT uji milik kantor **dibaca** (hanya-baca, `liveWrites` mati); **2.** **dry-run** ganti WiFi pada
+ONT itu; **3.** setelah keduanya cocok, **owner** menyalakan `liveWrites` dan mengganti WiFi ONT uji itu dengan benar-benar; **4.** baru ONT
+lain/pelanggan.
+
 
 Pemetaan parameter (`packages/genieacs/src/maps.ts`) mengikuti TR-098 (`InternetGatewayDevice.*`, F609/F670L) dan TR-181
 (`Device.*`, F672Y). Nama parameter vendor, terutama **daya optik** dan penanda band, berbeda antar firmware. Sebelum
@@ -133,8 +171,12 @@ menyalakan `liveWrites`:
 | Tugas "mengantre" | ONT tidak terjangkau connection request; tugas dijalankan saat ONT inform berikutnya. |
 | Perangkat konflik penautan | SN dan username PPPoE menunjuk layanan berbeda; tautkan manual. |
 
-## Keputusan yang menunggu owner
+## Keputusan dan yang masih diisi saat deploy
 
-- Jaringan/VLAN ONT mana yang boleh menjangkau port CWMP (nilai `ACS_CWMP_BIND` dan aturan firewall).
-- Kapan `liveWrites` dinyalakan (setelah uji pada satu ONT).
-- Apakah pembangunan image GenieACS dari paket npm resmi di server produksi dapat diterima (butuh akses internet saat build).
+Sudah diputuskan owner: GenieACS dipasang di VLAN manajemen ONT (#119), bertahap dengan satu ONT kantor (#120), image dibangun sendiri dari
+`genieacs@1.2.13` dan diarsipkan ke NAS (#121; pembangunan di server butuh internet sekali).
+
+Diisi saat deploy ([deploy.md](deploy.md) bagian 4, "Isian saat deploy"):
+
+- IP server di VLAN manajemen ONT (nilai `ACS_CWMP_BIND`) dan rentang ONT yang boleh menjangkau port 7547 (aturan firewall).
+- Tanggal `liveWrites` dinyalakan owner (setelah uji satu ONT berhasil).

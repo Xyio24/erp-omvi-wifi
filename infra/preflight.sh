@@ -157,7 +157,7 @@ check_env() {
 
   # Wajib diisi
   local key missing=()
-  for key in POSTGRES_PASSWORD BETTER_AUTH_SECRET BETTER_AUTH_URL WEB_ORIGIN OMVI_ENCRYPTION_KEY; do
+  for key in POSTGRES_PASSWORD VALKEY_PASSWORD BETTER_AUTH_SECRET BETTER_AUTH_URL WEB_ORIGIN OMVI_ENCRYPTION_KEY; do
     [[ -n $(val "$key") ]] || missing+=("$key")
   done
   if ((${#missing[@]} > 0)); then
@@ -189,8 +189,21 @@ check_env() {
     fi
   fi
 
+  # Password Valkey (keputusan #131): wajib di produksi (kosong = nilai contoh = GAGAL di daftar wajib di atas),
+  # kuat, aman di URL koneksi; nilai placeholder (changeme, dll.) ditolak oleh pemeriksaan rahasia contoh di bawah
+  v=$(val VALKEY_PASSWORD)
+  if [[ -n $v ]]; then
+    if ((${#v} < 16)); then
+      fail "VALKEY_PASSWORD kurang dari 16 karakter (openssl rand -hex 32)"
+    elif [[ ! $v =~ ^[A-Za-z0-9._~-]+$ ]]; then
+      fail "VALKEY_PASSWORD berisi karakter yang merusak URL koneksi (pakai hex: openssl rand -hex 32)"
+    else
+      ok "VALKEY_PASSWORD kuat & aman di URL"
+    fi
+  fi
+
   # Rahasia tidak boleh masih contoh / placeholder, dan tidak dipakai ulang
-  local secret_keys=(POSTGRES_PASSWORD BETTER_AUTH_SECRET OMVI_ENCRYPTION_KEY WAHA_API_KEY WAHA_DASHBOARD_PASSWORD WAHA_WEBHOOK_HMAC_KEY CLOUDFLARE_TUNNEL_TOKEN GENIEACS_JWT_SECRET)
+  local secret_keys=(POSTGRES_PASSWORD VALKEY_PASSWORD BETTER_AUTH_SECRET OMVI_ENCRYPTION_KEY WAHA_API_KEY WAHA_DASHBOARD_PASSWORD WAHA_WEBHOOK_HMAC_KEY CLOUDFLARE_TUNNEL_TOKEN GENIEACS_JWT_SECRET)
   local weak=() seen_key
   local -A seen=()
   for key in "${secret_keys[@]}"; do

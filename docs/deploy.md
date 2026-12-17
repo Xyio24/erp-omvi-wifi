@@ -86,7 +86,16 @@ Prinsip keamanan:
 - IP pengunjung (audit log, rate limit login) hanya dipercaya dari header yang dikirim NPM
   (`TRUSTED_PROXY`), dan API hanya mempercayai header dari Caddy: klien tidak bisa memalsukannya.
 - Container aplikasi berjalan sebagai user non-root, filesystem read-only, tanpa capability Linux.
-  Container **tidak bisa menjalankan perintah di host**: pertukaran dengan host hanya berkas
+  **Postgres, Valkey dan WAHA ikut dikeraskan** (keputusan #142, diuji di server lokal): `read_only: true`,
+  `cap_drop: [ALL]`, `no-new-privileges`, dan hanya volume datanya + tmpfs kecil (`/tmp`, `/run/postgresql`)
+  yang bisa ditulis. Ketiganya berjalan tanpa capability tambahan (`cap_add` kosong): Postgres sebagai user
+  `postgres`, Valkey langsung sebagai user `valkey`, WAHA tanpa hak istimewa. Akibatnya, jangan menulis berkas
+  besar ke dalam container (mis. dump ke `/tmp` di dalam container): alirkan lewat stdin/stdout (bagian 9).
+- **Valkey wajib berpassword** (keputusan #131): `VALKEY_PASSWORD` di `.env.production`; compose memasangnya
+  ke Valkey dan ke `REDIS_URL` api/worker/poller. Pengembangan lokal dan CI (job tes) tetap tanpa password.
+  Valkey memuat password dari berkas konfigurasi di tmpfs (bukan argumen baris perintah, jadi tidak tampak di
+  `ps` host). `./infra/prod.sh preflight` GAGAL bila kosong atau lemah.
+- Container **tidak bisa menjalankan perintah di host**: pertukaran dengan host hanya berkas
   status/persetujuan berformat ketat (bagian 10).
 - Rahasia hanya ada di `.env.production` (mode 600) dan `/etc/omvi/` di server.
 
@@ -157,6 +166,7 @@ Isi minimal:
 | Variabel | Isi | Cara membuat |
 |---|---|---|
 | `POSTGRES_PASSWORD` | password database | `openssl rand -hex 32` |
+| `VALKEY_PASSWORD` | password Valkey (antrean), **wajib** | `openssl rand -hex 32` (hex supaya aman di URL; beda dari password lain) |
 | `BETTER_AUTH_SECRET` | kunci sesi login | `openssl rand -base64 32` |
 | `OMVI_ENCRYPTION_KEY` | kunci enkripsi password perangkat/PPPoE | `openssl rand -base64 32` |
 | `BETTER_AUTH_URL`, `WEB_ORIGIN` | URL publik ERP, mis. `https://erp.example.com` | |
@@ -172,6 +182,27 @@ Variabel lain sudah punya default yang aman; penjelasannya ada di komentar file.
   backup) **tidak bisa dibaca lagi**.
 - Seluruh isi `.env.production`, password restic (bagian 9), dan token Cloudflare Tunnel (bila dipakai).
   `.env.production` ikut dibackup ke NAS (bagian 9), tetapi simpan juga salinan terpisah.
+
+### Isian saat deploy (checklist)
+
+Beberapa nilai sengaja **tidak** ada di repo: baru diketahui di hari pemasangan. Isi satu per satu, centang di
+sini, lalu jalankan `./infra/prod.sh preflight` (harus tanpa GAGAL, lihat [Preflight produksi](#preflight-produksi-sebelum-go-live)).
+Semua IP di bawah adalah contoh (`192.0.2.x`).
+
+| ☐ | Isian | Di mana | Keterangan | Keputusan |
+|---|---|---|---|---|
+| ☐ | `VALKEY_PASSWORD` | `.env.production` | `openssl rand -hex 32`; kosong = compose menolak mulai dan preflight GAGAL | #131 |
+| ☐ | IP LAN server (`NPM_BIND`) dan **IP NPM** (`TRUSTED_PROXY`), plus `NPM_IP` untuk ufw | `.env.production`, `setup.sh` | Bagian 6.1. Selama `TRUSTED_PROXY` masih `127.0.0.1`, listener NPM menolak semua sambungan | #44 |
+| ☐ | **Daftar IP Cloudflare + `real_ip_header CF-Connecting-IP`** di NPM | `/data/nginx/custom/http_top.conf` NPM | Bagian 6.3. Tanpa ini audit log & rate limit login melihat IP Cloudflare | #45 |
+| ☐ | **80/443 hanya dari rentang Cloudflare** | router / firewall kantor atau Access List NPM | Bagian 6.3. Tanpa ini IP publik yang ditembak langsung bisa memalsukan `CF-Connecting-IP` | #45 |
+| ☐ | Jaringan listener halaman isolir: `ISOLIR_BIND`, `ISOLIR_ALLOWED_NETS`, `PUBLIC_ISOLIR_TRUSTED_NETS` | `.env.production` | Bagian 6.6. Rentang PPPoE pelanggan (dua variabel terakhir harus rentang yang sama); `ISOLIR_BIND` = IP LAN server, **bukan** `0.0.0.0` | #86 |
+| ☐ | `dst-nat` HTTP pelanggan terisolir ke `ISOLIR_BIND:ISOLIR_PORT` | MikroTik | [halaman-isolir.md](halaman-isolir.md); tanpa masquerade ke server ERP | #86 |
+| ☐ | `WAHA_IMAGE` **versi + digest** (bukan `:latest`) | `.env.production` | Bagian 7 (WAHA): `docker pull`, ambil digest, isi `devlikeapro/waha:<versi>@sha256:<digest>` | #35, #129 |
+| ☐ | **Chat ID grup NOC** (`noc_group`) dan grup teknisi | ERP, menu **Pesan WhatsApp → Grup tujuan** | Dipilih dari **daftar grup WAHA** (tombol *Pilih*) **setelah WAHA terhubung** (QR sudah discan); lalu uji **satu** pesan ke grup itu sebelum alarm NOC otomatis dinyalakan | #47, #116 |
+| ☐ | `ACS_CWMP_BIND` = IP server di **VLAN manajemen ONT**, dan firewall port 7547 hanya dari rentang ONT | `.env.production`, MikroTik | Bagian 7 (GenieACS) dan [genieacs.md](genieacs.md) | #119 |
+| ☐ | Arsip image GenieACS ke NAS | `./infra/prod.sh acs-image-archive <folder NAS>` | Setelah `./infra/prod.sh build genieacs-cwmp`; bagian 7 (GenieACS) | #121 |
+
+Nilai yang diisi di aplikasi (Pengaturan, bukan `.env.production`) dicatat di [cutover.md](cutover.md) bagian 2.
 
 ## 5. Menjalankan pertama kali
 
@@ -218,6 +249,11 @@ container, hanya membaca env file, `df`, `docker version`, `docker compose confi
 berkas status backup). Jalankan sebelum `up -d` pertama, setelah setiap perubahan `.env.production`,
 dan sekali lagi pada hari go-live.
 
+> **Wajib (keputusan #144):** preflight **tanpa satu pun GAGAL** adalah syarat sebelum go-live **dan** sebelum
+> setiap update besar (bagian 8: mayor Postgres, perubahan compose/Caddyfile, migrasi besar, perubahan
+> `.env.production`). Tiap **PERINGATAN** dibaca dan diputuskan satu per satu (diperbaiki atau dicatat
+> sebagai diterima, mis. di catatan rilis). Hasilnya ikut dicatat di [cutover.md](cutover.md) bagian 2.1.
+
 ```bash
 ./infra/prod.sh preflight                    # semua pemeriksaan
 ./infra/prod.sh preflight --checks env,ports # sebagian saja: env, system, docker, ports, backup
@@ -226,7 +262,7 @@ dan sekali lagi pada hari go-live.
 
 | Kelompok | Yang diperiksa |
 |---|---|
-| `env` | izin file (hanya pemilik), file tidak ikut git, semua variabel wajib terisi, panjang & bentuk rahasia (`BETTER_AUTH_SECRET`, `OMVI_ENCRYPTION_KEY` 32 byte base64, `POSTGRES_PASSWORD`), rahasia unik dan bukan nilai contoh, `BETTER_AUTH_URL` / `WEB_ORIGIN` https dan bukan alamat contoh, kunci yang tidak dikenal (salah ketik), variabel profil `wa` / `tunnel` / `acs-ui`, konsistensi `NPM_BIND` dengan `TRUSTED_PROXY`, folder storage & status host |
+| `env` | izin file (hanya pemilik), file tidak ikut git, semua variabel wajib terisi, panjang & bentuk rahasia (`BETTER_AUTH_SECRET`, `OMVI_ENCRYPTION_KEY` 32 byte base64, `POSTGRES_PASSWORD`, `VALKEY_PASSWORD` wajib terisi, minimal 16 karakter, aman di URL), rahasia unik dan bukan nilai contoh, `BETTER_AUTH_URL` / `WEB_ORIGIN` https dan bukan alamat contoh, kunci yang tidak dikenal (salah ketik), variabel profil `wa` / `tunnel` / `acs-ui`, konsistensi `NPM_BIND` dengan `TRUSTED_PROXY`, folder storage & status host |
 | `system` | ruang disk (GAGAL < 5 GB, PERINGATAN < 20 GB), RAM, jam tersinkron NTP, zona waktu |
 | `docker` | versi Docker Engine (>= 24.0) dan Compose (>= 2.24) |
 | `ports` | `docker compose config` valid; tidak ada port yang dipublikasikan ke `0.0.0.0` (Docker melewati ufw); layanan internal (postgres, valkey, api) tidak membuka port ke host |
@@ -506,8 +542,17 @@ lalu `./infra/prod.sh build && ./infra/prod.sh up -d` (nilai `VITE_*` dibakukan 
 
 ### WAHA
 
-1. Isi `WAHA_API_KEY` (`openssl rand -hex 24`) dan `WAHA_DASHBOARD_PASSWORD`. Disarankan mengunci
-   versi image: `WAHA_IMAGE=devlikeapro/waha:<versi>`.
+1. Isi `WAHA_API_KEY` (`openssl rand -hex 24`) dan `WAHA_DASHBOARD_PASSWORD`. **Kunci image WAHA ke versi
+   + digest** (keputusan #35/#129; `:latest` hanya untuk uji): pilih versi di Docker Hub, lalu
+   ```bash
+   docker pull devlikeapro/waha:<versi>
+   docker image inspect devlikeapro/waha:<versi> --format '{{index .RepoDigests 0}}'
+   ```
+   dan isi `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` di `.env.production` (nilai `<versi>` dan
+   digest diambil saat deploy; jangan mengarang). Compose lalu menarik persis image itu. Update WAHA = ulangi
+   langkah ini dengan versi baru, uji, lalu `./infra/prod.sh up -d waha`.
+   Container WAHA dikeraskan (`read_only`, `cap_drop: ALL`, tanpa capability tambahan; yang tertulis hanya
+   volume sesi `waha_sessions` dan tmpfs `/tmp`), sudah diuji start dan menjawab `/api/version`.
 2. Tambahkan `wa` ke profile: `COMPOSE_PROFILES=tunnel,wa`, lalu `./infra/prod.sh up -d`.
 3. Scan QR sekali: buka dashboard sementara (hanya di 127.0.0.1 server):
    ```bash
@@ -570,13 +615,36 @@ Sejak gelombang 4 worker yang sama (tetap tanpa service baru) juga menjalankan:
 
 Semua antrean berbagi heartbeat dan berhenti rapi saat container dihentikan (`stop_grace_period` 30 dtk).
 
-### GenieACS (opsional, profil `acs`)
+### GenieACS (profil `acs`, dipasang di VLAN manajemen ONT)
 
-GenieACS (TR-069) adalah satu-satunya service produksi tambahan gelombang 4 dan **mati bawaan**. Nyalakan hanya
-bila dipakai, lewat `COMPOSE_PROFILES=acs` (atau `acs,acs-ui` untuk UI GenieACS) di `.env.production`:
-container `genieacs` (cwmp, nbi, fs) dan `mongodb` di jaringan internal `acs`. Hanya CWMP yang dipublikasikan
-(bawaan `127.0.0.1`); NBI hanya dijangkau worker. Isi `GENIEACS_NBI_URL` dan `GENIEACS_JWT_SECRET` (profil
-`acs-ui`). Detail dan verifikasi lapangan: [genieacs.md](genieacs.md).
+GenieACS (TR-069) **akan dipasang** (keputusan #119) dan dijalankan lewat compose profile `acs`; integrasinya di
+ERP tetap **mati** sampai dinyalakan di **Pengaturan → GenieACS**. Image dibangun **lokal** dari paket npm resmi
+`genieacs@1.2.13` (versi dikunci, keputusan #121) dan diarsipkan ke NAS; container `genieacs` (cwmp, nbi, fs)
+dan `mongodb` ada di jaringan internal `acs`/`acsdb`. Hanya CWMP (7547) yang dipublikasikan; NBI hanya dijangkau
+worker.
+
+1. Di `.env.production`: `COMPOSE_PROFILES=acs` (tambahkan ke profile lain, mis. `wa,acs`) dan
+   **`ACS_CWMP_BIND=<IP server di VLAN manajemen ONT>`**, mis. `192.0.2.50` (bukan `0.0.0.0`; preflight GAGAL
+   bila `0.0.0.0`). `GENIEACS_JWT_SECRET` hanya untuk profil `acs-ui`.
+2. **Batasi port 7547 hanya dari rentang ONT** di MikroTik/firewall. Port yang dipublikasikan Docker **melewati
+   ufw**, jadi ufw saja tidak cukup. Contoh aturan di MikroTik (rentang ONT `192.0.2.64/26`, server `192.0.2.50`):
+   ```
+   /ip firewall filter add chain=forward action=accept protocol=tcp dst-address=192.0.2.50 dst-port=7547 src-address=192.0.2.64/26 comment="ACS: hanya ONT"
+   /ip firewall filter add chain=forward action=drop protocol=tcp dst-address=192.0.2.50 dst-port=7547 comment="ACS: selain ONT ditolak"
+   ```
+   Taruh sebelum aturan accept umum. Jangan mengarahkan 7547 lewat NPM/Cloudflare.
+3. Bangun, arsipkan, jalankan:
+   ```bash
+   ./infra/prod.sh build genieacs-cwmp                       # butuh internet sekali (npm); versi dikunci GENIEACS_VERSION
+   ./infra/prod.sh acs-image-archive /mnt/nas-omvi/acs-image # docker save + gzip + .sha256 ke folder NAS
+   ./infra/prod.sh up -d --wait && ./infra/prod.sh ps        # mongodb, genieacs-cwmp/nbi/fs harus healthy
+   ```
+   Server baru / image hilang: `./infra/prod.sh acs-image-restore /mnt/nas-omvi/acs-image/omvi-genieacs-1.2.13.tar.gz`
+   (memeriksa checksum lalu `docker load`; compose memakai `pull_policy: never` untuk image ini).
+4. **Uji dengan SATU ONT milik kantor dulu** (bukan pelanggan): arahkan ACS URL ONT itu ke
+   `http://192.0.2.50:7547`, nyalakan integrasi di Pengaturan, uji **hanya-baca** (tes koneksi, sinkron, kartu
+   Perangkat ACS), lalu **dry-run** ganti WiFi, dan **baru setelah itu** owner menyalakan `liveWrites`.
+   Langkah lengkap & verifikasi lapangan: [genieacs.md](genieacs.md).
 
 ### Poller NOC
 
@@ -599,10 +667,23 @@ status & redaman ONU lewat SNMP v2c ke OLT (UDP 161) dan sesi/traffic PPPoE lewa
 
 ## 8. Upgrade
 
+**Sebelum menyentuh server** (dua syarat wajib, keputusan #155 dan #144):
+
+1. **CI hijau untuk commit yang akan dipasang.** Buka GitHub → Actions untuk commit/`main` itu dan pastikan
+   **semua job hijau, termasuk E2E** (E2E tidak wajib sebagai syarat merge, tetapi wajib hijau sebelum server
+   diperbarui). Ada job merah atau belum selesai = **jangan update**; cari penyebabnya dulu.
+2. `./infra/prod.sh preflight` **tanpa satu pun GAGAL**; PERINGATAN dibaca satu per satu. Wajib sebelum setiap update
+   besar (mayor Postgres, perubahan compose/Caddyfile/`.env.production`, migrasi besar, perubahan jaringan).
+   Update kecil (perbaikan teks/tampilan) cukup memenuhi syarat 1 dan backup.
+
+Baca juga catatan pembaruan rilis: bila meminta seed ulang atau langkah khusus, ikuti catatan itu (seed tidak
+diulang di tiap update).
+
 ```bash
 cd /opt/omvi
 sudo systemctl start omvi-backup     # backup dulu ke NAS (lihat bagian 9); cek: journalctl -u omvi-backup
 git pull
+./infra/prod.sh preflight            # tanpa GAGAL (wajib untuk update besar)
 ./infra/prod.sh build --pull         # --pull: sekalian ambil base image terbaru (patch keamanan)
 ./infra/prod.sh pull --ignore-buildable   # image pihak ketiga (postgres, valkey, waha, cloudflared bila dipakai)
 ./infra/prod.sh up -d --wait         # migrasi database berjalan otomatis sebelum api start
@@ -773,8 +854,8 @@ cd /opt/omvi
 
 # 4. Restore (TimescaleDB wajib diapit pre_restore / post_restore)
 ./infra/prod.sh exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS timescaledb" -c "SELECT timescaledb_pre_restore()"'
-sudo cat /root/restore/srv/omvi/backups/db/omvi.dump | ./infra/prod.sh exec -T postgres sh -c 'cat > /tmp/omvi.dump'
-./infra/prod.sh exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error /tmp/omvi.dump && rm /tmp/omvi.dump'
+# Dump dialirkan lewat stdin (filesystem container Postgres read-only; /tmp hanya tmpfs kecil di RAM)
+sudo cat /root/restore/srv/omvi/backups/db/omvi.dump | ./infra/prod.sh exec -T postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error'
 ./infra/prod.sh exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT timescaledb_post_restore()"'
 
 # 5. File upload
@@ -869,6 +950,7 @@ mengubah `.env.production`, `./infra/prod.sh up -d` membuat ulang container yang
 |---|---|---|
 | `BETTER_AUTH_SECRET` | ganti nilai, `./infra/prod.sh up -d` | semua pengguna harus login ulang |
 | `POSTGRES_PASSWORD` | lihat di bawah | jeda singkat |
+| `VALKEY_PASSWORD` | ganti nilai (`openssl rand -hex 32`), `./infra/prod.sh up -d` (Valkey, api, worker, poller dibuat ulang bersama; password Valkey tidak disimpan di data) | antrean terputus beberapa detik; job di antrean tetap ada (AOF) |
 | `OMVI_ENCRYPTION_KEY` | lihat di bawah (pakai skrip) | api/worker berhenti sebentar |
 | `WAHA_API_KEY` | ganti nilai, `./infra/prod.sh up -d` | WAHA & api dibuat ulang |
 | `CLOUDFLARE_TUNNEL_TOKEN` | Zero Trust → Tunnels → tunnel → *Refresh token*, ganti nilai, `./infra/prod.sh up -d cloudflared` | tunnel tersambung ulang |
@@ -912,6 +994,9 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 |---|---|
 | `Env file tidak ditemukan` | Belum ada `.env.production` di root repo (bagian 4) |
 | `required variable POSTGRES_PASSWORD is missing` | Isi `POSTGRES_PASSWORD` di `.env.production` |
+| `required variable VALKEY_PASSWORD is missing` | Isi `VALKEY_PASSWORD` (`openssl rand -hex 32`); wajib di produksi |
+| Log api/worker/poller: `NOAUTH` / `WRONGPASS` dari Valkey | `VALKEY_PASSWORD` berubah tetapi container belum dibuat ulang: `./infra/prod.sh up -d`. Cek manual: `./infra/prod.sh exec valkey valkey-cli ping` harus `PONG` |
+| Perintah di container Postgres/Valkey/WAHA gagal `Read-only file system` | Disengaja (pengerasan, bagian 1). Alirkan data lewat stdin/stdout, jangan menulis ke filesystem container; hanya `/tmp` (tmpfs kecil) dan volume data yang bisa ditulis |
 | `bind source path does not exist: /srv/omvi/storage` | Jalankan `setup.sh`, atau `sudo install -d -m 750 -o 10001 -g 10001 /srv/omvi/storage` |
 | api tidak start, `migrate` *Exited (1)* | `./infra/prod.sh logs migrate`: migrasi gagal; perbaiki penyebabnya lalu `up -d` lagi |
 | api *unhealthy*, log `Konfigurasi .env tidak valid` | Variabel wajib kosong/salah format (mis. kunci bukan 32 byte base64) |
@@ -977,8 +1062,15 @@ yang tidak ikut terbundel, sehingga masalah ini ketahuan saat build, bukan di se
 **CI.** Job `docker` di `.github/workflows/ci.yml` menjalankan shellcheck skrip infra,
 `docker compose config`, build kedua image (tanpa push), memeriksa listener Caddy yang
 memercayai header IP klien (tunnel & NPM), lalu smoke test stack produksi dengan rahasia acak
-sekali pakai. Uji kebijakan konfigurasi (port, rahasia, header keamanan, dll.) ada
-di `apps/api/test/deploy-config.test.ts`.
+sekali pakai (termasuk `VALKEY_PASSWORD`), lalu memeriksa pada container yang berjalan bahwa postgres & valkey
+benar-benar `read_only` + `cap_drop: ALL`, Valkey menolak tanpa password dan Postgres menjawab query. Uji kebijakan
+konfigurasi (port, rahasia, header keamanan, dll.) ada di `apps/api/test/deploy-config.test.ts`.
+
+**Action GitHub dikunci ke SHA commit** (keputusan #132): setiap `uses:` di `.github/workflows/*.yml` berbentuk
+`owner/repo@<40 hex> # vX.Y.Z`. Dependabot (`github-actions`) tetap membuka PR pembaruan mingguan yang mengganti SHA
+dan komentar versinya; tinjau PR itu seperti biasa. Menambah action baru: cari SHA tag-nya
+(`gh api repos/<owner>/<repo>/git/ref/tags/<vX.Y.Z>`; bila tipenya `tag`, ikuti satu lapis lagi ke commit) dan tulis
+dengan komentar versi; tes `deploy-config` menolak tag mengambang.
 
 **Mencoba stack produksi di laptop** tanpa bentrok dengan stack development: buat env file
 sementara (port Caddy lain, mis. `CADDY_HTTP_PORT=18080`, `OMVI_STORAGE_DIR` ke folder sementara)

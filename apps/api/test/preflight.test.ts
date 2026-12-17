@@ -57,6 +57,7 @@ const hex = (n = 32) => randomBytes(n).toString("hex");
 function goodEnv(over: Record<string, string | null> = {}, storage = newDir("storage")): Record<string, string> {
   const env: Record<string, string | null> = {
     POSTGRES_PASSWORD: hex(),
+    VALKEY_PASSWORD: hex(),
     BETTER_AUTH_SECRET: randomBytes(32).toString("base64"),
     OMVI_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
     BETTER_AUTH_URL: "https://erp.contoh-isp.net",
@@ -117,6 +118,34 @@ describe.skipIf(!bash)("infra/preflight.sh: env produksi", () => {
     const r = envCheck(goodEnv({ POSTGRES_PASSWORD: "changeme-changeme-1234" }));
     expect(r.status).toBe(1);
     expect(r.out).toContain("masih berisi nilai contoh/lemah: POSTGRES_PASSWORD");
+  });
+
+  it("VALKEY_PASSWORD (#131): kosong, lemah, pendek, berkarakter berbahaya atau dipakai ulang = GAGAL", () => {
+    const empty = envCheck(goodEnv({ VALKEY_PASSWORD: null }));
+    expect(empty.status).toBe(1);
+    expect(empty.out).toMatch(/wajib diisi tetapi kosong: .*VALKEY_PASSWORD/);
+    const blank = envCheck(goodEnv({ VALKEY_PASSWORD: "" }));
+    expect(blank.status).toBe(1);
+    expect(blank.out).toMatch(/wajib diisi tetapi kosong: .*VALKEY_PASSWORD/);
+    const weak = envCheck(goodEnv({ VALKEY_PASSWORD: "changeme-changeme-1234" }));
+    expect(weak.status).toBe(1);
+    expect(weak.out).toContain("masih berisi nilai contoh/lemah: VALKEY_PASSWORD");
+    const short = envCheck(goodEnv({ VALKEY_PASSWORD: "pendek" }));
+    expect(short.status).toBe(1);
+    expect(short.out).toContain("VALKEY_PASSWORD kurang dari 16 karakter");
+    const bad = envCheck(goodEnv({ VALKEY_PASSWORD: "abcdefgh@ijklmnop/qrstuv" }));
+    expect(bad.status).toBe(1);
+    expect(bad.out).toContain("VALKEY_PASSWORD berisi karakter yang merusak URL koneksi");
+    const pg = hex();
+    const reuse = envCheck(goodEnv({ POSTGRES_PASSWORD: pg, VALKEY_PASSWORD: pg }));
+    expect(reuse.status).toBe(1);
+    expect(reuse.out).toContain("sama dengan");
+    // Password yang benar lulus dan nilainya tidak tercetak
+    const env = goodEnv();
+    const good = envCheck(env);
+    expect(good.status).toBe(0);
+    expect(good.out).toContain("VALKEY_PASSWORD kuat & aman di URL");
+    expect(good.out).not.toContain(env.VALKEY_PASSWORD!);
   });
 
   it("rahasia yang dipakai ulang antar variabel gagal", () => {
@@ -184,7 +213,7 @@ describe.skipIf(!bash)("infra/preflight.sh: env produksi", () => {
     const before = readFileSync(file, "utf8");
     const r = preflight(["--env-file", file, "--checks", "env"]);
     expect(readFileSync(file, "utf8")).toBe(before);
-    for (const key of ["POSTGRES_PASSWORD", "BETTER_AUTH_SECRET", "OMVI_ENCRYPTION_KEY"]) expect(r.out).not.toContain(env[key]!);
+    for (const key of ["POSTGRES_PASSWORD", "VALKEY_PASSWORD", "BETTER_AUTH_SECRET", "OMVI_ENCRYPTION_KEY"]) expect(r.out).not.toContain(env[key]!);
   });
 
   it("argumen salah: exit 2", () => {

@@ -8,6 +8,8 @@
 #   ./infra/prod.sh logs -f --tail 100 api
 #   ./infra/prod.sh exec api node dist/create-admin.mjs --email pemilik@example.com --name "Nama Pemilik"
 #   ./infra/prod.sh preflight             # pemeriksaan kesiapan produksi (tidak destruktif), lihat infra/preflight.sh
+#   ./infra/prod.sh acs-image-archive <folder>   # arsipkan image GenieACS lokal ke NAS (docker save), lihat infra/acs-image.sh
+#   ./infra/prod.sh acs-image-restore <berkas>   # muat kembali arsip itu (docker load)
 #
 # Env file default: <repo>/.env.production. Ganti dengan OMVI_ENV_FILE=/path/ke/file.
 set -Eeuo pipefail
@@ -18,7 +20,14 @@ env_file="${OMVI_ENV_FILE:-$repo_dir/.env.production}"
 # Pemeriksaan kesiapan produksi: skrip sendiri (membaca env file, bukan menjalankan compose)
 if [[ ${1:-} == preflight ]]; then
   shift
-  exec "$repo_dir/infra/preflight.sh" "$@"
+  exec bash "$repo_dir/infra/preflight.sh" "$@"
+fi
+
+# Arsip/pemulihan image GenieACS (dibangun lokal, jadi tidak ada di registry): skrip sendiri, tanpa compose
+if [[ ${1:-} == acs-image-archive || ${1:-} == acs-image-restore ]]; then
+  sub=${1#acs-image-}
+  shift
+  exec bash "$repo_dir/infra/acs-image.sh" "$sub" "$@"
 fi
 
 if [[ ! -f $env_file ]]; then

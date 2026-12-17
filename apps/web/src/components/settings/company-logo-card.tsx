@@ -70,7 +70,7 @@ export function CompanyLogoCard({ canEdit }: { canEdit: boolean }) {
       <CardContent className="flex flex-wrap items-center gap-4">
         <div className="flex h-20 w-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50">
           {info.data?.url ? (
-            <img src={info.data.url} alt="Logo perusahaan" className="max-h-16 max-w-28 object-contain" />
+            <img src={info.data.url} alt="Logo perusahaan" width={112} height={64} className="h-16 w-28 object-contain" />
           ) : (
             <span className="text-xs text-slate-400">{info.isPending ? "Memuat…" : "Belum ada logo"}</span>
           )}

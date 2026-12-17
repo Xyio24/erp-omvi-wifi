@@ -49,7 +49,7 @@ export function TeknisiLayout() {
   return (
     <div className="flex h-full flex-col bg-slate-50">
       <header className="flex shrink-0 items-center gap-3 bg-brand-700 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-white">
-        <img src="/favicon.svg" alt="" className="size-8" />
+        <img src="/favicon.svg" alt="" width={32} height={32} className="size-8" />
         <div className="min-w-0 flex-1 leading-tight">
           <p className="text-base font-semibold">OMVI Teknisi</p>
           <p className="truncate text-xs text-brand-100">{me?.name ?? ""}</p>

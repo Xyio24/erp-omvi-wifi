@@ -470,6 +470,14 @@ tanpa aturan tambahan di NPM).
 - Tombol **Bayar online** di `/isolir`, `/cek-tagihan` dan Beranda portal hanya tampil bila portal **dan**
   payment gateway aktif; semuanya memakai checkout yang sama (portal). Selama gateway mati, halaman hanya
   menampilkan cara bayar dari **Pengaturan → Cara pembayaran**.
+- Di **listener isolir `:8082`** tombol itu selalu disembunyikan (API mengembalikan `onlinePayUrl: null` untuk
+  permintaan yang alamat TCP aslinya ada di `PUBLIC_ISOLIR_TRUSTED_NETS`), karena `/portal` di sana dialihkan
+  kembali ke `/isolir`. Tidak ada perubahan Caddy: kedua listener sudah menulis `X-Omvi-Isolir-Peer`, dan hanya
+  lalu lintas `:8082` yang menghasilkan alamat di rentang PPPoE.
+- Nama perusahaan dan logo untuk layar login dan halaman publik diambil dari `GET /api/public/brand` dan
+  `GET /api/public/company/logo` (tanpa login, cache publik 5 menit, dibatasi laju per IP). Keduanya hanya
+  memuat nama perusahaan dan gambar logo yang diunggah di **Pengaturan → Perusahaan**; terjangkau juga lewat
+  listener isolir karena berada di bawah `/api/public/*`.
 - URL webhook yang didaftarkan di dashboard provider: `https://<domain-erp>/api/webhooks/payments/midtrans`
   atau `.../xendit`. Jangan aktifkan cache Cloudflare untuk `/api/*`.
 - Listener isolir `:8082` tetap hanya melayani `/isolir`, `/cek-tagihan` dan `/api/public/*`; pelanggan yang

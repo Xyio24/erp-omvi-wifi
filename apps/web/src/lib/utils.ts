@@ -1,4 +1,6 @@
 import { BUSINESS_TIMEZONE, formatDateId, isLocalDate } from "@omvi/core";
+import { MAP_PAINT } from "./palette";
+import { FASUM_TAG, SERVICE_STATUS } from "./status";
 
 export { cn } from "./cn";
 
@@ -39,15 +41,18 @@ export function formatMeters(m: number | null | undefined): string {
   return m < 1000 ? `${formatNumber(Math.round(m))} m` : `${KM.format(m / 1000)} km`;
 }
 
-/** Warna & label status layanan (sama dengan legenda peta). */
+/**
+ * Adapter tipis untuk kode lama (peta, grid topologi): label dari lib/status.ts dan warna tanda peta dari
+ * lib/palette.ts (MAP_PAINT). Kode baru memakai SERVICE_STATUS + StatusTag; warna jangan berdiri sendiri.
+ */
 export const STATUS_META: Record<string, { label: string; color: string }> = {
-  active: { label: "Aktif", color: "#16a34a" },
-  isolated: { label: "Isolir", color: "#dc2626" },
-  pending_install: { label: "Menunggu pasang", color: "#d97706" },
-  suspended: { label: "Ditangguhkan", color: "#9333ea" },
-  terminated: { label: "Berhenti", color: "#64748b" },
-  fasum: { label: "Fasum", color: "#2563eb" },
-  none: { label: "Tanpa layanan", color: "#64748b" },
+  active: { label: SERVICE_STATUS.active!.label, color: MAP_PAINT.customerActive },
+  isolated: { label: SERVICE_STATUS.isolated!.label, color: MAP_PAINT.customerIsolated },
+  pending_install: { label: SERVICE_STATUS.pending_install!.label, color: MAP_PAINT.customerPending },
+  suspended: { label: SERVICE_STATUS.suspended!.label, color: MAP_PAINT.customerSuspended },
+  terminated: { label: SERVICE_STATUS.terminated!.label, color: MAP_PAINT.customerTerminated },
+  fasum: { label: FASUM_TAG.label, color: MAP_PAINT.customerActive },
+  none: { label: SERVICE_STATUS.none!.label, color: MAP_PAINT.customerTerminated },
 };
 
 export function subscriptionColor(status: string, isFasum: boolean): string {

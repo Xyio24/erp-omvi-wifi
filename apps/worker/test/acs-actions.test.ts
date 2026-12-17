@@ -349,7 +349,8 @@ describe("sinkron perangkat + penautan", () => {
     } finally {
       await many.close();
     }
-  });
+    // 450 upsert berurutan ke Postgres: lambat (puluhan detik) saat database dipakai proses lain, jadi batasnya longgar
+  }, 120_000);
 });
 
 describe("segarkan satu perangkat", () => {

@@ -1,7 +1,7 @@
 /** Widget dashboard "Stok menipis": barang habis/di bawah stok minimum (hanya untuk role yang boleh melihat barang). */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Card, CardContent, CardHeader, CardTitle } from "../../components/ui";
+import { Card, CardContent, CardHeader, CardTitle, ErrorState, LoadingState } from "../../components/ui";
 import { itemsQuery } from "../../lib/inventory";
 import { formatQty, StockLevelBadge, useInventoryPermissions } from "./shared";
 
@@ -15,27 +15,31 @@ export function LowStockWidget() {
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="items-center">
         <CardTitle>Stok menipis</CardTitle>
-        <Link to="/inventory" className="text-sm font-medium text-brand-700 hover:underline">
+        {/* 44px di layar sentuh tanpa mengubah kepadatan desktop (temuan QA 7a: 97x21) */}
+        <Link
+          to="/inventory"
+          className="text-sm font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+        >
           Buka inventaris
         </Link>
       </CardHeader>
       <CardContent>
         {low.isPending ? (
-          <p className="text-sm text-slate-400">Memuat…</p>
+          <LoadingState label="Memuat stok…" className="py-4" />
         ) : low.isError ? (
-          <p className="text-sm text-red-600">Gagal memuat data stok.</p>
+          <ErrorState title="Data stok gagal dimuat" error={low.error} onRetry={() => void low.refetch()} />
         ) : rows.length === 0 ? (
-          <p className="text-sm text-slate-500">Semua stok masih aman.</p>
+          <p className="text-sm text-ink-muted">Semua stok masih aman.</p>
         ) : (
           <>
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-outline text-sm">
               {rows.slice(0, MAX_ROWS).map((i) => (
                 <li key={i.id} className="flex items-center justify-between gap-3 py-2">
-                  <span className="min-w-0 truncate font-medium text-slate-800">{i.name}</span>
+                  <span className="min-w-0 truncate font-medium text-ink">{i.name}</span>
                   <span className="flex shrink-0 items-center gap-2">
-                    <span className="tabular-nums text-slate-600">
+                    <span className="tabular-nums text-ink-muted">
                       {formatQty(i.balance)}/{formatQty(i.minStock)} {i.unit}
                     </span>
                     <StockLevelBadge level={i.level} />
@@ -43,7 +47,7 @@ export function LowStockWidget() {
                 </li>
               ))}
             </ul>
-            {rows.length > MAX_ROWS && <p className="mt-2 text-xs text-slate-500">dan {rows.length - MAX_ROWS} barang lain</p>}
+            {rows.length > MAX_ROWS && <p className="mt-2 text-xs text-ink-muted">dan {rows.length - MAX_ROWS} barang lain</p>}
           </>
         )}
       </CardContent>

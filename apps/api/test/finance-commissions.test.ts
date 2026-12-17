@@ -289,3 +289,85 @@ describe("kasbon: pengembalian tunai, batal, tautkan baris migrasi", () => {
     ).toBe(409);
   });
 });
+
+describe("tautkan baris Buku Kas lama tanpa baris kas baru (keputusan owner #68)", () => {
+  async function legacyRow(direction: "in" | "out", amount: number, extra: { categoryKey?: string; staffId?: string } = {}) {
+    const [row] = await db
+      .insert(cashTransactions)
+      .values({
+        accountId: kasId,
+        direction,
+        amount,
+        txDate: "2026-11-18",
+        description: direction === "out" ? "Pinjam uang (sheet lama)" : "Setor balik pinjaman (sheet lama)",
+        needsReview: true,
+        categoryId: extra.categoryKey ? await categoryIdByKey(extra.categoryKey) : null,
+        staffId: extra.staffId ?? null,
+      })
+      .returning();
+    return row!;
+  }
+  const countRows = async () => (await db.select().from(cashTransactions).where(eq(cashTransactions.accountId, kasId))).length;
+
+  it("uang keluar menjadi kasbon dan uang masuk menjadi pengembaliannya: saldo & jumlah baris kas tidak berubah", async () => {
+    const out = await legacyRow("out", 70_000);
+    const back = await legacyRow("in", 70_000);
+    const rowsBefore = await countRows();
+    const balanceBefore = await balanceOf(admin, kasId);
+
+    const adv = await j(
+      admin("/api/finance/advances", {
+        method: "POST",
+        body: { staffId: tech3, amount: 70_000, advanceDate: "2026-11-18", description: "Kasbon lama", transactionId: out.id },
+      }),
+    );
+    expect(adv).toMatchObject({ status: "open", outstanding: 70_000, cashTransactionId: out.id });
+
+    // Salah arah / nominal melebihi sisa ditolak
+    expect((await admin(`/api/finance/advances/${adv.id}/repayments`, { method: "POST", body: { amount: 70_000, repaymentDate: "2026-11-18", transactionId: out.id } })).status).toBe(409);
+    const tooBig = await legacyRow("in", 80_000);
+    expect((await admin(`/api/finance/advances/${adv.id}/repayments`, { method: "POST", body: { amount: 80_000, repaymentDate: "2026-11-18", transactionId: tooBig.id } })).status).toBe(400);
+    const wrongAmount = await admin(`/api/finance/advances/${adv.id}/repayments`, { method: "POST", body: { amount: 60_000, repaymentDate: "2026-11-18", transactionId: back.id } });
+    expect(wrongAmount.status).toBe(400);
+    expect((await j(wrongAmount)).error).toMatch(/Nominal/);
+
+    const settled = await j(
+      admin(`/api/finance/advances/${adv.id}/repayments`, { method: "POST", body: { amount: 70_000, repaymentDate: "2026-11-18", transactionId: back.id, notes: "Tautan lama" } }),
+    );
+    expect(settled).toMatchObject({ status: "settled", outstanding: 0 });
+    expect(settled.repayments[0]).toMatchObject({ cashTransactionId: back.id, method: "cash" });
+
+    const [linkedBack] = await db.select().from(cashTransactions).where(eq(cashTransactions.id, back.id));
+    expect(linkedBack).toMatchObject({ refType: "advance_repayment", refId: settled.repayments[0].id, staffId: tech3, categoryId: await categoryIdByKey("advance_repayment") });
+    // Baris kas tidak bertambah dan saldo tetap (tidak dihitung dua kali) - hanya baris uji tooBig yang ditambahkan di tes ini
+    expect(await countRows()).toBe(rowsBefore + 1);
+    expect(await balanceOf(admin, kasId)).toBe(balanceBefore + 80_000);
+    // Baris yang sudah ditautkan tidak bisa ditautkan lagi
+    const again = await admin(`/api/finance/advances/${adv.id}/repayments`, { method: "POST", body: { amount: 70_000, repaymentDate: "2026-11-18", transactionId: back.id } });
+    expect(again.status).toBe(409);
+  });
+
+  it("uang masuk tidak bisa dijadikan kasbon; kasir tidak boleh menautkan", async () => {
+    const incoming = await legacyRow("in", 15_000);
+    const res = await admin("/api/finance/advances", { method: "POST", body: { staffId: tech3, amount: 15_000, advanceDate: "2026-11-18", description: "Salah arah", transactionId: incoming.id } });
+    expect(res.status).toBe(400);
+    expect((await j(res)).error).toMatch(/uang keluar/);
+    const outgoing = await legacyRow("out", 15_000);
+    expect((await kasir("/api/finance/advances", { method: "POST", body: { staffId: tech3, amount: 15_000, advanceDate: "2026-11-18", description: "Kasir", transactionId: outgoing.id } })).status).toBe(403);
+  });
+
+  it("isian Pegawai: baris fee lama bisa ditautkan ke pegawai lewat ubah baris, tanpa baris baru; baris modul tetap terkunci", async () => {
+    const fee = await legacyRow("out", 45_000, { categoryKey: "psb_fee" });
+    const rowsBefore = await countRows();
+    const patched = await j(admin(`/api/finance/transactions/${fee.id}`, { method: "PATCH", body: { staffId: tech1 } }));
+    expect(patched).toMatchObject({ id: fee.id, staffId: tech1, amount: 45_000, direction: "out" });
+    expect(await countRows()).toBe(rowsBefore);
+    // Pegawai bisa dilepas lagi
+    expect((await j(admin(`/api/finance/transactions/${fee.id}`, { method: "PATCH", body: { staffId: null } }))).staffId).toBeNull();
+    // Baris kasbon dari modul kasbon tidak bisa diubah pegawainya dari Buku Kas
+    const [managed] = await db.select().from(cashTransactions).where(eq(cashTransactions.refType, "staff_advance"));
+    expect((await admin(`/api/finance/transactions/${managed!.id}`, { method: "PATCH", body: { staffId: tech1 } })).status).toBe(409);
+    // Kasir tidak boleh mengubah
+    expect((await kasir(`/api/finance/transactions/${fee.id}`, { method: "PATCH", body: { staffId: tech1 } })).status).toBe(403);
+  });
+});

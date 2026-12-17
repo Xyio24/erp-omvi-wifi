@@ -1,5 +1,5 @@
 /** Tab Buku Kas: mutasi dengan saldo berjalan, filter, entri manual, detail, koreksi & tanda "perlu dicek". */
-import { CASH_DIRECTION_LABELS, CASH_REF_TYPE_LABELS, formatDateId, todayLocal, type CashDirection } from "@omvi/core";
+import { CASH_DIRECTION_LABELS, CASH_REF_TYPE_LABELS, cashRowLinkActions, categoryUsesStaff, formatDateId, todayLocal, type CashDirection } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, BookOpen, Paperclip, Plus, Search, Undo2 } from "lucide-react";
 import { useState } from "react";
@@ -26,6 +26,7 @@ import {
   Th,
   useFinanceRole,
 } from "./shared";
+import { LinkRepaymentDialog, MakeAdvanceDialog } from "./ledger-links";
 import type { LedgerFilters, LedgerRow } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -161,7 +162,8 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const { isManager, canEnter } = useFinanceRole();
   const categories = useQuery(categoriesQuery);
   const [reversing, setReversing] = useState(false);
-  const [editing, setEditing] = useState<{ description: string; counterparty: string; categoryId: string } | null>(null);
+  const [editing, setEditing] = useState<{ description: string; counterparty: string; categoryId: string; staffId: string } | null>(null);
+  const [linking, setLinking] = useState<"advance" | "repayment" | null>(null);
 
   const update = useApiMutation({
     fn: (body: object) => api(`/finance/transactions/${id}`, { method: "PATCH", body }),
@@ -222,7 +224,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                       <Select id={fid} value={editing.categoryId} onChange={(e) => setEditing({ ...editing, categoryId: e.target.value })}>
                         <option value="">Tanpa kategori</option>
                         {(categories.data ?? [])
-                          .filter((c) => c.manualEntry && (c.direction === "both" || c.direction === row.direction))
+                          .filter((c) => (c.manualEntry || c.id === row.categoryId) && (c.direction === "both" || c.direction === row.direction))
                           .map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
@@ -230,6 +232,11 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                           ))}
                       </Select>
                     )}
+                  </Field>
+                )}
+                {row.lock.canEditClassification && categoryUsesStaff((categories.data ?? []).find((c) => c.id === editing.categoryId)?.systemKey) && (
+                  <Field label="Pegawai" hint="Pegawai penerima fee/kasbon ini (opsional). Mengisi pegawai tidak menambah baris kas.">
+                    {(fid) => <StaffSelect id={fid} value={editing.staffId} placeholder="Tanpa pegawai" onChange={(v) => setEditing({ ...editing, staffId: v })} />}
                   </Field>
                 )}
                 <div className="flex gap-2">
@@ -242,6 +249,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                         description: editing.description,
                         counterparty: editing.counterparty,
                         ...(row.lock.canEditClassification && editing.categoryId && editing.categoryId !== row.categoryId ? { categoryId: editing.categoryId } : {}),
+                        ...(row.lock.canEditClassification && editing.staffId !== (row.staffId ?? "") ? { staffId: editing.staffId || null } : {}),
                       })
                     }
                   >
@@ -318,7 +326,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => setEditing({ description: row.description, counterparty: row.counterparty ?? "", categoryId: row.categoryId ?? "" })}
+                    onClick={() => setEditing({ description: row.description, counterparty: row.counterparty ?? "", categoryId: row.categoryId ?? "", staffId: row.staffId ?? "" })}
                   >
                     Ubah keterangan
                   </Button>
@@ -326,6 +334,16 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                 <Button size="sm" variant="outline" loading={review.isPending} onClick={() => review.mutate(!row.needsReview)}>
                   <AlertTriangle className="size-3.5" /> {row.needsReview ? "Hapus tanda perlu dicek" : "Tandai perlu dicek"}
                 </Button>
+                {cashRowLinkActions(row).makeAdvance && (
+                  <Button size="sm" variant="outline" onClick={() => setLinking("advance")}>
+                    Jadikan kasbon
+                  </Button>
+                )}
+                {cashRowLinkActions(row).linkRepayment && (
+                  <Button size="sm" variant="outline" onClick={() => setLinking("repayment")}>
+                    Tautkan pengembalian
+                  </Button>
+                )}
                 {row.lock.canReverse && (
                   <Button size="sm" variant="danger" onClick={() => setReversing(true)}>
                     <Undo2 className="size-3.5" /> Koreksi (balik)
@@ -336,6 +354,8 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         )
       )}
+      {linking === "advance" && row && <MakeAdvanceDialog row={row} onClose={() => setLinking(null)} onDone={() => setLinking(null)} />}
+      {linking === "repayment" && row && <LinkRepaymentDialog row={row} onClose={() => setLinking(null)} onDone={() => setLinking(null)} />}
       {reversing && row && (
         <ReasonDialog
           title="Koreksi transaksi"

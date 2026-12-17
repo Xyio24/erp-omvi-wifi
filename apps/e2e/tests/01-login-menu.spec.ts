@@ -34,12 +34,14 @@ const ALL_MENU = [
   "Pegawai & Akses",
   "Pengaturan",
   "Status Server",
+  "Kesiapan Go-Live",
+  "Bantuan",
 ];
 
 const MANAGER_MENU = ALL_MENU.filter((m) => m !== "Tugas Saya" && m !== "Aplikasi Teknisi (HP)");
 
 /** Menu tanpa pembatas role di navigasi (halaman mengatur sendiri apa yang boleh dilihat). */
-const COMMON = ["Dashboard", "Topologi FTTH", "Peta Jaringan", "Template Pesan", "Pegawai & Akses", "Pengaturan"];
+const COMMON = ["Dashboard", "Topologi FTTH", "Peta Jaringan", "Template Pesan", "Pegawai & Akses", "Pengaturan", "Bantuan"];
 
 const MATRIX: { user: UserKey; label: string; visible: string[]; forbiddenUrl: string }[] = [
   { user: "owner", label: "owner", visible: MANAGER_MENU, forbiddenUrl: "" },

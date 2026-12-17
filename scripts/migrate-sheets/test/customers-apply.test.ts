@@ -293,7 +293,10 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
       await tx.update(powerReadings).set({ source: "install" }).where(where);
       // Pengukuran instalasi sungguhan dari validasi WO (punya work_order_id) harus tetap "install"
       await tx.insert(powerReadings).values({ nodeType: "subscription", nodeId: a.sub.id, kind: "onu_rx", valueDbm: -21, source: "install", workOrderId: "00000000-0000-4000-8000-0000000000aa" });
+      // Redaman hasil provisioning OLT tanpa WO (work_order_id null, waktu ukur bukan waktu sheet) juga tidak boleh dilabeli ulang
+      await tx.insert(powerReadings).values({ nodeType: "subscription", nodeId: a.sub.id, kind: "onu_rx", valueDbm: -19, source: "install", workOrderId: null, measuredAt: new Date("2026-12-01T03:00:00Z") });
       expect(await sources()).toEqual([
+        { kind: "onu_rx", source: "install" },
         { kind: "onu_rx", source: "install" },
         { kind: "onu_rx", source: "install" },
         { kind: "onu_tx", source: "install" },
@@ -304,13 +307,14 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
       expect(second.relabeledReadings).toBe(2); // TX & RX layanan 123111 saja
       expect(await sources()).toEqual([
         { kind: "onu_rx", source: "install" },
+        { kind: "onu_rx", source: "install" },
         { kind: "onu_rx", source: "migration" },
         { kind: "onu_tx", source: "migration" },
       ]);
       // Diulang lagi: tidak ada yang tersisa untuk dilabeli ulang, tidak dobel
       const third = plans();
       expect((await applyCustomersTx(tx, third.plan, third.issues, { dryRun: false, update: true })).relabeledReadings).toBe(0);
-      expect(await sources()).toHaveLength(3);
+      expect(await sources()).toHaveLength(4);
     });
   });
 

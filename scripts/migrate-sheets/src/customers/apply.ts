@@ -284,7 +284,7 @@ export async function applyCustomersTx(
     result.photos += await savePhotos(tx, "customer", customerId, photosOf("customer"));
     result.photos += await savePhotos(tx, "subscription", subscriptionId, photosOf("subscription"));
     // Migrasi lama menyimpan redaman sheet sebagai "install": labeli ulang dulu supaya tidak jadi baseline
-    result.relabeledReadings += await relabelMigratedReadings(tx, subscriptionId);
+    result.relabeledReadings += await relabelMigratedReadings(tx, subscriptionId, c.measuredAt);
     result.powerReadings += await saveOnuReadings(tx, subscriptionId, c);
   }
 
@@ -443,9 +443,11 @@ function checkModemOptions(plan: CustomerPlan, models: ModelRow[], issues: Issue
 /**
  * Redaman sheet BUKAN baseline (keputusan owner #102): disimpan dengan sumber "migration" yang diabaikan semua
  * query baseline NOC. Migrasi versi lama menyimpannya sebagai "install"; baris itu dikenali dari ketiadaan
- * work order (pengukuran instalasi sungguhan dari validasi WO selalu punya work_order_id) dan dilabeli ulang.
+ * work order DAN waktu ukur yang sama dengan waktu ukur di sheet. Syarat waktu ukur wajib: provisioning OLT
+ * tanpa WO juga menyimpan "install" dengan work_order_id null, tetapi waktu ukurnya bukan waktu dari sheet.
  */
-async function relabelMigratedReadings(tx: DbOrTx, subscriptionId: string): Promise<number> {
+async function relabelMigratedReadings(tx: DbOrTx, subscriptionId: string, sheetMeasuredAt: Date | null): Promise<number> {
+  if (!sheetMeasuredAt) return 0;
   const rows = await tx
     .update(powerReadings)
     .set({ source: "migration" })
@@ -455,6 +457,7 @@ async function relabelMigratedReadings(tx: DbOrTx, subscriptionId: string): Prom
         eq(powerReadings.nodeId, subscriptionId),
         eq(powerReadings.source, "install"),
         isNull(powerReadings.workOrderId),
+        eq(powerReadings.measuredAt, sheetMeasuredAt),
       ),
     )
     .returning({ id: powerReadings.id });

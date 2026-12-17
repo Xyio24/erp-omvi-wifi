@@ -44,7 +44,7 @@ export function WhatsappStatusStrip() {
   if (q.error instanceof ApiError && q.error.status === 403) return null;
   if (q.isError || !q.data) {
     return (
-      <p className={cn(STRIP_BOX, "flex flex-wrap items-center gap-2 text-sm text-ink")}>
+      <div role="alert" className={cn(STRIP_BOX, "flex flex-wrap items-center gap-2 text-sm text-ink")}>
         <StatusGlyph shape="square" className="text-danger" /> Status WAHA gagal dimuat.
         <button
           type="button"
@@ -53,7 +53,7 @@ export function WhatsappStatusStrip() {
         >
           Coba lagi
         </button>
-      </p>
+      </div>
     );
   }
   const s = q.data;

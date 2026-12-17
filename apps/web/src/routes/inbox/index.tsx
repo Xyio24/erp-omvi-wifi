@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, CheckCheck, Copy, Download, ExternalLink, Inbox as InboxIcon, Link2, LifeBuoy, Paperclip, Send, UserCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Badge, Button, Checkbox, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Spinner, Textarea } from "../../components/ui";
 import { Page } from "../../components/layout/app-shell";
 import { api, errorMessage } from "../../lib/api";
@@ -367,7 +368,7 @@ function ExportButton({ id, msisdn }: { id: string; msisdn: string }) {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      window.alert(e instanceof Error ? errorMessage(e) : "Gagal mengunduh");
+      toast.error(e instanceof Error ? errorMessage(e) : "Gagal mengunduh");
     } finally {
       setBusy(false);
     }

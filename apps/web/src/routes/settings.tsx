@@ -18,6 +18,7 @@ import { AlarmSettingsCard } from "./alarms/settings-card";
 import { HelpdeskSettingsCard } from "./tickets/settings-card";
 import { InboxSettingsCard } from "./inbox/settings-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
+import { useConfirm } from "../components/ui/confirm-dialog";
 import { api } from "../lib/api";
 import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
 
@@ -271,10 +272,11 @@ function SectionCard({
 }) {
   const [draft, setDraft] = useState<Record<string, unknown>>(value);
   const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+  const { confirm } = useConfirm();
   const save = useApiMutation({
-    fn: () => {
+    fn: async () => {
       const message = section.confirmSave?.(value, draft);
-      if (message && !window.confirm(message)) return Promise.reject(new Error("Dibatalkan"));
+      if (message && !(await confirm({ title: "Simpan perubahan ini?", message, confirmLabel: "Ya, simpan", destructive: true }))) throw new Error("Dibatalkan");
       return api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } });
     },
     invalidate: [["settings"], ["whatsapp"], ["network"]],

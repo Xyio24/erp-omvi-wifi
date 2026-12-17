@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Cpu, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { INVENTORY_KEYS, ontModelsQuery, type OntModel } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
@@ -115,6 +116,7 @@ function OntModelDialog({ model, onClose }: { model: OntModel | null; onClose: (
     success: editing ? "Model ONT disimpan" : "Model ONT ditambahkan",
     onSuccess: onClose,
   });
+  const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/ont-models/${model!.id}`, { method: "DELETE" }),
     invalidate: INVENTORY_KEYS,
@@ -135,7 +137,9 @@ function OntModelDialog({ model, onClose }: { model: OntModel | null; onClose: (
               variant="ghost"
               className="mr-auto text-red-600"
               loading={remove.isPending}
-              onClick={() => window.confirm(`Hapus model ${model!.name}?`) && remove.mutate(undefined)}
+              onClick={async () => {
+                if (await confirm({ title: `Hapus model ${model!.name}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+              }}
             >
               <Trash2 className="size-4" /> Hapus
             </Button>

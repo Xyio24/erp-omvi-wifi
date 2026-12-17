@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownUp, History, Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { INVENTORY_KEYS, itemsQuery, movementsQuery, type InventoryItem } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
@@ -169,6 +170,7 @@ function ItemDialog({ item, categories, onClose }: { item: InventoryItem | null;
     success: editing ? "Barang disimpan" : "Barang ditambahkan",
     onSuccess: onClose,
   });
+  const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/items/${item!.id}`, { method: "DELETE" }),
     invalidate: INVENTORY_KEYS,
@@ -191,7 +193,9 @@ function ItemDialog({ item, categories, onClose }: { item: InventoryItem | null;
               variant="ghost"
               className="mr-auto text-red-600"
               loading={remove.isPending}
-              onClick={() => window.confirm(`Hapus ${item!.name}? Barang yang sudah punya mutasi tidak bisa dihapus (nonaktifkan saja).`) && remove.mutate(undefined)}
+              onClick={async () => {
+                if (await confirm({ title: `Hapus ${item!.name}?`, message: "Barang yang sudah punya mutasi tidak bisa dihapus (nonaktifkan saja).", confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+              }}
             >
               <Trash2 className="size-4" /> Hapus
             </Button>

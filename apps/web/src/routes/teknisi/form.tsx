@@ -9,6 +9,7 @@ import { ArrowLeft, ArrowRight, Check, CircleDashed, Save, Send, Play, TriangleA
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Checkbox, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { cn } from "../../lib/utils";
 import type { WoDetail } from "../../lib/types";
 import { isDraftDirty, pickDraftSource } from "../../pwa/drafts";
@@ -60,6 +61,7 @@ export function WoFormPage({ woId }: { woId: string }) {
 
 function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   const navigate = useNavigate();
+  const { confirm } = useConfirm();
   const online = useOnline();
   const options = useQuery(tekOptionsQuery);
   const { items: outboxItems } = useOutboxItems(wo.id);
@@ -152,7 +154,7 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   }
 
   async function sendResult() {
-    if (!window.confirm("Kirim hasil kerja? Setelah dikirim, hasil hanya bisa diubah bila admin mengembalikannya untuk revisi.")) return;
+    if (!(await confirm({ title: "Kirim hasil kerja?", message: "Setelah dikirim, hasil hanya bisa diubah bila admin mengembalikannya untuk revisi.", confirmLabel: "Ya, kirim" }))) return;
     persist();
     stopSaving.current = true;
     await enqueueAndFlush({ woId: wo.id, woCode: wo.code, op: { type: "submit", submission } });

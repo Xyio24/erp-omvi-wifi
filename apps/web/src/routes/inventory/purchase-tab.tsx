@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, FileText, PackageCheck, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Card, Checkbox, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import {
   INVENTORY_KEYS,
@@ -318,6 +319,7 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
     invalidate: INVENTORY_KEYS,
     success: "Status RAB diperbarui",
   });
+  const { confirm, prompt } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/purchase-requests/${id}`, { method: "DELETE" }),
     invalidate: INVENTORY_KEYS,
@@ -326,9 +328,9 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
   });
 
   const pr = detail.data;
-  const act = (status: PurchaseRequestStatus) => {
+  const act = async (status: PurchaseRequestStatus) => {
     if (status === "cancelled") {
-      const reason = window.prompt("Alasan pembatalan RAB:")?.trim();
+      const reason = await prompt({ title: "Batalkan RAB", label: "Alasan pembatalan RAB", required: true, confirmLabel: "Batalkan RAB" });
       if (reason) changeStatus.mutate({ status, reason });
       return;
     }
@@ -350,7 +352,9 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
                 variant="ghost"
                 className="mr-auto text-red-600"
                 loading={remove.isPending}
-                onClick={() => window.confirm(`Hapus ${pr.code}?`) && remove.mutate(undefined)}
+                onClick={async () => {
+                  if (await confirm({ title: `Hapus ${pr.code}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                }}
               >
                 <Trash2 className="size-4" /> Hapus
               </Button>

@@ -28,6 +28,7 @@ import {
   Tabs,
   Textarea,
 } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import {
   hotspotMetaQuery,
@@ -110,6 +111,7 @@ export function HotspotPage() {
 
 function VoucherTab({ canSell, canPrint, canManage }: { canSell: boolean; canPrint: boolean; canManage: boolean }) {
   const batches = useQuery(voucherBatchesQuery);
+  const { confirm } = useConfirm();
   const [batchId, setBatchId] = useState("");
   const [status, setStatus] = useState<VoucherStatus | "">("");
   const [code, setCode] = useState("");
@@ -193,7 +195,14 @@ function VoucherTab({ canSell, canPrint, canManage }: { canSell: boolean; canPri
             </a>
           )}
           {canManage && (
-            <Button size="sm" variant="outline" loading={retire.isPending} onClick={() => { if (window.confirm(`Tarik ${selected.size} voucher dari router? Voucher yang belum dipakai dihapus dari router, selebihnya dinonaktifkan.`)) retire.mutate(undefined); }}>
+            <Button size="sm" variant="outline" loading={retire.isPending} onClick={async () => {
+              const ok = await confirm({
+                title: `Tarik ${selected.size} voucher dari router?`,
+                message: "Voucher yang belum dipakai dihapus dari router, selebihnya dinonaktifkan.",
+                destructive: true,
+              });
+              if (ok) retire.mutate(undefined);
+            }}>
               <Ban className="size-3.5" /> Tarik dari router
             </Button>
           )}
@@ -544,6 +553,7 @@ function RunRow({ run }: { run: HotspotRun }) {
 
 function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: boolean; onClose: () => void }) {
   const batch = useQuery(voucherBatchQuery(id));
+  const { confirm } = useConfirm();
   const resync = useApiMutation({
     fn: () => api(`/hotspot/batches/${id}/sync`, { method: "POST" }),
     invalidate: [["hotspot"]],
@@ -569,7 +579,14 @@ function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: 
               <RefreshCw className="size-4" /> Kirim ulang yang belum di router
             </Button>
             {b.status === "active" && (
-              <Button variant="danger" loading={cancel.isPending} onClick={() => { if (window.confirm("Batalkan batch ini? Voucher yang belum terjual ditarik dari router; yang sudah terjual tetap berlaku.")) cancel.mutate(undefined); }}>
+              <Button variant="danger" loading={cancel.isPending} onClick={async () => {
+                const ok = await confirm({
+                  title: "Batalkan batch ini?",
+                  message: "Voucher yang belum terjual ditarik dari router; yang sudah terjual tetap berlaku.",
+                  destructive: true,
+                });
+                if (ok) cancel.mutate(undefined);
+              }}>
                 <Undo2 className="size-4" /> Batalkan batch
               </Button>
             )}

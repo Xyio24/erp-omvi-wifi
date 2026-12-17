@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { Button, Field, Input } from "../components/ui";
+import { useConfirm } from "../components/ui/confirm-dialog";
 import { NETWORK_ERROR_MESSAGE } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { meQuery } from "../lib/queries";
@@ -31,12 +32,13 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { confirm } = useConfirm();
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     const warning = await otherAccountData(email);
-    if (warning && !window.confirm(warning)) return;
+    if (warning && !(await confirm({ title: "Masuk dengan akun lain?", message: warning, confirmLabel: "Ya, masuk dan hapus", destructive: true }))) return;
     setLoading(true);
     const { error: err } = await authClient.signIn.email({ email, password });
     setLoading(false);

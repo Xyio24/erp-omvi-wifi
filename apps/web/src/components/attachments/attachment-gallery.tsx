@@ -18,6 +18,7 @@ import { attachmentsKey, attachmentsQuery, formatBytes, type Attachment } from "
 import { meQuery, useApiMutation } from "../../lib/queries";
 import { cn } from "../../lib/utils";
 import { Button, Spinner } from "../ui";
+import { useConfirm } from "../ui/confirm-dialog";
 import { PhotoUpload } from "./photo-upload";
 
 const formatWhen = (iso: string) =>
@@ -278,6 +279,7 @@ export function AttachmentGallery({
   const canDelete = editable && canDeleteAttachments(roles);
   const list = useQuery({ ...attachmentsQuery(ownerType, ownerId), enabled: canView });
   const [viewingId, setViewingId] = useState<string | null>(null);
+  const { confirm } = useConfirm();
 
   const remove = useApiMutation({
     fn: (a: Attachment) => api(`/attachments/${a.id}`, { method: "DELETE" }),
@@ -292,9 +294,9 @@ export function AttachmentGallery({
   const images = items.filter((a) => a.isImage && a.fileUrl);
   const viewingIndex = images.findIndex((a) => a.id === viewingId);
 
-  function confirmDelete(a: Attachment) {
+  async function confirmDelete(a: Attachment) {
     const what = a.source === "external" ? "link foto ini" : "lampiran ini";
-    if (!window.confirm(`Hapus ${what}? File yang dihapus tidak bisa dikembalikan.`)) return;
+    if (!(await confirm({ title: `Hapus ${what}?`, message: "File yang dihapus tidak bisa dikembalikan.", confirmLabel: "Ya, hapus", destructive: true }))) return;
     // Di lightbox: pindah ke foto berikutnya (atau tutup bila tinggal satu)
     const idx = images.findIndex((x) => x.id === a.id);
     const after = images.length > 1 && idx >= 0 ? images[(idx + 1) % images.length]!.id : null;

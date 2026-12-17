@@ -12,6 +12,7 @@ import {
 import { Check, Copy, ExternalLink, Eye, EyeOff, FileText, LifeBuoy, LogOut, Printer, QrCode, Send, Wifi } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Badge, Button, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../components/ui";
+import { useConfirm } from "../components/ui/confirm-dialog";
 import { cn } from "../lib/cn";
 import { PaymentCard, WhatsappButton } from "../public/components";
 import { portalApi, type GatewayCheckout, type PortalHome, type PortalWifiRun } from "./client";
@@ -604,11 +605,12 @@ export function WifiPage({ home }: { home: PortalHome }) {
 // ---------------------------------------------------------------------------
 export function ProfilePage() {
   const p = useLoad(() => portalApi.profile(), []);
+  const { confirm } = useConfirm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function leave(all: boolean) {
-    if (all && !window.confirm("Keluar dari semua perangkat? Anda perlu masuk lagi di setiap perangkat.")) return;
+    if (all && !(await confirm({ title: "Keluar dari semua perangkat?", message: "Anda perlu masuk lagi di setiap perangkat.", confirmLabel: "Ya, keluar", destructive: true }))) return;
     setBusy(true);
     setError(null);
     try {

@@ -360,61 +360,76 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
 // ---------------------------------------------------------------------------
 // Persamaan saldo (titik fokus)
 // ---------------------------------------------------------------------------
+/**
+ * Di HP tiap suku satu kolom dari tiga (lebar tetap, tidak bergantung panjang angka) dan saldo akhir satu baris
+ * penuh; dari sm ke atas satu baris mengalir. Bentuknya sama saat memuat dan sesudahnya (tanpa CLS).
+ */
 function Term({ label, children, op }: { label: string; children: ReactNode; op?: string }) {
   return (
-    <div className="flex items-end gap-3">
+    <div className="flex min-w-0 items-end gap-2 sm:gap-3">
       {op && (
-        <span aria-hidden className="pb-0.5 text-xl text-ink-muted">
+        <span aria-hidden className="pb-0.5 text-base text-ink-muted sm:text-xl">
           {op}
         </span>
       )}
-      <div>
+      <div className="min-w-0">
         <p className="text-xs font-medium text-ink-muted">{label}</p>
-        <p className="mt-0.5 text-xl font-semibold text-ink tabular-nums">{children}</p>
+        <p className="mt-0.5 text-base font-semibold text-ink tabular-nums [overflow-wrap:anywhere] sm:text-xl">{children}</p>
       </div>
     </div>
   );
 }
 
-function LedgerEquation({ list, narrowed }: { list: LedgerList; narrowed: boolean }) {
-  const b = ledgerBalance(list, narrowed);
-  const money = (n: number) => <Money amount={n} tone="auto" />;
+const EQUATION_ROW = "grid grid-cols-3 items-end gap-x-3 gap-y-3 sm:flex sm:flex-wrap";
+
+/**
+ * Saat memuat, bentuk yang sama digambar dengan angka contoh tak terlihat (lebar nominal jutaan) supaya
+ * tata letak tidak bergeser ketika angka asli datang (CLS).
+ */
+function LedgerEquation({ list, narrowed }: { list: LedgerList | undefined; narrowed: boolean }) {
+  const b = list ? ledgerBalance(list, narrowed) : ({ kind: narrowed ? "filtered" : "equation", opening: 0, totalIn: 0, totalOut: 0, closing: 0 } as const);
+  const loading = !list;
+  const money = (n: number, tone: "auto" | undefined = "auto") =>
+    loading ? (
+      <span aria-hidden className="invisible">
+        Rp 0.000.000
+      </span>
+    ) : (
+      <Money amount={n} tone={tone} />
+    );
   return (
-    <section aria-label="Saldo periode" className="min-w-0">
+    <section aria-label="Saldo periode" aria-busy={loading || undefined} className="w-full min-w-0 sm:w-auto">
+      {loading && <span className="sr-only">Memuat saldo…</span>}
       {b.kind === "equation" ? (
         // Persamaan lengkap; operator disembunyikan dari pembaca layar, label tiap angka cukup menjelaskan
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className={cn(EQUATION_ROW, "sm:gap-x-4")}>
           <Term label="Saldo awal periode">{money(b.opening)}</Term>
           <Term label="Masuk" op="+">
-            <Money amount={b.totalIn} />
+            {money(b.totalIn, undefined)}
           </Term>
           <Term label="Keluar" op="−">
-            <Money amount={b.totalOut} />
+            {money(b.totalOut, undefined)}
           </Term>
-          <div className="flex items-end gap-3">
+          <div className="col-span-3 flex min-w-0 items-end gap-3">
             <span aria-hidden className="pb-1.5 text-xl text-ink-muted">
               =
             </span>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-medium text-ink-muted">Saldo akhir</p>
               <p className="text-display text-ink tabular-nums [overflow-wrap:anywhere]">{money(b.closing)}</p>
             </div>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
-          <div>
+        <div className={cn(EQUATION_ROW, "sm:gap-x-8")}>
+          <div className="col-span-3 min-w-0">
             <p className="text-sm font-medium text-ink-muted">Saldo akhir periode (semua transaksi)</p>
             <p className="text-display text-ink tabular-nums [overflow-wrap:anywhere]">{money(b.closing)}</p>
           </div>
           <Term label="Saldo awal periode">{money(b.opening)}</Term>
-          <Term label="Masuk (hasil filter)">
-            <Money amount={b.totalIn} />
-          </Term>
-          <Term label="Keluar (hasil filter)">
-            <Money amount={b.totalOut} />
-          </Term>
-          <p className="w-full text-xs text-ink-muted">Filter kategori, arah, pencarian, atau perlu dicek hanya menampilkan sebagian transaksi, jadi masuk dan keluar di sini tidak menjumlah ke saldo akhir.</p>
+          <Term label="Masuk (hasil filter)">{money(b.totalIn, undefined)}</Term>
+          <Term label="Keluar (hasil filter)">{money(b.totalOut, undefined)}</Term>
+          <p className="col-span-3 w-full text-xs text-ink-muted">Filter kategori, arah, pencarian, atau perlu dicek hanya menampilkan sebagian transaksi, jadi masuk dan keluar di sini tidak menjumlah ke saldo akhir.</p>
         </div>
       )}
     </section>
@@ -530,7 +545,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        {list.data ? <LedgerEquation list={list.data} narrowed={narrowed} /> : <div className="min-h-16" />}
+        <LedgerEquation list={list.data} narrowed={narrowed} />
         {canEnter && (
           <Button onClick={() => setEntryOpen(true)}>
             <Plus className="size-4" aria-hidden /> Catat transaksi
@@ -543,7 +558,8 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
         search={{ label: "Cari transaksi", value: qInput, onChange: setQInput, placeholder: "Cari keterangan, pelanggan, pegawai…" }}
         chips={[{ key: "review", label: "Perlu dicek", pressed: filters.needsReview === "1", onToggle: () => set({ needsReview: filters.needsReview === "1" ? undefined : "1" }) }]}
         activeCount={activeCount}
-        resultCount={list.data ? `${new Intl.NumberFormat("id-ID").format(list.data.total)} transaksi` : undefined}
+        // Selalu terisi (juga saat memuat) supaya baris jumlah hasil tidak muncul belakangan dan menggeser tabel
+        resultCount={list.data ? `${new Intl.NumberFormat("id-ID").format(list.data.total)} transaksi` : "Memuat transaksi…"}
         onClear={clear}
         filters={
           <>

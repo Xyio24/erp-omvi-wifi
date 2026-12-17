@@ -101,7 +101,8 @@ function NeedsAction({ roles, wide }: { roles: readonly StaffRole[]; wide: boole
       <h2 id="perlu-tindakan" className="text-headline text-ink">
         Perlu tindakan
       </h2>
-      {loading && items.length === 0 ? (
+      {/* Tunggu semua sumber: baris yang datang satu per satu menyisip di atas baris lain dan menggeser halaman (CLS) */}
+      {loading ? (
         <LoadingState label="Memuat yang perlu ditindak…" className="py-6" />
       ) : (
         <>

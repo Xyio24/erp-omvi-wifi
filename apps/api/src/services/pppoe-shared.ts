@@ -84,16 +84,21 @@ export async function sharedPasswordForNewSubscription(
  * Dipanggil sebelum layanan "Menunggu pasang" menjadi aktif (validasi WO PSB, ubah status manual). Mode bersama:
  * password bersama wajib sudah diisi (409 bila belum) dan menjadi password layanan (belum ada di perangkat,
  * jadi aman diselaraskan). Mengembalikan kolom yang perlu ditulis, atau null bila tidak ada perubahan.
+ *
+ * Layanan yang ONU-nya sudah diprovisioning (onuIndex terisi) TIDAK ditimpa: ONU sudah memakai password
+ * bersama pada saat itu, jadi menimpanya dengan nilai bersama yang sekarang (mungkin sudah diganti) membuat
+ * secret MikroTik berbeda dari ONU tanpa penanda. Selisihnya tampil di kesiapan go-live (mismatchCount).
  */
 export async function passwordColumnsForActivation(
   tx: DbOrTx,
-  sub: { pppoePasswordEnc: string | null },
+  sub: { pppoePasswordEnc: string | null; onuIndex?: number | null },
 ): Promise<{ pppoePasswordEnc: string; pppoePasswordRotatedAt: Date } | null> {
   const mode = await getPppoeMode(tx);
   if (mode === "unique") return null;
   const shared = await getSharedPasswordEnc(tx);
   if (!shared) throw new HTTPException(409, { message: PPPOE_SHARED_MISSING_MESSAGE });
   const plain = box.decrypt(shared);
+  if (sub.pppoePasswordEnc && sub.onuIndex != null) return null;
   if (sub.pppoePasswordEnc && safeDecrypt(sub.pppoePasswordEnc) === plain) return null;
   return { pppoePasswordEnc: box.encrypt(plain), pppoePasswordRotatedAt: new Date() };
 }

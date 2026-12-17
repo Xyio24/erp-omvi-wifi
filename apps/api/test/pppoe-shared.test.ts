@@ -4,7 +4,7 @@
  */
 import { buildOdpCode, buildRkCode, looksGeneratedPppoePassword, ODP_PORT_COUNT, RK_PORT_COUNT } from "@omvi/core";
 import { eq } from "@omvi/db";
-import { areas, auditLogs, odpPorts, odps, olts, packages, ponPorts, rkPorts, rks, settings, subscriptions } from "@omvi/db/schema";
+import { areas, auditLogs, odpPorts, odps, olts, packages, ponPorts, pppoeRotations, rkPorts, rks, settings, subscriptions } from "@omvi/db/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { env } from "../src/env";
@@ -193,6 +193,20 @@ describe("mode bersama: layanan baru memakai password bersama", () => {
     expect((await admin(`/api/subscriptions/${old.subId}`, { method: "PATCH", body: { status: "active" } })).status).toBe(200);
     expect(await storedPassword(old.subId!)).toBe(SHARED);
   });
+
+  it("layanan yang ONU-nya sudah diprovisioning tidak ditimpa saat aktivasi walau password bersama sudah diganti", async () => {
+    const c = await create(admin, "Pelanggan Bersama Terprovisioning");
+    expect(await storedPassword(c.subId!)).toBe(SHARED);
+    await db.update(subscriptions).set({ onuIndex: 7 }).where(eq(subscriptions.id, c.subId!));
+    expect((await owner("/api/pppoe-shared/password", { method: "PUT", body: { password: SHARED_2 } })).status).toBe(200);
+    try {
+      expect((await admin(`/api/subscriptions/${c.subId}`, { method: "PATCH", body: { status: "active" } })).status).toBe(200);
+      // ONU sudah memakai password lama: secret router tidak boleh diam-diam berbeda dari ONU
+      expect(await storedPassword(c.subId!)).toBe(SHARED);
+    } finally {
+      await owner("/api/pppoe-shared/password", { method: "PUT", body: { password: SHARED } });
+    }
+  });
 });
 
 describe("mode bersama: buat ulang & rotasi dinonaktifkan (409)", () => {
@@ -216,11 +230,14 @@ describe("mode bersama: buat ulang & rotasi dinonaktifkan (409)", () => {
   });
 
   it("rotasi password (OLT + router) dan ulangi rotasi: 409", async () => {
+    // rotasi yang ONU-nya belum tersentuh tidak diulang di mode bersama
+    const [pendingRotation] = await db.insert(pppoeRotations).values({ subscriptionId: subId, status: "pending", requestedByLabel: "Penguji" }).returning();
+    const pendingRotationId = pendingRotation!.id;
     for (const client of [admin, noc, owner]) {
       const res = await client(`/api/olt/subscriptions/${subId}/rotate-pppoe`, { method: "POST" });
       expect(res.status).toBe(409);
       expect((await j(res)).error).toContain("rotasi");
-      const retry = await client("/api/olt/rotations/00000000-0000-4000-8000-000000000001/retry", { method: "POST" });
+      const retry = await client(`/api/olt/rotations/${pendingRotationId}/retry`, { method: "POST" });
       expect(retry.status).toBe(409);
     }
     for (const client of [kasir, teknisi, sales]) {
@@ -270,7 +287,10 @@ describe("mode bersama: buat ulang & rotasi dinonaktifkan (409)", () => {
 describe("mode unik: perilaku lama dipertahankan", () => {
   it("mode diubah owner (diaudit); layanan baru mendapat password acak; buat ulang berfungsi", async () => {
     expect((await setMode(owner, "unique")).status).toBe(200);
-    const audits = await db.select().from(auditLogs).where(eq(auditLogs.action, "pppoe.mode_changed"));
+    // Berkas tes lain (berjalan paralel) bisa ikut mengubah mode ke "bersama": hitung hanya perubahan ke "unik"
+    const audits = (await db.select().from(auditLogs).where(eq(auditLogs.action, "pppoe.mode_changed"))).filter(
+      (a) => (a.after as { mode?: string } | null)?.mode === "unique",
+    );
     expect(audits.length).toBe(1);
     expect(audits[0]!.after).toMatchObject({ mode: "unique" });
 

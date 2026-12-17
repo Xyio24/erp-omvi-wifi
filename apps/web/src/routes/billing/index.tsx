@@ -7,7 +7,6 @@ import {
   addDays,
   BILLING_JOB_LABELS,
   BILLING_JOB_NAMES,
-  BILLING_JOB_STATUS_LABELS,
   formatRupiah,
   ISOLATION_AGE_LABELS,
   ISOLATION_MODE_LABELS,
@@ -56,7 +55,7 @@ import {
   meQuery,
   useApiMutation,
 } from "../../lib/queries";
-import { OUTBOX_STATUS, type StatusMeta } from "../../lib/status";
+import { OUTBOX_STATUS } from "../../lib/status";
 import type {
   BillingDeferredRow,
   BillingDismantleRow,
@@ -69,24 +68,10 @@ import type {
 } from "../../lib/types";
 import { formatDate, formatDateTime } from "../../lib/utils";
 import type { BillingTab } from "./search";
+import { isolatedMeta, JOB_RUN_STATUS, NO_PHONE, NOT_CREATED, overdueMeta } from "./status";
 
 /** Owner & super admin selalu boleh (sama dengan requireRole di API). */
 const hasAny = (roles: readonly StaffRole[], allowed: StaffRole[]) => roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
-
-/** Status job harian. Berjalan = netral + jam (biru bukan status). */
-const JOB_RUN_STATUS: Record<BillingJobRun["status"], StatusMeta> = {
-  running: { label: BILLING_JOB_STATUS_LABELS.running, family: "neutral", glyph: "clock" },
-  success: { label: BILLING_JOB_STATUS_LABELS.success, family: "success" },
-  failed: { label: BILLING_JOB_STATUS_LABELS.failed, family: "danger" },
-};
-
-const NO_PHONE: StatusMeta = { label: "Tanpa nomor WA", family: "danger" };
-const NOT_CREATED: StatusMeta = { label: "Belum dibuat", family: "neutral" };
-
-/** Lewat jatuh tempo: seminggu atau lebih = bahaya, di bawahnya peringatan. */
-const overdueMeta = (days: number): StatusMeta => ({ label: `${days} hari`, family: days >= 7 ? "danger" : "warning" });
-/** Lama isolir: 6 bulan atau lebih = bahaya. */
-const isolatedMeta = (months: number): StatusMeta => ({ label: `${months} bulan`, family: months >= 6 ? "danger" : "warning" });
 
 const COUNT_LABELS: Record<string, string> = {
   candidates: "kandidat",

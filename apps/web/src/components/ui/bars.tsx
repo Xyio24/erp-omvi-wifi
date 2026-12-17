@@ -29,7 +29,7 @@ export function StickyActionBar({
       variant="bar"
       className={cn(
         "sticky z-20 flex flex-wrap items-center justify-between gap-3 border-outline px-4 py-3",
-        position === "bottom" ? "bottom-0 border-t pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "top-0 border-b",
+        position === "bottom" ? "bottom-0 border-t pb-[max(0.75rem,env(safe-area-inset-bottom))]" : "top-14 border-b",
         className,
       )}
     >
@@ -98,7 +98,7 @@ export function FilterBar({ search, chips, filters, activeCount = 0, resultCount
   );
 
   return (
-    <GlassSurface variant="bar" className={cn("mb-4 rounded-control border border-outline p-3", sticky && "sticky top-0 z-20", className)}>
+    <GlassSurface variant="bar" className={cn("mb-4 rounded-control border border-outline p-3", sticky && "sticky top-14 z-20", className)}>
       <div className="flex flex-wrap items-center gap-3">
         {searchField}
         {hasFilters &&

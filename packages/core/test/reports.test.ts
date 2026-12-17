@@ -77,11 +77,12 @@ describe("hak akses laporan", () => {
     expect(keys("operations")).toEqual([]);
     expect(accessibleReports(["kasir"]).map((r) => r.id)).toEqual(["revenue", "receivables", "customers", "inventory"]);
   });
-  it("noc: tanpa nominal uang; punya jaringan dan operasional (tanpa kinerja teknisi)", () => {
+  it("noc: pendapatan & piutang (keputusan owner #101), tanpa laba/kas; punya jaringan dan operasional (tanpa kinerja teknisi)", () => {
     const access = reportAccess(["noc"]);
-    expect(access.revenue).toBe(false);
+    expect(access.revenue).toBe(true);
     expect(access.cash).toBe(false);
-    expect(accessibleTables("revenue", ["noc"])).toEqual([]);
+    expect(accessibleTables("revenue", ["noc"])).toHaveLength(6);
+    expect(accessibleTables("receivables", ["noc"])).toHaveLength(3);
     expect(accessibleTables("finance", ["noc"])).toEqual([]);
     expect(accessibleTables("operations", ["noc"]).map((t) => t.key)).not.toContain("technicians");
     expect(accessibleTables("customers", ["noc"]).map((t) => t.key)).toContain("odpUtilization");

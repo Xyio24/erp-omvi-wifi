@@ -336,10 +336,13 @@ describe("katalog dan akses", () => {
     expect((await kasir("/api/reports/operations")).status).toBe(403);
   });
 
-  it("NOC: tanpa nominal uang (pendapatan, piutang, keuangan ditolak); teknisi tidak terlihat", async () => {
+  it("NOC: pendapatan & piutang terbuka (keputusan owner #101), keuangan/laba ditolak; teknisi tidak terlihat", async () => {
     const cat = await j(noc("/api/reports"));
-    expect(cat.reports.map((r: any) => r.id)).toEqual(["customers", "operations", "inventory"]);
-    for (const id of ["revenue", "receivables", "finance"]) expect((await noc(`/api/reports/${id}`)).status).toBe(403);
+    expect(cat.reports.map((r: any) => r.id)).toEqual(["revenue", "receivables", "customers", "operations", "inventory"]);
+    for (const id of ["revenue", "receivables"]) expect((await noc(`/api/reports/${id}`)).status, id).toBe(200);
+    expect((await noc("/api/reports/finance")).status).toBe(403);
+    expect((await noc("/api/reports/revenue?table=byCashier")).status).toBe(200);
+    expect((await noc("/api/reports/receivables?table=overdue")).status).toBe(200);
     const ops = cat.reports.find((r: any) => r.id === "operations");
     expect(ops.tables.map((t: any) => t.key)).not.toContain("technicians");
     const inv = cat.reports.find((r: any) => r.id === "inventory");
@@ -705,7 +708,10 @@ describe("ekspor", () => {
     expect((await owner(`/api/reports/revenue/export?${FROM}`)).status).toBe(400);
     expect((await owner(`/api/reports/revenue/export?format=pdf&table=monthly`)).status).toBe(400);
     expect((await kasir(`/api/reports/inventory/export?format=csv&table=stockValue&${FROM}`)).status).toBe(403);
-    expect((await noc(`/api/reports/revenue/export?format=csv&table=monthly&${FROM}`)).status).toBe(403);
+    // NOC boleh mengunduh laporan pendapatan/piutang (keputusan owner #101) tetapi tidak laporan keuangan
+    expect((await noc(`/api/reports/revenue/export?format=csv&table=monthly&${FROM}`)).status).toBe(200);
+    expect((await noc(`/api/reports/receivables/export?format=csv&table=aging`)).status).toBe(200);
+    expect((await noc(`/api/reports/finance/export?format=csv&table=profitLoss&${FROM}`)).status).toBe(403);
   });
 
   it("CSV menetralkan sel berawalan rumus", async () => {

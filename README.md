@@ -88,8 +88,10 @@ ketika pelanggan bertambah.
   (`scripts/load-test`, hanya database `*_load`; hasil di [docs/performa.md](docs/performa.md)), latihan restore bulanan
   ([docs/backup-restore.md](docs/backup-restore.md)), `./infra/prod.sh preflight` (pemeriksaan kesiapan produksi),
   status antrean latar di menu Status Server, dan ID permintaan di log API.
+- **Panduan pengguna & menu Bantuan**: panduan Indonesia per peran (owner, super admin, admin/CS, kasir, teknisi, NOC, sales) plus mulai cepat, istilah, dan FAQ
+  di [docs/panduan](docs/panduan/README.md); tampil di menu **Bantuan** (disaring menurut peran, bisa dicari) dengan tautan "?" dari halaman Kasir, Validasi, Penagihan, dan Provisioning.
 
-**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh, panduan pengguna per peran,
+**Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh,
 checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
 
 ## Stack

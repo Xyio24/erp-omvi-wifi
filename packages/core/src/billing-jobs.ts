@@ -125,12 +125,14 @@ export function isOverdueDeferred(sub: IsolationCandidateInput, today: LocalDate
 // ---------------------------------------------------------------------------
 
 /**
- * Template reminder untuk offset hari: H-2 atau lebih memakai REMINDER_H2, H-1 / hari-H memakai
- * REMINDER_H1. Kedua template memakai {{sisa_hari}}, jadi offset lain (mis. H-3, H-5) tetap terbaca
- * benar tanpa template baru. Batasan: teks H-2 selalu berbunyi "akan jatuh tempo N hari lagi".
+ * Template reminder untuk offset hari (keputusan owner #83): hari-H (offset 0) memakai REMINDER_H0
+ * ("jatuh tempo hari ini"), H-1 memakai REMINDER_H1, H-2 atau lebih memakai REMINDER_H2. Template
+ * H-1 dan H-2 memakai {{sisa_hari}}, jadi offset lain (mis. H-3, H-5) tetap terbaca benar tanpa
+ * template baru. Batasan: teks H-2 selalu berbunyi "akan jatuh tempo N hari lagi".
  */
-export function reminderTemplateKey(offsetDays: number): "REMINDER_H2" | "REMINDER_H1" {
-  return offsetDays >= 2 ? "REMINDER_H2" : "REMINDER_H1";
+export function reminderTemplateKey(offsetDays: number): "REMINDER_H2" | "REMINDER_H1" | "REMINDER_H0" {
+  if (offsetDays >= 2) return "REMINDER_H2";
+  return offsetDays >= 1 ? "REMINDER_H1" : "REMINDER_H0";
 }
 
 /** Kunci idempoten pesan reminder: satu pesan per layanan + jatuh tempo + offset (tidak pernah terkirim dua kali). */

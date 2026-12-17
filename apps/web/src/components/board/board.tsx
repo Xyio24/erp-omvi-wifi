@@ -1,6 +1,6 @@
 /**
  * Papan status bersama untuk Lead, Work Order, dan Tiket (pengganti tiga kanban terpisah).
- * - Lajur tonal #F8F9FA (Panel), kartu putih datar dengan tepi 1px tanpa bayangan: lapisan isi tetap padat (R-12).
+ * - Lajur tonal surface-raised (Panel), kartu putih datar dengan tepi 1px tanpa bayangan: lapisan isi tetap padat (R-12).
  * - Judul lajur adalah h2 berisi StatusTag (glyph + teks, bukan warna saja) dan jumlah total.
  * - Kartu adalah tautan asli (bisa dicapai dengan Tab). Kartu tidak bisa diseret, jadi tidak ada pegangan seret (R-26).
  * - Wadah gulir horizontal adalah region berlabel yang bisa difokus, supaya papan bisa digeser dengan panah.

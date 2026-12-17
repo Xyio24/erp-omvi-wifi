@@ -5,7 +5,7 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { retryBackoffMs } from "@omvi/core";
+import { retryBackoffMs, STALE_OUTBOX_HOLD_REASON } from "@omvi/core";
 import { createDb, eq } from "@omvi/db";
 import { messageOutbox, settings } from "@omvi/db/schema";
 import { createWahaClient } from "@omvi/waha";
@@ -312,5 +312,47 @@ describe("tidak pernah kirim dobel", () => {
     await db.update(messageOutbox).set({ status: "cancelled" }).where(eq(messageOutbox.id, m.id));
     expect((await p.tick()).action).toBe("idle");
     expect(waha.sent).toHaveLength(0);
+  });
+});
+
+describe("pesan basi (> 24 jam)", () => {
+  const HOUR = 3_600_000;
+
+  it("pesan ditahan lebih dari 24 jam tidak pernah dikirim otomatis meski kirim otomatis menyala", async () => {
+    const clock = new Clock();
+    const p = processor(clock);
+    const old = await enqueue(clock, { status: "held", holdReason: "Kirim otomatis dimatikan", scheduledAt: new Date(clock.t - 25 * HOUR) });
+    const fresh = await enqueue(clock, { status: "held", holdReason: "Kirim otomatis dimatikan", scheduledAt: new Date(clock.t - 23 * HOUR) });
+
+    const r = await p.tick();
+    expect(r).toMatchObject({ action: "sent", messageId: fresh.id, stale: 1 });
+    expect(describeTick(r)).toContain("basi");
+    expect(waha.sent).toHaveLength(1);
+    expect(await get(old.id)).toMatchObject({ status: "held", holdReason: STALE_OUTBOX_HOLD_REASON, attempts: 0 });
+
+    // Tick berikutnya: tetap tidak dikirim dan tidak dihitung ulang
+    const again = await p.tick();
+    expect(again).toMatchObject({ action: "idle", stale: 0 });
+    expect(waha.sent).toHaveLength(1);
+  });
+
+  it("pesan antre yang jadwalnya sudah basi (mis. worker lama mati) ikut ditahan, bukan dikirim", async () => {
+    const clock = new Clock();
+    const p = processor(clock);
+    const old = await enqueue(clock, { status: "queued", scheduledAt: new Date(clock.t - 30 * HOUR) });
+    const r = await p.tick();
+    expect(r).toMatchObject({ action: "idle", stale: 1 });
+    expect(waha.sent).toHaveLength(0);
+    expect(await get(old.id)).toMatchObject({ status: "held", holdReason: STALE_OUTBOX_HOLD_REASON });
+  });
+
+  it("antrean ulang manual (jadwal diperbarui) kembali boleh dikirim", async () => {
+    const clock = new Clock();
+    const p = processor(clock);
+    const old = await enqueue(clock, { status: "held", holdReason: STALE_OUTBOX_HOLD_REASON, scheduledAt: new Date(clock.t - 48 * HOUR) });
+    expect((await p.tick()).action).toBe("idle");
+    await db.update(messageOutbox).set({ status: "queued", holdReason: null, scheduledAt: clock.now() }).where(eq(messageOutbox.id, old.id));
+    expect((await p.tick()).action).toBe("sent");
+    expect(waha.sent).toHaveLength(1);
   });
 });

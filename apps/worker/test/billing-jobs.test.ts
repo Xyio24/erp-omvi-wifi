@@ -397,6 +397,21 @@ describe("reminder H-n", () => {
     expect(m!.body).toContain("3 hari lagi");
   });
 
+  it("offset 0 (hari jatuh tempo) memakai template REMINDER_H0 tanpa kalimat \"0 hari lagi\"", async () => {
+    await useSettings({ offsets: [0, 1] });
+    const today = await addSub({ nextDueDate: "2026-12-15" });
+    const tomorrow = await addSub({ nextDueDate: "2026-12-16" });
+    const [report] = await processor().run(manual("reminders"));
+    expect(report!.counts).toMatchObject({ due: 2, created: 2, failed: 0 });
+    const [m0] = await outboxFor(today.sub.id);
+    const [m1] = await outboxFor(tomorrow.sub.id);
+    expect(m0).toMatchObject({ templateKey: "REMINDER_H0", dedupeKey: `reminder:${today.sub.id}:2026-12-15:h0` });
+    expect(m0!.body).toContain("jatuh tempo hari ini");
+    expect(m0!.body).not.toContain("hari lagi");
+    expect(m0!.body).not.toContain("{{");
+    expect(m1).toMatchObject({ templateKey: "REMINDER_H1" });
+  });
+
   it("pembayaran memperpanjang jatuh tempo: reminder berikutnya untuk jatuh tempo baru tetap dibuat", async () => {
     const a = await addSub({ nextDueDate: "2026-12-17" });
     await processor().run(manual("reminders"));

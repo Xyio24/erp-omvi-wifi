@@ -37,6 +37,44 @@ export const OUTBOX_MAX_ATTEMPTS = 5;
 export const OUTBOX_RETRY_BASE_MS = 30_000;
 export const OUTBOX_RETRY_MAX_MS = 30 * 60_000;
 
+/**
+ * Pesan WAHA yang sudah menunggu lebih dari ini (sejak jadwal kirimnya) dianggap basi: isinya (mis.
+ * reminder, pemberitahuan isolir) kemungkinan sudah tidak berlaku. Worker tidak pernah mengirimnya
+ * otomatis; admin memutuskan kirim manual atau batalkan (keputusan owner #78/#85).
+ */
+export const STALE_OUTBOX_MAX_AGE_MS = 24 * 60 * 60_000;
+/** Alasan tahan untuk pesan basi yang tidak dikirim otomatis oleh worker. */
+export const STALE_OUTBOX_HOLD_REASON =
+  "Ditahan lebih dari 24 jam: tidak dikirim otomatis karena isinya mungkin sudah tidak berlaku. Kirim manual atau batalkan.";
+/** Alasan pembatalan otomatis pesan basi saat kirim otomatis dinyalakan (dicatat di pesan & audit). */
+export const STALE_AUTO_ON_CANCEL_REASON = "basi saat kirim otomatis dinyalakan";
+
+/** Batas waktu: pesan dengan jadwal kirim sebelum ini dianggap basi. */
+export function staleOutboxCutoff(now: Date): Date {
+  return new Date(now.getTime() - STALE_OUTBOX_MAX_AGE_MS);
+}
+
+/** Apakah pesan dengan jadwal kirim `scheduledAt` sudah basi pada saat `now`. */
+export function isStaleOutbox(scheduledAt: Date, now: Date): boolean {
+  return scheduledAt.getTime() < staleOutboxCutoff(now).getTime();
+}
+
+/**
+ * Pesan reminder/isolir tidak berlaku lagi: reminder bila layanan sudah dibayar melewati jatuh tempo
+ * pesan, ISOLIR bila layanan tidak lagi berstatus terisolir. `reminderDueDate` = jatuh tempo yang
+ * tertulis di kunci dedupe reminder (reminder:<layanan>:<tanggal>:h<n>), null bila bukan reminder.
+ */
+export function isObsoleteBillingMessage(
+  msg: { templateKey: string | null; reminderDueDate: string | null },
+  subscription: { status: string; nextDueDate: string | null },
+): boolean {
+  if (msg.templateKey === "ISOLIR") return subscription.status !== "isolated";
+  if (msg.templateKey?.startsWith("REMINDER_H") && msg.reminderDueDate && subscription.nextDueDate) {
+    return subscription.nextDueDate > msg.reminderDueDate;
+  }
+  return false;
+}
+
 /** Status sesi WAHA yang berarti siap mengirim. */
 export const WAHA_SESSION_READY = "WORKING";
 

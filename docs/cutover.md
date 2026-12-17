@@ -263,16 +263,26 @@ Prasyarat dan penjelasan lengkap: [mikrotik.md](mikrotik.md) bagian 3 sampai 7.
 
 ### 9.3 WhatsApp (WAHA)
 
-Panduan pasang WAHA: [deploy.md](deploy.md) bagian 7. Mode kirim tetap **manual** sampai langkah ini selesai.
+Panduan pasang WAHA: [deploy.md](deploy.md) bagian 7. Keputusan pemilik (#148): kirim otomatis **menyala sejak H0 untuk semua template**, tidak lagi bertahap.
+Selama parallel run kirim otomatis tetap mati (pesan menunggu sebagai **Ditahan** atau manual). Balasan otomatis kata kunci Inbox tetap **MATI** (#117).
 
 1. Pindai QR dengan HP nomor perusahaan (dashboard sementara lewat terowongan SSH), kirim satu pesan percobaan ke **nomor pemilik sendiri** dari halaman Pesan WhatsApp.
-2. Pastikan webhook bekerja (status terkirim/dibaca masuk) dan **Kesiapan Go-Live** menandai WAHA siap.
-3. Kirim otomatis dinyalakan **bertahap** (Pengaturan > WhatsApp (WAHA); template punya mode auto/manual masing-masing di **Template Pesan**):
-   1. Hari H0: tetap manual untuk semua pesan ke pelanggan. Staf menyalin atau membuka wa.me.
-   2. Hari H+1 s.d. H+2: otomatis hanya untuk `KONFIRMASI_BAYAR`; periksa pesan yang terkirim dan jedanya (jeda acak dan batas harian berlaku).
-   3. Setelah stabil: `AKTIVASI`, reminder (`REMINDER_H2`, `REMINDER_H1`), lalu `ISOLIR`. Satu jenis per hari.
-   4. `ALARM_NOC` hanya bisa otomatis; nyalakan setelah chat ID grup NOC diuji (satu pesan percobaan ke grup).
-4. Batas harian dan jeda dijaga konservatif; jangan menaikkannya untuk mengejar antrean (risiko nomor diblokir WhatsApp).
+2. Pastikan webhook bekerja (status terkirim/dibaca masuk) dan **Kesiapan Go-Live** menandai pesan terkirim (bukti satu pesan berhasil; sesi WAHA tidak dicek, #147).
+3. Template `ALARM_NOC` hanya bisa otomatis: chat ID grup NOC dipilih dari daftar grup WAHA (#47/#116) dan diuji dengan satu pesan percobaan ke grup.
+4. **H0, setelah pesan percobaan ke nomor uji berhasil:** owner menyalakan **Aktifkan kirim otomatis** di Pengaturan > WhatsApp (WAHA). Semua template yang bermode otomatis
+   (`KONFIRMASI_BAYAR`, `AKTIVASI`, `REMINDER_H2`, `REMINDER_H1`, `REMINDER_H0`, `ISOLIR`, `WO_*`, `TIKET_*`, `ALARM_NOC`) langsung terkirim sesuai jeda acak dan batas harian.
+   Template yang di **Template Pesan** diatur manual tetap manual.
+5. **Pesan Ditahan yang basi dibatalkan otomatis, bukan terkirim** (#78/#85). Saat kirim otomatis berubah dari mati ke nyala, ERP membatalkan di transaksi yang sama:
+   - pesan Ditahan yang menunggu lebih dari 24 jam;
+   - reminder yang layanannya sudah dibayar melewati jatuh tempo pesan;
+   - pesan `ISOLIR` yang layanannya sudah tidak terisolir.
+
+   Alasannya tercatat "basi saat kirim otomatis dinyalakan" dan jumlahnya tampil sebagai pemberitahuan setelah menyimpan serta di audit log (`message.cancel_stale`). Pesan lain
+   yang masih segar dilepas worker seperti biasa. Worker juga tidak pernah mengirim otomatis pesan yang jadwal kirimnya lebih dari 24 jam lalu: pesan itu tetap Ditahan dan
+   admin memilih kirim manual atau batalkan.
+6. Awasi 2 jam pertama: halaman Pesan WhatsApp (status Terkirim/Gagal), jeda antar pesan, dan balasan pelanggan. Bila ada yang janggal, matikan kembali **Aktifkan kirim otomatis**
+   (pesan baru kembali Ditahan; tidak ada yang hilang).
+7. Batas harian dan jeda dijaga konservatif; jangan menaikkannya untuk mengejar antrean (risiko nomor diblokir WhatsApp). Isolir **otomatis** (router) tetap menunggu satu siklus tagihan, lihat 9.4.
 
 ### 9.4 Isolir otomatis (terakhir, bila pemilik memutuskan)
 

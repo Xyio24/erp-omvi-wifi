@@ -36,6 +36,16 @@ describe("template default", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("REMINDER_H0 (jatuh tempo hari ini) ada, terkirim otomatis/manual, dan tidak menyebut sisa hari", () => {
+    const t = DEFAULT_MESSAGE_TEMPLATES.find((x) => x.key === "REMINDER_H0")!;
+    expect(t.defaultMode).toBe("both");
+    expect(t.audience).toBe("customer");
+    const r = renderTemplate(t.body, exampleTemplateValues());
+    expect(r.missing).toEqual([]);
+    expect(r.text).toContain("jatuh tempo hari ini");
+    expect(r.text).not.toContain("hari lagi");
+  });
+
   it("konfirmasi bayar mereproduksi teks sheet Kasir", () => {
     const t = DEFAULT_MESSAGE_TEMPLATES.find((x) => x.key === "KONFIRMASI_BAYAR")!;
     const r = renderTemplate(t.body, exampleTemplateValues());

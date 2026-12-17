@@ -130,6 +130,8 @@ const SETTINGS: Record<string, unknown> = {
   work_orders: { ...DEFAULT_WORK_ORDER_SETTINGS },
   /** Voucher hotspot: tanpa router/URL login; voucher hanya dijual setelah terbukti ada di router; komisi 0. */
   hotspot: { ...DEFAULT_HOTSPOT_SETTINGS },
+  /** Inventaris: admin belum boleh menyetujui RAB (batas 0) sampai owner mengisi batas nominal. */
+  inventory: { approvalLimit: 0 },
   /** Poller NOC: mati sampai OID SNMP ZTE diverifikasi & perangkat siap dipantau. */
   noc: { ...DEFAULT_NOC_SETTINGS },
   /** Koreksi OID SNMP ZTE hasil verifikasi NOC per model OLT; kosong = profil bawaan. */

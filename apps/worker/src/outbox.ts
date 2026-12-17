@@ -11,6 +11,9 @@
  * - timeout / koneksi putus / HTTP 5xx selain 503 saat kirim juga dianggap tidak pasti dan tidak
  *   dicoba ulang otomatis (engine WAHA bisa error setelah pesan diserahkan ke WhatsApp).
  * Error yang pasti belum terkirim (WAHA mati, HTTP 503/429) dicoba ulang dengan backoff, maks 5 kali.
+ * - pesan yang jadwal kirimnya lebih dari 24 jam lalu (basi, mis. reminder yang tertahan saat kirim
+ *   otomatis mati) TIDAK pernah dikirim otomatis: ia tetap "held" dengan alasan khusus dan harus
+ *   dikirim manual atau dibatalkan admin (keputusan owner #78/#85).
  */
 import {
   decideAfterFailure,
@@ -18,6 +21,8 @@ import {
   localDayRange,
   OUTBOX_MAX_ATTEMPTS,
   randomSendDelayMs,
+  STALE_OUTBOX_HOLD_REASON,
+  staleOutboxCutoff,
   type SendFailureKind,
   type SessionCheck,
   type WhatsappSendSettings,
@@ -59,6 +64,8 @@ export interface TickResult {
   recovered: number;
   /** Pesan yang baru ditahan / alasan tahannya berubah. */
   held: number;
+  /** Pesan basi (> 24 jam) yang ditahan permanen sampai ditangani manusia. */
+  stale: number;
   /** Pesan ditahan yang dilepas kembali ke antrean. */
   released: number;
   messageId?: string;
@@ -97,11 +104,33 @@ export function createOutboxProcessor(opts: OutboxProcessorOptions) {
     return rows.length;
   }
 
+  /** Pesan basi (jadwal kirim > 24 jam lalu) tidak pernah ikut diproses otomatis. */
+  const notStale = (now: Date) => gte(messageOutbox.scheduledAt, staleOutboxCutoff(now));
+
+  /** Pesan antre/ditahan yang sudah basi ditahan dengan alasan khusus; tidak dilepas & tidak diambil lagi. */
+  async function holdStale(now: Date): Promise<number> {
+    const rows = await db
+      .update(messageOutbox)
+      .set({ status: "held", holdReason: STALE_OUTBOX_HOLD_REASON })
+      .where(
+        and(
+          isWaha,
+          lt(messageOutbox.scheduledAt, staleOutboxCutoff(now)),
+          or(
+            eq(messageOutbox.status, "queued"),
+            and(eq(messageOutbox.status, "held"), sql`${messageOutbox.holdReason} is distinct from ${STALE_OUTBOX_HOLD_REASON}`),
+          ),
+        ),
+      )
+      .returning({ id: messageOutbox.id });
+    return rows.length;
+  }
+
   async function countDue(now: Date): Promise<number> {
     const [r] = await db
       .select({ n: count() })
       .from(messageOutbox)
-      .where(and(isWaha, inArray(messageOutbox.status, ["queued", "held"]), lte(messageOutbox.scheduledAt, now)));
+      .where(and(isWaha, inArray(messageOutbox.status, ["queued", "held"]), lte(messageOutbox.scheduledAt, now), notStale(now)));
     return r?.n ?? 0;
   }
 
@@ -132,6 +161,7 @@ export function createOutboxProcessor(opts: OutboxProcessorOptions) {
         and(
           isWaha,
           lte(messageOutbox.scheduledAt, now),
+          notStale(now),
           or(
             eq(messageOutbox.status, "queued"),
             and(eq(messageOutbox.status, "held"), sql`${messageOutbox.holdReason} is distinct from ${reason}`),
@@ -142,23 +172,24 @@ export function createOutboxProcessor(opts: OutboxProcessorOptions) {
     return rows.length;
   }
 
-  async function releaseHeld(): Promise<number> {
+  async function releaseHeld(now: Date): Promise<number> {
     const rows = await db
       .update(messageOutbox)
       .set({ status: "queued", holdReason: null })
-      .where(and(isWaha, eq(messageOutbox.status, "held")))
+      .where(and(isWaha, eq(messageOutbox.status, "held"), notStale(now)))
       .returning({ id: messageOutbox.id });
     return rows.length;
   }
 
   /** Ambil satu pesan jatuh tempo secara atomik; worker/tick lain melewati baris yang sedang dikunci. */
   async function claim(now: Date): Promise<Claimed | null> {
+    const cutoff = staleOutboxCutoff(now);
     const { rows } = await db.execute<Claimed>(sql`
       update message_outbox
          set status = 'sending', attempts = attempts + 1, attempted_at = ${now}, hold_reason = null
        where id = (
          select id from message_outbox
-          where channel = 'waha' and status = 'queued' and scheduled_at <= ${now}
+          where channel = 'waha' and status = 'queued' and scheduled_at <= ${now} and scheduled_at >= ${cutoff}
           order by scheduled_at, created_at
           limit 1
           for update skip locked)
@@ -211,7 +242,7 @@ export function createOutboxProcessor(opts: OutboxProcessorOptions) {
 
   async function tick(): Promise<TickResult> {
     const now = clock();
-    const result: TickResult = { action: "idle", recovered: await recoverStale(now), held: 0, released: 0 };
+    const result: TickResult = { action: "idle", recovered: await recoverStale(now), held: 0, stale: await holdStale(now), released: 0 };
     if ((await countDue(now)) === 0) return result;
 
     const settings = await loadSettings();
@@ -233,7 +264,7 @@ export function createOutboxProcessor(opts: OutboxProcessorOptions) {
     if (gate.action !== "hold" && waha) gate = evaluateSendGate({ ...base, session: await checkSession(now) });
 
     if (gate.action === "hold") return { ...result, action: "hold", held: await holdDue(now, gate.message), detail: gate.message };
-    result.released = await releaseHeld();
+    result.released = await releaseHeld(now);
     if (gate.action === "wait") return { ...result, action: "wait", detail: `jeda sampai ${gate.until.toISOString()}` };
 
     if (!waha) return result; // tidak mungkin: gerbang sudah menahan bila WAHA belum dikonfigurasi
@@ -263,6 +294,7 @@ export type OutboxProcessor = ReturnType<typeof createOutboxProcessor>;
 export function describeTick(r: TickResult): string | null {
   const parts: string[] = [];
   if (r.recovered) parts.push(`${r.recovered} pesan "sending" basi ditandai gagal (tidak pasti)`);
+  if (r.stale) parts.push(`${r.stale} pesan basi (> 24 jam) ditahan, tidak dikirim otomatis`);
   if (r.held) parts.push(`${r.held} pesan ditahan: ${r.detail ?? ""}`);
   if (r.released) parts.push(`${r.released} pesan dilepas ke antrean`);
   if (r.action === "sent") parts.push(`pesan ${r.messageId} terkirim`);

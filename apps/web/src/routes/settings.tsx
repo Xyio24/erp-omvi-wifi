@@ -14,6 +14,7 @@ import { GenieacsSettingsCard } from "../components/settings/genieacs-card";
 import { PaymentGatewayCard } from "../components/settings/payment-gateway-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
 import { PppoeSettingsCard } from "../components/settings/pppoe-card";
+import { InventorySettingsCard } from "../components/settings/inventory-settings-card";
 import { PortalSettingsCard } from "../components/settings/portal-settings-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
@@ -23,6 +24,7 @@ import { InboxSettingsCard } from "./inbox/settings-card";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, ErrorBlock, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../components/ui";
 import { useConfirm } from "../components/ui/confirm-dialog";
 import { api } from "../lib/api";
+import { saveMessage } from "../lib/settings-messages";
 import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
 
 type FieldDef =
@@ -284,7 +286,7 @@ function SectionCard({
       return api(`/settings/${section.key}`, { method: "PUT", body: { ...value, ...draft } });
     },
     invalidate: [["settings"], ["whatsapp"], ["network"]],
-    success: `${section.title} disimpan`,
+    success: (r) => saveMessage(section.title, r),
   });
 
   const set = (name: string, v: unknown) => setDraft((d) => ({ ...d, [name]: v }));
@@ -461,6 +463,7 @@ export function SettingsPage() {
           <AlarmSettingsCard key={JSON.stringify(settings.data.alarms ?? null)} value={settings.data.alarms} canEdit={canEdit} />
           <InboxSettingsCard key={JSON.stringify(settings.data.inbox ?? null)} value={settings.data.inbox} canEdit={canEdit} />
           <PppoeSettingsCard key={JSON.stringify(settings.data.pppoe ?? null)} value={settings.data.pppoe} canEdit={canEdit} />
+          <InventorySettingsCard key={JSON.stringify(settings.data.inventory ?? null)} value={settings.data.inventory} canEdit={canEdit} />
           <PortalSettingsCard key={JSON.stringify(settings.data.portal ?? null)} value={settings.data.portal} canEdit={canEdit} />
           {/* Tepat di bawah kartu pengaturan WhatsApp (bagian terakhir) */}
           <WhatsappStatusCard />

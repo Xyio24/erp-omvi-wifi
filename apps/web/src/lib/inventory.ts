@@ -159,6 +159,8 @@ export interface PurchaseRequestDetail {
   allowedTransitions: PurchaseRequestStatus[];
   lines: PurchaseLine[];
   history: AuditEntry[];
+  /** Batas persetujuan admin & apakah pengguna ini boleh menyetujui RAB ini (dihitung server). */
+  approval: { adminLimit: number; canApprove: boolean; denyReason: string | null };
 }
 
 export interface OntModel {

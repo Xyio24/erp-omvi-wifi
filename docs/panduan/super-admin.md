@@ -43,8 +43,9 @@ Menu **Pengaturan**: super admin dan owner dapat mengubah semua kartu; setiap pe
 | Cek coverage lead | **Radius maksimum ke ODP (meter)** (250) dan **Jumlah ODP kandidat yang ditampilkan** (5) |
 | Fee & cashback | Nominal fee PSB, fee AE, cashback (bawaan 0) |
 | Work order | Grup teknisi, kirim otomatis saat ditugaskan, siapa boleh memvalidasi |
+| Inventaris (persetujuan RAB) | **Batas persetujuan Admin (rupiah)**; 0 = hanya owner/super admin yang menyetujui RAB |
 | Poller NOC | Aktif atau tidak, interval, batas waktu SNMP |
-| WhatsApp (WAHA) | **Aktifkan kirim otomatis** (mati), jeda minimum dan maksimum, batas per hari |
+| WhatsApp (WAHA) | **Aktifkan kirim otomatis** (mati selama parallel run, menyala sejak H0; saat dinyalakan, pesan Ditahan yang basi dibatalkan otomatis), jeda minimum dan maksimum, batas per hari |
 | MikroTik (aksi jaringan) | **Mode uji (dry-run)** global (aktif) |
 | OLT ZTE | **Mode uji (dry-run)** global (aktif) |
 | Format ID pelanggan | Skema ID (bawaan: angka kode ODP ditambah nomor port) |

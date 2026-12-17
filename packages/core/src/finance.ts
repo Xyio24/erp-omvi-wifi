@@ -156,6 +156,28 @@ export function cashTransactionLock(row: CashTxLockInput): CashTxLock {
   return { canReverse: true, canEditText: true, canEditClassification: plain, reason: null };
 }
 
+/** Kategori sistem yang berkaitan dengan seorang pegawai (fee & kasbon): form ubah baris menampilkan isian "Pegawai". */
+export const STAFF_LINKED_CATEGORY_KEYS: readonly SystemCategoryKey[] = ["psb_fee", "ae_fee", "advance", "advance_repayment"];
+
+export function categoryUsesStaff(systemKey: string | null | undefined): boolean {
+  return typeof systemKey === "string" && (STAFF_LINKED_CATEGORY_KEYS as readonly string[]).includes(systemKey);
+}
+
+/**
+ * Aksi tautan dari baris Buku Kas tanpa menulis baris kas baru (keputusan owner #68): uang keluar
+ * menjadi kasbon, uang masuk ditautkan sebagai pengembalian kasbon. Hanya baris manual biasa
+ * (mis. hasil migrasi) yang belum dikoreksi/ditautkan; server memeriksa ulang di claimTransaction.
+ */
+export function cashRowLinkActions(row: { direction: CashDirection; lock: Pick<CashTxLock, "canEditClassification"> }): {
+  makeAdvance: boolean;
+  linkRepayment: boolean;
+} {
+  return {
+    makeAdvance: row.direction === "out" && row.lock.canEditClassification,
+    linkRepayment: row.direction === "in" && row.lock.canEditClassification,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Fee PSB, fee AE & cashback
 // ---------------------------------------------------------------------------

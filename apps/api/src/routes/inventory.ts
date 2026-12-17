@@ -5,17 +5,20 @@
  *
  * Hak akses (owner & super_admin selalu boleh):
  * - Barang: baca admin & teknisi; kelola admin.
- * - Mutasi, supplier, RAB: admin. Persetujuan RAB: owner/super admin.
+ * - Mutasi, supplier, RAB: admin. Persetujuan RAB: owner/super admin; admin hanya bila total RAB
+ *   <= batas persetujuan admin di Pengaturan › Inventaris (setting "inventory", bawaan 0 = tidak boleh).
  * - "Barang saya": setiap pegawai melihat barang yang ia bawa; admin boleh melihat milik pegawai lain.
  */
 import {
   allowedPurchaseTransitions,
+  DEFAULT_INVENTORY_SETTINGS,
   assertPurchaseTransition,
   canReceivePurchase,
   escapeLikePattern,
   formatPurchaseRequestCode,
   isPurchaseRequestEditable,
   MAX_MOVEMENT_QTY,
+  purchaseApprovalDecision,
   planPurchaseReceipt,
   PURCHASE_REQUEST_STATUSES,
   purchaseCounterPeriod,
@@ -25,7 +28,7 @@ import {
   stockLevel,
   todayLocal,
 } from "@omvi/core";
-import { and, asc, count, desc, eq, gte, inArray, lte, sql, type DbOrTx, type SQL } from "@omvi/db";
+import { and, asc, count, desc, eq, gte, inArray, lte, settings, sql, type DbOrTx, type SQL } from "@omvi/db";
 import {
   customers,
   items,
@@ -45,6 +48,7 @@ import { audit } from "../lib/audit";
 import { nextCounterValue } from "../lib/counters";
 import { patchSchema, uuidParam, v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
+import { SETTING_SCHEMAS } from "./settings";
 import { auditHistory, recordStockMovements, stockBalances } from "../services/inventory";
 import type { AuthedEnv, CurrentUser, StaffRole } from "../types";
 
@@ -281,6 +285,19 @@ async function loadPurchaseRequest(id: string) {
     allowedTransitions: allowedPurchaseTransitions(row.pr.status),
     lines: lineRows,
   };
+}
+
+/** Batas persetujuan admin (rupiah) dari Pengaturan; 0 bila belum diatur. */
+async function loadApprovalLimit(tx: DbOrTx = db): Promise<number> {
+  const [row] = await tx.select({ value: settings.value }).from(settings).where(eq(settings.key, "inventory"));
+  const parsed = SETTING_SCHEMAS.inventory.safeParse(row?.value);
+  return parsed.success ? parsed.data.approvalLimit : DEFAULT_INVENTORY_SETTINGS.approvalLimit;
+}
+
+/** Info persetujuan untuk UI: batas admin dan apakah pengguna ini boleh menyetujui RAB tersebut. */
+function approvalInfo(user: CurrentUser, total: number, limit: number) {
+  const decision = purchaseApprovalDecision(user.roles, total, limit);
+  return { adminLimit: limit, canApprove: decision.allowed, denyReason: decision.message ?? null };
 }
 
 // ---------------------------------------------------------------------------
@@ -582,7 +599,7 @@ export const inventoryRoutes = new Hono<AuthedEnv>()
     const { id } = c.req.valid("param");
     const pr = await loadPurchaseRequest(id);
     const history = await auditHistory(db, "purchase_request", id);
-    return c.json({ ...pr, history });
+    return c.json({ ...pr, history, approval: approvalInfo(c.get("user"), pr.total, await loadApprovalLimit()) });
   })
   .post("/purchase-requests", canManage, v("json", PurchaseRequestInput), async (c) => {
     const { lines, ...input } = c.req.valid("json");
@@ -642,12 +659,15 @@ export const inventoryRoutes = new Hono<AuthedEnv>()
     const { id } = c.req.valid("param");
     const { status, reason } = c.req.valid("json");
     const user = c.get("user");
-    if (status === "approved" && !isSuper(user)) {
-      throw new HTTPException(403, { message: "Hanya owner/super admin yang boleh menyetujui RAB" });
-    }
     await db.transaction(async (tx) => {
       const [before] = await tx.select().from(purchaseRequests).where(eq(purchaseRequests.id, id)).for("update");
       if (!before) throw new HTTPException(404, { message: "RAB tidak ditemukan" });
+      if (status === "approved" && !isSuper(user)) {
+        // Admin hanya boleh menyetujui RAB di bawah batas dari owner; total dihitung server dari baris RAB (bukan dari klien)
+        const lines = await tx.select().from(purchaseRequestLines).where(eq(purchaseRequestLines.purchaseRequestId, id));
+        const decision = purchaseApprovalDecision(user.roles, purchaseRequestTotal(lines), await loadApprovalLimit(tx));
+        if (!decision.allowed) throw new HTTPException(403, { message: decision.message });
+      }
       rule(() => assertPurchaseTransition(before.status, status));
       const patch: Partial<PurchaseRequestRow> = { status };
       if (status === "approved") Object.assign(patch, { approvedBy: user.id, approvedAt: new Date() });
@@ -659,7 +679,7 @@ export const inventoryRoutes = new Hono<AuthedEnv>()
         entityType: "purchase_request",
         entityId: id,
         before: { status: before.status },
-        after: { status, reason: reason ?? null },
+        after: { status, reason: reason ?? null, ...(status === "approved" && !isSuper(user) ? { approvedByAdminUnderLimit: true } : {}) },
       });
     });
     return c.json(await loadPurchaseRequest(id));

@@ -70,11 +70,11 @@ describe("isOverdueDeferred", () => {
 });
 
 describe("reminder", () => {
-  it("H-2 atau lebih memakai REMINDER_H2, H-1 dan hari-H memakai REMINDER_H1", () => {
+  it("hari-H memakai REMINDER_H0, H-1 memakai REMINDER_H1, H-2 atau lebih memakai REMINDER_H2", () => {
     expect(reminderTemplateKey(5)).toBe("REMINDER_H2");
     expect(reminderTemplateKey(2)).toBe("REMINDER_H2");
     expect(reminderTemplateKey(1)).toBe("REMINDER_H1");
-    expect(reminderTemplateKey(0)).toBe("REMINDER_H1");
+    expect(reminderTemplateKey(0)).toBe("REMINDER_H0");
   });
   it("kunci idempoten unik per layanan, jatuh tempo, dan offset", () => {
     const id = "11111111-1111-4111-8111-111111111111";

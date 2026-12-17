@@ -18,7 +18,7 @@ import {
 import { useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { formatDate } from "../../lib/utils";
-import { formatQty, HistoryList, parseNumberInput, PurchaseStatusBadge, useInventoryPermissions } from "./shared";
+import { formatQty, HistoryList, parseNumberInput, PurchaseStatusBadge } from "./shared";
 
 type DialogState = { kind: "edit"; id: string | null } | { kind: "detail"; id: string } | null;
 
@@ -310,7 +310,6 @@ const TRANSITION_LABELS: Partial<Record<PurchaseRequestStatus, string>> = {
 };
 
 function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void; onEdit: () => void }) {
-  const perms = useInventoryPermissions();
   const detail = useQuery(purchaseRequestQuery(id));
   const [receiving, setReceiving] = useState(false);
 
@@ -370,7 +369,7 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
               </Button>
             )}
             {pr.allowedTransitions
-              .filter((s) => s !== "received" && (s !== "approved" || perms.canApprove))
+              .filter((s) => s !== "received" && (s !== "approved" || pr.approval.canApprove))
               .map((s) => (
                 <Button key={s} variant={s === "cancelled" ? "ghost" : "primary"} className={s === "cancelled" ? "text-red-600" : undefined} loading={changeStatus.isPending} onClick={() => act(s)}>
                   {TRANSITION_LABELS[s] ?? PURCHASE_REQUEST_STATUS_LABELS[s]}
@@ -386,6 +385,11 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
         <ErrorBlock error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
         <div className="space-y-5">
+          {detail.data.status === "submitted" && !detail.data.approval.canApprove && (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Menunggu persetujuan. {detail.data.approval.denyReason ?? "Hanya owner/super admin yang boleh menyetujui RAB ini."}
+            </p>
+          )}
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-xs text-slate-500">Status</dt>

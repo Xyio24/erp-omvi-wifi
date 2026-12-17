@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   advanceStatusFor,
   allocateDeduction,
+  cashRowLinkActions,
   cashTransactionLock,
+  categoryUsesStaff,
   categoryAllowsDirection,
   categoryAllowsManualEntry,
   COMMISSION_CATEGORY,
@@ -221,5 +223,26 @@ describe("periode & CSV", () => {
       "2026-12-02;\"'=HYPERLINK(\"\"x\"\")\";-5000",
       "2026-12-03;'+62812;",
     ]);
+  });
+});
+
+describe("tautan baris kas lama ke pegawai (keputusan owner #68)", () => {
+  const plain = { refType: null, transferGroupId: null, reversalOfId: null, reversedById: null };
+
+  it("isian Pegawai hanya untuk kategori fee & kasbon", () => {
+    for (const key of ["psb_fee", "ae_fee", "advance", "advance_repayment"]) expect(categoryUsesStaff(key), key).toBe(true);
+    for (const key of ["purchase", "operational", "customer_payment", "transfer", null, undefined]) expect(categoryUsesStaff(key), String(key)).toBe(false);
+  });
+
+  it("uang keluar bisa dijadikan kasbon, uang masuk ditautkan sebagai pengembalian", () => {
+    expect(cashRowLinkActions({ direction: "out", lock: cashTransactionLock(plain) })).toEqual({ makeAdvance: true, linkRepayment: false });
+    expect(cashRowLinkActions({ direction: "in", lock: cashTransactionLock(plain) })).toEqual({ makeAdvance: false, linkRepayment: true });
+  });
+
+  it("baris yang dikelola modul, transfer, sudah dikoreksi atau koreksi tidak bisa ditautkan", () => {
+    for (const over of [{ refType: "staff_advance" }, { refType: "payment" }, { transferGroupId: "g" }, { reversedById: "r" }, { reversalOfId: "o" }]) {
+      const lock = cashTransactionLock({ ...plain, ...over });
+      expect(cashRowLinkActions({ direction: "out", lock }), JSON.stringify(over)).toEqual({ makeAdvance: false, linkRepayment: false });
+    }
   });
 });

@@ -610,7 +610,7 @@ export function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   async function leave(all: boolean) {
-    if (all && !(await confirm({ title: "Keluar dari semua perangkat?", message: "Anda perlu masuk lagi di setiap perangkat.", confirmLabel: "Ya, keluar", destructive: true }))) return;
+    if (all && !(await confirm({ title: "Keluar dari semua perangkat?", message: "Anda perlu masuk lagi di setiap perangkat.", confirmLabel: "Keluar dari semua perangkat", destructive: true }))) return;
     setBusy(true);
     setError(null);
     try {

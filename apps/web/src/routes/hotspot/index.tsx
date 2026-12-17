@@ -199,6 +199,7 @@ function VoucherTab({ canSell, canPrint, canManage }: { canSell: boolean; canPri
               const ok = await confirm({
                 title: `Tarik ${selected.size} voucher dari router?`,
                 message: "Voucher yang belum dipakai dihapus dari router, selebihnya dinonaktifkan.",
+                confirmLabel: "Tarik dari router",
                 destructive: true,
               });
               if (ok) retire.mutate(undefined);
@@ -583,6 +584,7 @@ function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: 
                 const ok = await confirm({
                   title: "Batalkan batch ini?",
                   message: "Voucher yang belum terjual ditarik dari router; yang sudah terjual tetap berlaku.",
+                  confirmLabel: "Batalkan batch",
                   destructive: true,
                 });
                 if (ok) cancel.mutate(undefined);

@@ -114,11 +114,11 @@ function useMessageActions() {
   return {
     retry: async (m: OutboxMessage) => {
       const uncertain = (m.lastError ?? "").includes("tidak pasti");
-      if (uncertain && !(await confirm({ title: "Tetap kirim ulang?", message: "Pesan ini mungkin sudah terkirim. Periksa WhatsApp dulu.", confirmLabel: "Ya, kirim ulang" }))) return;
+      if (uncertain && !(await confirm({ title: "Tetap kirim ulang?", message: "Pesan ini mungkin sudah terkirim. Periksa WhatsApp dulu.", confirmLabel: "Kirim ulang" }))) return;
       retry.mutate(m.id);
     },
     cancel: async (m: OutboxMessage) => {
-      if (await confirm({ title: "Batalkan pesan ini?", message: "Pesan tidak akan dikirim.", destructive: true })) cancel.mutate(m.id);
+      if (await confirm({ title: "Batalkan pesan ini?", message: "Pesan tidak akan dikirim.", confirmLabel: "Batalkan pesan", destructive: true })) cancel.mutate(m.id);
     },
     markSent: (m: OutboxMessage) => markSent.mutate(m.id),
     pending: retry.isPending || cancel.isPending || markSent.isPending,
@@ -877,7 +877,7 @@ function TargetsPanel({ canManage }: { canManage: boolean }) {
                       className="text-red-700 hover:bg-red-50"
                       disabled={remove.isPending}
                       onClick={async () => {
-                        if (await confirm({ title: `Hapus grup tujuan "${t.name}"?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(t.id);
+                        if (await confirm({ title: `Hapus grup tujuan "${t.name}"?`, confirmLabel: "Hapus grup", destructive: true })) remove.mutate(t.id);
                       }}
                       aria-label={`Hapus ${t.name}`}
                     >

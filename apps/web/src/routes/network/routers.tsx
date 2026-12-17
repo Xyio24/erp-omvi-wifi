@@ -289,7 +289,7 @@ function RouterRow({ router, isDefault, canManage, onEdit }: { router: RouterDev
                 variant="ghost"
                 loading={remove.isPending}
                 onClick={async () => {
-                  const ok = await confirm({ title: `Hapus router "${router.name}"?`, message: "Kredensial tersimpan ikut terhapus.", confirmLabel: "Ya, hapus", destructive: true });
+                  const ok = await confirm({ title: `Hapus router "${router.name}"?`, message: "Kredensial tersimpan ikut terhapus.", confirmLabel: "Hapus router", destructive: true });
                   if (ok) remove.mutate(undefined);
                 }}
                 aria-label={`Hapus router ${router.name}`}

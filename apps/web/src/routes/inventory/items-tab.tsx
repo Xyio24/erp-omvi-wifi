@@ -194,7 +194,7 @@ function ItemDialog({ item, categories, onClose }: { item: InventoryItem | null;
               className="mr-auto text-red-600"
               loading={remove.isPending}
               onClick={async () => {
-                if (await confirm({ title: `Hapus ${item!.name}?`, message: "Barang yang sudah punya mutasi tidak bisa dihapus (nonaktifkan saja).", confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+                if (await confirm({ title: `Hapus ${item!.name}?`, message: "Barang yang sudah punya mutasi tidak bisa dihapus (nonaktifkan saja).", confirmLabel: "Hapus barang", destructive: true })) remove.mutate(undefined);
               }}
             >
               <Trash2 className="size-4" /> Hapus

@@ -4,9 +4,14 @@ Untuk peran **NOC**. NOC memantau jaringan, menangani alarm, mendaftarkan ONU ba
 
 ## Menu yang tersedia
 
-Dashboard (hitungan pelanggan dan jaringan, tanpa nominal uang), Pelanggan (hanya baca, tanpa NIK dan foto KTP), Work Order (membuat dan mengelola jenis **Gangguan**), Tiket, Inbox WhatsApp, Inventaris, Topologi FTTH, Peta Jaringan, **NOC**, **Alarm**, **Provisioning ONU**, **Perangkat ACS**, **Router MikroTik**, **Voucher Hotspot**, **Rekonsiliasi MikroTik**, Pesan WhatsApp, dan **Status Server**.
+Dashboard (hitungan pelanggan dan jaringan, plus **MRR dan tunggakan**; tanpa saldo kas dan laba), Pelanggan (hanya baca, tanpa NIK dan foto KTP), Work Order (membuat dan mengelola jenis **Gangguan**), Tiket, Inbox WhatsApp, Inventaris, **Laporan**, Topologi FTTH, Peta Jaringan, **NOC**, **Alarm**, **Provisioning ONU**, **Perangkat ACS**, **Router MikroTik**, **Voucher Hotspot**, **Rekonsiliasi MikroTik**, Pesan WhatsApp, **Template Pesan**, **Pegawai & Akses** (hanya daftar nama dan peran), **Pengaturan** (hanya baca), dan **Status Server**.
 
-NOC tidak mengubah Pengaturan. Pengaturan seperti Poller NOC, ambang redaman, dan mode dry-run diubah owner atau super admin.
+NOC tidak mengubah Pengaturan: halamannya hanya bisa dibaca. Pengaturan seperti Poller NOC, ambang redaman, dan mode dry-run diubah owner atau super admin.
+
+### Yang boleh dan tidak boleh dilihat NOC
+
+- **Dashboard dan Laporan**: NOC melihat MRR, pendapatan, dan tunggakan di dashboard, serta laporan **Pendapatan** dan **Piutang & umur tunggakan** (termasuk daftar tunggakan dan unduhan CSV/XLSX; setiap unduhan tercatat di audit). Laporan keuangan (laba rugi, arus kas, komisi, kasbon), nilai stok, menu **Keuangan** dan menu **Penagihan** tetap tertutup bagi NOC.
+- **Foto work order**: NOC boleh melihat dan mengunggah foto work order semua jenis (PSB, RK, ODP, Gangguan, dan lainnya) seperti admin, di kartu **Foto & lampiran** pada detail work order. Menghapus foto tetap hanya admin.
 
 ## Keadaan saat ini yang memengaruhi pekerjaan NOC
 

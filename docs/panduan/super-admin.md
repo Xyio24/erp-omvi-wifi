@@ -52,7 +52,7 @@ Panduan memutuskan mode live ada di [panduan Owner](owner.md). Super admin boleh
 
 ## Pegawai & Akses
 
-1. **Pegawai & Akses**: tambah pegawai (nama, nomor HP, catatan) dan pilih satu atau lebih peran. Untuk memberi akses masuk, isi email dan password (minimal 8 karakter).
+1. **Pegawai & Akses**: tambah pegawai (nama, nomor HP, catatan) dan pilih satu atau lebih peran. Untuk memberi akses masuk, isi email dan password (minimal 8 karakter; password umum atau yang memuat nama/email ditolak). Akun Super Admin lain hanya bisa diubah oleh Anda atau owner, dan akun Owner hanya oleh owner sendiri.
 2. Satu orang boleh punya beberapa peran; menu dan tombol menyesuaikan gabungan hak akses. Untuk mengatur ulang password seseorang, ubah data pegawainya dan isi **Password baru**.
 3. Nonaktifkan pegawai yang berhenti. Pegawai teknisi tetap tersimpan di riwayat work order lama.
 4. Memberi atau mencabut peran **Owner** dan **Super Admin** ditolak untuk super admin; minta owner.

@@ -49,7 +49,7 @@ Menu **Laporan** berisi enam kelompok: **Pendapatan**, **Piutang & umur tunggaka
 
 ### Mengelola akun
 
-Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak peran), dan buat login. Hanya owner yang boleh memberi atau mencabut peran **Owner** dan **Super Admin**. Cabut akses pegawai yang berhenti dengan menonaktifkannya dan menghapus perannya.
+Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak peran), dan buat login. Hanya owner yang boleh memberi atau mencabut peran **Owner** dan **Super Admin**. Cabut akses pegawai yang berhenti dengan menonaktifkannya dan menghapus perannya. Data akun Owner (termasuk password) hanya bisa diubah owner sendiri; akun Super Admin hanya oleh owner atau super admin; admin tidak bisa mengubah akun-akun itu sama sekali. Password staf minimal 8 karakter (password umum tetap ditolak). Login dibatasi 5 percobaan gagal per email dan alamat per 15 menit, serta 20 gagal per email per jam; bila akun terkunci, tunggu sampai jamnya lewat.
 
 ### Data pribadi
 
@@ -59,7 +59,7 @@ Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak pera
 
 ### Pengaturan penting
 
-Menu **Pengaturan** (hanya owner dan super admin yang dapat mengubah; admin hanya kartu **Cara pembayaran**). Setiap perubahan tercatat di audit. Kartu utama:
+Menu **Pengaturan** (hanya owner dan super admin yang dapat mengubah; admin hanya kartu **Cara pembayaran**; admin dan NOC dapat membaca; kasir, sales, dan teknisi tidak melihat menunya dan ditolak server). Setiap perubahan tercatat di audit. Kartu utama:
 
 - **Perusahaan**: nama, nomor WhatsApp CS, dan **No. WhatsApp admin (untuk SSID hotspot)** dalam format `62812...`. SSID hotspot menjadi `OMVI-` diikuti nomor itu; bila kosong menjadi `OMVI` dengan peringatan.
 - **Siklus tagihan**, **Isolir** (mode, toleransi hari, nama profil `ISOLIR`, batas masa isolir), **Reminder jatuh tempo** (H-2 dan H-1 pukul 09:00 WIB), dan **Job harian penagihan**.

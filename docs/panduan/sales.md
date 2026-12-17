@@ -9,7 +9,7 @@ Untuk peran **Sales / AE**. Sales mencatat calon pelanggan (lead), memeriksa apa
 - **Pelanggan**: boleh dibaca (daftar dan profil), tetapi sales tidak pernah boleh mengubah data pelanggan. Sales tidak melihat tagihan, riwayat isolir, lampiran, audit, NIK, dan foto KTP.
 - **Work Order**: hanya work order yang tertaut ke lead milik Anda, baca saja.
 - **Topologi FTTH** dan **Peta Jaringan**: untuk melihat ODP dan cakupan jaringan.
-- **Template Pesan** dan **Bantuan**.
+- **Bantuan**. Menu **Template Pesan**, **Pegawai & Akses**, dan **Pengaturan** tidak tampil untuk sales.
 
 Sales tidak punya Laporan dan tidak bisa menjadwalkan, memasang, atau membatalkan pemasangan; itu tugas admin.
 

@@ -249,7 +249,7 @@ export function AdvancesTab() {
       mobile: "title",
       cell: (a) => (
         // Seluruh baris bisa diklik lewat tombol yang direntangkan (bisa juga lewat Tab + Enter)
-        <button type="button" className={cn("text-left font-medium text-ink hover:underline", STRETCHED_LINK)} onClick={() => setDetailId(a.id)}>
+        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)} onClick={() => setDetailId(a.id)}>
           {a.staffName}
           <span className="sr-only">, buka detail kasbon</span>
         </button>

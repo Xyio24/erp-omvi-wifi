@@ -486,7 +486,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
       className: "min-w-56",
       cell: (r) => (
         <div className="min-w-0">
-          <button type="button" className={cn("text-left font-medium text-ink hover:underline", STRETCHED_LINK)} onClick={() => setDetailId(r.id)}>
+          <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)} onClick={() => setDetailId(r.id)}>
             <span className={r.reversedById ? "line-through" : undefined}>{r.description}</span>
             {r.attachmentCount > 0 && (
               <>
@@ -538,8 +538,8 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
         )}
       </div>
 
+      {/* Tidak lengket: filter lengkap di tablet setinggi ~150px dan menutupi baris yang difokus; kepala tabel yang lengket */}
       <FilterBar
-        sticky
         search={{ label: "Cari transaksi", value: qInput, onChange: setQInput, placeholder: "Cari keterangan, pelanggan, pegawai…" }}
         chips={[{ key: "review", label: "Perlu dicek", pressed: filters.needsReview === "1", onToggle: () => set({ needsReview: filters.needsReview === "1" ? undefined : "1" }) }]}
         activeCount={activeCount}

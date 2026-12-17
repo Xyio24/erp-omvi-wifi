@@ -8,6 +8,8 @@ import { Save } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { CoverageHelp } from "../components/coverage-help";
 import { Page } from "../components/layout/app-shell";
+import { CompanyLogoCard } from "../components/settings/company-logo-card";
+import { PackagesCard } from "../components/settings/packages-card";
 import { GenieacsSettingsCard } from "../components/settings/genieacs-card";
 import { PaymentGatewayCard } from "../components/settings/payment-gateway-card";
 import { PaymentInstructionsCard } from "../components/settings/payment-instructions-card";
@@ -58,6 +60,7 @@ const SECTIONS: Section[] = [
         hint: "Format bebas (0812…), disimpan sebagai 62812…. Kosong: SSID hotspot hanya \"OMVI\" dan muncul peringatan saat provisioning.",
       },
       { name: "bankInfo", label: "Info rekening pembayaran", type: "textarea", hint: "Contoh: BRI 1234-5678-90 a.n. Nama Pemilik" },
+      { name: "address", label: "Alamat perusahaan", type: "textarea", hint: "Tercetak di kuitansi (maksimal 300 karakter). Logo diunggah di kartu Logo perusahaan di bawah." },
     ],
   },
   {
@@ -93,7 +96,7 @@ const SECTIONS: Section[] = [
         type: "select",
         options: ISOLATION_MODES.map((m) => ({ value: m, label: ISOLATION_MODE_LABELS[m] })),
       },
-      { name: "graceDays", label: "Toleransi sebelum isolir otomatis (hari)", type: "number", hint: "0–30. Hanya berlaku di mode otomatis." },
+      { name: "graceDays", label: "Toleransi sebelum isolir otomatis (hari)", type: "number", hint: "0–30. Berlaku di kedua mode: isolir otomatis menunggu lewat jatuh tempo + toleransi, dan daftar kandidat isolir di halaman Penagihan (mode manual) ikut bergeser." },
       { name: "isolateProfile", label: "Nama PPP profile isolir di MikroTik", type: "text" },
       { name: "graceMonths", label: "Batas isolir sebelum dicabut (bulan)", type: "number" },
       { name: "runAt", label: "Jam proses harian (lama)", type: "time", hint: "Tidak dipakai lagi: jam job isolir diatur di kartu Job harian penagihan." },
@@ -385,6 +388,8 @@ export function SettingsPage() {
   const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin"));
   // Cara pembayaran (halaman publik) juga boleh diubah admin
   const canEditPayment = canEdit || Boolean(me.data?.roles.includes("admin"));
+  // Paket layanan (#145): admin ke atas boleh mengelola (sama dengan POST/PATCH /api/packages)
+  const canEditPackages = canEditPayment;
 
   const sections: Section[] = [
     ...SECTIONS.slice(0, 1),
@@ -440,10 +445,12 @@ export function SettingsPage() {
             return (
               <div key={s.key} className="space-y-6">
                 {value ? <SectionCard key={`${s.key}:${JSON.stringify(value)}`} section={s} value={value} canEdit={canEdit} all={settings.data} /> : null}
+                {i === 0 && <CompanyLogoCard canEdit={canEdit} />}
                 {i === 0 && <PaymentInstructionsCard key={JSON.stringify(settings.data.payment_instructions)} value={settings.data.payment_instructions} canEdit={canEditPayment} />}
               </div>
             );
           })}
+          <PackagesCard canEdit={canEditPackages} />
           <GenieacsSettingsCard key={JSON.stringify(settings.data.genieacs ?? null)} value={settings.data.genieacs} canEdit={canEdit} />
           <PaymentGatewayCard key={JSON.stringify(settings.data.payment_gateway ?? null)} value={settings.data.payment_gateway} canEdit={canEdit} />
           <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />

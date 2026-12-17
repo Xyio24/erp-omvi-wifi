@@ -160,7 +160,7 @@ export function ChangeStatusDialog({ sub, onClose }: { sub: SubscriptionDetail; 
               <input type="radio" name="status" className="mt-0.5 accent-brand-700" checked={to === s} onChange={() => setTo(s)} />
               <span>
                 <span className="block text-sm font-medium text-slate-800">{STATUS_LABELS[s]}</span>
-                {STATUS_HINTS[s] && <span className="block text-xs text-slate-500">{STATUS_HINTS[s]}</span>}
+                {STATUS_HINTS[s] && <span className="block text-xs text-ink-soft">{STATUS_HINTS[s]}</span>}
               </span>
             </label>
           ))}

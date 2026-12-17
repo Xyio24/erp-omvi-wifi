@@ -54,7 +54,7 @@ export function TeknisiLayout() {
           <p className="text-base font-semibold">OMVI Teknisi</p>
           <p className="truncate text-xs text-brand-100">{me?.name ?? ""}</p>
         </div>
-        <Link to="/" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium hover:bg-white/20" title="Buka aplikasi lengkap">
+        <Link to="/" className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white/10 px-3 text-xs font-medium hover:bg-white/20 outline-white" title="Buka aplikasi lengkap">
           <Monitor className="size-4" aria-hidden /> Aplikasi lengkap
         </Link>
       </header>

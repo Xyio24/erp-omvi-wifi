@@ -115,7 +115,7 @@ export function SubscriptionFields({
               />
               <span>
                 <span className="block text-sm font-medium text-slate-800">{label}</span>
-                <span className="block text-xs text-slate-500">{hint}</span>
+                <span className="block text-xs text-ink-soft">{hint}</span>
               </span>
             </label>
           ))}

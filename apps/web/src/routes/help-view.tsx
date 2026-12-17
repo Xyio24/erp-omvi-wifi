@@ -125,7 +125,7 @@ export function HelpView({ roles, slug, section, onOpen, guides = GUIDES, initia
                           )}
                         >
                           <span className="block font-medium text-slate-900">{g.title}</span>
-                          <span className="block text-xs text-slate-500">{g.summary}</span>
+                          <span className={cn("block text-xs", current?.slug === g.slug ? "text-ink-soft" : "text-slate-500")}>{g.summary}</span>
                         </button>
                       </li>
                     ))}

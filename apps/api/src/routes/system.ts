@@ -3,11 +3,13 @@
  * (menunggu persetujuan NOC). Sumber datanya berkas status yang ditulis skrip host; lihat
  * services/host-status.ts. Aplikasi hanya membaca status dan menulis satu berkas persetujuan.
  */
+import { asc, networkDevices, olts } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
+import { mikrotikSettings } from "../lib/mikrotik";
 import { v } from "../lib/validate";
 import { hasRole, requireRole } from "../middleware/auth";
 import {
@@ -19,6 +21,7 @@ import {
   removeRebootApproval,
   writeRebootApproval,
 } from "../services/host-status";
+import { effectiveOltMode } from "../services/provisioning";
 import { getQueueStatusReader } from "../services/queue-status";
 import type { AuthedEnv } from "../types";
 import { env } from "../env";
@@ -44,6 +47,26 @@ export const systemRoutes = new Hono<AuthedEnv>()
       backup,
       restoreTest,
       reboot,
+    });
+  })
+  // Mode perangkat untuk penanda LIVE di bilah atas: OLT "live" hanya bila zte.dryRun mati DAN OLT itu live;
+  // router "liveMode" hanya true bila router aktif, flag live-nya menyala DAN mikrotik.dryRun mati (dry-run global
+  // selalu menang). Hanya membaca; tanpa kredensial.
+  .get("/device-modes", canView, async (c) => {
+    const [oltRows, routerRows, mikrotik] = await Promise.all([
+      db.select({ id: olts.id, name: olts.name, liveMode: olts.liveMode }).from(olts).orderBy(asc(olts.name)),
+      db
+        .select({ id: networkDevices.id, name: networkDevices.name, active: networkDevices.active, liveMode: networkDevices.liveMode })
+        .from(networkDevices)
+        .orderBy(asc(networkDevices.name)),
+      mikrotikSettings(),
+    ]);
+    const oltModes = await Promise.all(oltRows.map(async (o) => ({ id: o.id, name: o.name, effectiveMode: (await effectiveOltMode(o)).mode })));
+    const routerModes = routerRows.map((r) => ({ id: r.id, name: r.name, liveMode: r.active && r.liveMode && !mikrotik.dryRun }));
+    return c.json({
+      olts: oltModes,
+      routers: routerModes,
+      anyLive: oltModes.some((o) => o.effectiveMode === "live") || routerModes.some((r) => r.liveMode),
     });
   })
   // Status antrean latar (BullMQ): hanya baca; jumlah job, penjadwal, dan kapan terakhir berjalan

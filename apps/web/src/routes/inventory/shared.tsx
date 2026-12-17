@@ -10,16 +10,27 @@ import {
   type StockMovementType,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Input, Select } from "../../components/ui";
+import { Button, Input, Pagination, QuerySelect, Spinner, StatusTag, type QueryLike } from "../../components/ui";
+import { errorMessage } from "../../lib/api";
 import { customersQuery, meQuery, staffQuery } from "../../lib/queries";
 import type { AuditEntry } from "../../lib/inventory";
 import type { StaffRole } from "../../lib/types";
 import { useDebounced } from "../../lib/use-debounced";
-import { formatDateTime } from "../../lib/utils";
+import { cn, formatDateTime } from "../../lib/utils";
+import { ONU_ASSET_STATUS, PURCHASE_STATUS, signedMovementQty, signPrefix, STOCK_LEVEL } from "./model";
 
 export { formatQty };
+
+/** Teks tombol ghost yang merusak/membatalkan: merah tua (6,47:1 di putih), tetap merah saat hover. */
+export const DANGER_TEXT = "text-danger-strong not-disabled:hover:text-danger-deep";
+
+/** Tombol hapus di kaki dialog, terpisah ke kiri dari tombol simpan. */
+export const DANGER_GHOST = `mr-auto ${DANGER_TEXT}`;
+
+/** Tautan teks di sel tabel: 44px di layar sentuh tanpa mengubah kepadatan desktop. */
+export const CELL_LINK =
+  "font-medium text-primary-ink underline-offset-2 hover:underline hover:text-primary-active pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center";
 
 /** Hak akses di sisi UI (server tetap memeriksa ulang). Sama dengan routes/inventory.ts & onu-assets.ts di API. */
 export function useInventoryPermissions() {
@@ -37,93 +48,77 @@ export function useInventoryPermissions() {
     /** Teknisi (bukan admin): tampilkan tab "Barang saya". */
     showMyItems: Boolean(me.data?.staffId) && roles.includes("teknisi") && !has("admin"),
     isLoading: me.isPending,
+    isError: me.isError,
+    error: me.error,
+    refetch: me.refetch,
   };
 }
 
-const LEVEL_META: Record<StockLevel, { label: string; tone: "red" | "amber" | "green" }> = {
-  empty: { label: "Habis", tone: "red" },
-  low: { label: "Menipis", tone: "amber" },
-  ok: { label: "Aman", tone: "green" },
-};
-
 export function StockLevelBadge({ level }: { level: StockLevel }) {
-  const m = LEVEL_META[level];
-  return <Badge tone={m.tone}>{m.label}</Badge>;
+  return <StatusTag meta={STOCK_LEVEL[level]} />;
 }
 
-const MOVEMENT_TONES: Record<StockMovementType, "green" | "red" | "blue" | "purple"> = {
-  in: "green",
-  out: "red",
-  return: "blue",
-  adjust: "purple",
-};
-
-export function MovementTypeBadge({ type }: { type: StockMovementType }) {
-  return <Badge tone={MOVEMENT_TONES[type]}>{STOCK_MOVEMENT_LABELS[type]}</Badge>;
+/** Jenis mutasi sebagai kata biasa (bukan status berwarna). */
+export function MovementTypeText({ type }: { type: StockMovementType }) {
+  return <span className="font-medium text-ink">{STOCK_MOVEMENT_LABELS[type]}</span>;
 }
 
-/** Jumlah bertanda sesuai pengaruhnya ke saldo (+5 / −3). */
+/** Jumlah bertanda sesuai pengaruhnya ke saldo (+5 / −3), di ink: arah dibaca dari tandanya, bukan warnanya. */
 export function SignedQty({ type, qty, unit }: { type: StockMovementType; qty: number; unit?: string | null }) {
-  const signed = type === "out" ? -qty : qty;
+  const signed = signedMovementQty(type, qty);
   return (
-    <span className={signed < 0 ? "font-medium tabular-nums text-red-700" : "font-medium tabular-nums text-green-700"}>
-      {signed > 0 ? "+" : "−"}
+    <span className="font-medium text-ink tabular-nums">
+      {signPrefix(signed)}
       {formatQty(Math.abs(signed))}
       {unit ? ` ${unit}` : ""}
     </span>
   );
 }
 
-const ONU_TONES: Record<OnuStatus, "slate" | "green" | "amber" | "red" | "purple"> = {
-  stock: "green",
-  installed: "slate",
-  returned: "amber",
-  faulty: "red",
-  lost: "purple",
-};
-
 export function OnuStatusBadge({ status }: { status: OnuStatus }) {
-  return <Badge tone={ONU_TONES[status]}>{ONU_STATUS_LABELS[status]}</Badge>;
+  return <StatusTag meta={ONU_ASSET_STATUS[status]} />;
 }
-
-const PURCHASE_TONES: Record<PurchaseRequestStatus, "slate" | "blue" | "brand" | "amber" | "green" | "red"> = {
-  draft: "slate",
-  submitted: "blue",
-  approved: "brand",
-  ordered: "amber",
-  received: "green",
-  cancelled: "red",
-};
 
 export function PurchaseStatusBadge({ status }: { status: PurchaseRequestStatus }) {
-  return <Badge tone={PURCHASE_TONES[status]}>{PURCHASE_REQUEST_STATUS_LABELS[status]}</Badge>;
+  return <StatusTag meta={PURCHASE_STATUS[status]} />;
 }
 
-/** Pilihan pegawai aktif (opsional: hanya role tertentu). */
+/** Query turunan untuk QuerySelect (daftar yang sudah disaring, keadaan memuat/galat dari query aslinya). */
+export function derived<T>(q: Omit<QueryLike<unknown>, "data">, items: T[] | undefined): QueryLike<T[]> {
+  return { data: items, error: q.error, isPending: q.isPending, isError: q.isError, refetch: q.refetch };
+}
+
+/** Pilihan pegawai aktif (opsional: hanya role tertentu). Memuat, galat dengan "Coba lagi", dan kosong terlihat. */
 export function StaffSelect({
   value,
   onChange,
   roles,
-  placeholder = "– Pilih pegawai –",
+  placeholder = "Pilih pegawai",
   id,
+  className,
 }: {
   value: string;
   onChange: (id: string) => void;
   roles?: StaffRole[];
   placeholder?: string;
   id?: string;
+  className?: string;
 }) {
   const staff = useQuery(staffQuery);
-  const list = (staff.data ?? []).filter((s) => s.active !== false && (!roles || s.roles.some((r) => roles.includes(r)) || s.id === value));
+  const list = staff.data?.filter((s) => s.active !== false && (!roles || s.roles.some((r) => roles.includes(r)) || s.id === value));
   return (
-    <Select id={id} aria-label={id ? undefined : placeholder} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{placeholder}</option>
-      {list.map((s) => (
-        <option key={s.id} value={s.id}>
-          {s.name}
-        </option>
-      ))}
-    </Select>
+    <QuerySelect
+      id={id}
+      className={className}
+      aria-label={id ? undefined : placeholder}
+      query={derived(staff, list)}
+      placeholder={placeholder}
+      emptyLabel="Belum ada pegawai"
+      optionValue={(s) => s.id}
+      optionLabel={(s) => s.name}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
@@ -139,63 +134,62 @@ export function CustomerPicker({
 }) {
   const [q, setQ] = useState("");
   const debounced = useDebounced(q.trim(), 300);
-  const result = useQuery({ ...customersQuery({ q: debounced, pageSize: 8, sort: "code", dir: "asc" }), enabled: debounced.length >= 2 });
+  const searching = debounced.length >= 2;
+  const result = useQuery({ ...customersQuery({ q: debounced, pageSize: 8, sort: "code", dir: "asc" }), enabled: searching });
   if (value) {
     return (
-      <div className="flex h-9 items-center justify-between gap-2 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm">
-        <span className="truncate">{value.label}</span>
-        <button type="button" className="text-xs text-brand-700 hover:underline" onClick={() => onChange(null)}>
+      <div className="flex items-center justify-between gap-2 rounded-control border border-outline-strong bg-surface-raised py-1 pr-1 pl-3 text-sm text-ink">
+        <span className="min-w-0 truncate">{value.label}</span>
+        <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
           Ganti
-        </button>
+        </Button>
       </div>
     );
   }
   return (
-    <div className="space-y-1">
-      <Input id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik ID / nama pelanggan (min. 2 huruf)" />
-      {debounced.length >= 2 && (
-        <ul className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white text-sm">
-          {result.isPending ? (
-            <li className="px-3 py-2 text-slate-400">Mencari…</li>
-          ) : (result.data?.items ?? []).length === 0 ? (
-            <li className="px-3 py-2 text-slate-400">Tidak ada pelanggan cocok</li>
-          ) : (
-            result.data!.items.map((c) => (
-              <li key={c.id}>
-                <button
-                  type="button"
-                  className="w-full px-3 py-1.5 text-left hover:bg-slate-50"
-                  onClick={() => onChange({ id: c.id, label: `${c.code} · ${c.name}` })}
-                >
-                  <span className="font-mono text-xs text-brand-700">{c.code}</span> {c.name}
-                </button>
-              </li>
-            ))
-          )}
+    <div className="space-y-1.5">
+      <Input id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik ID atau nama pelanggan (min. 2 huruf)" />
+      {searching && result.isPending && (
+        <p role="status" className="flex items-center gap-2 text-xs text-ink-muted">
+          <Spinner decorative className="size-4" /> Mencari pelanggan…
+        </p>
+      )}
+      {searching && result.isError && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-danger">
+          {errorMessage(result.error)}
+          <button
+            type="button"
+            className="font-semibold text-primary-ink underline underline-offset-2 hover:text-primary-active pointer-coarse:min-h-11"
+            onClick={() => void result.refetch()}
+          >
+            Coba lagi
+          </button>
+        </p>
+      )}
+      {searching && result.data && result.data.items.length === 0 && <p className="text-xs text-ink-muted">Tidak ada pelanggan cocok.</p>}
+      {searching && result.data && result.data.items.length > 0 && (
+        <ul aria-label="Hasil pencarian pelanggan" className="max-h-48 overflow-y-auto rounded-control border border-outline bg-surface text-sm">
+          {result.data.items.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                className="block min-h-10 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken pointer-coarse:min-h-11"
+                onClick={() => onChange({ id: c.id, label: `${c.code} · ${c.name}` })}
+              >
+                <span className="font-mono font-medium">{c.code}</span> · {c.name}
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </div>
   );
 }
 
-export function Pagination({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (pages <= 1) return null;
-  return (
-    <div className="flex items-center justify-between gap-2 border-t border-slate-100 px-4 py-2 text-sm text-slate-600">
-      <span>
-        Halaman {page} dari {pages} · {total} data
-      </span>
-      <div className="flex gap-1">
-        <Button size="icon" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)} aria-label="Sebelumnya">
-          <ChevronLeft className="size-4" />
-        </Button>
-        <Button size="icon" variant="outline" disabled={page >= pages} onClick={() => onPage(page + 1)} aria-label="Berikutnya">
-          <ChevronRight className="size-4" />
-        </Button>
-      </div>
-    </div>
-  );
+/** Pembagian halaman kit, disembunyikan bila semua baris muat di satu halaman. */
+export function TablePagination({ page, pageSize, total, onPage, className }: { page: number; pageSize: number; total: number; onPage: (p: number) => void; className?: string }) {
+  if (total <= pageSize) return null;
+  return <Pagination page={page} pageSize={pageSize} total={total} onPageChange={onPage} className={className} />;
 }
 
 /** Label aksi audit log modul inventaris. */
@@ -225,7 +219,7 @@ function summarize(e: AuditEntry): string | null {
   const parts: string[] = [];
   if (typeof after.status === "string" && typeof before.status === "string" && after.status !== before.status) {
     const label = (s: string) => ONU_STATUS_LABELS[s as OnuStatus] ?? PURCHASE_REQUEST_STATUS_LABELS[s as PurchaseRequestStatus] ?? s;
-    parts.push(`${label(before.status)} → ${label(after.status)}`);
+    parts.push(`Dari ${label(before.status)} menjadi ${label(after.status)}`);
   }
   for (const key of ["note", "reason", "label", "notes"] as const) {
     if (typeof after[key] === "string" && after[key]) parts.push(String(after[key]));
@@ -233,19 +227,20 @@ function summarize(e: AuditEntry): string | null {
   return parts.length ? parts.join(" · ") : null;
 }
 
-export function HistoryList({ entries }: { entries: AuditEntry[] }) {
-  if (!entries.length) return <p className="text-sm text-slate-400">Belum ada riwayat.</p>;
+/** Riwayat sebagai garis waktu netral (titik dan garis abu, tanpa warna status). */
+export function HistoryList({ entries, className }: { entries: AuditEntry[]; className?: string }) {
+  if (!entries.length) return <p className={cn("text-sm text-ink-muted", className)}>Belum ada riwayat.</p>;
   return (
-    <ol className="space-y-2 text-sm">
+    <ol className={cn("space-y-3 text-sm", className)}>
       {entries.map((e) => {
         const detail = summarize(e);
         return (
-          <li key={e.id} className="border-l-2 border-slate-200 pl-3">
-            <p className="font-medium text-slate-800">{ACTION_LABELS[e.action] ?? e.action}</p>
-            <p className="text-xs text-slate-500">
+          <li key={e.id} className="relative pl-5 before:absolute before:top-1.5 before:left-0.5 before:size-2 before:rounded-full before:bg-ink-muted after:absolute after:top-4 after:bottom-[-0.75rem] after:left-[0.4rem] after:w-px after:bg-outline last:after:hidden">
+            <p className="font-medium text-ink">{ACTION_LABELS[e.action] ?? e.action}</p>
+            <p className="text-xs text-ink-muted">
               {formatDateTime(e.at)} · {e.actorLabel ?? "Sistem"}
             </p>
-            {detail && <p className="text-xs text-slate-600">{detail}</p>}
+            {detail && <p className="text-xs text-ink">{detail}</p>}
           </li>
         );
       })}

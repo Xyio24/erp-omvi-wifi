@@ -2,15 +2,55 @@
 import { STOCK_MOVEMENT_LABELS, STOCK_MOVEMENT_TYPES, type StockMovementType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowDownUp, FilterX, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
-import { Button, Card, EmptyState, ErrorBlock, Input, LoadingBlock, Select } from "../../components/ui";
-import { itemsQuery, movementsQuery, type MovementFilters } from "../../lib/inventory";
+import { Button, DataTable, EmptyState, Field, FilterBar, FilteredEmptyState, Input, QuerySelect, Select, type Column } from "../../components/ui";
+import { itemsQuery, movementsQuery, type MovementFilters, type StockMovement } from "../../lib/inventory";
 import { formatDateTime } from "../../lib/utils";
 import { MovementDialog } from "./movement-dialog";
-import { formatQty, MovementTypeBadge, Pagination, SignedQty, StaffSelect } from "./shared";
+import { CELL_LINK, formatQty, MovementTypeText, SignedQty, StaffSelect, TablePagination } from "./shared";
 
 const PAGE_SIZE = 50;
+
+const COLUMNS: Column<StockMovement>[] = [
+  {
+    key: "at",
+    header: "Tanggal",
+    mobile: "meta",
+    className: "whitespace-nowrap",
+    cell: (m) => (
+      <>
+        {formatDateTime(m.movedAt)}
+        {m.createdByName && <span className="block text-xs text-ink-muted">oleh {m.createdByName}</span>}
+      </>
+    ),
+  },
+  { key: "item", header: "Barang", mobile: "title", cell: (m) => <span className="font-medium text-ink">{m.itemName}</span> },
+  { key: "type", header: "Jenis", mobile: "meta", cell: (m) => <MovementTypeText type={m.type} /> },
+  { key: "qty", header: "Jumlah", numeric: true, mobile: "title", className: "whitespace-nowrap", cell: (m) => <SignedQty type={m.type} qty={m.qty} unit={m.itemUnit} /> },
+  { key: "after", header: "Saldo", numeric: true, mobile: "meta", cell: (m) => <span className="text-ink-muted">saldo {formatQty(m.balanceAfter)}</span> },
+  {
+    key: "party",
+    header: "Teknisi, pelanggan, atau asal",
+    mobile: "meta",
+    cell: (m) =>
+      !m.staffName && !m.customerId && !m.supplierName && !m.refCode ? (
+        "–"
+      ) : (
+        <span className="flex flex-col">
+          {m.staffName && <span>{m.staffName}</span>}
+          {m.customerId && (
+            <Link to="/customers/$customerId" params={{ customerId: m.customerId }} className={CELL_LINK}>
+              <span className="font-mono text-xs">{m.customerCode}</span>&nbsp;{m.customerName}
+            </Link>
+          )}
+          {m.supplierName && <span>{m.supplierName}</span>}
+          {m.refCode && <span className="font-mono text-xs text-ink-muted">{m.refCode}</span>}
+        </span>
+      ),
+  },
+  { key: "notes", header: "Catatan", mobile: "meta", cell: (m) => <span className="text-xs">{m.notes ?? "–"}</span> },
+];
 
 export function MovementsTab() {
   const [filters, setFilters] = useState<MovementFilters>({});
@@ -22,103 +62,72 @@ export function MovementsTab() {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   };
-  const hasFilter = Object.values(filters).some(Boolean);
+  const activeCount = Object.values(filters).filter(Boolean).length;
+  const clear = () => set({ itemId: undefined, type: undefined, staffId: undefined, from: undefined, to: undefined });
 
   return (
     <>
-      <Card className="mb-4 flex flex-wrap items-end gap-2 p-3">
-        <Select className="w-full sm:w-56" aria-label="Barang" value={filters.itemId ?? ""} onChange={(e) => set({ itemId: e.target.value || undefined })}>
-          <option value="">Semua barang</option>
-          {(items.data ?? []).map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.name}
-              {i.brand ? ` (${i.brand})` : ""}
-            </option>
-          ))}
-        </Select>
-        <Select
-          className="w-full sm:w-40"
-          aria-label="Jenis mutasi"
-          value={filters.type ?? ""}
-          onChange={(e) => set({ type: (e.target.value || undefined) as StockMovementType | undefined })}
-        >
-          <option value="">Semua jenis</option>
-          {STOCK_MOVEMENT_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {STOCK_MOVEMENT_LABELS[t]}
-            </option>
-          ))}
-        </Select>
-        <div className="w-full sm:w-48">
-          <StaffSelect value={filters.staffId ?? ""} onChange={(staffId) => set({ staffId: staffId || undefined })} placeholder="Semua pegawai" />
-        </div>
-        <Input type="date" className="w-[calc(50%-0.25rem)] sm:w-36" aria-label="Dari tanggal" value={filters.from ?? ""} max={filters.to} onChange={(e) => set({ from: e.target.value || undefined })} />
-        <Input type="date" className="w-[calc(50%-0.25rem)] sm:w-36" aria-label="Sampai tanggal" value={filters.to ?? ""} min={filters.from} onChange={(e) => set({ to: e.target.value || undefined })} />
-        {hasFilter && (
-          <Button variant="ghost" size="sm" onClick={() => set({ itemId: undefined, type: undefined, staffId: undefined, from: undefined, to: undefined })}>
-            <FilterX className="size-4" /> Reset
-          </Button>
-        )}
-        <div className="flex-1" />
+      <div className="mb-4 flex justify-end">
         <Button onClick={() => setAdding(true)}>
-          <Plus className="size-4" /> Catat mutasi
+          <Plus className="size-4" aria-hidden /> Catat mutasi
         </Button>
-      </Card>
+      </div>
+      <FilterBar
+        filters={
+          <>
+            <Field label="Barang" className="w-full sm:w-56">
+              {(id) => (
+                <QuerySelect
+                  id={id}
+                  query={items}
+                  placeholder="Semua barang"
+                  emptyLabel="Belum ada barang"
+                  optionValue={(i) => i.id}
+                  optionLabel={(i) => `${i.name}${i.brand ? ` (${i.brand})` : ""}`}
+                  value={filters.itemId ?? ""}
+                  onChange={(e) => set({ itemId: e.target.value || undefined })}
+                />
+              )}
+            </Field>
+            <Field label="Jenis mutasi" className="w-full sm:w-40">
+              {(id) => (
+                <Select id={id} value={filters.type ?? ""} onChange={(e) => set({ type: (e.target.value || undefined) as StockMovementType | undefined })}>
+                  <option value="">Semua jenis</option>
+                  {STOCK_MOVEMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {STOCK_MOVEMENT_LABELS[t]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label="Pegawai" className="w-full sm:w-48">
+              {(id) => <StaffSelect id={id} value={filters.staffId ?? ""} onChange={(staffId) => set({ staffId: staffId || undefined })} placeholder="Semua pegawai" />}
+            </Field>
+            <Field label="Dari tanggal" className="w-full sm:w-40">
+              {(id) => <Input id={id} type="date" value={filters.from ?? ""} max={filters.to} onChange={(e) => set({ from: e.target.value || undefined })} />}
+            </Field>
+            <Field label="Sampai tanggal" className="w-full sm:w-40">
+              {(id) => <Input id={id} type="date" value={filters.to ?? ""} min={filters.from} onChange={(e) => set({ to: e.target.value || undefined })} />}
+            </Field>
+          </>
+        }
+        activeCount={activeCount}
+        resultCount={list.data ? `${list.data.total} mutasi` : undefined}
+        onClear={clear}
+      />
 
-      {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
-      ) : list.data.items.length === 0 ? (
-        <EmptyState icon={<ArrowDownUp className="size-8" />} title={hasFilter ? "Tidak ada mutasi yang cocok" : "Belum ada mutasi stok"} />
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Tanggal</th>
-                <th className="px-4 py-2.5">Barang</th>
-                <th className="px-4 py-2.5">Jenis</th>
-                <th className="px-4 py-2.5 text-right">Jumlah</th>
-                <th className="px-4 py-2.5 text-right">Saldo</th>
-                <th className="px-4 py-2.5">Teknisi / pelanggan / asal</th>
-                <th className="px-4 py-2.5">Catatan</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.data.items.map((m) => (
-                <tr key={m.id}>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-slate-600">
-                    {formatDateTime(m.movedAt)}
-                    {m.createdByName && <p className="text-xs text-slate-400">oleh {m.createdByName}</p>}
-                  </td>
-                  <td className="px-4 py-2.5 font-medium text-slate-900">{m.itemName}</td>
-                  <td className="px-4 py-2.5">
-                    <MovementTypeBadge type={m.type} />
-                  </td>
-                  <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                    <SignedQty type={m.type} qty={m.qty} unit={m.itemUnit} />
-                  </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-slate-600">{formatQty(m.balanceAfter)}</td>
-                  <td className="px-4 py-2.5 text-slate-700">
-                    {m.staffName && <p>{m.staffName}</p>}
-                    {m.customerId && (
-                      <Link to="/customers/$customerId" params={{ customerId: m.customerId }} className="text-brand-700 hover:underline">
-                        <span className="font-mono text-xs">{m.customerCode}</span> {m.customerName}
-                      </Link>
-                    )}
-                    {m.supplierName && <p>{m.supplierName}</p>}
-                    {m.refCode && <p className="font-mono text-xs text-slate-500">{m.refCode}</p>}
-                    {!m.staffName && !m.customerId && !m.supplierName && !m.refCode && <span className="text-slate-400">–</span>}
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-600">{m.notes ?? "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
-        </Card>
-      )}
+      <DataTable
+        label="Daftar mutasi stok"
+        columns={COLUMNS}
+        rows={list.data?.items}
+        rowKey={(m) => m.id}
+        loading={list.isPending}
+        error={list.error ?? undefined}
+        onRetry={() => void list.refetch()}
+        empty={activeCount > 0 ? <FilteredEmptyState onClearFilter={clear} /> : <EmptyState title="Belum ada mutasi stok">Mutasi tercatat saat barang masuk, dibawa teknisi, dipakai di work order, atau dikoreksi.</EmptyState>}
+        pagination={list.data && <TablePagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />}
+      />
 
       {adding && <MovementDialog onClose={() => setAdding(false)} />}
     </>

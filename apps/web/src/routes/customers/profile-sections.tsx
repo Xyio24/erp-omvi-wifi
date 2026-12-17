@@ -10,6 +10,7 @@ import { Badge, Button, buttonClass, Card, CardContent, CardHeader, CardTitle, E
 import { meQuery, packagesQuery, staffQuery } from "../../lib/queries";
 import type { AuditRow, CustomerProfile, IsolationEventRow, NetworkJobAction, PaymentRow, SubscriptionDetail, SubscriptionStatus, WorkOrderRow } from "../../lib/types";
 import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
+import { DueDateCorrectionButton } from "./due-date-correction";
 import { DueDate, InfoRow, STATUS_LABELS, SubscriptionStatusBadge, type useCustomerPermissions } from "./shared";
 
 export type SubscriptionAction = "package" | "status" | "move" | "pppoe" | "defer";
@@ -108,6 +109,7 @@ export function ServicesTab({
                       <CalendarClock className="size-3.5" /> {s.isolationDeferred ? "Ubah tunda isolir" : "Tunda isolir"}
                     </Button>
                   )}
+                  <DueDateCorrectionButton sub={s} />
                   {(canWrite || perms.canRevealPassword) && (
                     <Button size="sm" variant="outline" onClick={() => onAction("pppoe", s)}>
                       <KeyRound className="size-3.5" /> Password PPPoE

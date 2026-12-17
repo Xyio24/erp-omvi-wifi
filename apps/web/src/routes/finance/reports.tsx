@@ -2,13 +2,37 @@
 import { CASH_ACCOUNT_TYPE_LABELS, formatDateId, monthRange, todayLocal, toCsv } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useState } from "react";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, Input, LoadingBlock, Tabs } from "../../components/ui";
+import { useState, type ReactNode } from "react";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DataTable,
+  EmptyState,
+  ErrorBlock,
+  Field,
+  Input,
+  KeyFigure,
+  LoadingState,
+  SegmentedControl,
+  Stat,
+  StatRow,
+  StatusGlyph,
+  StatusTag,
+  Td,
+  type Column,
+} from "../../components/ui";
 import { api } from "../../lib/api";
-import { AccountSelect, DataTable, Money, qs, StatCard, Td, Th, useFinanceRole } from "./shared";
-import type { CashFlowReport, CashierDepositReport, ProfitLossReport, StatementReport } from "./types";
+import { LEDGER_FLAG } from "./model";
+import { AccountSelect, Money, qs, useFinanceRole } from "./shared";
+import type { CashFlowReport, CashierDepositReport, LedgerRow, PnlLine, ProfitLossReport, StatementReport } from "./types";
 
 type ReportKey = "cashflow" | "pnl" | "statement" | "deposits";
+type Period = { from: string; to: string };
+
+const NUMBER = new Intl.NumberFormat("id-ID");
 
 function downloadCsv(filename: string, rows: (string | number | null)[][]) {
   // BOM supaya Excel membaca UTF-8
@@ -21,31 +45,94 @@ function downloadCsv(filename: string, rows: (string | number | null)[][]) {
   URL.revokeObjectURL(url);
 }
 
-function ReportShell({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
+function CsvButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <Button size="sm" variant="outline" aria-label={`Unduh CSV ${label}`} onClick={onClick}>
+      <Download className="size-4" aria-hidden /> Unduh CSV
+    </Button>
+  );
+}
+
+function ReportShell({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle>{title}</CardTitle>
         {actions}
       </CardHeader>
-      <CardContent className="space-y-4">{children}</CardContent>
+      <CardContent className="space-y-5">{children}</CardContent>
     </Card>
   );
 }
 
-function CashFlow({ period }: { period: { from: string; to: string } }) {
+function ReportLoading({ title }: { title: string }) {
+  return (
+    <ReportShell title={title}>
+      <LoadingState label={`Memuat laporan ${title.toLowerCase()}…`} rows={4} />
+    </ReportShell>
+  );
+}
+
+function ReportError({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+  return (
+    <ReportShell title={title}>
+      <ErrorBlock error={error} onRetry={onRetry} />
+    </ReportShell>
+  );
+}
+
+/** Sel kosong di kolom angka: tanda pisah netral, dibaca "tidak ada" oleh pembaca layar. */
+function Nil() {
+  return (
+    <>
+      <span aria-hidden>–</span>
+      <span className="sr-only">tidak ada</span>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Arus kas
+// ---------------------------------------------------------------------------
+function CashFlow({ period }: { period: Period }) {
   const [accountId, setAccountId] = useState("");
   const q = useQuery({ queryKey: ["finance", "report", "cash-flow", period, accountId], queryFn: () => api<CashFlowReport>(`/finance/reports/cash-flow${qs({ ...period, accountId })}`) });
-  if (q.isPending) return <LoadingBlock />;
-  if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
+  const title = "Arus kas";
+  if (q.isPending) return <ReportLoading title={title} />;
+  if (q.isError) return <ReportError title={title} error={q.error} onRetry={() => void q.refetch()} />;
   const r = q.data;
+
+  const categoryCols: Column<CashFlowReport["byCategory"][number]>[] = [
+    { key: "name", header: "Kategori", mobile: "title", cell: (c) => c.categoryName },
+    { key: "in", header: "Masuk", numeric: true, mobile: "meta", cell: (c) => (c.in ? <Money amount={c.in} /> : <Nil />) },
+    { key: "out", header: "Keluar", numeric: true, mobile: "meta", cell: (c) => (c.out ? <Money amount={c.out} /> : <Nil />) },
+    { key: "net", header: "Bersih", numeric: true, mobile: "title", cell: (c) => <Money amount={c.net} tone="auto" /> },
+  ];
+  const accountCols: Column<CashFlowReport["byAccount"][number]>[] = [
+    {
+      key: "name",
+      header: "Akun",
+      mobile: "title",
+      cell: (a) => (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span className="font-medium text-ink">{a.name}</span>
+          <span className="text-xs text-ink-muted">{CASH_ACCOUNT_TYPE_LABELS[a.type]}</span>
+          {!a.active && <StatusTag meta={LEDGER_FLAG.inactive} />}
+        </span>
+      ),
+    },
+    { key: "opening", header: "Saldo awal", numeric: true, mobile: "meta", cell: (a) => <Money amount={a.opening} /> },
+    { key: "in", header: "Masuk", numeric: true, mobile: "meta", cell: (a) => <Money amount={a.in} /> },
+    { key: "out", header: "Keluar", numeric: true, mobile: "meta", cell: (a) => <Money amount={a.out} /> },
+    { key: "closing", header: "Saldo akhir", numeric: true, mobile: "title", className: "font-medium", cell: (a) => <Money amount={a.closing} tone="auto" /> },
+  ];
+
   return (
     <ReportShell
-      title="Arus kas"
+      title={title}
       actions={
-        <Button
-          size="sm"
-          variant="outline"
+        <CsvButton
+          label="arus kas"
           onClick={() =>
             downloadCsv(`arus-kas-${r.period.from}_${r.period.to}.csv`, [
               ["Kategori", "Masuk", "Keluar", "Bersih"],
@@ -55,127 +142,139 @@ function CashFlow({ period }: { period: { from: string; to: string } }) {
               ...r.byAccount.map((a) => [a.name, a.opening, a.in, a.out, a.closing]),
             ])
           }
-        >
-          <Download className="size-4" /> CSV
-        </Button>
+        />
       }
     >
-      <div className="w-56">
-        <AccountSelect value={accountId} onChange={setAccountId} allLabel="Semua akun" includeInactive />
+      <Field label="Akun" className="w-full sm:w-56">
+        {(id) => <AccountSelect id={id} value={accountId} onChange={setAccountId} allLabel="Semua akun" includeInactive />}
+      </Field>
+      <div className="flex flex-wrap items-end gap-x-12 gap-y-4">
+        <KeyFigure label="Saldo akhir" value={<Money amount={r.totals.closing} tone="auto" />} sub={`${formatDateId(r.period.to)}`} />
+        <StatRow>
+          <Stat label="Saldo awal" value={<Money amount={r.totals.opening} tone="auto" />} />
+          <Stat label="Masuk" value={<Money amount={r.totals.in} />} />
+          <Stat label="Keluar" value={<Money amount={r.totals.out} />} />
+        </StatRow>
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <StatCard label="Saldo awal" value={<Money amount={r.totals.opening} />} />
-        <StatCard label="Masuk" tone="in" value={<Money amount={r.totals.in} />} />
-        <StatCard label="Keluar" tone="out" value={<Money amount={r.totals.out} />} />
-        <StatCard label="Saldo akhir" value={<Money amount={r.totals.closing} tone="auto" />} />
-      </div>
-      <p className="text-xs text-slate-500">Transfer antar akun muncul di kedua sisi (masuk dan keluar) sehingga saling meniadakan pada total semua akun.</p>
-      <DataTable
-        head={
-          <tr>
-            <Th>Kategori</Th>
-            <Th right>Masuk</Th>
-            <Th right>Keluar</Th>
-            <Th right>Bersih</Th>
-          </tr>
-        }
-      >
-        {r.byCategory.map((c) => (
-          <tr key={c.categoryId ?? "none"}>
-            <Td>{c.categoryName}</Td>
-            <Td right>{c.in ? <Money amount={c.in} tone="in" /> : "–"}</Td>
-            <Td right>{c.out ? <Money amount={c.out} tone="out" /> : "–"}</Td>
-            <Td right>
-              <Money amount={c.net} tone="auto" />
-            </Td>
-          </tr>
-        ))}
-      </DataTable>
-      <DataTable
-        head={
-          <tr>
-            <Th>Akun</Th>
-            <Th right>Saldo awal</Th>
-            <Th right>Masuk</Th>
-            <Th right>Keluar</Th>
-            <Th right>Saldo akhir</Th>
-          </tr>
-        }
-      >
-        {r.byAccount.map((a) => (
-          <tr key={a.accountId}>
-            <Td>
-              {a.name} <span className="text-xs text-slate-500">{CASH_ACCOUNT_TYPE_LABELS[a.type]}</span>
-            </Td>
-            <Td right>
-              <Money amount={a.opening} />
-            </Td>
-            <Td right>
-              <Money amount={a.in} tone="in" />
-            </Td>
-            <Td right>
-              <Money amount={a.out} tone="out" />
-            </Td>
-            <Td right className="font-medium">
-              <Money amount={a.closing} tone="auto" />
-            </Td>
-          </tr>
-        ))}
-      </DataTable>
+      <p className="text-xs text-ink-muted">Transfer antar akun muncul di kedua sisi (masuk dan keluar) sehingga saling meniadakan pada total semua akun.</p>
+      <section aria-labelledby="arus-kategori" className="space-y-2">
+        <h3 id="arus-kategori" className="text-sm font-semibold text-ink">
+          Per kategori
+        </h3>
+        <DataTable
+          label="Arus kas per kategori"
+          columns={categoryCols}
+          rows={r.byCategory}
+          rowKey={(c) => c.categoryId ?? "none"}
+          density="compact"
+          empty={<EmptyState title="Tidak ada mutasi pada periode ini" />}
+          footer={
+            <tr>
+              <Td compact>Total</Td>
+              <Td compact numeric>
+                <Money amount={r.totals.in} />
+              </Td>
+              <Td compact numeric>
+                <Money amount={r.totals.out} />
+              </Td>
+              <Td compact numeric>
+                <Money amount={r.totals.in - r.totals.out} tone="auto" />
+              </Td>
+            </tr>
+          }
+        />
+      </section>
+      <section aria-labelledby="arus-akun" className="space-y-2">
+        <h3 id="arus-akun" className="text-sm font-semibold text-ink">
+          Per akun
+        </h3>
+        <DataTable
+          label="Arus kas per akun"
+          columns={accountCols}
+          rows={r.byAccount}
+          rowKey={(a) => a.accountId}
+          density="compact"
+          empty={<EmptyState title="Belum ada akun kas" />}
+          footer={
+            <tr>
+              <Td compact>Total</Td>
+              <Td compact numeric>
+                <Money amount={r.totals.opening} tone="auto" />
+              </Td>
+              <Td compact numeric>
+                <Money amount={r.totals.in} />
+              </Td>
+              <Td compact numeric>
+                <Money amount={r.totals.out} />
+              </Td>
+              <Td compact numeric>
+                <Money amount={r.totals.closing} tone="auto" />
+              </Td>
+            </tr>
+          }
+        />
+      </section>
     </ReportShell>
   );
 }
 
-function ProfitLoss({ period }: { period: { from: string; to: string } }) {
-  const q = useQuery({ queryKey: ["finance", "report", "pnl", period], queryFn: () => api<ProfitLossReport>(`/finance/reports/profit-loss${qs(period)}`) });
-  if (q.isPending) return <LoadingBlock />;
-  if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
-  const r = q.data;
-  const section = (title: string, lines: ProfitLossReport["income"], total: number, tone: "in" | "out") => (
-    <div>
-      <p className="mb-1.5 text-sm font-semibold text-slate-800">{title}</p>
+// ---------------------------------------------------------------------------
+// Laba rugi
+// ---------------------------------------------------------------------------
+const PNL_COLUMNS: Column<PnlLine>[] = [
+  {
+    key: "name",
+    header: "Kategori",
+    mobile: "title",
+    cell: (l) => (
+      <>
+        {l.name}
+        {l.deduction ? <span className="ml-1 text-xs text-ink-muted">(termasuk potongan kasbon Rp {NUMBER.format(l.deduction)})</span> : null}
+      </>
+    ),
+  },
+  { key: "amount", header: "Nominal", numeric: true, mobile: "title", cell: (l) => <Money amount={l.amount} /> },
+];
+
+function PnlSection({ title, lines, total }: { title: string; lines: PnlLine[]; total: number }) {
+  const id = `pnl-${title.toLowerCase()}`;
+  return (
+    <section aria-labelledby={id} className="space-y-2">
+      <h3 id={id} className="text-sm font-semibold text-ink">
+        {title}
+      </h3>
       <DataTable
-        head={
+        label={`Rincian ${title.toLowerCase()}`}
+        columns={PNL_COLUMNS}
+        rows={lines}
+        rowKey={(l) => l.categoryId ?? l.name}
+        density="compact"
+        empty={<p className="rounded-control border border-outline bg-surface px-4 py-3 text-sm text-ink-muted">Tidak ada {title.toLowerCase()} pada periode ini.</p>}
+        footer={
           <tr>
-            <Th>Kategori</Th>
-            <Th right>Nominal</Th>
+            <Td compact>Total {title.toLowerCase()}</Td>
+            <Td compact numeric>
+              <Money amount={total} />
+            </Td>
           </tr>
         }
-      >
-        {lines.length === 0 && (
-          <tr>
-            <Td colSpan={2} className="text-slate-500">
-              Tidak ada.
-            </Td>
-          </tr>
-        )}
-        {lines.map((l) => (
-          <tr key={l.categoryId ?? l.name}>
-            <Td>
-              {l.name}
-              {l.deduction ? <span className="ml-1 text-xs text-slate-500">(termasuk potongan kasbon Rp{new Intl.NumberFormat("id-ID").format(l.deduction)})</span> : null}
-            </Td>
-            <Td right>
-              <Money amount={l.amount} />
-            </Td>
-          </tr>
-        ))}
-        <tr className="bg-slate-50 font-semibold">
-          <Td>Total {title.toLowerCase()}</Td>
-          <Td right>
-            <Money amount={total} tone={tone} />
-          </Td>
-        </tr>
-      </DataTable>
-    </div>
+      />
+    </section>
   );
+}
+
+function ProfitLoss({ period }: { period: Period }) {
+  const q = useQuery({ queryKey: ["finance", "report", "pnl", period], queryFn: () => api<ProfitLossReport>(`/finance/reports/profit-loss${qs(period)}`) });
+  const title = "Laba rugi sederhana (berbasis kas)";
+  if (q.isPending) return <ReportLoading title={title} />;
+  if (q.isError) return <ReportError title={title} error={q.error} onRetry={() => void q.refetch()} />;
+  const r = q.data;
   return (
     <ReportShell
-      title="Laba rugi sederhana (berbasis kas)"
+      title={title}
       actions={
-        <Button
-          size="sm"
-          variant="outline"
+        <CsvButton
+          label="laba rugi"
           onClick={() =>
             downloadCsv(`laba-rugi-${r.period.from}_${r.period.to}.csv`, [
               ["Pendapatan", "Nominal"],
@@ -189,24 +288,57 @@ function ProfitLoss({ period }: { period: { from: string; to: string } }) {
               ["Laba bersih", r.netProfit],
             ])
           }
-        >
-          <Download className="size-4" /> CSV
-        </Button>
+        />
       }
     >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Pendapatan" tone="in" value={<Money amount={r.totalIncome} />} hint={`Pembayaran pelanggan ${new Intl.NumberFormat("id-ID").format(r.customerPayments)}`} />
-        <StatCard label="Beban" tone="out" value={<Money amount={r.totalExpense} />} />
-        <StatCard label="Laba bersih" value={<Money amount={r.netProfit} tone="auto" />} />
+      <div className="flex flex-wrap items-end gap-x-12 gap-y-4">
+        <KeyFigure label="Laba bersih" value={<Money amount={r.netProfit} tone="auto" />} />
+        <StatRow>
+          <Stat label="Pendapatan" value={<Money amount={r.totalIncome} />} hint={<>Pembayaran pelanggan <Money amount={r.customerPayments} /></>} />
+          <Stat label="Beban" value={<Money amount={r.totalExpense} />} />
+        </StatRow>
       </div>
-      {section("Pendapatan", r.income, r.totalIncome, "in")}
-      {section("Beban", r.expenses, r.totalExpense, "out")}
-      <p className="text-xs text-slate-500">Transfer antar akun, kasbon, dan kategori bertanda "tidak masuk laba rugi" tidak dihitung.</p>
+      <PnlSection title="Pendapatan" lines={r.income} total={r.totalIncome} />
+      <PnlSection title="Beban" lines={r.expenses} total={r.totalExpense} />
+      <p className="text-xs text-ink-muted">Transfer antar akun, kasbon, dan kategori bertanda "tidak masuk laba rugi" tidak dihitung.</p>
     </ReportShell>
   );
 }
 
-function Statement({ period }: { period: { from: string; to: string } }) {
+// ---------------------------------------------------------------------------
+// Rekening koran
+// ---------------------------------------------------------------------------
+const STATEMENT_COLUMNS: Column<LedgerRow>[] = [
+  { key: "date", header: "Tanggal", mobile: "meta", className: "whitespace-nowrap", cell: (x) => formatDateId(x.txDate) },
+  {
+    key: "desc",
+    header: "Keterangan",
+    mobile: "title",
+    cell: (x) => (
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        <span className={x.reversedById ? "line-through" : undefined}>{x.description}</span>
+        {x.reversalOfId && <StatusTag meta={LEDGER_FLAG.correction} />}
+        {x.reversedById && <StatusTag meta={LEDGER_FLAG.corrected} />}
+      </span>
+    ),
+  },
+  { key: "in", header: "Masuk", numeric: true, mobile: "title", cell: (x) => (x.direction === "in" ? <Money amount={x.amount} tone="in" signed /> : null) },
+  { key: "out", header: "Keluar", numeric: true, mobile: "title", cell: (x) => (x.direction === "out" ? <Money amount={x.amount} tone="out" signed /> : null) },
+  {
+    key: "balance",
+    header: "Saldo",
+    numeric: true,
+    mobile: "meta",
+    cell: (x) => (
+      <>
+        <span className="md:hidden">Saldo </span>
+        <Money amount={x.runningBalance} tone="auto" />
+      </>
+    ),
+  },
+];
+
+function Statement({ period }: { period: Period }) {
   const [accountId, setAccountId] = useState("");
   const q = useQuery({
     queryKey: ["finance", "report", "statement", period, accountId],
@@ -219,9 +351,8 @@ function Statement({ period }: { period: { from: string; to: string } }) {
       title="Rekening koran"
       actions={
         r && (
-          <Button
-            size="sm"
-            variant="outline"
+          <CsvButton
+            label="rekening koran"
             onClick={() =>
               downloadCsv(`rekening-koran-${r.account.name}-${r.period.from}_${r.period.to}.csv`, [
                 ["Tanggal", "Keterangan", "Kategori", "Masuk", "Keluar", "Saldo"],
@@ -229,57 +360,45 @@ function Statement({ period }: { period: { from: string; to: string } }) {
                 ...r.rows.map((x) => [x.txDate, x.description, x.categoryName ?? "", x.direction === "in" ? x.amount : "", x.direction === "out" ? x.amount : "", x.runningBalance]),
               ])
             }
-          >
-            <Download className="size-4" /> CSV
-          </Button>
+          />
         )
       }
     >
-      <div className="w-56">
-        <AccountSelect value={accountId} onChange={setAccountId} includeInactive />
-      </div>
+      <Field label="Akun kas" className="w-full sm:w-56">
+        {(id) => <AccountSelect id={id} value={accountId} onChange={setAccountId} includeInactive />}
+      </Field>
       {!accountId ? (
         <EmptyState title="Pilih akun kas">Rekening koran menampilkan semua mutasi satu akun beserta saldo berjalan.</EmptyState>
       ) : q.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat rekening koran…" rows={4} />
       ) : q.isError ? (
-        <ErrorBlock error={q.error} />
+        <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />
       ) : (
         r && (
           <>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <StatCard label="Saldo awal" value={<Money amount={r.openingBalance} />} />
-              <StatCard label="Masuk" tone="in" value={<Money amount={r.totalIn} />} />
-              <StatCard label="Keluar" tone="out" value={<Money amount={r.totalOut} />} />
-              <StatCard label="Saldo akhir" value={<Money amount={r.closingBalance} tone="auto" />} />
+            <div className="flex flex-wrap items-end gap-x-12 gap-y-4">
+              <KeyFigure label="Saldo akhir" value={<Money amount={r.closingBalance} tone="auto" />} sub={r.account.name} />
+              <StatRow>
+                <Stat label="Saldo awal" value={<Money amount={r.openingBalance} tone="auto" />} />
+                <Stat label="Masuk" value={<Money amount={r.totalIn} />} />
+                <Stat label="Keluar" value={<Money amount={r.totalOut} />} />
+              </StatRow>
             </div>
-            {r.truncated && <p className="text-sm text-amber-700">Mutasi terlalu banyak; hanya sebagian pertama yang ditampilkan. Persempit periode.</p>}
+            {r.truncated && (
+              <p className="flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-ink">
+                <StatusGlyph shape="triangle" className="mt-1 size-3 text-warning-ink" />
+                Mutasi terlalu banyak; hanya sebagian pertama yang ditampilkan. Persempit periode.
+              </p>
+            )}
             <DataTable
-              head={
-                <tr>
-                  <Th>Tanggal</Th>
-                  <Th>Keterangan</Th>
-                  <Th right>Masuk</Th>
-                  <Th right>Keluar</Th>
-                  <Th right>Saldo</Th>
-                </tr>
-              }
-            >
-              {r.rows.map((x) => (
-                <tr key={x.id}>
-                  <Td className="whitespace-nowrap">{formatDateId(x.txDate)}</Td>
-                  <Td>
-                    {x.description}
-                    {x.reversalOfId && <Badge tone="purple" className="ml-1">koreksi</Badge>}
-                  </Td>
-                  <Td right>{x.direction === "in" ? <Money amount={x.amount} tone="in" /> : null}</Td>
-                  <Td right>{x.direction === "out" ? <Money amount={x.amount} tone="out" /> : null}</Td>
-                  <Td right>
-                    <Money amount={x.runningBalance} tone="auto" />
-                  </Td>
-                </tr>
-              ))}
-            </DataTable>
+              label={`Mutasi ${r.account.name}`}
+              columns={STATEMENT_COLUMNS}
+              rows={r.rows}
+              rowKey={(x) => x.id}
+              density="compact"
+              maxHeight="70vh"
+              empty={<EmptyState title="Tidak ada mutasi pada periode ini" />}
+            />
           </>
         )
       )}
@@ -287,94 +406,117 @@ function Statement({ period }: { period: { from: string; to: string } }) {
   );
 }
 
-function CashierDeposits({ period }: { period: { from: string; to: string } }) {
+// ---------------------------------------------------------------------------
+// Setoran kasir
+// ---------------------------------------------------------------------------
+const DEPOSIT_COLUMNS: Column<CashierDepositReport["rows"][number]>[] = [
+  { key: "name", header: "Kasir", mobile: "title", className: "font-medium", cell: (x) => x.name },
+  { key: "payments", header: "Pembayaran", numeric: true, mobile: "meta", cell: (x) => `${NUMBER.format(x.payments)}` },
+  { key: "collected", header: "Tunai diterima", numeric: true, mobile: "meta", cell: (x) => <Money amount={x.collected} /> },
+  { key: "posted", header: "Langsung ke akun", numeric: true, mobile: "meta", cell: (x) => <Money amount={x.posted} /> },
+  { key: "deposited", header: "Disetor", numeric: true, mobile: "meta", cell: (x) => <Money amount={x.deposited} /> },
+  {
+    key: "outstanding",
+    header: "Belum disetor",
+    numeric: true,
+    mobile: "title",
+    className: "font-semibold",
+    cell: (x) => (
+      <>
+        <span className="font-normal md:hidden">Belum disetor </span>
+        <Money amount={x.outstanding} />
+      </>
+    ),
+  },
+];
+
+function CashierDeposits({ period }: { period: Period }) {
   const q = useQuery({ queryKey: ["finance", "report", "deposits", period], queryFn: () => api<CashierDepositReport>(`/finance/reports/cashier-deposits${qs(period)}`) });
-  if (q.isPending) return <LoadingBlock />;
-  if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
+  const title = "Setoran kasir";
+  if (q.isPending) return <ReportLoading title={title} />;
+  if (q.isError) return <ReportError title={title} error={q.error} onRetry={() => void q.refetch()} />;
   const r = q.data;
   return (
     <ReportShell
-      title="Setoran kasir"
+      title={title}
       actions={
-        <Button
-          size="sm"
-          variant="outline"
+        <CsvButton
+          label="setoran kasir"
           onClick={() =>
             downloadCsv(`setoran-kasir-${r.period.from}_${r.period.to}.csv`, [
               ["Kasir", "Jumlah pembayaran", "Tunai diterima", "Langsung ke akun", "Disetor", "Belum disetor"],
               ...r.rows.map((x) => [x.name, x.payments, x.collected, x.posted, x.deposited, x.outstanding]),
             ])
           }
-        >
-          <Download className="size-4" /> CSV
-        </Button>
+        />
       }
     >
-      <div className="grid gap-3 sm:grid-cols-4">
-        <StatCard label="Tunai diterima" value={<Money amount={r.totals.collected} />} />
-        <StatCard label="Langsung ke akun" value={<Money amount={r.totals.posted} />} />
-        <StatCard label="Disetor" tone="in" value={<Money amount={r.totals.deposited} />} />
-        <StatCard label="Belum disetor" tone="out" value={<Money amount={r.totals.outstanding} />} />
+      <div className="flex flex-wrap items-end gap-x-12 gap-y-4">
+        <KeyFigure label="Belum disetor" value={<Money amount={r.totals.outstanding} />} />
+        <StatRow>
+          <Stat label="Tunai diterima" value={<Money amount={r.totals.collected} />} />
+          <Stat label="Langsung ke akun" value={<Money amount={r.totals.posted} />} />
+          <Stat label="Disetor" value={<Money amount={r.totals.deposited} />} />
+        </StatRow>
       </div>
-      {r.rows.length === 0 ? (
-        <EmptyState title="Tidak ada pembayaran tunai pada periode ini" />
-      ) : (
-        <DataTable
-          head={
-            <tr>
-              <Th>Kasir</Th>
-              <Th right>Pembayaran</Th>
-              <Th right>Tunai diterima</Th>
-              <Th right>Langsung ke akun</Th>
-              <Th right>Disetor</Th>
-              <Th right>Belum disetor</Th>
-            </tr>
-          }
-        >
-          {r.rows.map((x) => (
-            <tr key={x.staffId ?? x.name}>
-              <Td className="font-medium">{x.name}</Td>
-              <Td right>{x.payments}</Td>
-              <Td right>
-                <Money amount={x.collected} />
-              </Td>
-              <Td right>
-                <Money amount={x.posted} />
-              </Td>
-              <Td right>
-                <Money amount={x.deposited} />
-              </Td>
-              <Td right className="font-semibold">
-                <Money amount={x.outstanding} tone={x.outstanding > 0 ? "out" : undefined} />
-              </Td>
-            </tr>
-          ))}
-        </DataTable>
-      )}
+      <DataTable
+        label="Setoran per kasir"
+        columns={DEPOSIT_COLUMNS}
+        rows={r.rows}
+        rowKey={(x) => x.staffId ?? x.name}
+        density="compact"
+        empty={<EmptyState title="Tidak ada pembayaran tunai pada periode ini" />}
+        footer={
+          <tr>
+            <Td compact>Total</Td>
+            <Td compact numeric>
+              {NUMBER.format(r.rows.reduce((s, x) => s + x.payments, 0))}
+            </Td>
+            <Td compact numeric>
+              <Money amount={r.totals.collected} />
+            </Td>
+            <Td compact numeric>
+              <Money amount={r.totals.posted} />
+            </Td>
+            <Td compact numeric>
+              <Money amount={r.totals.deposited} />
+            </Td>
+            <Td compact numeric>
+              <Money amount={r.totals.outstanding} />
+            </Td>
+          </tr>
+        }
+      />
     </ReportShell>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Tab
+// ---------------------------------------------------------------------------
 export function ReportsTab() {
   const { isManager } = useFinanceRole();
   const month = monthRange(todayLocal());
-  const [period, setPeriod] = useState({ from: month.from, to: month.to });
+  const [period, setPeriod] = useState<Period>({ from: month.from, to: month.to });
   const [report, setReport] = useState<ReportKey>(isManager ? "cashflow" : "statement");
-  const items = [
-    ...(isManager ? [{ key: "cashflow" as const, label: "Arus kas" }, { key: "pnl" as const, label: "Laba rugi" }] : []),
-    { key: "statement" as const, label: "Rekening koran" },
-    { key: "deposits" as const, label: "Setoran kasir" },
+  const options = [
+    ...(isManager ? [{ value: "cashflow" as const, label: "Arus kas" }, { value: "pnl" as const, label: "Laba rugi" }] : []),
+    { value: "statement" as const, label: "Rekening koran" },
+    { value: "deposits" as const, label: "Setoran kasir" },
   ];
   const valid = period.from && period.to && period.from <= period.to;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <Tabs items={items} value={report} onChange={setReport} className="flex-1" />
-        <div className="flex items-center gap-2 text-sm">
-          <Input type="date" className="w-40" aria-label="Dari tanggal" value={period.from} onChange={(e) => setPeriod({ ...period, from: e.target.value })} />
-          <span className="text-slate-400">–</span>
-          <Input type="date" className="w-40" aria-label="Sampai tanggal" value={period.to} onChange={(e) => setPeriod({ ...period, to: e.target.value })} />
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <SegmentedControl label="Jenis laporan" options={options} value={report} onChange={setReport} />
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Dari tanggal" className="w-full sm:w-40">
+            {(id) => <Input id={id} type="date" value={period.from} onChange={(e) => setPeriod({ ...period, from: e.target.value })} />}
+          </Field>
+          <Field label="Sampai tanggal" className="w-full sm:w-40">
+            {(id) => <Input id={id} type="date" value={period.to} onChange={(e) => setPeriod({ ...period, to: e.target.value })} />}
+          </Field>
         </div>
       </div>
       {!valid ? (

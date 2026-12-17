@@ -93,8 +93,8 @@ export function buildPages(seed) {
 
 /** Halaman untuk satu role. Owner mendapat semua tab dan lembar cetak; teknisi mendapat PWA. */
 export function pagesForRole(role, pages, filt) {
-  if (role === "teknisi") return [...pages.technician, ...filt(pages.staff).slice(0, 3)];
-  if (role === "owner") return [...filt(pages.staff), ...filt(pages.tabs), ...filt(pages.print), ...pages.technician];
+  if (role === "teknisi") return [...filt(pages.technician), ...filt(pages.staff).slice(0, 3)];
+  if (role === "owner") return [...filt(pages.staff), ...filt(pages.tabs), ...filt(pages.print), ...filt(pages.technician)];
   if (role === "super_admin" || role === "admin") return [...filt(pages.staff), ...filt(pages.tabs).slice(0, 8), ...filt(pages.print)];
   // Role lain: satu contoh per pola halaman rinci (detail WO, tiket, pelanggan); keadaan lain dicakup owner
   return firstPerPattern(filt(pages.staff));

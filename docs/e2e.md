@@ -86,6 +86,7 @@ Fixture ditulis ke `apps/e2e/.run/fixtures.json` dan dibaca spec lewat `fixtures
 | `10-inbox-whatsapp` | Webhook WAHA bertanda tangan, percakapan, balasan manual wa.me, buat tiket |
 | `11-hotspot-voucher` | Profil, batch (sinkron dry-run), halaman cetak, penjualan, transaksi kas |
 | `12-laporan` | Semua tab laporan dan unduhan CSV serta XLSX |
+| `13-csp-produksi` | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen: dashboard (ECharts), peta (MapLibre), NOC, laporan, Bantuan, Kesiapan Go-Live, kuitansi, cetak voucher, halaman publik (CSP portal untuk `/portal`) dan service worker `/teknisi` tanpa pelanggaran CSP; permintaan ke host luar dibatalkan |
 
 Setiap spec mandiri dan bisa diulang: spec yang mengubah status fixture (mis. isolir) mengembalikannya di awal, dan
 data yang harus unik (nomor ONU, subjek tiket, nama profil) dibuat per run.

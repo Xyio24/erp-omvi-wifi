@@ -90,7 +90,7 @@ ketika pelanggan bertambah.
   status antrean latar di menu Status Server, dan ID permintaan di log API.
 - **Panduan pengguna & menu Bantuan**: panduan Indonesia per peran (owner, super admin, admin/CS, kasir, teknisi, NOC, sales) plus mulai cepat, istilah, dan FAQ
   di [docs/panduan](docs/panduan/README.md); tampil di menu **Bantuan** (disaring menurut peran, bisa dicari) dengan tautan "?" dari halaman Kasir, Validasi, Penagihan, dan Provisioning.
-- **Uji E2E Playwright**: 12 alur utama di Chromium, database terpisah, tanpa panggilan ke WhatsApp/MikroTik/OLT ([panduan](docs/e2e.md)).
+- **Uji E2E Playwright**: 12 alur utama plus pemeriksaan CSP produksi di Chromium, database terpisah, tanpa panggilan ke WhatsApp/MikroTik/OLT ([panduan](docs/e2e.md)).
 
 - **Review keamanan & kesiapan go-live**: hardening (CSRF, pembatas login, kebijakan password, SSRF, log tanpa data
   pribadi; [docs/keamanan.md](docs/keamanan.md)), halaman **Kesiapan Go-Live**, daftar UAT per peran, dan runbook cutover

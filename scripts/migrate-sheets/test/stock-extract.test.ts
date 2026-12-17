@@ -138,6 +138,17 @@ describe("ekstraksi stok: barang, barang keluar & RAB", () => {
     expect(warned).toEqual(["RAB Pengadaan!H4", "RAB Pengadaan!H5"]);
   });
 
+  it("RAB: baris berjumlah 0 atau tidak valid tidak diimpor (database mewajibkan jumlah > 0)", () => {
+    const { plan, issueAt } = extract({
+      extraRab: [row({ B: "Konektor", E: 0, G: 1000, J: "belum butuh" }), row({ B: "Pigtail", E: "banyak", G: 2000, H: 4000 })],
+    });
+    expect(plan.rab!.lines.map((l) => l.name)).toEqual(["Kabel Dropcore", "Splitter 1:8"]);
+    expect(plan.rab!.lines.every((l) => l.qty > 0)).toBe(true);
+    expect(issueAt("RAB Pengadaan!E4")[0]).toMatchObject({ severity: "info", message: expect.stringMatching(/tidak diimpor/) });
+    expect(issueAt("RAB Pengadaan!E5")[0]).toMatchObject({ severity: "warning", message: expect.stringMatching(/tidak valid.*tidak diimpor/) });
+    expect(issueAt("RAB Pengadaan!H5")[0]?.message).toMatch(/baris yang tidak diimpor/);
+  });
+
   it("struktur kolom berubah -> berhenti", () => {
     const book = stockWorkbook();
     book.sheets.get("MASTER DB ONT")![0]![4] = "Kolom Baru";

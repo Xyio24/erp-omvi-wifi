@@ -507,11 +507,17 @@ function readRab(rows: Row[] | null, issues: Issues): PlannedRab | null {
     }
     const where = at(SHEET_RAB, "B", r);
     const qty = number(cell(row, "E"));
-    if (qty === null || qty < 0) issues.warn(at(SHEET_RAB, "E", r), `Jumlah "${text(cell(row, "E")) ?? ""}" tidak valid; dianggap 0`);
-    else if (qty === 0) issues.info(at(SHEET_RAB, "E", r), `Jumlah 0 untuk "${name}"`);
+    // Baris RAB di ERP wajib berjumlah > 0 (CHECK purchase_request_lines_qty_positive), jadi baris
+    // berjumlah 0 atau tidak valid (mis. "belum butuh") tidak diimpor; isinya tetap ada di laporan.
+    if (qty === null || qty <= 0) {
+      if (qty === 0) issues.info(at(SHEET_RAB, "E", r), `Jumlah 0 untuk "${name}"; baris tidak diimpor (RAB di ERP butuh jumlah lebih dari 0)`);
+      else issues.warn(at(SHEET_RAB, "E", r), `Jumlah "${text(cell(row, "E")) ?? ""}" tidak valid untuk "${name}"; baris tidak diimpor`);
+      if (total.value) issues.warn(at(SHEET_RAB, "H", r), `Harga total ${total.value} pada baris yang tidak diimpor`);
+      continue;
+    }
     const unitPrice = parseAmount(cell(row, "G"));
     if (unitPrice.value === null || unitPrice.value < 0) issues.warn(at(SHEET_RAB, "G", r), `Harga satuan "${text(cell(row, "G")) ?? ""}" tidak valid; dianggap 0`);
-    const q = qty !== null && qty >= 0 ? qty : 0;
+    const q = qty;
     const price = unitPrice.value !== null && unitPrice.value >= 0 ? unitPrice.value : 0;
     if (total.value !== null && Math.round(q * price) !== total.value) {
       issues.warn(at(SHEET_RAB, "H", r), `Harga total ${total.value} berbeda dengan jumlah × harga satuan (${Math.round(q * price)})`);

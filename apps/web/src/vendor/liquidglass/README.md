@@ -9,8 +9,8 @@ Mesin kaca refraksi untuk `GlassSurface` (`src/components/ui/glass.tsx`), atas p
 | Commit | `d5db099ef00828496aa2733e4f35542c05a0b1f8` (11 Nov 2026, "Merge pull request #5 from TingChieh/fix/surface-page-edge"), versi paket 1.0.0 |
 | Lisensi | MIT, lihat `LICENSE` (disalin apa adanya) |
 | Berkas | `lib/liquid-glass.js` -> `liquid-glass.js`, `lib/components.js` -> `components.js` (keduanya disalin byte demi byte, tanpa perubahan) |
-| SHA-256 `liquid-glass.js` | `9176c0ccd5b6fc1d7f662d7706c5ce5ef80fb9b360638c01edff8989463e54b1` (25.431 byte, sekitar 8,8 KB gzip) |
-| SHA-256 `components.js` | `954254094bc8451b45d465e8f8d4713328af428ff0c2ab73d03d270d410d96d8` |
+| SHA-256 `liquid-glass.js` | `92a62e5b80cfa7e03912b13bdc53aff1c0ae367a5f296de1327e0f62f0579210` (24.816 byte, akhir baris LF seperti di repo sumber) |
+| SHA-256 `components.js` | `1c0c518153fdc73fe5dbe88834382e4a2b8fbf8b54666cd4783c75b2f83b8fa4` (61.319 byte, LF) |
 | Tipe | `liquid-glass.d.ts` ditulis sendiri untuk API yang dipakai (`createGlass`, `engine`, `DEFAULTS`, `renderLensMap`, `reducedMotion`, `createSpring`) |
 
 Jangan mengubah `liquid-glass.js` atau `components.js`. Untuk memperbarui: salin ulang dari commit baru, baca

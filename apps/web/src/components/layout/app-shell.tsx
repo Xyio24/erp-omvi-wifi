@@ -115,9 +115,10 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: "Sistem",
     items: [
       { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
-      { to: "/templates", label: "Template Pesan", icon: MessageSquareText },
-      { to: "/staff", label: "Pegawai & Akses", icon: UserCog },
-      { to: "/settings", label: "Pengaturan", icon: Settings },
+      // Keputusan owner #130/#153: tersembunyi bagi kasir, sales, dan teknisi (GET /api/settings juga hanya admin & NOC)
+      { to: "/templates", label: "Template Pesan", icon: MessageSquareText, visible: anyOf("admin", "noc") },
+      { to: "/staff", label: "Pegawai & Akses", icon: UserCog, visible: anyOf("admin", "noc") },
+      { to: "/settings", label: "Pengaturan", icon: Settings, visible: anyOf("admin", "noc") },
       { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
       { to: "/go-live", label: "Kesiapan Go-Live", icon: Rocket, visible: anyOf("admin") },
       // Panduan per peran; selalu paling bawah dan terlihat oleh semua peran

@@ -41,7 +41,8 @@ const ALL_MENU = [
 const MANAGER_MENU = ALL_MENU.filter((m) => m !== "Tugas Saya" && m !== "Aplikasi Teknisi (HP)");
 
 /** Menu tanpa pembatas role di navigasi (halaman mengatur sendiri apa yang boleh dilihat). */
-const COMMON = ["Dashboard", "Topologi FTTH", "Peta Jaringan", "Template Pesan", "Pegawai & Akses", "Pengaturan", "Bantuan"];
+// Template Pesan, Pegawai & Akses dan Pengaturan disembunyikan bagi kasir, sales, teknisi (keputusan owner #130/#153).
+const COMMON = ["Dashboard", "Topologi FTTH", "Peta Jaringan", "Bantuan"];
 
 const MATRIX: { user: UserKey; label: string; visible: string[]; forbiddenUrl: string }[] = [
   { user: "owner", label: "owner", visible: MANAGER_MENU, forbiddenUrl: "" },
@@ -56,7 +57,7 @@ const MATRIX: { user: UserKey; label: string; visible: string[]; forbiddenUrl: s
   {
     user: "noc",
     label: "NOC",
-    visible: ["Dashboard", "Pelanggan", "Work Order", "Tiket", "Inbox WhatsApp", "Inventaris", "Laporan", "Topologi FTTH", "Peta Jaringan", "NOC", "Alarm", "Provisioning ONU", "Perangkat ACS", "Router MikroTik", "Voucher Hotspot", "Rekonsiliasi MikroTik", "Pesan WhatsApp", "Status Server"],
+    visible: ["Dashboard", "Pelanggan", "Work Order", "Tiket", "Inbox WhatsApp", "Inventaris", "Laporan", "Topologi FTTH", "Peta Jaringan", "NOC", "Alarm", "Provisioning ONU", "Perangkat ACS", "Router MikroTik", "Voucher Hotspot", "Rekonsiliasi MikroTik", "Pesan WhatsApp", "Template Pesan", "Pegawai & Akses", "Pengaturan", "Status Server"],
     forbiddenUrl: "/kasir",
   },
   {

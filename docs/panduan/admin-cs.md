@@ -4,7 +4,7 @@ Untuk peran **Admin / CS**. Admin adalah pengelola harian: pelanggan, work order
 
 ## Menu yang tersedia
 
-Dashboard, Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Kasir, Penagihan, Keuangan, Inventaris, Laporan, Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU, Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik, Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan (terbatas), dan Status Server.
+Dashboard, Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Kasir, Penagihan, Keuangan, Inventaris, Laporan, Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU, Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik, Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan (terbatas), dan Status Server. Menu Template Pesan, Pegawai & Akses, dan Pengaturan hanya tampil untuk admin, NOC, super admin, dan owner (tidak untuk kasir, sales, dan teknisi).
 
 Yang **tidak** bisa dilakukan admin secara bawaan:
 
@@ -12,6 +12,7 @@ Yang **tidak** bisa dilakukan admin secara bawaan:
 - Memvalidasi work order, kecuali owner mencentang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**. Saat ini hanya super admin (dan owner) yang boleh.
 - Membuka password PPPoE (hanya owner, super admin, NOC). Admin hanya bisa **membuat ulang** password.
 - Memberi atau mencabut peran Owner dan Super Admin (hanya owner).
+- Mengubah data akun **Owner** (nama, telepon, catatan, peran, status, password): hanya owner sendiri. Akun **Super Admin** hanya bisa diubah owner atau super admin. Tombol **Ubah** tidak tampil untuk akun-akun itu dan server menolak (403) bila dicoba lewat cara lain.
 
 ## Pelanggan
 
@@ -101,7 +102,7 @@ Menu **Tiket** untuk keluhan pelanggan; admin, NOC, dan kasir boleh membuat dan 
 1. **Tiket baru**: isi **Saluran** (WhatsApp, Telepon, Datang langsung), **Pelanggan** dan **Layanan yang bermasalah** (kosongkan hanya bila penelepon belum dikenal; tiket tanpa pelanggan tidak bisa dibuatkan work order), **Kategori**, **Prioritas**, **Subjek**, **Keterangan**, dan **Penanggung jawab**.
 2. Target penyelesaian (SLA) dihitung 24 jam sehari: Mendesak 4 jam, Tinggi 8 jam, Normal 24 jam, Rendah 72 jam. Mengganti prioritas menghitung ulang SLA. SLA tidak berhenti saat **Menunggu pelanggan**.
 3. Pesan ke pelanggan (tiket dibuat dan tiket selesai) disiapkan sebagai pesan WhatsApp manual; kirim dari tab pesan di detail tiket.
-4. Untuk keluhan lapangan (Internet mati, lambat, putus-putus), tekan **Buat WO gangguan**: isi teknisi dan tanggal; tiket otomatis selesai saat work order divalidasi.
+4. Untuk keluhan lapangan (Internet mati, lambat, putus-putus), tekan **Buat WO gangguan** (boleh admin, NOC, dan kasir; kasir tetap tanpa menu Work Order): isi teknisi dan tanggal; tiket otomatis selesai saat work order divalidasi.
 5. Tiket selesai bisa **Buka lagi** dengan alasan.
 
 Komentar "untuk pelanggan" hanya ditandai agar mudah disampaikan; tidak otomatis dikirim lewat WhatsApp. Catatan internal tidak pernah sampai ke pelanggan.
@@ -163,7 +164,7 @@ Admin dan NOC boleh mengubah **Topologi FTTH** dan jalur kabel di **Peta Jaringa
 
 ## Pegawai, template, dan pesan
 
-- **Pegawai & Akses**: tambah pegawai, isi nomor HP, beri satu atau lebih peran, dan buat login (email dan password minimal 8 karakter). Hanya owner yang boleh memberi atau mencabut peran Owner atau Super Admin.
+- **Pegawai & Akses**: tambah pegawai, isi nomor HP, beri satu atau lebih peran, dan buat login (email dan password minimal 8 karakter; password yang terlalu umum seperti `password1` atau `12345678`, atau yang memuat nama/email, ditolak). Hanya owner yang boleh memberi atau mencabut peran Owner atau Super Admin.
 - **Template Pesan**: ubah teks WhatsApp (konfirmasi bayar, reminder, isolir, aktivasi, work order, tiket). Perubahan langsung berlaku untuk pesan berikutnya. Pesan alarm NOC hanya otomatis.
 - **Pesan WhatsApp**: antrean dan log semua pesan. Tombol **Tulis pesan** membuat pesan dari template ke pelanggan atau grup; **Buka WhatsApp** dan **Salin** untuk kirim manual, **Tandai terkirim** setelahnya.
 

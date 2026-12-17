@@ -2,7 +2,7 @@
  * Detail tiket: ringkasan & SLA, timeline dengan kotak komentar (internal / untuk pelanggan),
  * lampiran, pesan WhatsApp ke pelanggan, dan tombol aksi yang hanya muncul untuk transisi yang sah.
  */
-import { OUTBOX_STATUS_LABELS, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_CHANNEL_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS, WO_STATUS_LABELS, type TicketCategory, type TicketPriority, type TicketStatus } from "@omvi/core";
+import { canUseWorkOrders, OUTBOX_STATUS_LABELS, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_CHANNEL_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS, WO_STATUS_LABELS, type TicketCategory, type TicketPriority, type TicketStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Copy, ExternalLink, LifeBuoy, MessageSquare, Pencil, RotateCcw, UserPlus, Wrench } from "lucide-react";
@@ -16,7 +16,7 @@ import { api, ApiError } from "../../lib/api";
 import { TICKET_KEYS, ticketDetailQuery, ticketOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { OutboxMessage, TicketDetail, TicketEvent } from "../../lib/types";
 import { cn, formatDateTime, formatPhone } from "../../lib/utils";
-import { WO_STATUS_TONE } from "../work-orders/shared";
+import { useWoPermissions, WO_STATUS_TONE } from "../work-orders/shared";
 import { TechnicianPicker } from "../work-orders/new";
 import { toastNotify } from "./new-dialog";
 import { SlaBadge, TICKET_STATUS_TONE, TicketPriorityBadge, TicketStatusBadge } from "./shared";
@@ -251,7 +251,7 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
     >
       <div className="space-y-4">
         <Field label="Teknisi" hint="Kosongkan untuk menyimpan sebagai draf; setelah ditugaskan WO dikirim ke grup teknisi.">
-          {() => <TechnicianPicker value={ids} onChange={setIds} />}
+          {() => <TechnicianPicker value={ids} onChange={setIds} fromTickets />}
         </Field>
         <Field label="Tanggal jadwal">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
         <Field label="Catatan untuk teknisi">{(id) => <Textarea id={id} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
@@ -263,6 +263,17 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
 // ---------------------------------------------------------------------------
 // Bagian halaman
 // ---------------------------------------------------------------------------
+
+/** Kode WO tertaut: tautan ke halaman WO hanya bila peran punya akses menu Work Order (kasir tidak; hanya kode). */
+function WoLink({ wo, className, children }: { wo: { id: string }; className: string; children: React.ReactNode }) {
+  const { perms } = useWoPermissions();
+  if (!perms || !canUseWorkOrders(perms)) return <span className="inline-flex items-center gap-2 font-medium text-slate-800">{children}</span>;
+  return (
+    <Link to="/work-orders/$woId" params={{ woId: wo.id }} className={className}>
+      {children}
+    </Link>
+  );
+}
 
 function Summary({ t }: { t: TicketDetail }) {
   const row = (label: string, value: React.ReactNode) => (
@@ -295,9 +306,9 @@ function Summary({ t }: { t: TicketDetail }) {
         {t.workOrder &&
           row(
             "WO gangguan",
-            <Link to="/work-orders/$woId" params={{ woId: t.workOrder.id }} className="font-medium text-brand-700 hover:underline">
+            <WoLink wo={t.workOrder} className="font-medium text-brand-700 hover:underline">
               {t.workOrder.code}
-            </Link>,
+            </WoLink>,
           )}
       </CardContent>
     </Card>
@@ -541,9 +552,9 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
                 <Badge tone={WO_STATUS_TONE[t.workOrder.status]}>{WO_STATUS_LABELS[t.workOrder.status]}</Badge>
               </CardHeader>
               <CardContent className="text-sm">
-                <Link to="/work-orders/$woId" params={{ woId: t.workOrder.id }} className="flex items-center gap-2 font-medium text-brand-700 hover:underline">
+                <WoLink wo={t.workOrder} className="flex items-center gap-2 font-medium text-brand-700 hover:underline">
                   <ClipboardList className="size-4" /> {t.workOrder.code}
-                </Link>
+                </WoLink>
                 <p className="mt-1 text-slate-600">{t.workOrder.title}</p>
               </CardContent>
             </Card>

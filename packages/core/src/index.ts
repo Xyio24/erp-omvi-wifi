@@ -41,6 +41,7 @@ export * from "./payment-gateway";
 export * from "./portal";
 export * from "./safe-log";
 export * from "./password-policy";
+export * from "./staff-access";
 export * from "./device-host";
 export * from "./load-guard";
 export * from "./ops";

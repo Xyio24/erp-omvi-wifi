@@ -3,6 +3,7 @@ import {
   allowedTicketTransitions,
   assertTicketReopen,
   assertTicketTransition,
+  canCreateWorkOrderFromTicket,
   canReopenTicket,
   canUseTickets,
   DEFAULT_SLA_HOURS,
@@ -157,6 +158,12 @@ describe("hak akses tiket", () => {
     const sales = ticketPermissions(["sales"]);
     expect(canUseTickets(sales)).toBe(false);
     expect(canUseTickets(ticketPermissions([]))).toBe(false);
+  });
+
+  it("buat WO gangguan dari tiket: semua penangani termasuk kasir (keputusan owner #90), bukan teknisi/sales", () => {
+    for (const r of ["owner", "super_admin", "admin", "noc", "kasir"]) expect(canCreateWorkOrderFromTicket([r]), r).toBe(true);
+    for (const r of ["teknisi", "sales"]) expect(canCreateWorkOrderFromTicket([r]), r).toBe(false);
+    expect(canCreateWorkOrderFromTicket([])).toBe(false);
   });
 
   it("aksi tersedia mengikuti status & hak", () => {

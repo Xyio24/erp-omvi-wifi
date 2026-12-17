@@ -262,8 +262,8 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/reports/:id/export": ANY_STAFF,
 
   // /api/settings
-  "GET /api/settings": ANY_STAFF,
-  "GET /api/settings/customer-id-strategies": ANY_STAFF,
+  "GET /api/settings": ADMIN_NOC,
+  "GET /api/settings/customer-id-strategies": ADMIN_NOC,
 
   // /api/staff
   "GET /api/staff": ANY_STAFF,
@@ -496,7 +496,7 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "POST /api/tickets/:id/comments": ADMIN_KASIR_TEKNISI_NOC,
   "POST /api/tickets/:id/reopen": ADMIN_KASIR_NOC,
   "POST /api/tickets/:id/status": ADMIN_KASIR_TEKNISI_NOC,
-  "POST /api/tickets/:id/work-order": ADMIN_NOC,
+  "POST /api/tickets/:id/work-order": ADMIN_KASIR_NOC,
 
   // /api/topology
   "POST /api/topology/areas": ADMIN_NOC,

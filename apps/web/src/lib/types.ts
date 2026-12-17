@@ -1576,6 +1576,8 @@ export interface TicketSummary {
 
 export interface TicketOptions {
   handlers: { id: string; name: string }[];
+  /** Teknisi aktif (id + nama) untuk dialog "Buat WO gangguan"; tersedia juga bagi kasir. */
+  technicians: { id: string; name: string }[];
   slaHours: Record<TicketPriority, number>;
 }
 

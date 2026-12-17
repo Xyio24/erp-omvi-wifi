@@ -6,7 +6,7 @@
  * pengaman botnet. Percobaan yang BERHASIL mengembalikan jatahnya, jadi hanya kegagalan yang menumpuk. Jatah
  * dipesan SEBELUM password diperiksa, sehingga tebakan paralel tidak bisa melewati batas. Email disimpan sebagai
  * hash SHA-256 di Valkey (tidak ada email mentah di kunci). Konsekuensi yang diterima: penyerang yang sengaja
- * menebak salah 50 kali dalam satu jam bisa menunda login satu akun selama sisa jendela; login dari IP
+ * menebak salah 20 kali dalam satu jam (keputusan owner #134, sebelumnya 50) bisa menunda login satu akun selama sisa jendela; login dari IP
  * kantor sendiri tetap dibatasi per pasangan, bukan global.
  */
 import { createHash } from "node:crypto";
@@ -18,7 +18,7 @@ export const LOGIN_LIMITS = {
   /** Kegagalan per (IP, email) per jendela. */
   perPair: { limit: 5, windowSec: 15 * 60 },
   /** Kegagalan per email (semua IP) per jendela. */
-  perEmail: { limit: 50, windowSec: 60 * 60 },
+  perEmail: { limit: 20, windowSec: 60 * 60 },
 } as const;
 
 /** Batas ukuran badan login: email + password jauh di bawah ini. */

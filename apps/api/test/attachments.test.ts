@@ -323,7 +323,10 @@ describe("lampiran: upload", () => {
     expect((await sales.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file })).status).toBe(403);
     expect((await kasir.upload({ ownerType: "odp", ownerId: ids.odp, kind: "other", file })).status).toBe(403);
     expect((await teknisi.upload({ ownerType: "payment", ownerId: ids.payment, kind: "transfer_proof", file })).status).toBe(403);
-    expect((await noc.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "before", file })).status).toBe(403);
+    // Keputusan owner #50: NOC boleh mengunggah dan melihat foto WO (semua jenis), kasir dan sales tidak
+    expect((await kasir.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "before", file })).status).toBe(403);
+    expect((await sales.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "before", file })).status).toBe(403);
+    expect((await kasir.get(`/api/attachments?ownerType=work_order&ownerId=${ids.workOrder}`)).status).toBe(403);
     expect((await noRole.upload({ ownerType: "rk", ownerId: ids.rk, kind: "other", file })).status).toBe(403);
 
     const pdf = await kasir.upload({ ownerType: "payment", ownerId: ids.payment, kind: "transfer_proof", file: { data: PDF, name: "bukti.pdf", type: "application/pdf" } });
@@ -522,6 +525,26 @@ describe("lampiran: hapus", () => {
     const [after] = await db.select({ submission: workOrders.submission }).from(workOrders).where(eq(workOrders.id, ids.workOrder));
     expect(after!.submission).toEqual(wo!.submission);
     await db.update(workOrders).set({ submission: null }).where(eq(workOrders.id, ids.workOrder));
+  });
+
+  it("NOC melihat dan mengunggah foto WO di semua status seperti admin, tetapi tidak boleh menghapus (keputusan owner #50)", async () => {
+    const file = { data: JPEG, name: "n.jpg", type: "image/jpeg" };
+    const before = (await db.select({ status: workOrders.status }).from(workOrders).where(eq(workOrders.id, ids.workOrder)))[0]!.status;
+    try {
+      for (const status of ["draft", "in_progress", "submitted", "validated", "closed", "cancelled"] as const) {
+        await db.update(workOrders).set({ status }).where(eq(workOrders.id, ids.workOrder));
+        const res = await noc.upload({ ownerType: "work_order", ownerId: ids.workOrder, kind: "before", file });
+        expect(res.status, status).toBe(201);
+        const up = await j(res);
+        const list = await j(noc.get(`/api/attachments?ownerType=work_order&ownerId=${ids.workOrder}`));
+        expect(list.map((a: { id: string }) => a.id)).toContain(up.id);
+        expect((await noc.get(`/api/attachments/${up.id}/file`)).status).toBe(200);
+        expect((await noc.del(`/api/attachments/${up.id}`)).status).toBe(403);
+        expect((await admin.del(`/api/attachments/${up.id}`)).status).toBe(204);
+      }
+    } finally {
+      await db.update(workOrders).set({ status: before }).where(eq(workOrders.id, ids.workOrder));
+    }
   });
 
   it("hanya admin; baris & file terhapus; tercatat di audit log", async () => {

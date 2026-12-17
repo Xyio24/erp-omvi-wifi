@@ -89,11 +89,12 @@ describe("auth & RBAC", () => {
 });
 
 describe("pegawai & role istimewa", () => {
-  it("admin boleh ubah data pegawai ber-role owner, tapi tidak boleh memberi/mencabut role owner", async () => {
+  it("admin tidak boleh mengubah data pegawai ber-role owner (keputusan #133), juga tidak memberi/mencabut role owner", async () => {
     const list = await j(owner("/api/staff"));
     const ownerStaff = list.find((s: { email: string }) => s.email === "owner@test.local");
     const keep = await admin(`/api/staff/${ownerStaff.id}`, { method: "PATCH", body: { phone: "081200000000", roles: ["owner"] } });
-    expect(keep.status).toBe(200);
+    expect(keep.status).toBe(403);
+    expect((await owner(`/api/staff/${ownerStaff.id}`, { method: "PATCH", body: { phone: "081200000000", roles: ["owner"] } })).status).toBe(200);
     const revoke = await admin(`/api/staff/${ownerStaff.id}`, { method: "PATCH", body: { roles: ["admin"] } });
     expect(revoke.status).toBe(403);
 

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { audit } from "../lib/audit";
 import { v } from "../lib/validate";
-import { hasRole } from "../middleware/auth";
+import { hasRole, requireRole } from "../middleware/auth";
 import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
@@ -235,13 +235,20 @@ export async function getSettingOrDefault<K extends SettingKey>(key: K, fallback
 
 const keyParam = z.object({ key: z.enum(Object.keys(SETTING_SCHEMAS) as [SettingKey, ...SettingKey[]]) });
 
+/**
+ * Keputusan owner #130/#153: membaca pengaturan hanya untuk owner, super admin, admin dan NOC. Kasir, sales dan
+ * teknisi mendapat 403; yang mereka butuhkan tersedia di endpoint khusus yang lebih sempit (mis. data kasir,
+ * /api/payment-gateway/public-settings).
+ */
+const canReadSettings = requireRole("admin", "noc");
+
 export const settingsRoutes = new Hono<AuthedEnv>()
-  .get("/", async (c) => {
+  .get("/", canReadSettings, async (c) => {
     const rows = await db.select().from(settings);
     // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS) tidak pernah dikirim ke browser
     return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key)).map((r) => [r.key, r.value])));
   })
-  .get("/customer-id-strategies", (c) =>
+  .get("/customer-id-strategies", canReadSettings, (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),
   )
   .put("/:key", v("param", keyParam), v("json", z.unknown()), async (c) => {

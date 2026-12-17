@@ -91,8 +91,8 @@ inbox, voucher dan lembar cetak, laporan, pengaturan, PWA teknisi, halaman publi
    teknisi bisa dibuat bila kunjungan pertama di jaringan seluler terasa lambat.
 4. **Header halaman /cek-tagihan** menampilkan "Layanan Internet" sampai pelanggan mencari ID (nama perusahaan baru diketahui dari hasil pencarian,
    agar halaman tidak membuka data tanpa input); /isolir dan /portal langsung menampilkan nama perusahaan.
-5. **Menu "Pegawai & Akses", "Template Pesan", "Pengaturan" tampil untuk semua role** (hanya-baca untuk role non-admin; server tetap menolak ubah data). Sudah sesuai
-   keputusan pemilik bahwa data tertentu terbuka dibaca; bila ingin disembunyikan untuk kasir/sales, itu keputusan pemilik.
+5. **Menu "Pegawai & Akses", "Template Pesan", "Pengaturan" kini disembunyikan untuk kasir, sales, dan teknisi** (keputusan owner #130/#153); owner, super admin, admin, dan NOC tetap melihatnya,
+   dan `GET /api/settings` hanya menjawab untuk keempat peran itu.
 6. **Sales melihat menu "Work Order"**, tetapi detail WO yang bukan miliknya menjawab 403 dan kini tampil "Akses ditolak". Perilaku ini sesuai aturan akses WO.
 7. **Lembar cetak voucher** sengaja selebar A4 (194 mm); di HP digulir ke samping. Cetak dilakukan dari desktop.
 8. **Dialog di HP** hanya dicek manual pada empat dialog utama; crawler otomatis membuka dialog hanya di desktop.

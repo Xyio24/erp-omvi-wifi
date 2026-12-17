@@ -3,15 +3,40 @@
  * mengganti password, dan oleh formulir di web (pesan yang sama).
  *
  * Aturan sengaja ringkas dan bisa dipenuhi staf non-teknis: panjang (bukan campuran simbol) yang utama.
- * Nilai bawaan dibahas di docs/keamanan.md (minimal 10 karakter).
+ * Nilai bawaan dibahas di docs/keamanan.md (minimal 8 karakter sejak keputusan owner #128; sebelumnya 10).
  */
 
-export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MIN_LENGTH = 8;
 /** Batas atas: hash scrypt memproses seluruh masukan, jadi masukan sangat panjang = beban CPU. */
 export const PASSWORD_MAX_LENGTH = 128;
 
-/** Password yang paling sering dipakai (huruf kecil, sudah ≥ 10 karakter atau variasi umum). */
+/** Password yang paling sering dipakai (huruf kecil, 8 karakter ke atas, termasuk variasi umum yang pendek). */
 const COMMON = new Set([
+  // Variasi pendek (8-9 karakter) yang masuk jangkauan sejak batas minimal turun ke 8
+  "password",
+  "password1",
+  "passw0rd1",
+  "12345678",
+  "123456789",
+  "87654321",
+  "12341234",
+  "qwerty123",
+  "qwertyui",
+  "asdfghjk",
+  "zxcvbnm12",
+  "1q2w3e4r",
+  "abcd1234",
+  "abc123456",
+  "iloveyou",
+  "welcome1",
+  "admin123",
+  "admin1234",
+  "rahasia1",
+  "sandi123",
+  "indonesia",
+  "omvi1234",
+  "omviwifi",
+  "wifi1234",
   "password12",
   "password123",
   "password1234",
@@ -63,7 +88,7 @@ export function passwordPolicyIssues(password: string, context: PasswordContext 
   const lower = password.toLowerCase();
   if (new Set(lower).size < 4) issues.push("Password terlalu sederhana (terlalu sedikit karakter berbeda)");
   if (COMMON.has(lower)) issues.push("Password terlalu umum, pilih yang lain");
-  if (/^(?:0123456789|1234567890|abcdefghij|qwertyuiop)/.test(lower) && lower.length <= 12) issues.push("Password berupa urutan yang mudah ditebak");
+  if (/^(?:0123456789|1234567890|12345678|abcdefgh|abcdefghij|qwertyui|qwertyuiop)/.test(lower) && lower.length <= 12) issues.push("Password berupa urutan yang mudah ditebak");
 
   const local = context.email?.split("@")[0]?.toLowerCase();
   if (local && local.length >= 4 && lower.includes(local)) issues.push("Password tidak boleh memuat bagian depan email");

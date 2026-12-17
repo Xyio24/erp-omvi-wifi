@@ -1,5 +1,5 @@
 /** Pegawai & akun login. Teknisi boleh tanpa akun (tetap bisa ditugaskan ke WO). */
-import { PASSWORD_MAX_LENGTH } from "@omvi/core";
+import { PASSWORD_MAX_LENGTH, STAFF_ACCOUNT_BLOCK_MESSAGES, staffAccountEditBlock } from "@omvi/core";
 import { asc, eq, staff, staffRole, staffRoles, user as userTable } from "@omvi/db";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -58,14 +58,13 @@ function assertCanGrant(actorRoles: StaffRole[], wanted: StaffRole[], current: S
 }
 
 /**
- * Mereset password atau menonaktifkan akun berperan owner/super_admin hanya boleh dilakukan yang setara atau di atasnya:
- * admin tidak boleh mereset password owner lalu masuk sebagai owner (eskalasi hak akses) atau mengunci owner. Owner hanya
- * oleh owner; super_admin oleh owner atau super_admin. Mengubah data biasa (telepon, catatan) tetap boleh oleh admin.
+ * Keputusan owner #133: SEMUA data akun owner (nama, telepon, catatan, role, status, password) hanya bisa diubah owner
+ * sendiri; akun super_admin hanya oleh owner atau super_admin. Admin tidak boleh mengubah apa pun pada akun-akun itu
+ * (mencegah eskalasi hak akses lewat reset password dan penguncian owner).
  */
 export function assertCanModifyAccess(actorRoles: StaffRole[], targetRoles: StaffRole[]) {
-  if (actorRoles.includes("owner")) return;
-  const blocked = targetRoles.includes("owner") || (targetRoles.includes("super_admin") && !actorRoles.includes("super_admin"));
-  if (blocked) throw new HTTPException(403, { message: "Password/status akun owner atau super admin hanya bisa diubah oleh owner atau super admin" });
+  const block = staffAccountEditBlock(actorRoles, targetRoles);
+  if (block) throw new HTTPException(403, { message: STAFF_ACCOUNT_BLOCK_MESSAGES[block] });
 }
 
 export const meRoutes = new Hono<AuthedEnv>().get("/", (c) => c.json(c.get("user")));
@@ -101,7 +100,7 @@ export const staffRoutes = new Hono<AuthedEnv>()
       const [before] = await db.select().from(staff).where(eq(staff.id, id));
       if (!before) throw new HTTPException(404, { message: "Pegawai tidak ditemukan" });
       const current = (await db.select({ role: staffRoles.role }).from(staffRoles).where(eq(staffRoles.staffId, id))).map((r) => r.role);
-      if (password !== undefined || input.active === false) assertCanModifyAccess(actor.roles, current);
+      assertCanModifyAccess(actor.roles, current);
       if (wanted) assertCanGrant(actor.roles, wanted, current);
       if (before.id === actor.staffId && (input.active === false || (wanted && !wanted.length))) {
         throw new HTTPException(400, { message: "Tidak bisa menonaktifkan/menghapus role akun sendiri" });

@@ -6,11 +6,13 @@ Jawaban singkat untuk masalah umum. Untuk langkah lengkap, buka panduan sesuai p
 
 ### Saya lupa password atau tidak bisa masuk
 
-Minta admin, super admin, atau owner mengatur ulang di **Pegawai & Akses**: buka data pegawai Anda dan isi **Password baru** (minimal 8 karakter). Tidak ada tautan lupa password di halaman masuk. Bila pesan galat menyebut sesi habis, masuk ulang.
+Minta admin, super admin, atau owner mengatur ulang di **Pegawai & Akses**: buka data pegawai Anda dan isi **Password baru** (minimal 8 karakter; password yang terlalu umum ditolak). Akun owner hanya bisa diatur ulang oleh owner sendiri, dan akun super admin oleh owner atau super admin. Tidak ada tautan lupa password di halaman masuk. Bila pesan galat menyebut sesi habis, masuk ulang.
+
+Setelah 5 kali salah password dari satu perangkat dalam 15 menit, atau 20 kali salah untuk satu email dalam satu jam, login ditolak dengan pesan "Terlalu banyak percobaan login" sampai jendela waktunya lewat.
 
 ### Menu yang saya cari tidak ada
 
-Menu mengikuti peran. Contoh: kasir tidak melihat Work Order, teknisi tidak melihat Kasir, sales hanya melihat lead miliknya. Bila Anda merasa perlu akses tambahan, minta admin menambahkan peran di **Pegawai & Akses**.
+Menu mengikuti peran. Contoh: kasir tidak melihat Work Order, teknisi tidak melihat Kasir, sales hanya melihat lead miliknya. Menu Template Pesan, Pegawai & Akses, dan Pengaturan hanya untuk admin, NOC, super admin, dan owner. Bila Anda merasa perlu akses tambahan, minta admin menambahkan peran di **Pegawai & Akses**.
 
 ### Mengapa NIK atau foto KTP tidak terlihat
 

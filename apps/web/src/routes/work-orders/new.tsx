@@ -8,15 +8,21 @@ import { toast } from "sonner";
 import { Page } from "../../components/layout/app-shell";
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, Field, Input, LoadingBlock, PageHeader, Select, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
-import { WO_KEYS, woOptionsQuery, useApiMutation } from "../../lib/queries";
+import { WO_KEYS, ticketOptionsQuery, woOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { WoDetail } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { buildPayload, draftProblem, emptyDraft, PayloadFields, WO_TYPE_HINTS, type WoDraft } from "./payload-forms";
 import { useWoPermissions } from "./shared";
 
-/** Pilih satu atau lebih teknisi (checkbox). Kosong = WO tetap draf. */
-export function TechnicianPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
-  const options = useQuery(woOptionsQuery);
+/**
+ * Pilih satu atau lebih teknisi (checkbox). Kosong = WO tetap draf.
+ * `fromTickets`: daftar teknisi diambil dari /tickets/options (dialog "Buat WO gangguan" di halaman tiket),
+ * karena kasir boleh membuat WO dari tiket tetapi tidak punya akses ke /work-orders/options.
+ */
+export function TechnicianPicker({ value, onChange, fromTickets = false }: { value: string[]; onChange: (ids: string[]) => void; fromTickets?: boolean }) {
+  const woOptions = useQuery({ ...woOptionsQuery, enabled: !fromTickets });
+  const ticketOptions = useQuery({ ...ticketOptionsQuery, enabled: fromTickets });
+  const options = fromTickets ? ticketOptions : woOptions;
   if (options.isPending) return <LoadingBlock label="Memuat teknisi…" />;
   const list = options.data?.technicians ?? [];
   if (list.length === 0) return <p className="text-sm text-slate-500">Belum ada pegawai ber-role Teknisi. Tambahkan di menu Pegawai & Akses.</p>;

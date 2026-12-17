@@ -168,7 +168,9 @@ describe("pembatas percobaan login per akun", () => {
       );
       if (res.status === 429) blocked++;
     }
-    expect(blocked).toBeGreaterThan(0);
+    // Keputusan owner #134: 20 kegagalan per email per jam; percobaan ke-21 dst. dari IP mana pun ditolak
+    expect(LOGIN_LIMITS.perEmail.limit).toBe(20);
+    expect(blocked).toBe(5);
   });
 
   it("badan login terlalu besar ditolak 413", async () => {
@@ -188,6 +190,8 @@ describe("kebijakan password & reset oleh admin", () => {
     const base = { name: "Pegawai Contoh", roles: ["kasir"] };
     for (const [email, password] of [
       ["sec-p1@test.local", "pendek1"],
+      ["sec-p1b@test.local", "kopi-uj"],
+      ["sec-p1c@test.local", "password1"],
       ["sec-p2@test.local", "password123"],
       ["budi.contoh@test.local", "budi.contoh-2026"],
       ["sec-p4@test.local", "PegawaiContoh-1"],
@@ -197,16 +201,52 @@ describe("kebijakan password & reset oleh admin", () => {
       expect(res.status, password).toBe(400);
     }
     expect((await create({ ...base, login: { email: "sec-ok@test.local", password: "kuda-biru-minum-kopi" } })).status).toBe(201);
+    // Keputusan owner #128: minimal 8 karakter (8 diterima, 7 ditolak)
+    const short = await create({ ...base, login: { email: "sec-ok8@test.local", password: "kopi-uji" } });
+    expect(short.status).toBe(201);
+    const tooShort = await create({ ...base, login: { email: "sec-no7@test.local", password: "kopi-uj" } });
+    expect(tooShort.status).toBe(400);
+    expect(JSON.stringify(await tooShort.json())).toContain("minimal 8");
   });
 
-  it("admin tidak boleh mereset password atau menonaktifkan owner/super_admin, tapi boleh mengubah data biasa", async () => {
+  it("akun owner: SEMUA data hanya bisa diubah owner (admin dan super admin 403), password tetap", async () => {
     const list = await j(owner("/api/staff"));
     const ownerRow = list.find((s: { email: string }) => s.email === "sec-owner@test.local");
-    expect((await admin(`/api/staff/${ownerRow.id}`, { method: "PATCH", body: { password: "kuda-biru-minum-kopi" } })).status).toBe(403);
-    expect((await admin(`/api/staff/${ownerRow.id}`, { method: "PATCH", body: { active: false } })).status).toBe(403);
-    expect((await admin(`/api/staff/${ownerRow.id}`, { method: "PATCH", body: { phone: "081200000099" } })).status).toBe(200);
-    // password owner tidak berubah
+    const superLogin = await makeUser("sec-super@test.local", ["super_admin"]);
+    const superAdmin = await login(superLogin.email, superLogin.password);
+    for (const client of [admin, superAdmin]) {
+      for (const body of [{ password: "kuda-biru-minum-kopi" }, { active: false }, { phone: "081200000099" }, { name: "Nama Lain" }, { notes: "catatan" }, { roles: ["owner", "admin"] }]) {
+        const res = await client(`/api/staff/${ownerRow.id}`, { method: "PATCH", body });
+        expect(res.status, JSON.stringify(body)).toBe(403);
+        expect(JSON.stringify(await res.json())).toContain("owner");
+      }
+    }
+    // tidak ada yang berubah; owner sendiri tetap boleh mengubah datanya
     expect((await signIn("sec-owner@test.local", "rahasia-uji-123")).status).toBe(200);
+    const unchanged = (await j(owner("/api/staff"))).find((s: { id: string }) => s.id === ownerRow.id);
+    expect(unchanged.phone).not.toBe("081200000099");
+    expect((await owner(`/api/staff/${ownerRow.id}`, { method: "PATCH", body: { notes: "catatan owner" } })).status).toBe(200);
+  });
+
+  it("akun super admin: owner dan super admin boleh mengubah, admin tidak boleh mengubah apa pun", async () => {
+    await makeUser("sec-super2@test.local", ["super_admin"]);
+    const superLogin = await makeUser("sec-super3@test.local", ["super_admin"]);
+    const superAdmin = await login(superLogin.email, superLogin.password);
+    const list = await j(owner("/api/staff"));
+    const target = list.find((s: { email: string }) => s.email === "sec-super2@test.local");
+    for (const body of [{ password: "kuda-biru-minum-kopi" }, { active: false }, { phone: "081200000098" }, { name: "Nama Lain" }, { notes: "catatan" }]) {
+      const res = await admin(`/api/staff/${target.id}`, { method: "PATCH", body });
+      expect(res.status, JSON.stringify(body)).toBe(403);
+      expect(JSON.stringify(await res.json())).toContain("super admin");
+    }
+    expect((await superAdmin(`/api/staff/${target.id}`, { method: "PATCH", body: { phone: "081200000097" } })).status).toBe(200);
+    expect((await owner(`/api/staff/${target.id}`, { method: "PATCH", body: { notes: "oleh owner" } })).status).toBe(200);
+  });
+
+  it("admin tetap boleh mengubah akun admin, kasir, dan lainnya", async () => {
+    const u = await makeUser("sec-biasa@test.local", ["kasir"]);
+    const row = (await j(admin("/api/staff"))).find((s: { email: string }) => s.email === u.email);
+    expect((await admin(`/api/staff/${row.id}`, { method: "PATCH", body: { phone: "081200000096", notes: "ok" } })).status).toBe(200);
   });
 
   it("reset password mengakhiri semua sesi akun itu dan password baru harus lolos kebijakan", async () => {

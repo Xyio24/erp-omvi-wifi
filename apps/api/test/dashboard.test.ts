@@ -291,12 +291,16 @@ describe("RBAC dashboard", () => {
     expect(JSON.stringify(d)).not.toContain(accountId);
   });
 
-  it("noc: jaringan + hitungan pelanggan, tanpa nominal uang", async () => {
+  it("noc: jaringan + hitungan pelanggan + MRR/tunggakan (keputusan owner #101), tanpa kas dan laba", async () => {
     const d = await j(noc(URL));
-    expect(d.access).toEqual({ business: true, revenue: false, cash: false, technicians: false, network: true });
+    expect(d.access).toEqual({ business: true, revenue: true, cash: false, technicians: false, network: true });
     expect(d.network.pon.length).toBeGreaterThan(0);
-    expect(d.revenue).toBeNull();
+    expect(d.revenue).not.toBeNull();
+    expect(d.revenue.mrr).toBeDefined();
+    expect(d.revenue.overdue).toBeDefined();
     expect(d.cash).toBeNull();
+    expect(d.technicians).toBeNull();
+    expect(JSON.stringify(d)).not.toContain(accountId);
   });
 
   it("sales: hitungan saja; teknisi: kosong", async () => {

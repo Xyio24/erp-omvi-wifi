@@ -48,7 +48,7 @@ export type DashboardRole = "owner" | "super_admin" | "admin" | "kasir" | "noc" 
 /**
  * Bagian dashboard per peran (owner & super_admin selalu melihat semuanya):
  * - business    : pelanggan per status, PSB baru, churn, stok menipis (tanpa nominal uang);
- * - revenue     : MRR, pendapatan per bulan/metode, tunggakan;
+ * - revenue     : MRR, pendapatan per bulan/metode, tunggakan (admin, kasir, NOC; keputusan owner #101);
  * - cash        : saldo kas dan laba kas (hanya admin; kasir tidak melihat laba/saldo);
  * - technicians : kinerja teknisi;
  * - network     : utilisasi PON, pengisian ODP, ONU bermasalah.
@@ -56,7 +56,7 @@ export type DashboardRole = "owner" | "super_admin" | "admin" | "kasir" | "noc" 
  */
 export const DASHBOARD_SECTION_ROLES = {
   business: ["admin", "kasir", "noc", "sales"],
-  revenue: ["admin", "kasir"],
+  revenue: ["admin", "kasir", "noc"],
   cash: ["admin"],
   technicians: ["admin"],
   network: ["admin", "noc"],

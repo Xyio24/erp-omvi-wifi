@@ -37,8 +37,8 @@ describe("dashboardAccess", () => {
   it("kasir tanpa kas/laba dan kinerja teknisi", () => {
     expect(dashboardAccess(["kasir"])).toEqual({ business: true, revenue: true, cash: false, technicians: false, network: false });
   });
-  it("noc hanya jaringan dan hitungan pelanggan", () => {
-    expect(dashboardAccess(["noc"])).toEqual({ business: true, revenue: false, cash: false, technicians: false, network: true });
+  it("noc: jaringan, hitungan pelanggan, dan pendapatan/MRR/tunggakan (keputusan owner #101), tanpa kas/laba", () => {
+    expect(dashboardAccess(["noc"])).toEqual({ business: true, revenue: true, cash: false, technicians: false, network: true });
   });
   it("teknisi tidak melihat apa pun", () => {
     expect(Object.values(dashboardAccess(["teknisi"])).some(Boolean)).toBe(false);

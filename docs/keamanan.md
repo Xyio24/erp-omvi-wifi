@@ -79,8 +79,8 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 | Keluar (logout) mencabut sesi di server | OK | Diuji; PWA teknisi menghapus data lokal dan cache API setelah keluar |
 | Akun nonaktif tidak bisa login/memakai sesi lama | OK | Diuji |
 | Reset password / ganti password mencabut semua sesi | DIPERBAIKI | F-06 |
-| Kebijakan password | DIPERBAIKI | F-07: minimum 10, maksimum 128, tolak password umum/berurutan/mengandung email atau nama |
-| Pembatas login | DIPERBAIKI | F-08: 5 gagal per (email, IP) per 15 menit, 50 gagal per email per jam, badan maks 4 KB |
+| Kebijakan password | DIPERBAIKI | F-07: minimum 8 (diturunkan dari 10 atas keputusan owner #128), maksimum 128, tolak password umum/berurutan/mengandung email atau nama; daftar password umum diperluas dengan variasi 8-9 karakter |
+| Pembatas login | DIPERBAIKI | F-08: 5 gagal per (email, IP) per 15 menit, 20 gagal per email per jam (diperketat dari 50 atas keputusan owner #134), badan maks 4 KB |
 | Pembatas OTP portal dan cek tagihan publik | OK | Pembatas per IP dan per identitas (`PUBLIC_LIMITS`, `limited()` di portal) |
 | Pengungkapan rahasia (reveal) tercatat di audit | OK | Reveal password PPPoE hanya NOC/owner/super admin, dicatat di transaksi yang sama (`reveal_pppoe_password`), tanpa cache |
 | Respons API tidak di-cache browser/proxy | DIPERBAIKI | F-09: `Cache-Control: no-store` bawaan untuk `/api/*` |
@@ -160,10 +160,10 @@ Keparahan: **Tinggi** (eksploitasi mudah dengan dampak besar), **Sedang**, **Ren
 | F-01 | Akun tanpa role bisa memanggil semua route yang hanya mensyaratkan login | Sedang | `270cf00`, `320ce1f` (peta tanpa identitas tetap boleh, sesuai keputusan owner) |
 | F-02 | Pagar menu Work Order dan Tiket berjalan setelah validasi body, sehingga penolakan tersamar 400 dan peran tak berwenang bisa menguji bentuk data | Rendah | `270cf00` |
 | F-03 | Tidak ada perlindungan CSRF untuk API staf (hanya `SameSite=Lax`) | Tinggi | `1eb8c3e` |
-| F-04 | Admin bisa mereset password atau menonaktifkan owner/super admin (eskalasi hak) | Tinggi | `1eb8c3e` |
+| F-04 | Admin bisa mereset password atau menonaktifkan owner/super admin (eskalasi hak); sejak keputusan owner #133 SEMUA data akun owner hanya bisa diubah owner sendiri dan akun super admin hanya oleh owner/super admin | Tinggi | `1eb8c3e`, keputusan #133 |
 | F-05 | `PATCH` parsial mengisi nilai bawaan skema: mengubah satu field pegawai mengosongkan role dan mengaktifkan akun; hal yang sama pada paket, barang, templat pesan, status RK/ODP, dan OLT (zod 4 `.partial()` tetap menerapkan `.default()`) | Tinggi | `230e5cf` (`patchSchema` di `lib/validate.ts`) |
 | F-06 | Reset password tidak mencabut sesi yang sedang aktif | Sedang | `1eb8c3e` |
-| F-07 | Password minimum 8 tanpa batas atas dan tanpa daftar password lemah | Sedang | `1eb8c3e` |
+| F-07 | Password minimum 8 tanpa batas atas dan tanpa daftar password lemah (kini minimum 8 lagi atas keputusan owner #128, dengan batas atas 128 dan daftar password lemah) | Sedang | `1eb8c3e`, keputusan #128 |
 | F-08 | Pembatas login hanya per IP (mudah dihindari); tanpa batas ukuran badan | Sedang | `1eb8c3e` |
 | F-09 | Respons API tanpa `Cache-Control` (dapat di-cache perantara/browser bersama) | Rendah | `1eb8c3e` |
 | F-10 | Open redirect pada tujuan login lewat `/\evil` (backslash dinormalisasi browser) | Sedang | `94af7cd` |
@@ -182,13 +182,13 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 | ID | Hal | Alasan / mitigasi |
 |---|---|---|
 | R-01 | Webhook WAHA tidak membawa cap waktu, sehingga replay penuh tidak bisa ditolak berdasarkan umur | Tanda tangan HMAC tetap wajib; replay dibatasi oleh dedupe id pesan masuk dan ack yang hanya maju |
-| R-02 | `GET /api/settings` terbaca semua peran staf (info perusahaan, rekening pembayaran) | Isi memang tampil di struk dan tagihan; kunci rahasia (kredensial ACS, status sinkron) disaring. Lihat pertanyaan pemilik |
+| R-02 | `GET /api/settings` terbaca semua peran staf | DITUTUP (keputusan owner #130/#153): sejak itu hanya owner, super admin, admin, dan NOC; kasir, sales, teknisi 403. Kunci rahasia (kredensial ACS, status sinkron) tetap disaring. Menu Pegawai & Akses, Template Pesan, Pengaturan disembunyikan bagi kasir/sales/teknisi |
 | R-03 | Valkey tanpa password | Hanya di jaringan Docker `data` yang internal; bila nanti dibuka ke host, wajib password |
 | R-04 | `waha:latest` dan `cloudflared:latest` tidak dikunci | Tag mengambang bisa membawa perubahan tak terduga; kunci per digest saat go-live (variabel `WAHA_IMAGE`, `CLOUDFLARED_IMAGE` sudah tersedia) |
 | R-05 | Postgres, Valkey, WAHA tanpa `read_only`/`cap_drop` | Image resminya menurunkan hak lewat entrypoint (butuh SETUID/SETGID dan tulis ke volume); jaringan internal, tanpa port publik. Mengeraskan tanpa uji di server sungguhan berisiko memutus layanan |
 | R-06 | GitHub Actions dikunci per tag, bukan SHA | CI tidak memegang rahasia deploy; kunci SHA bisa dipasang kapan saja |
-| R-07 | Kunci 50 gagal login per email per jam bisa dipakai penyerang mengunci akun korban | Hanya 1 jam dan hanya login password; owner tetap bisa reset. Pertukaran yang disengaja melawan tebakan terdistribusi |
-| R-08 | Admin boleh mengubah data biasa (nomor HP, nama) milik owner | Perilaku yang disepakati; hanya reset password dan penonaktifan owner/super admin yang diblokir (F-04) |
+| R-07 | Kunci 20 gagal login per email per jam (keputusan owner #134, sebelumnya 50) bisa dipakai penyerang mengunci akun korban | Hanya 1 jam dan hanya login password; owner tetap bisa reset. Pertukaran yang disengaja melawan tebakan terdistribusi |
+| R-08 | Admin boleh mengubah data biasa (nomor HP, nama) milik owner | DITUTUP (keputusan owner #133): admin tidak boleh mengubah apa pun pada akun owner atau super admin; akun owner hanya oleh owner sendiri |
 
 ## 5. Cara menjaga agar tetap aman
 
@@ -201,10 +201,10 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 
 ## 6. Pertanyaan untuk pemilik
 
-1. Kebijakan password sekarang minimum 10 karakter plus daftar password lemah. Tetap, atau diubah?
+1. ~~Kebijakan password minimum 10 karakter~~ Dijawab (#128): minimum 8 karakter, daftar password lemah tetap.
 2. Kunci image `waha` dan `cloudflared` per digest saat go-live?
-3. Batasi `GET /api/settings` hanya untuk peran yang membutuhkan (sekarang semua staf)?
+3. ~~Batasi `GET /api/settings`~~ Dijawab (#130/#153): hanya owner, super admin, admin, dan NOC.
 4. Pasang password Valkey (butuh perubahan compose dan env di server)?
 5. Kunci GitHub Actions per SHA?
-6. Admin boleh mengubah data biasa milik owner (sekarang boleh)?
-7. Kunci 50 gagal login per email per jam: tetap?
+6. ~~Admin boleh mengubah data biasa milik owner~~ Dijawab (#133): tidak; akun owner hanya oleh owner sendiri, akun super admin oleh owner/super admin.
+7. ~~Kunci 50 gagal login per email per jam~~ Dijawab (#134): diperketat menjadi 20 gagal per jam (5 per email+IP per 15 menit tetap).

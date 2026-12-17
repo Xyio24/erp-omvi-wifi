@@ -14,10 +14,10 @@ Untuk peran **Kasir**. Admin, super admin, dan owner juga bisa memakai menu Kasi
 | Voucher Hotspot | Menjual voucher WiFi tamu |
 | Pesan WhatsApp | Mengirim manual pesan yang sudah disiapkan sistem |
 | Inbox WhatsApp | Membaca dan membalas pesan pelanggan |
-| Tiket | Mencatat dan memantau keluhan |
+| Tiket | Mencatat dan memantau keluhan; dari tiket kasir boleh **Buat WO gangguan** dan memilih teknisinya |
 | Laporan | Laporan pendapatan dan piutang sesuai hak akses |
 
-Kasir tidak melihat menu **Work Order** dan tidak bisa mengisolir layanan, membatalkan pembayaran, atau mengisi nominal manual. Tiga hal itu hanya untuk admin.
+Menu **Template Pesan**, **Pegawai & Akses**, dan **Pengaturan** tidak tampil untuk kasir, dan kasir tidak bisa membuka pengaturan lewat alamat langsung (server menolaknya). Kasir tidak melihat menu **Work Order**, tetapi boleh membuat work order **Gangguan** langsung dari halaman tiket (lihat bagian berikut). Kasir tidak bisa mengisolir layanan, membatalkan pembayaran, atau mengisi nominal manual. Tiga hal itu hanya untuk admin.
 
 ## Mencatat pembayaran
 
@@ -103,6 +103,17 @@ Pelanggan yang berjanji membayar bisa dikecualikan dari isolir sementara:
 3. Simpan. Layanan hilang dari kandidat sampai tanggal itu. **Batalkan tunda** (tombol merah di jendela yang sama) membatalkannya.
 
 Penundaan hilang otomatis bila status layanan berubah dari Aktif. Kasir **tidak** menekan **Isolir terpilih**; itu tugas admin.
+
+## Membuat WO gangguan dari tiket
+
+Bila keluhan pelanggan perlu teknisi ke lokasi:
+
+1. Buka tiket di menu **Tiket**. Tiket harus masih berjalan dan sudah terhubung ke layanan pelanggan (bila belum, pilih layanannya dulu).
+2. Tekan **Buat WO gangguan**.
+3. Centang teknisi yang bertugas (teknisi pertama menjadi ketua). Bila dikosongkan, work order tersimpan sebagai draf dan admin yang menugaskan. Isi **Tanggal jadwal** dan **Catatan untuk teknisi** bila perlu, lalu **Buat WO**.
+4. Tiket otomatis berstatus **Diproses** dan tertaut ke work order; tiket selesai otomatis saat work order divalidasi.
+
+Kasir hanya bisa membuat work order Gangguan dari tiket. Menu **Work Order** tetap tidak tersedia, jadi kode work order tampil sebagai teks di tiket dan detailnya dibuka oleh admin, NOC, atau teknisi yang bertugas.
 
 ## Keuangan untuk kasir
 

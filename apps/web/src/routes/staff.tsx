@@ -1,3 +1,4 @@
+import { canEditStaffAccount, PASSWORD_MIN_LENGTH } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Plus, UserCog } from "lucide-react";
 import { useState } from "react";
@@ -68,7 +69,10 @@ function StaffDialog({ member, onClose, isOwner }: { member: StaffMember | null;
       return { ...f, roles };
     });
 
-  const canSubmit = form.name && (!form.withLogin || (form.email && form.password.length >= 8)) && (!form.password || form.password.length >= 8);
+  const canSubmit =
+    form.name &&
+    (!form.withLogin || (form.email && form.password.length >= PASSWORD_MIN_LENGTH)) &&
+    (!form.password || form.password.length >= PASSWORD_MIN_LENGTH);
 
   return (
     <Dialog
@@ -114,7 +118,7 @@ function StaffDialog({ member, onClose, isOwner }: { member: StaffMember | null;
 
         {editing ? (
           member!.userId ? (
-            <Field label="Password baru" hint="Kosongkan bila tidak diganti. Minimal 8 karakter." className="sm:col-span-2">
+            <Field label="Password baru" hint={`Kosongkan bila tidak diganti. Minimal ${PASSWORD_MIN_LENGTH} karakter.`} className="sm:col-span-2">
               {(id) => (
                 <Input id={id} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
               )}
@@ -128,7 +132,7 @@ function StaffDialog({ member, onClose, isOwner }: { member: StaffMember | null;
             {form.withLogin && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Email login">{(id) => <Input id={id} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />}</Field>
-                <Field label="Password awal" hint="Minimal 8 karakter">
+                <Field label="Password awal" hint={`Minimal ${PASSWORD_MIN_LENGTH} karakter`}>
                   {(id) => (
                     <Input id={id} type="password" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
                   )}
@@ -200,7 +204,7 @@ export function StaffPage() {
                   <td className="px-5 py-3 text-slate-600">{s.email ?? <span className="text-slate-400">tanpa akun</span>}</td>
                   <td className="px-5 py-3 text-slate-600">{s.phone ?? "–"}</td>
                   <td className="px-5 py-3 text-right">
-                    {canManage && (
+                    {canManage && canEditStaffAccount(roles, s.roles) && (
                       <Button size="sm" variant="ghost" onClick={() => setDialog({ member: s })}>
                         <Pencil className="size-3.5" /> Ubah
                       </Button>

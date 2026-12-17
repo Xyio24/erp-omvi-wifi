@@ -527,13 +527,13 @@ function SubscriptionOptions({ q, value, onSelect }: { q: string; value: string;
               type="button"
               aria-pressed={selected}
               className={cn(
-                "block min-h-11 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken",
+                "group block min-h-11 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken",
                 selected && "bg-primary-subtle font-semibold hover:bg-primary-subtle",
               )}
               onClick={() => onSelect(o.id)}
             >
               <span className="font-mono text-xs">{o.customerCode}</span> {o.customerName}
-              <span className={cn("block text-xs font-normal", selected ? "text-ink-soft" : "text-ink-muted")}>
+              <span className={cn("block text-xs font-normal", selected ? "text-ink-soft" : "text-ink-muted group-active:text-ink-soft")}>
                 {o.pppoeUsername}
                 {o.packageName ? ` · ${o.packageName}` : ""}
               </span>

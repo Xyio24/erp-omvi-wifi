@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canValidateWorkOrder,
+  DEFAULT_WORK_ORDER_SETTINGS,
   describeShortages,
   dismantleOnuOutcome,
   firstPaymentTime,
@@ -17,10 +18,12 @@ import {
 } from "../src";
 
 describe("siapa boleh memvalidasi WO", () => {
-  it("owner selalu boleh; super_admin menurut pengaturan bawaan; admin hanya bila ditambahkan", () => {
+  it("owner selalu boleh; super_admin dan admin menurut pengaturan bawaan (#73); admin dicabut bila dikeluarkan", () => {
     expect(canValidateWorkOrder(["owner"], [])).toBe(true);
     expect(canValidateWorkOrder(["super_admin"])).toBe(true);
-    expect(canValidateWorkOrder(["admin"])).toBe(false);
+    expect(canValidateWorkOrder(["admin"])).toBe(true);
+    expect(DEFAULT_WORK_ORDER_SETTINGS.validatorRoles).toEqual(["super_admin", "admin"]);
+    expect(canValidateWorkOrder(["admin"], ["super_admin"])).toBe(false);
     expect(canValidateWorkOrder(["admin"], ["super_admin", "admin"])).toBe(true);
     expect(canValidateWorkOrder(["super_admin"], [])).toBe(false);
     expect(canValidateWorkOrder(["teknisi", "kasir", "noc", "sales"], ["super_admin", "admin"])).toBe(false);
@@ -50,6 +53,11 @@ describe("tanggal pemasangan & jatuh tempo pertama", () => {
     expect(resolveInstallDate({ today })).toBe(today);
     expect(resolveInstallDate({ submitted: "2026-12-07", today })).toBe("2026-12-07");
     expect(resolveInstallDate({ override: "2026-12-10", submitted: "2026-12-07", today })).toBe("2026-12-10");
+    // #74: tanggal kosong -> tanggal hasil kerja diterima (WIB), bukan tanggal validasi
+    expect(resolveInstallDate({ submittedAtDate: "2026-12-05", today })).toBe("2026-12-05");
+    expect(resolveInstallDate({ submitted: "2026-12-07", submittedAtDate: "2026-12-05", today })).toBe("2026-12-07");
+    expect(resolveInstallDate({ override: "2026-12-10", submittedAtDate: "2026-12-05", today })).toBe("2026-12-10");
+    expect(resolveInstallDate({ submittedAtDate: null, today })).toBe(today);
     expect(() => resolveInstallDate({ override: "2026-12-16", today })).toThrow(/masa depan/);
     expect(() => resolveInstallDate({ override: "15-12-2026", today })).toThrow(/tidak valid/);
   });

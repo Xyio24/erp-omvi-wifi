@@ -27,7 +27,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | B1 | **Work Order** > **Buat work order**; pilih jenis **Gangguan** untuk pelanggan uji; isi judul, prioritas, tanggal jadwal | WO gangguan dibuat (WO-GGN-...) | [ ] Lulus [ ] Gagal | |
 | B2 | Klik **Tugaskan teknisi** lalu pilih dua teknisi uji | Status **Ditugaskan**; teknisi melihatnya di **Tugas Saya** / Aplikasi Teknisi | [ ] Lulus [ ] Gagal | |
 | B3 | Setelah teknisi mengirim hasil, buka **Menunggu Validasi** | WO tampil; admin dapat membaca hasilnya | [ ] Lulus [ ] Gagal | |
-| B4 | Coba memvalidasi sebagai admin | Sesuai pengaturan "Role validator": bila admin tidak termasuk, tombol validasi tidak ada atau ditolak | [ ] Lulus [ ] Gagal | |
+| B4 | Coba memvalidasi sebagai admin | Bawaan: admin boleh memvalidasi. Bila owner mencabut hak admin di "Role validator", tombol validasi tidak ada atau ditolak | [ ] Lulus [ ] Gagal | |
 | B5 | **Kembalikan untuk revisi** dengan alasan | Status kembali ke Dikerjakan | [ ] Lulus [ ] Gagal | |
 | B6 | **Batalkan work order** uji dengan alasan | Status **Dibatalkan**; stok material tidak berubah | [ ] Lulus [ ] Gagal | |
 

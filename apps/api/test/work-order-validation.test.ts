@@ -442,10 +442,9 @@ const balanceOf = async (itemId: string) => (await stockBalances(db, [itemId])).
 // ---------------------------------------------------------------------------
 
 describe("validasi WO: hak akses & syarat", () => {
-  it("hanya owner dan super admin; admin hanya bila diizinkan di pengaturan; role lain tidak pernah", async () => {
+  it("owner, super admin dan (bawaan #73) admin; admin dicabut lewat pengaturan; role lain tidak pernah", async () => {
     const id = await makeWo({ type: "open_area", submission: { summary: "Survei contoh" } });
     for (const [who, client] of [
-      ["admin", admin],
       ["kasir", kasir],
       ["noc", noc],
       ["teknisi", teknisi],
@@ -460,14 +459,20 @@ describe("validasi WO: hak akses & syarat", () => {
     // Detail: tombol validasi hanya untuk yang berhak
     expect((await j(superAdmin(`/api/work-orders/${id}`))).actions.validate).toBe(true);
     expect((await j(owner(`/api/work-orders/${id}`))).actions.validate).toBe(true);
-    expect((await j(admin(`/api/work-orders/${id}`))).actions.validate).toBe(false);
+    // Bawaan #73: admin juga boleh memvalidasi
+    expect((await j(admin(`/api/work-orders/${id}`))).actions.validate).toBe(true);
 
-    // Pengaturan menambah admin sebagai validator
+    // Pemilik mencabut hak admin di pengaturan
     const put = await owner("/api/settings/work_orders", {
       method: "PUT",
-      body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin", "admin"] },
+      body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin"] },
     });
     expect(put.status, await put.clone().text()).toBe(200);
+    expect((await j(admin(`/api/work-orders/${id}`))).actions.validate).toBe(false);
+    expect((await validate(admin, id)).status).toBe(403);
+    expect((await preview(admin, id)).status).toBe(403);
+    // Dikembalikan: admin boleh lagi
+    await owner("/api/settings/work_orders", { method: "PUT", body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin", "admin"] } });
     expect((await j(admin(`/api/work-orders/${id}`))).actions.validate).toBe(true);
     expect((await preview(admin, id)).status).toBe(200);
     expect((await validate(kasir, id)).status).toBe(403);
@@ -481,9 +486,8 @@ describe("validasi WO: hak akses & syarat", () => {
       body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["kasir"] },
     });
     expect(bad.status).toBe(400);
-    await owner("/api/settings/work_orders", { method: "PUT", body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin"] } });
-    const id2 = await makeWo({ type: "open_area", submission: { summary: "Survei lain" } });
-    expect((await validate(admin, id2)).status).toBe(403);
+    // Kembalikan ke bawaan agar tes lain tidak terpengaruh
+    await owner("/api/settings/work_orders", { method: "PUT", body: { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin", "admin"] } });
   });
 
   it("WO tidak ada = 404; status bukan 'submitted' = 409; alasan tanpa potong stok wajib diisi", async () => {
@@ -647,6 +651,33 @@ describe("validasi PSB", () => {
     expect(await subRow(psb.subscriptionId)).toMatchObject({ status: "active", psbDate: installDate, nextDueDate: addDays(installDate, cycleDays) });
     const [pay] = await db.select().from(payments).where(eq(payments.subscriptionId, psb.subscriptionId));
     expect(pay).toMatchObject({ periodStart: installDate, periodEnd: addDays(installDate, cycleDays) });
+  });
+
+  it("tanggal pemasangan kosong: memakai tanggal hasil kerja diterima (WIB), bukan tanggal validasi (#74)", async () => {
+    // Tanpa material supaya stok bersama tes lain tidak terpakai
+    const psb = await makePsb({ over: { materials: [] } });
+    const received = addDays(today, -5);
+    await db.update(workOrders).set({ submittedAt: new Date(`${received}T10:00:00+07:00`) }).where(eq(workOrders.id, psb.woId));
+    const pv = await j(preview(superAdmin, psb.woId));
+    expect(pv.effects.installDate).toBe(received);
+    expect(pv.effects.activation).toMatchObject({ psbDate: received, nextDueDate: addDays(received, cycleDays) });
+    // Pilihan validator tetap menimpa
+    expect((await j(preview(superAdmin, psb.woId, { installDate: addDays(today, -1) }))).effects.activation.psbDate).toBe(addDays(today, -1));
+    const res = await validate(superAdmin, psb.woId);
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(await subRow(psb.subscriptionId)).toMatchObject({ status: "active", psbDate: received, nextDueDate: addDays(received, cycleDays) });
+    const [pay] = await db.select().from(payments).where(eq(payments.subscriptionId, psb.subscriptionId));
+    expect(pay).toMatchObject({ periodStart: received, periodEnd: addDays(received, cycleDays) });
+  });
+
+  it("tanggal pemasangan kosong dan WO tanpa waktu kirim: jatuh ke tanggal validasi (#74)", async () => {
+    const psb = await makePsb({ over: { materials: [] } });
+    await db.update(workOrders).set({ submittedAt: null }).where(eq(workOrders.id, psb.woId));
+    const pv = await j(preview(superAdmin, psb.woId));
+    expect(pv.effects.installDate).toBe(today);
+    // Divalidasi supaya WO tanpa waktu kirim tidak tertinggal di antrean tes lain
+    expect((await validate(superAdmin, psb.woId)).status).toBe(200);
+    expect(await subRow(psb.subscriptionId)).toMatchObject({ status: "active", psbDate: today });
   });
 
   it("pilihan validator menimpa tanggal dari teknisi; transfer ke rekening & nominal beda dari harga paket = nominal manual", async () => {

@@ -281,7 +281,7 @@ export function ValidationPanel({ wo, onValidated }: { wo: WoDetail; onValidated
 
         <div className="grid gap-3 sm:grid-cols-2">
           {hasDate && (
-            <Field label="Tanggal pemasangan" hint="Kosong = tanggal di hasil kerja teknisi, atau hari ini. Tidak boleh di masa depan.">
+            <Field label="Tanggal pemasangan" hint="Kosong = tanggal di hasil kerja teknisi, atau tanggal hasil kerja diterima server (bukan tanggal validasi). Tidak boleh di masa depan.">
               {(id) => <Input id={id} type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />}
             </Field>
           )}

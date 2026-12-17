@@ -22,7 +22,8 @@ export type WoValidatorRole = (typeof WO_VALIDATOR_ROLES)[number];
 
 export const WO_VALIDATOR_ROLE_LABELS: Record<WoValidatorRole, string> = { super_admin: "Super Admin", admin: "Admin" };
 
-export const DEFAULT_WO_VALIDATOR_ROLES: readonly WoValidatorRole[] = ["super_admin"];
+/** Bawaan (keputusan #73): Admin juga boleh memvalidasi; pemilik dapat mencabutnya di Pengaturan > Work order. */
+export const DEFAULT_WO_VALIDATOR_ROLES: readonly WoValidatorRole[] = ["super_admin", "admin"];
 
 /** Owner selalu lolos; selain itu role harus ada di daftar pengaturan. */
 export function canValidateWorkOrder(userRoles: readonly string[], validatorRoles: readonly string[] = DEFAULT_WO_VALIDATOR_ROLES): boolean {
@@ -43,11 +44,18 @@ export function validationBlockers(type: WoType, submission: unknown): string[] 
 // ---------------------------------------------------------------------------
 
 /**
- * Tanggal pemasangan: pilihan validator > tanggal di hasil kerja teknisi > tanggal validasi (hari ini, WIB).
+ * Tanggal pemasangan: pilihan validator > tanggal di hasil kerja teknisi > tanggal hasil kerja diterima server
+ * (workOrders.submittedAt, WIB; keputusan #74) > tanggal validasi (hari ini, WIB) bila WO tidak punya waktu kirim.
  * Tidak boleh di masa depan.
  */
-export function resolveInstallDate(input: { override?: string | null; submitted?: string | null; today: LocalDate }): LocalDate {
-  const date = input.override || input.submitted || input.today;
+export function resolveInstallDate(input: {
+  override?: string | null;
+  submitted?: string | null;
+  /** Tanggal (WIB) hasil kerja diterima server; cadangan sebelum tanggal validasi. */
+  submittedAtDate?: string | null;
+  today: LocalDate;
+}): LocalDate {
+  const date = input.override || input.submitted || input.submittedAtDate || input.today;
   if (!isLocalDate(date)) throw new Error("Format tanggal pemasangan tidak valid (YYYY-MM-DD)");
   if (compareDates(date, input.today) > 0) throw new Error("Tanggal pemasangan tidak boleh di masa depan");
   return date;

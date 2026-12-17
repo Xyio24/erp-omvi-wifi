@@ -26,7 +26,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| B1 | Buka **Pengaturan > Work order**; periksa **Role validator** | Bawaan hanya super admin (owner selalu boleh) | [ ] Lulus [ ] Gagal | |
+| B1 | Buka **Pengaturan > Work order**; periksa **Role validator** | Bawaan super admin dan admin (owner selalu boleh); admin dapat dicabut di sini | [ ] Lulus [ ] Gagal | |
 | B2 | Ubah grup teknisi/kirim otomatis dispatch lalu Simpan, lalu kembalikan | Perubahan tersimpan dan tercatat di audit log | [ ] Lulus [ ] Gagal | |
 | B3 | Buka **Router MikroTik** > detail router; coba nyalakan **mode live** pada router uji, lalu matikan lagi | Ditolak bila TLS belum aktif; bila diterima, saklar dry-run global tetap menahan perintah. Kembalikan ke mati | [ ] Lulus [ ] Gagal | |
 | B4 | Buka **Provisioning ONU**; lihat tombol **Aktifkan live** / **Matikan live** | Tombol ada untuk super admin; jangan dinyalakan selama UAT | [ ] Lulus [ ] Gagal | |

@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
@@ -8,6 +8,7 @@ import { db } from "../db";
 import { audit } from "../lib/audit";
 import { v } from "../lib/validate";
 import { hasRole } from "../middleware/auth";
+import { cancelStaleHeldMessages, type StaleCancelResult } from "../services/stale-messages";
 import type { AuthedEnv, CurrentUser } from "../types";
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "format jam HH:MM");
@@ -188,6 +189,8 @@ export const SETTING_SCHEMAS = {
     allowWifiChange: z.boolean().default(true),
     allowTicket: z.boolean().default(true),
   }),
+  /** Inventaris: batas total RAB (rupiah) yang boleh disetujui admin; 0 = hanya owner/super admin (keputusan owner #64). */
+  inventory: z.object({ approvalLimit: z.number().int().min(0).max(MAX_APPROVAL_LIMIT).default(DEFAULT_INVENTORY_SETTINGS.approvalLimit) }),
   /** Poller NOC (apps/poller). Bawaan nonaktif: tidak ada OLT/router yang dihubungi. */
   noc: z.object({
     enabled: z.boolean(),
@@ -251,6 +254,7 @@ export const settingsRoutes = new Hono<AuthedEnv>()
       throw new HTTPException(403, { message: "Anda tidak punya akses untuk aksi ini" });
     }
     const value = SETTING_SCHEMAS[key].parse(c.req.valid("json"));
+    const extra: { staleCancelled?: StaleCancelResult } = {};
     const saved = await db.transaction(async (tx) => {
       const [before] = await tx.select().from(settings).where(eq(settings.key, key)).for("update");
       if (key === "mikrotik") await checkMikrotikSetting(tx, user, before?.value, value as SettingValue<"mikrotik">);
@@ -274,6 +278,11 @@ export const settingsRoutes = new Hono<AuthedEnv>()
             after: { dryRun: nextDryRun },
           });
         }
+      }
+      if (key === "whatsapp") {
+        const wasOn = SETTING_SCHEMAS.whatsapp.safeParse(before?.value).data?.autoEnabled ?? false;
+        // Kirim otomatis baru dinyalakan: pesan "Ditahan" yang basi dibatalkan, bukan terkirim (keputusan owner #78/#85/#148)
+        if (!wasOn && (value as SettingValue<"whatsapp">).autoEnabled) extra.staleCancelled = await cancelStaleHeldMessages(c, tx);
       }
       if (key === "zte") {
         const prevDryRun = SETTING_SCHEMAS.zte.safeParse(before?.value).data?.dryRun ?? true;
@@ -305,7 +314,8 @@ export const settingsRoutes = new Hono<AuthedEnv>()
       }
       return row!;
     });
-    return c.json(saved.value);
+    // Kunci "whatsapp": sertakan jumlah pesan basi yang dibatalkan agar web bisa menampilkannya (toast)
+    return c.json(key === "whatsapp" && extra.staleCancelled ? { ...(saved.value as object), staleCancelled: extra.staleCancelled.total } : saved.value);
   });
 
 /**

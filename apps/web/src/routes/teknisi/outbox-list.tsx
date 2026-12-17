@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, Clock, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { OP_LABELS, type OutboxItem } from "../../pwa/outbox";
 import { flushOutbox, outbox } from "../../pwa/runtime";
 import { photoStore } from "../../pwa/local-store";
@@ -17,12 +18,13 @@ function whenText(item: OutboxItem): string {
 }
 
 export function OutboxList({ items, showWo = true }: { items: readonly OutboxItem[]; showWo?: boolean }) {
+  const { confirm } = useConfirm();
   async function retry(item: OutboxItem) {
     await outbox.retry(item.id);
     void flushOutbox();
   }
   async function discard(item: OutboxItem) {
-    if (!window.confirm("Buang kiriman ini dari antrean? Draf isian tetap tersimpan di HP.")) return;
+    if (!(await confirm({ title: "Buang kiriman ini dari antrean?", message: "Draf isian tetap tersimpan di HP.", confirmLabel: "Ya, buang", destructive: true }))) return;
     await outbox.discard(item.id);
     if (item.op.type === "upload") await photoStore.delete(item.op.localId).catch(() => undefined);
     toast.success("Dibuang dari antrean");

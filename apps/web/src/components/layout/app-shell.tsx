@@ -48,6 +48,7 @@ import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { cn } from "../../lib/utils";
 import { RebootBanner } from "../system/reboot";
 import { Button } from "../ui";
+import { useConfirm } from "../ui/confirm-dialog";
 
 interface NavItem {
   to: string;
@@ -196,11 +197,12 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const { confirm } = useConfirm();
 
   async function logout() {
     // Draf & antrean PWA teknisi di perangkat ini ikut terhapus saat keluar: minta konfirmasi bila ada
     const warning = await logoutWarning();
-    if (warning && !window.confirm(`${warning}\n\nLanjut keluar?`)) return;
+    if (warning && !(await confirm({ title: "Keluar dari aplikasi?", message: warning, confirmLabel: "Ya, keluar", destructive: true }))) return;
     try {
       await performLogout();
     } catch (e) {

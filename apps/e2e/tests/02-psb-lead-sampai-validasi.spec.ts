@@ -110,8 +110,9 @@ test("lead -> PSB -> teknisi mengisi di HP -> validasi super admin", async ({ br
 
   // Periksa & kirim
   await expect(phone.getByText("Semua isian wajib sudah terisi")).toBeVisible();
-  phone.once("dialog", (d) => void d.accept());
   await phone.getByRole("button", { name: "Kirim hasil kerja" }).click();
+  // Konfirmasi memakai dialog aplikasi (bukan kotak bawaan browser)
+  await phone.getByRole("dialog", { name: "Kirim hasil kerja?" }).getByRole("button", { name: "Ya, kirim" }).click();
   await expect(phone).toHaveURL(new RegExp(`/teknisi/wo/${woId}$`));
   await expect.poll(async () => (await query<{ status: string }>("select status from work_orders where id = $1", [woId]))[0]!.status, { timeout: 30_000 }).toBe("submitted");
   await phoneCtx.close();

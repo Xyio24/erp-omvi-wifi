@@ -24,6 +24,7 @@ import {
   Select,
   Textarea,
 } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api, errorMessage } from "../../lib/api";
 import { meQuery, networkStatusQuery, routersQuery, useApiMutation } from "../../lib/queries";
 import type { RouterDevice, RouterRole, RouterTestResult, StaffRole } from "../../lib/types";
@@ -248,6 +249,7 @@ function RouterRow({ router, isDefault, canManage, onEdit }: { router: RouterDev
     },
     onError: (e) => toast.error(errorMessage(e)),
   });
+  const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/network/routers/${router.id}`, { method: "DELETE" }),
     invalidate: [["network"]],
@@ -286,8 +288,9 @@ function RouterRow({ router, isDefault, canManage, onEdit }: { router: RouterDev
                 size="sm"
                 variant="ghost"
                 loading={remove.isPending}
-                onClick={() => {
-                  if (window.confirm(`Hapus router "${router.name}"? Kredensial tersimpan ikut terhapus.`)) remove.mutate(undefined);
+                onClick={async () => {
+                  const ok = await confirm({ title: `Hapus router "${router.name}"?`, message: "Kredensial tersimpan ikut terhapus.", confirmLabel: "Ya, hapus", destructive: true });
+                  if (ok) remove.mutate(undefined);
                 }}
                 aria-label={`Hapus router ${router.name}`}
               >

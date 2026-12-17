@@ -4,6 +4,7 @@ import { CloudUpload, FileEdit, Send, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { EmptyState } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { formatDateTime } from "../../lib/utils";
 import { useOnline, useOutboxItems } from "../../pwa/hooks";
 import { clearWoLocalData, draftStore, type DraftRecord } from "../../pwa/local-store";
@@ -13,6 +14,7 @@ import { OutboxList } from "./outbox-list";
 import { BIG_OUTLINE, BIG_PRIMARY, Notice, Section } from "./ui";
 
 export function QueuePage() {
+  const { confirm } = useConfirm();
   const { items, summary } = useOutboxItems();
   const online = useOnline();
   const [drafts, setDrafts] = useState<DraftRecord[]>([]);
@@ -35,7 +37,7 @@ export function QueuePage() {
   }
 
   async function removeDraft(d: DraftRecord) {
-    if (!window.confirm(`Hapus draf ${d.woCode} dari HP? Isian yang belum dikirim akan hilang.`)) return;
+    if (!(await confirm({ title: `Hapus draf ${d.woCode} dari HP?`, message: "Isian yang belum dikirim akan hilang.", confirmLabel: "Ya, hapus", destructive: true }))) return;
     await clearWoLocalData(d.woId, []);
     setDrafts((list) => list.filter((x) => x.woId !== d.woId));
   }

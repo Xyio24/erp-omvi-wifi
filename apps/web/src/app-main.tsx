@@ -5,6 +5,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "sonner";
+import { ConfirmProvider } from "./components/ui/confirm-dialog";
 import { isUnauthorized, shouldRetryQuery } from "./lib/api";
 import { clearApiCache } from "./pwa/register";
 import { createAppRouter } from "./router";
@@ -36,7 +37,9 @@ const router = createAppRouter(queryClient);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <ConfirmProvider>
+        <RouterProvider router={router} />
+      </ConfirmProvider>
       <Toaster richColors position="top-right" closeButton />
     </QueryClientProvider>
   </StrictMode>,

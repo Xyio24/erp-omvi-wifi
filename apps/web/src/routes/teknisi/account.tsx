@@ -1,7 +1,7 @@
 /** Akun teknisi: info, pasang aplikasi ke layar utama, kembali ke aplikasi lengkap, keluar (dengan konfirmasi bila ada data lokal). */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Download, LogOut, Monitor } from "lucide-react";
+import { BookOpen, Download, LogOut, Monitor } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Dialog } from "../../components/ui";
@@ -82,6 +82,11 @@ export function AccountPage() {
           </button>
         </Section>
       )}
+
+      {/* Panduan teknisi di menu Bantuan (aplikasi lengkap); /bantuan?p=teknisi */}
+      <Link to="/bantuan" search={{ p: "teknisi" }} className={`${BIG_OUTLINE} w-full`}>
+        <BookOpen className="size-5" aria-hidden /> Panduan
+      </Link>
 
       <Link to="/" className={`${BIG_OUTLINE} w-full`}>
         <Monitor className="size-5" aria-hidden /> Buka aplikasi lengkap

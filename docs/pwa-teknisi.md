@@ -28,4 +28,20 @@ Bila WO dibatalkan/dikembalikan/dialihkan saat kiriman masih mengantre, item ant
 tidak dicoba otomatis lagi, draf tetap utuh, dan teknisi diberi penjelasan serta pilihan Coba lagi atau Buang.
 
 ## Pemindai barcode
-SN ONT bisa dipindai lewat `BarcodeDetector` (Chrome Android); perangkat lain mengetik manual.
+SN ONT dipindai lewat kamera belakang (tombol **Pindai** di isian SN). Cara bacanya dipilih otomatis (`apps/web/src/pwa/scan.ts`, `scanBackend`):
+
+| Perangkat | Cara membaca |
+|---|---|
+| Chrome Android (ada `BarcodeDetector`) | Pemindai bawaan browser, tanpa pustaka tambahan |
+| iPhone/iPad Safari dan browser tanpa `BarcodeDetector` | Dekoder JS **`@zxing/library`** (`apps/web/src/pwa/scan-decoder.ts`) membaca bingkai video lewat `getUserMedia` + canvas |
+| Tanpa kamera, atau halaman bukan HTTPS | Tombol **Pindai** tidak tampil; SN diketik manual |
+
+Dekoder JS membaca **Code 128, QR, dan DataMatrix** (jenis label ONT). Teks hasil baca disaring lagi menjadi SN GPON (4 huruf + 8 karakter heksadesimal). Ketik manual selalu tersedia sebagai cadangan.
+
+- **Murni JavaScript, tanpa WebAssembly, `eval`, atau `new Function`**, jadi berjalan di bawah CSP produksi `script-src 'self'` tanpa mengubah `infra/caddy/Caddyfile` (`Permissions-Policy` sudah `camera=(self)`). Pustaka versi 0.23.0 dikunci tepat (tanpa `^`) dan hanya dimuat sebagai chunk terpisah saat pemindai dibuka (`import()` dinamis), jadi tidak membebani halaman lain.
+- **iPhone**: pemindai jalan, tetapi iOS tidak punya Background Sync. Kiriman yang mengantre terkirim saat aplikasi dibuka kembali (lihat panduan Teknisi). Kamera hanya bisa dipakai lewat HTTPS dan setelah teknisi mengizinkan akses kamera di Safari.
+- Bingkai didekode paling banyak 960 px di sisi terpanjang, tiap ±250 ms.
+- Uji: `apps/web/src/pwa/scan-decoder.test.ts` membuat barcode Code 128, QR, dan DataMatrix fiktif dengan penulis zxing lalu membacanya lewat adaptor.
+
+## Tombol Panduan
+Tab **Akun** punya tombol **Panduan** yang membuka panduan Teknisi di menu Bantuan (`/bantuan?p=teknisi`, aplikasi lengkap). Dari sana kembali ke aplikasi teknisi dengan tombol Kembali browser.

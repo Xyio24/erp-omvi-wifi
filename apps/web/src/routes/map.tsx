@@ -595,7 +595,7 @@ export function MapPage() {
           <Card className="shrink-0 space-y-2 px-4 py-3 text-sm">
             {!editMode ? (
               <Button size="sm" variant="outline" className="w-full justify-center" onClick={enterEditMode} disabled={!mapReady}>
-                <PencilRuler className="size-3.5" /> Edit jalur kabel
+                <PencilRuler className="size-3.5" /> Ubah jalur kabel
               </Button>
             ) : editor.mode === "idle" ? (
               <>

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Pencil, Plus, Store, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button, Card, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { INVENTORY_KEYS, suppliersQuery, type Supplier } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
@@ -89,6 +90,7 @@ function SupplierDialog({ supplier, onClose }: { supplier: Supplier | null; onCl
     success: editing ? "Supplier disimpan" : "Supplier ditambahkan",
     onSuccess: onClose,
   });
+  const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/suppliers/${supplier!.id}`, { method: "DELETE" }),
     invalidate: INVENTORY_KEYS,
@@ -108,7 +110,9 @@ function SupplierDialog({ supplier, onClose }: { supplier: Supplier | null; onCl
               variant="ghost"
               className="mr-auto text-red-600"
               loading={remove.isPending}
-              onClick={() => window.confirm(`Hapus supplier ${supplier!.name}?`) && remove.mutate(undefined)}
+              onClick={async () => {
+                if (await confirm({ title: `Hapus supplier ${supplier!.name}?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+              }}
             >
               <Trash2 className="size-4" /> Hapus
             </Button>

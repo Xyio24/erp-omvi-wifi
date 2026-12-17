@@ -5,6 +5,7 @@ import { AlertTriangle, Eye, EyeOff, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { CUSTOMER_KEYS, packagesQuery, useApiMutation } from "../../lib/queries";
 import type { Customer, SubscriptionDetail, SubscriptionSaved, SubscriptionStatus } from "../../lib/types";
@@ -241,6 +242,7 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState("");
   const [showManual, setShowManual] = useState(false);
+  const { confirm } = useConfirm();
   const validManual = manual.length >= 4 && manual.length <= 64 && /^[\x21-\x7E]+$/.test(manual);
 
   // Password yang sedang tampil disembunyikan otomatis setelah 30 detik
@@ -340,11 +342,14 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
               variant="outline"
               loading={regenerate.isPending}
               disabled={busy}
-              onClick={() =>
-                window.confirm(
-                  "Buat ulang password PPPoE layanan ini? Password lama di router/ONU tidak berlaku lagi setelah password baru dipasang.",
-                ) && regenerate.mutate(undefined)
-              }
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Buat ulang password PPPoE layanan ini?",
+                  message: "Password lama di router/ONU tidak berlaku lagi setelah password baru dipasang.",
+                  destructive: true,
+                });
+                if (ok) regenerate.mutate(undefined);
+              }}
             >
               <RefreshCw className="size-4" /> Buat ulang password
             </Button>
@@ -375,7 +380,10 @@ export function PppoePasswordDialog({ sub, perms, onClose }: { sub: Subscription
                       variant="ghost"
                       className="text-red-700"
                       disabled={busy}
-                      onClick={() => window.confirm("Hapus password buatan sistem (kembali ke password lama)?") && setManually.mutate(null)}
+                      onClick={async () => {
+                        const ok = await confirm({ title: "Hapus password buatan sistem?", message: "Layanan kembali memakai password lama.", confirmLabel: "Ya, hapus", destructive: true });
+                        if (ok) setManually.mutate(null);
+                      }}
                     >
                       Hapus password
                     </Button>

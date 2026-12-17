@@ -9,6 +9,7 @@ import { ClipboardList, Eye, EyeOff, KeyRound, Plus, Router, Search, ShieldCheck
 import { useState } from "react";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api, errorMessage } from "../../lib/api";
 import {
   INVENTORY_KEYS,
@@ -320,6 +321,7 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const perms = useInventoryPermissions();
   const detail = useQuery(onuDeviceQuery(id));
   const [action, setAction] = useState<DetailAction>(null);
+  const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/onu-devices/${id}`, { method: "DELETE" }),
     invalidate: ONU_KEYS,
@@ -399,7 +401,9 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
               variant="ghost"
               className="text-red-600"
               loading={remove.isPending}
-              onClick={() => window.confirm(`Hapus ${d!.assetCode}? Hanya untuk salah input.`) && remove.mutate(undefined)}
+              onClick={async () => {
+                if (await confirm({ title: `Hapus ${d!.assetCode}?`, message: "Hanya untuk salah input.", confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(undefined);
+              }}
             >
               <Trash2 className="size-4" /> Hapus (salah input)
             </Button>

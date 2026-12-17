@@ -37,6 +37,7 @@ import {
   Select,
   Spinner,
 } from "../components/ui";
+import { useConfirm } from "../components/ui/confirm-dialog";
 import { WhatsAppBubble } from "../components/whatsapp-text";
 import { WhatsappStatusStrip } from "../components/whatsapp-status-card";
 import { api, errorMessage } from "../lib/api";
@@ -94,6 +95,7 @@ function StatusBadge({ m }: { m: OutboxMessage }) {
 // Aksi pesan (dipakai daftar & detail)
 // ---------------------------------------------------------------------------
 function useMessageActions() {
+  const { confirm } = useConfirm();
   const retry = useApiMutation({
     fn: (id: string) => api<OutboxMessage>(`/messages/${id}/retry`, { method: "POST" }),
     invalidate: INVALIDATE,
@@ -110,13 +112,13 @@ function useMessageActions() {
     success: "Ditandai terkirim",
   });
   return {
-    retry: (m: OutboxMessage) => {
+    retry: async (m: OutboxMessage) => {
       const uncertain = (m.lastError ?? "").includes("tidak pasti");
-      if (uncertain && !window.confirm("Pesan ini mungkin sudah terkirim. Periksa WhatsApp dulu. Tetap kirim ulang?")) return;
+      if (uncertain && !(await confirm({ title: "Tetap kirim ulang?", message: "Pesan ini mungkin sudah terkirim. Periksa WhatsApp dulu.", confirmLabel: "Ya, kirim ulang" }))) return;
       retry.mutate(m.id);
     },
-    cancel: (m: OutboxMessage) => {
-      if (window.confirm("Batalkan pesan ini? Pesan tidak akan dikirim.")) cancel.mutate(m.id);
+    cancel: async (m: OutboxMessage) => {
+      if (await confirm({ title: "Batalkan pesan ini?", message: "Pesan tidak akan dikirim.", destructive: true })) cancel.mutate(m.id);
     },
     markSent: (m: OutboxMessage) => markSent.mutate(m.id),
     pending: retry.isPending || cancel.isPending || markSent.isPending,
@@ -825,6 +827,7 @@ function TargetDialog({ target, onClose }: { target: WaTarget | null; onClose: (
 
 function TargetsPanel({ canManage }: { canManage: boolean }) {
   const targets = useQuery(waTargetsQuery);
+  const { confirm } = useConfirm();
   const [editing, setEditing] = useState<WaTarget | "new" | null>(null);
   const remove = useApiMutation({
     fn: (id: string) => api(`/wa-targets/${id}`, { method: "DELETE" }),
@@ -873,7 +876,9 @@ function TargetsPanel({ canManage }: { canManage: boolean }) {
                       variant="ghost"
                       className="text-red-700 hover:bg-red-50"
                       disabled={remove.isPending}
-                      onClick={() => window.confirm(`Hapus grup tujuan "${t.name}"?`) && remove.mutate(t.id)}
+                      onClick={async () => {
+                        if (await confirm({ title: `Hapus grup tujuan "${t.name}"?`, confirmLabel: "Ya, hapus", destructive: true })) remove.mutate(t.id);
+                      }}
                       aria-label={`Hapus ${t.name}`}
                     >
                       <Trash2 className="size-3.5" />

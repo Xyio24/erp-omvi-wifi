@@ -8,6 +8,7 @@ import { FlaskConical, KeyRound, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { AcsRunDialog } from "../acs/run-view";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Field, Input, Select } from "../ui";
+import { useConfirm } from "../ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { ACS_KEYS, acsStatusQuery, type AcsRun } from "../../lib/acs";
 import { useApiMutation } from "../../lib/queries";
@@ -40,13 +41,18 @@ export function GenieacsSettingsCard({ value, canEdit }: { value: Partial<Geniea
     invalidate: [...ACS_KEYS],
     success: "Kredensial NBI dihapus",
   });
+  const { confirm } = useConfirm();
   const startRun = (path: string) => api<AcsRun>(path, { method: "POST" });
   const test = useApiMutation({ fn: () => startRun("/acs/test"), invalidate: [...ACS_KEYS], onSuccess: (r) => setRunId(r.id) });
   const sync = useApiMutation({ fn: () => startRun("/acs/sync"), invalidate: [...ACS_KEYS], onSuccess: (r) => setRunId(r.id) });
 
-  const onSave = () => {
+  const onSave = async () => {
     if (draft.liveWrites && !current.liveWrites) {
-      const ok = window.confirm("Menyalakan 'Tugas tulis live': reboot dan ganti WiFi lewat ACS akan BENAR-BENAR dikirim ke ONT pelanggan. Lanjutkan?");
+      const ok = await confirm({
+        title: "Nyalakan 'Tugas tulis live'?",
+        message: "Reboot dan ganti WiFi lewat ACS akan BENAR-BENAR dikirim ke ONT pelanggan.",
+        destructive: true,
+      });
       if (!ok) return;
     }
     save.mutate(undefined);

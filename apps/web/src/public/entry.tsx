@@ -2,6 +2,7 @@
 import { isPortalPath } from "@omvi/core/public";
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
+import { ConfirmProvider } from "../components/ui/confirm-dialog";
 import "../styles.css";
 import { CekTagihanPage } from "./cek-tagihan";
 import { IsolirPage } from "./isolir";
@@ -21,4 +22,8 @@ const page = isPortalPath(path) ? (
   <IsolirPage />
 );
 
-createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>);
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ConfirmProvider>{page}</ConfirmProvider>
+  </StrictMode>,
+);

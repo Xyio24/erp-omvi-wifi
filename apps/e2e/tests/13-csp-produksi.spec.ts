@@ -103,6 +103,17 @@ test("halaman publik di bawah CSP produksi: /isolir, /cek-tagihan, /portal", asy
   await expectNoViolations(page, violations, "/portal");
 });
 
+test("tab Akun teknisi: tombol Panduan membuka panduan Teknisi di Bantuan (CSP produksi)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const violations = await withProductionCsp(page);
+  await loginUI(page, "teknisi", { path: "/teknisi" });
+  await page.goto("/teknisi/akun");
+  await page.getByRole("link", { name: "Panduan" }).click();
+  await expect(page).toHaveURL(/\/bantuan\?p=teknisi/);
+  await expect(page.getByRole("heading", { name: "Panduan Teknisi" }).first()).toBeVisible();
+  await expectNoViolations(page, violations, "/bantuan?p=teknisi");
+});
+
 test.describe("service worker aplikasi teknisi", () => {
   test.use({ serviceWorkers: "allow", viewport: { width: 390, height: 844 } });
 

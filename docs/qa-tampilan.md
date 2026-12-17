@@ -81,7 +81,7 @@ inbox, voucher dan lembar cetak, laporan, pengaturan, PWA teknisi, halaman publi
 ## Masalah yang tersisa / keputusan Anda
 
 1. **Label yang janggal (tidak diubah, sesuai larangan mengganti label menu/tombol utama)**
-   - Tombol di Peta Jaringan "Edit jalur kabel": kata "Edit" tidak konsisten dengan bagian lain yang memakai "Ubah". Usul: "Ubah jalur kabel".
+   - Tombol di Peta Jaringan "Edit jalur kabel": kata "Edit" tidak konsisten dengan bagian lain yang memakai "Ubah". Sudah diganti menjadi "Ubah jalur kabel" (keputusan #136).
    - Kolom tanggal dan bulan memakai format bawaan browser (mm/dd/yyyy atau "July 2026" pada Chrome ber-bahasa Inggris); mengikuti bahasa browser/OS pengguna,
      bukan aplikasi. Chrome berbahasa Indonesia menampilkan dd/mm/yyyy.
 2. **Bundel utama 235 kB gzip.** Rute Pelanggan, Work Order, Lead, Tiket, Inbox, Topologi, Router, Pengaturan bisa dipisah dengan `lazyRouteComponent`

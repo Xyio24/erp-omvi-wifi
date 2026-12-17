@@ -26,12 +26,14 @@ import { useApiMutation } from "../../lib/queries";
 import { gatewayConfigQuery, GATEWAY_KEYS } from "../../routes/online-payments/queries";
 import { accountsQuery } from "../../routes/finance/shared";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Field, Input, Select } from "../ui";
+import { useConfirm } from "../ui/confirm-dialog";
 
 function CredentialsBox({ provider, environment }: { provider: "midtrans" | "xendit"; environment: GatewayEnvironment }) {
   const config = useQuery(gatewayConfigQuery);
   const status = config.data?.credentials[`${provider}:${environment}`];
   const [apiKey, setApiKey] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
+  const { confirm } = useConfirm();
   const save = useApiMutation({
     fn: (body: { clear?: boolean }) =>
       api("/payment-gateway/credentials", {
@@ -81,8 +83,14 @@ function CredentialsBox({ provider, environment }: { provider: "midtrans" | "xen
             size="sm"
             variant="outline"
             loading={save.isPending}
-            onClick={() => {
-              if (window.confirm("Hapus semua kunci provider ini? Pembayaran online akan berhenti sampai kunci diisi lagi.")) save.mutate({ clear: true });
+            onClick={async () => {
+              const ok = await confirm({
+                title: "Hapus semua kunci provider ini?",
+                message: "Pembayaran online akan berhenti sampai kunci diisi lagi.",
+                confirmLabel: "Ya, hapus",
+                destructive: true,
+              });
+              if (ok) save.mutate({ clear: true });
             }}
           >
             <Trash2 className="size-3.5" /> Hapus kunci
@@ -100,6 +108,7 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
   const initial: PaymentGatewaySettings = { ...DEFAULT_PAYMENT_GATEWAY_SETTINGS, ...value };
   const [draft, setDraft] = useState<PaymentGatewaySettings>(initial);
   const accounts = useQuery(accountsQuery);
+  const { confirm } = useConfirm();
   const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
   const patch = (p: Partial<PaymentGatewaySettings>) => setDraft((d) => ({ ...d, ...p }));
   const save = useApiMutation({
@@ -222,8 +231,15 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
               size="sm"
               disabled={!dirty}
               loading={save.isPending}
-              onClick={() => {
-                if (draft.environment === "production" && draft.provider !== "none" && initial.environment !== "production" && !window.confirm("Beralih ke lingkungan PRODUKSI. Pembayaran pelanggan akan benar-benar diproses. Lanjutkan?")) return;
+              onClick={async () => {
+                if (draft.environment === "production" && draft.provider !== "none" && initial.environment !== "production") {
+                  const ok = await confirm({
+                    title: "Beralih ke lingkungan PRODUKSI?",
+                    message: "Pembayaran pelanggan akan benar-benar diproses.",
+                    destructive: true,
+                  });
+                  if (!ok) return;
+                }
                 save.mutate(undefined);
               }}
             >

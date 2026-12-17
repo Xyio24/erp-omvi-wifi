@@ -19,6 +19,7 @@ import {
   Tabs,
   type TabItem,
 } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { customerQuery, meQuery, useApiMutation } from "../../lib/queries";
 import type { CustomerProfile, NetworkJobAction, SubscriptionDetail } from "../../lib/types";
@@ -188,15 +189,22 @@ function SummaryTab({ data, showNik, onTab }: { data: CustomerProfile; showNik: 
   // Lampiran milik pelanggan tampil di galeri (upload/hapus lewat /api/attachments); sisanya per layanan
   const serviceAttachments = data.attachments.filter((a) => a.ownerType !== "customer");
   const me = useQuery(meQuery);
+  const { confirm } = useConfirm();
   const canDeleteServiceAttachment = canDeleteAttachments(me.data?.roles ?? []);
   const removeServiceAttachment = useApiMutation({
     fn: (id: string) => api(`/attachments/${id}`, { method: "DELETE" }),
     invalidate: [customerQuery(c.id).queryKey],
     success: "Lampiran dihapus",
   });
-  function confirmRemove(a: CustomerProfile["attachments"][number]) {
+  async function confirmRemove(a: CustomerProfile["attachments"][number]) {
     const what = a.hasFile ? "lampiran" : "link foto";
-    if (!window.confirm(`Hapus ${what} "${attachmentKindLabel(a.kind)}"? Lampiran yang dihapus tidak bisa dikembalikan.`)) return;
+    const ok = await confirm({
+      title: `Hapus ${what} "${attachmentKindLabel(a.kind)}"?`,
+      message: "Lampiran yang dihapus tidak bisa dikembalikan.",
+      confirmLabel: "Ya, hapus",
+      destructive: true,
+    });
+    if (!ok) return;
     removeServiceAttachment.mutate(a.id);
   }
 

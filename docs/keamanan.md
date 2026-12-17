@@ -135,11 +135,12 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 |---|---|---|
 | `pnpm audit --prod` | OK | "No known vulnerabilities found" (versi mayor sama, Hono tetap 4.x) |
 | Container berjalan non-root | OK | api (`omvi`), web (`caddy`), genieacs (`node`) |
-| `read_only` dan `cap_drop: ALL` | OK untuk app | api, worker, poller, caddy, GenieACS; Postgres/Valkey/WAHA DITERIMA (bagian 4) |
+| `read_only` dan `cap_drop: ALL` | OK | api, worker, poller, caddy, GenieACS, dan sejak keputusan #142 juga **Postgres, Valkey, WAHA** (R-05 selesai, diuji start di server lokal; tanpa `cap_add`). CI memeriksa `ReadonlyRootfs` dan `CapDrop` pada container yang berjalan |
 | Hanya Caddy yang dipublikasikan, di 127.0.0.1 secara bawaan | OK | Diuji di `deploy-config.test.ts`; hanya CWMP/UI GenieACS (profile `acs`) tambahan |
-| Postgres, Valkey, WAHA, GenieACS NBI tidak terbuka | OK | Jaringan `data` internal; WAHA tanpa port publik; NBI hanya dijangkau worker |
+| Postgres, Valkey, WAHA, GenieACS NBI tidak terbuka | OK | Jaringan `data` internal; WAHA tanpa port publik; NBI hanya dijangkau worker. Valkey juga **berpassword** di produksi (R-03 selesai, #131) |
 | GenieACS terisolasi dari jaringan data | DIPERBAIKI | F-15: MongoDB di jaringan `acsdb` (internal); GenieACS tidak lagi satu jaringan dengan Postgres/Valkey |
-| Image dikunci versi | Sebagian | Postgres, Valkey, MongoDB, GenieACS dikunci; `waha:latest` dan `cloudflared:latest` TERBUKA (bagian 4) |
+| Image dikunci versi | Sebagian | Postgres, Valkey, MongoDB, GenieACS dikunci; WAHA dikunci **versi + digest saat deploy** (#35/#129; default compose `:latest` hanya untuk uji); `cloudflared` tidak dipakai (NPM, #32) |
+| GitHub Actions dikunci SHA | OK | Semua `uses:` berupa SHA commit 40 hex + komentar versi (#132, R-06 selesai); Dependabot `github-actions` tetap memperbarui; diuji di `deploy-config.test.ts` |
 
 ### Keamanan perangkat
 
@@ -182,10 +183,10 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 |---|---|---|
 | R-01 | Webhook WAHA tidak membawa cap waktu, sehingga replay penuh tidak bisa ditolak berdasarkan umur | Tanda tangan HMAC tetap wajib; replay dibatasi oleh dedupe id pesan masuk dan ack yang hanya maju |
 | R-02 | `GET /api/settings` terbaca semua peran staf (info perusahaan, rekening pembayaran) | Isi memang tampil di struk dan tagihan; kunci rahasia (kredensial ACS, status sinkron) disaring. Lihat pertanyaan pemilik |
-| R-03 | Valkey tanpa password | Hanya di jaringan Docker `data` yang internal; bila nanti dibuka ke host, wajib password |
-| R-04 | `waha:latest` dan `cloudflared:latest` tidak dikunci | Tag mengambang bisa membawa perubahan tak terduga; kunci per digest saat go-live (variabel `WAHA_IMAGE`, `CLOUDFLARED_IMAGE` sudah tersedia) |
-| R-05 | Postgres, Valkey, WAHA tanpa `read_only`/`cap_drop` | Image resminya menurunkan hak lewat entrypoint (butuh SETUID/SETGID dan tulis ke volume); jaringan internal, tanpa port publik. Mengeraskan tanpa uji di server sungguhan berisiko memutus layanan |
-| R-06 | GitHub Actions dikunci per tag, bukan SHA | CI tidak memegang rahasia deploy; kunci SHA bisa dipasang kapan saja |
+| ~~R-03~~ | ~~Valkey tanpa password~~ **SELESAI (#131)** | Produksi: `VALKEY_PASSWORD` wajib (compose menolak mulai bila kosong, preflight GAGAL bila kosong/lemah); password dimuat dari berkas di tmpfs, bukan baris perintah. Pengembangan lokal dan CI tetap tanpa password (jaringan lokal/service container) |
+| R-04 | `waha:latest` di default compose | Diputuskan #35/#129: **dikunci versi + digest lewat `WAHA_IMAGE` saat deploy** (langkah di deploy.md bagian 7 dan `.env.production.example`); `cloudflared` tidak dipakai (NPM). Tetap terbuka sampai nilai itu benar-benar diisi di server |
+| ~~R-05~~ | ~~Postgres, Valkey, WAHA tanpa `read_only`/`cap_drop`~~ **SELESAI (#142)** | Ketiganya kini `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, dengan tmpfs seperlunya (`/tmp`; Postgres juga `/run/postgresql`). **Diuji dengan menjalankan service sungguhan** (project compose terpisah, env sementara): Postgres 18 + TimescaleDB/PostGIS healthy, query, restart, dump/restore lewat stdin dan `restore-drill.sh` berhasil; Valkey menjawab `PONG` dengan password dan `NOAUTH` tanpa; WAHA CORE (NOWEB) start, `/ping` dan `/api/version` menjawab. **Tidak satu pun butuh capability tambahan**: Valkey dijalankan langsung sebagai user `valkey` (tanpa root yang menurunkan hak), Postgres sebagai `postgres`. Konsekuensi: jangan menulis berkas besar ke filesystem container; alirkan lewat stdin/stdout (deploy.md bagian 9) |
+| ~~R-06~~ | ~~GitHub Actions dikunci per tag, bukan SHA~~ **SELESAI (#132)** | Dikunci ke SHA commit dengan komentar versi; Dependabot memperbarui SHA-nya |
 | R-07 | Kunci 50 gagal login per email per jam bisa dipakai penyerang mengunci akun korban | Hanya 1 jam dan hanya login password; owner tetap bisa reset. Pertukaran yang disengaja melawan tebakan terdistribusi |
 | R-08 | Admin boleh mengubah data biasa (nomor HP, nama) milik owner | Perilaku yang disepakati; hanya reset password dan penonaktifan owner/super admin yang diblokir (F-04) |
 
@@ -201,9 +202,9 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 ## 6. Pertanyaan untuk pemilik
 
 1. Kebijakan password sekarang minimum 10 karakter plus daftar password lemah. Tetap, atau diubah?
-2. Kunci image `waha` dan `cloudflared` per digest saat go-live?
+2. ~~Kunci image `waha` dan `cloudflared` per digest saat go-live?~~ Dijawab (#35/#129): WAHA dikunci versi + digest saat deploy; `cloudflared` tidak dipakai.
 3. Batasi `GET /api/settings` hanya untuk peran yang membutuhkan (sekarang semua staf)?
-4. Pasang password Valkey (butuh perubahan compose dan env di server)?
-5. Kunci GitHub Actions per SHA?
+4. ~~Pasang password Valkey?~~ Dijawab (#131): dipasang di produksi.
+5. ~~Kunci GitHub Actions per SHA?~~ Dijawab (#132): sudah dikunci, Dependabot tetap memperbarui.
 6. Admin boleh mengubah data biasa milik owner (sekarang boleh)?
 7. Kunci 50 gagal login per email per jam: tetap?

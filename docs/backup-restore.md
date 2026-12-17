@@ -12,7 +12,7 @@ Backup yang tidak pernah direstore hanyalah harapan. Tiga lapis pemeriksaan berj
 |---|---|---|---|
 | `backup.sh` | tiap malam 02:00 | systemd | dump utuh (`pg_restore --list` lolos), jumlah baris, jumlah migrasi, checksum tabel, dan manifest file storage dicatat **dari snapshot transaksi yang sama dengan dump** |
 | `restore-test.sh` | tiap Minggu 04:00 | systemd | snapshot terbaru di NAS direstore ke Postgres sementara (tanpa jaringan); semua catatan di atas dicocokkan dengan hasil restore |
-| `restore-drill.sh` | bulanan | manusia | latihan lokal tanpa restic: dump, restore, bandingkan, dan ukur lama restore |
+| `restore-drill.sh` | latihan pertama saat parallel run (H-14 s.d. H-7), lalu bulanan | manusia | latihan lokal tanpa restic: dump, restore, bandingkan, dan ukur lama restore |
 | Restore darurat | saat kejadian | manusia | [deploy.md](deploy.md) "Restore darurat" |
 
 ## 1. Yang dicatat saat backup
@@ -57,8 +57,17 @@ Selisih jumlah file storage (upload yang masuk saat backup berjalan) juga hanya 
 ## 3. Latihan bulanan
 
 Tujuan: memastikan **orang** yang akan memulihkan sistem tahu langkahnya, dan mengukur RTO nyata.
-Lakukan sekali sebulan, di hari yang tenang, oleh dua orang bergantian (supaya tidak bergantung pada satu
-orang). Catat hasilnya di tabel bagian 5.
+**Latihan pertama** dilakukan **manual di server produksi selama parallel run, pada rentang H-14 sampai H-7**
+sebelum go-live (keputusan #143), oleh **pelaksana teknis dengan pemilik hadir mendampingi** (pemilik melihat langkahnya
+dan tahu di mana password restic, kunci enkripsi, dan akses NAS disimpan). Sesudah itu lakukan **sekali sebulan**,
+di hari yang tenang, oleh dua orang bergantian (supaya tidak bergantung pada satu orang). Catat hasilnya di tabel
+bagian 5, termasuk latihan pertama. Latihan pertama dianggap lulus bila: uji restore otomatis hijau, bagian 3.2
+**BERHASIL**, dan RTO terukur masih di bawah target bagian 6 (kalau tidak, catat penyebab dan tindak lanjutnya sebelum
+go-live; lihat juga [cutover.md](cutover.md) bagian 2.1 dan 3).
+
+Catatan pengerasan container (keputusan #142): filesystem container Postgres **read-only**, jadi semua skrip di
+atas mengalirkan dump lewat stdin/stdout dan tidak menulis ke dalam container; jangan menyalin dump ke `/tmp`
+di dalam container (tmpfs kecil di RAM).
 
 ### 3.1 Sebelum mulai (5 menit)
 
@@ -142,6 +151,7 @@ akses NAS, dan `OMVI_ENCRYPTION_KEY` yang tersimpan memang bisa dipakai.
 
 | Tanggal | Pelaksana | Ukuran dump | Dump (dtk) | Restore (dtk) | Migrasi | Beda | Catatan |
 |---|---|---|---|---|---|---|---|
+| (latihan pertama, produksi, H-14 s.d. H-7; pelaksana teknis + pemilik hadir) | | | | | | | |
 | (isi tiap bulan) | | | | | | | |
 
 Hasil pengukuran pada data sintetis (bukan produksi) ada di bagian 7.
@@ -150,8 +160,8 @@ Hasil pengukuran pada data sintetis (bukan produksi) ada di bagian 7.
 
 | Ukuran | Target | Alasan |
 |---|---|---|
-| RTO database + storage (restore ke server yang sama) | di bawah 1 jam | ISP kecil, restore dilakukan manual di luar jam sibuk |
-| RPO (data yang bisa hilang) | maksimal 24 jam | backup malam; transaksi hari itu dicatat ulang dari bukti bayar/kuitansi |
+| RTO database + storage (restore ke server yang sama) | di bawah 1 jam | ISP kecil, restore dilakukan manual di luar jam sibuk. **Disetujui pemilik (#143)** |
+| RPO (data yang bisa hilang) | maksimal 24 jam | backup malam; transaksi hari itu dicatat ulang dari bukti bayar/kuitansi. **Disetujui pemilik (#143)** |
 | Umur backup sukses terakhir | maksimal 36 jam | ditandai terlambat di Status Server |
 | Uji restore sukses terakhir | maksimal 14 hari | preflight memberi peringatan bila lebih lama |
 

@@ -18,7 +18,7 @@ Hanya owner, super admin, admin, dan kasir yang boleh melihat NIK dan isi foto K
 
 ### Siapa yang boleh melihat password PPPoE pelanggan
 
-Owner, super admin, dan NOC, dan setiap pembukaan tercatat di audit. Admin hanya bisa membuat ulang.
+Owner, super admin, dan NOC, dan setiap pembukaan tercatat di audit. Admin tidak bisa melihatnya. Karena semua pelanggan memakai satu password bersama, yang dilihat adalah password bersama itu.
 
 ## WhatsApp
 
@@ -100,7 +100,7 @@ Bawaan: peringatan bila RX ONU di bawah -25 dBm, kritis di bawah -27 dBm, terlal
 
 ### Mengganti password PPPoE pelanggan
 
-Gunakan **Provisioning ONU > Rotasi password PPPoE** agar urutannya aman (ONU dulu, router kemudian). Mengganti hanya di router akan membuat pelanggan offline karena ONU masih memakai password lama.
+Pada mode password bersama (bawaan) password PPPoE pelanggan tidak diganti per pelanggan: semua memakai password yang sama. Owner/super admin mengisi atau mengubah password bersama di **Pengaturan > Password PPPoE** (hanya berlaku untuk layanan baru). Hanya bila mode **password unik** dipakai, gunakan **Provisioning ONU > Rotasi password PPPoE** agar urutannya aman (ONU dulu, router kemudian); mengganti hanya di router akan membuat pelanggan offline karena ONU masih memakai password lama.
 
 ## Halaman pelanggan
 

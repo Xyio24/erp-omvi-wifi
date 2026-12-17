@@ -73,7 +73,7 @@ Di **Pesan WhatsApp > Grup tujuan** kelola Chat ID grup (grup teknisi untuk work
 
 ### Password PPPoE
 
-Super admin boleh membuka password PPPoE (dengan audit), membuat ulang, dan satu-satunya bersama owner yang boleh menimpa dengan password manual dari dialog **Password PPPoE** di profil pelanggan. Gunakan password manual hanya untuk kasus khusus; password buatan sistem lebih aman.
+Super admin boleh membuka password PPPoE (dengan audit), mengisi/mengubah **password bersama** di **Pengaturan > Password PPPoE** (hanya berlaku untuk layanan baru; nilainya tidak pernah ditampilkan lagi dan perubahannya diaudit tanpa nilai), dan satu-satunya bersama owner yang boleh menimpa password satu layanan secara manual dari dialog **Password PPPoE** di profil pelanggan. Pada mode password bersama (bawaan) tombol **Buat ulang password** dan rotasi password tidak tersedia. Gunakan password manual hanya untuk kasus khusus (mis. layanan lama tanpa password tersimpan); kesiapan Go-Live memperingatkan bila ada layanan aktif yang berbeda dari password bersama.
 
 ### Audit log
 

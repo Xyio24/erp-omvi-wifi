@@ -81,7 +81,10 @@ Aturannya ditegakkan **di kode**, bukan sekadar kebiasaan:
 8. **Ganti password hanya bila diminta.** Ganti paket tidak menimpa password secret yang sudah ada
    (modem pelanggan lama masih memakai password lama). Password ERP baru ditulis ke router hanya saat
    password PPPoE diganti lewat ERP (atau centang "tulis juga password" pada aksi *Sinkron secret*).
-   Secret baru selalu dibuat dengan password ERP.
+   Secret baru selalu dibuat dengan password ERP. Pada mode **password bersama** (bawaan, keputusan #40) password
+   ERP layanan = password bersama yang diisi di Pengaturan > Password PPPoE, sehingga secret baru memakai password
+   yang sama dengan semua pelanggan; layanan baru tanpa password bersama yang terisi gagal disinkronkan dengan pesan
+   yang menunjuk ke Pengaturan.
 
 Catatan: RouterOS tidak bisa membatasi user API per path, jadi pembatasan "hanya `/ppp`" ada di kode
 ERP (butir 1-3), bukan di user router. Karena itu user API tetap diberi hak sekecil mungkin
@@ -139,6 +142,14 @@ Jangan memakai `admin`. Buat group dan user khusus ERP, dibatasi alamat server E
   tagihan (firewall/NAT, address-list) diatur manual di router; ERP **tidak** menyentuh firewall.
 - Setiap paket di ERP punya nama profil MikroTik (`packages.mikrotik_profile`, sama dengan nama paket).
   Profilnya harus ada di router; bila tidak, router menolak dan aksi dicatat gagal.
+- **`only-one=yes` di SEMUA profil PPP, termasuk `ISOLIR`.** Semua pelanggan memakai satu password PPPoE bersama (keputusan pemilik
+  #40; [keamanan.md](keamanan.md) R-09), jadi username (= ID pelanggan) mudah ditebak dan pelanggan yang diisolir bisa mencoba ID
+  tetangga. `only-one=yes` membuat satu username tidak bisa login dua kali: sesi tetangga yang sedang aktif tidak bisa dipakai
+  ganda. Ini mitigasi, bukan penghapus risikonya:
+  ```
+  /ppp profile set [find] only-one=yes
+  ```
+  (atau per profil: `/ppp profile set ISOLIR only-one=yes`). Perintah ini dijalankan manual di router; ERP tidak menulis profil.
 
 ### 3.4 Jaringan
 
@@ -190,7 +201,8 @@ komentar sesudah :  omvi:PLG001 Pelanggan Contoh
 
 Dialog adopsi menampilkan selisih ini (dibaca dari router) sebelum Anda menyetujui. Adopsi per
 secret di halaman Rekonsiliasi atau profil pelanggan. Password lama di router/ONT **tidak berubah**
-sampai dilakukan rotasi lewat ERP (ganti password PPPoE di profil pelanggan, lalu samakan ONT).
+sampai password layanan diubah lewat ERP. Pada mode password bersama (keputusan #40) password lama pelanggan hasil migrasi
+**dipakai terus**: owner/super admin mengisi Pengaturan > Password PPPoE dengan nilai yang sama, dan tidak ada rotasi.
 
 ## 7. Mengaktifkan mode live
 

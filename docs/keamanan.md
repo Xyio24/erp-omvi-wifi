@@ -188,6 +188,7 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 | R-06 | GitHub Actions dikunci per tag, bukan SHA | CI tidak memegang rahasia deploy; kunci SHA bisa dipasang kapan saja |
 | R-07 | Kunci 50 gagal login per email per jam bisa dipakai penyerang mengunci akun korban | Hanya 1 jam dan hanya login password; owner tetap bisa reset. Pertukaran yang disengaja melawan tebakan terdistribusi |
 | R-08 | Admin boleh mengubah data biasa (nomor HP, nama) milik owner | Perilaku yang disepakati; hanya reset password dan penonaktifan owner/super admin yang diblokir (F-04) |
+| R-09 | **Satu password PPPoE bersama untuk semua pelanggan** (keputusan pemilik #40, 17 Des 2026; menggantikan keputusan #3 "password unik per layanan") | Pemilik sudah diberi tahu risikonya: username PPPoE = ID pelanggan sehingga mudah ditebak, dan pelanggan yang diisolir bisa masuk memakai ID tetangga (profil isolir bisa dipakai dengan ID aktif orang lain). Mitigasi: **`only-one=yes` di semua profil PPP MikroTik termasuk ISOLIR** (satu username tidak bisa login dua kali; lihat [mikrotik.md](mikrotik.md) bagian 3.3); password bersama tersimpan terenkripsi AES-256-GCM, tidak pernah dikirim ke browser, perubahannya diaudit tanpa nilai, dan hanya owner/super admin yang mengubahnya; membuka password layanan hanya owner/super admin/NOC (diaudit). Mode "unik per layanan" masih tersedia di Pengaturan > Password PPPoE bila keputusan berubah |
 
 ## 5. Cara menjaga agar tetap aman
 

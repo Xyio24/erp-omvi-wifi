@@ -54,8 +54,8 @@ Di **Pegawai & Akses**: tambah pegawai, beri peran (satu orang boleh banyak pera
 ### Data pribadi
 
 - NIK dan isi foto KTP hanya bisa dilihat owner, super admin, admin, dan kasir.
-- Password PPPoE dibuat sistem (unik, terenkripsi) dan hanya dibuka owner, super admin, atau NOC; setiap pembukaan tercatat di audit.
-- Pelanggan hasil migrasi masih memakai password PPPoE lama bersama sampai dirotasi satu per satu lewat **Provisioning ONU > Rotasi password PPPoE**. Password baru selalu dipasang ke ONU lebih dulu, baru router.
+- **Password PPPoE bersama (keputusan Anda):** semua pelanggan, termasuk pemasangan baru, memakai satu password PPPoE yang sama (tersimpan terenkripsi, hanya dibuka owner, super admin, atau NOC; setiap pembukaan tercatat di audit). Isi di **Pengaturan > Password PPPoE** dengan nilai yang sama dengan password lama pelanggan hasil migrasi. Selama belum diisi, layanan baru tidak bisa diaktifkan dan **Kesiapan Go-Live** menandainya belum siap; mengubah password bersama hanya berlaku untuk layanan baru.
+- Risiko yang sudah Anda terima: username PPPoE = ID pelanggan sehingga mudah ditebak, dan pelanggan yang diisolir bisa memakai ID tetangga. Mitigasinya: **`only-one=yes`** di semua profil PPP MikroTik termasuk ISOLIR (docs/mikrotik.md). Tombol "Buat ulang password" dan rotasi password dinonaktifkan pada mode ini; mode **password unik** masih bisa dipilih di Pengaturan bila keputusan berubah.
 
 ### Pengaturan penting
 

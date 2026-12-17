@@ -37,7 +37,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | C1 | **Pegawai & Akses**: buat akun peran Admin; ubah peran; nonaktifkan | Perubahan langsung berlaku; peran lama hilang dari menu pengguna | [ ] Lulus [ ] Gagal | |
-| C2 | Layanan pelanggan uji: **Tampilkan password**, lalu **Buat ulang password** | Password lama tersembunyi, baru muncul; penanda "perlu sinkron" aktif; tidak ada perubahan ke router (dry-run) | [ ] Lulus [ ] Gagal | |
+| C2 | Layanan pelanggan uji: **Tampilkan password** (mode password bersama: tombol **Buat ulang password** tidak ada) | Password bersama muncul lalu tersembunyi lagi; tindakan tercatat di audit; tidak ada perubahan ke router (dry-run). Bila mode unik dipakai: **Buat ulang password** menghasilkan password baru dan penanda "perlu sinkron" aktif | [ ] Lulus [ ] Gagal | |
 | C3 | Pada pelanggan uji, buat **Link login portal** | Tautan sekali pakai tampil dan bisa disalin (hanya bila portal diaktifkan di Pengaturan) | [ ] Lulus [ ] Gagal | |
 | C4 | Buka **Status Server** | Status backup/restore/reboot tampil; tombol setujui reboot muncul bila ada permintaan (owner dan super admin selalu boleh, seperti NOC); jangan disetujui selama UAT | [ ] Lulus [ ] Gagal | |
 

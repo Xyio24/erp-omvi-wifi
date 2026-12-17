@@ -46,11 +46,11 @@ Tiket otomatis dibuat untuk alarm ODP, RK, PON, dan OLT yang bertahan 5 menit (s
 
 ## Provisioning ONU
 
-Menu **Provisioning ONU** punya empat tab: **Antrean PSB**, **Rotasi password PPPoE**, **Riwayat aksi OLT**, dan **OLT & mode**. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live.
+Menu **Provisioning ONU** punya empat tab: **Antrean PSB**, **Rotasi password PPPoE** (hanya tampil pada mode password unik), **Riwayat aksi OLT**, dan **OLT & mode**. Semua perubahan ke OLT dry-run sampai owner mengaktifkan live.
 
 ### Mendaftarkan ONU untuk PSB
 
-Syarat: teknisi sudah mengisi **Registrasi ONT** (SN, model) di work order PSB, layanan sudah punya password PPPoE buatan sistem, dan layanan terhubung ke area yang punya port PON.
+Syarat: teknisi sudah mengisi **Registrasi ONT** (SN, model) di work order PSB, layanan sudah punya password PPPoE (password bersama yang diisi owner/super admin di Pengaturan > Password PPPoE, atau password buatan sistem pada mode unik), dan layanan terhubung ke area yang punya port PON.
 
 1. Buka tab **Antrean PSB**. Daftar menampilkan **Work order**, **Pelanggan**, **PON / OLT**, **SN (tahap 1)**, dan **Aksi terakhir**.
 2. Tekan **Proses** pada baris pelanggan. Tombol abu-abu bila OLT atau password PPPoE belum ada (arahkan kursor untuk melihat alasannya).
@@ -64,6 +64,8 @@ Setelah provisioning, aset ONU di inventaris tidak otomatis tertaut ke layanan; 
 Perintah yang boleh dikirim ke OLT dibatasi daftar putih; OLT tidak pernah dihapus konfigurasinya atau di-reload.
 
 ### Rotasi password PPPoE
+
+> Pada mode **password bersama** (bawaan, keputusan pemilik) tab ini dan tombol rotasi di profil pelanggan **tidak tersedia**, dan API-nya menolak dengan 409: semua pelanggan, termasuk pemasangan baru, memakai satu password yang sama. Bagian di bawah hanya berlaku bila mode dikembalikan ke **password unik**.
 
 Pelanggan hasil migrasi masih memakai password lama yang sama sampai dirotasi. Rotasi dilakukan satu per satu, tidak ada rotasi massal otomatis.
 
@@ -105,11 +107,12 @@ Membandingkan secret dan sesi PPPoE di router dengan layanan di ERP.
 
 ## Password PPPoE pelanggan
 
-NOC boleh melihat password PPPoE yang dibuat sistem:
+NOC boleh melihat password PPPoE layanan (pada mode password bersama: password bersama itu):
 
 1. Buka profil pelanggan, tab **Layanan**, kartu layanan, lalu tombol **Password PPPoE** (dialog **Password PPPoE**).
 2. Tekan **Lihat password**. Setiap pembukaan tercatat di audit (siapa dan kapan), dan password tersembunyi otomatis setelah 30 detik atau lewat **Sembunyikan**.
-3. Pelanggan hasil migrasi menampilkan "Password lama (belum dirotasi)".
+3. Pada mode password unik, pelanggan hasil migrasi menampilkan "Password lama (belum dirotasi)". Pada mode bersama, layanan tanpa password tersimpan menampilkan "Belum ada password tersimpan"; owner/super admin mengisi password bersama di Pengaturan.
+4. Pasang `only-one=yes` di semua profil PPP MikroTik (termasuk ISOLIR) supaya satu username tidak bisa login dua kali; ini mitigasi risiko password bersama.
 
 Jangan mengirim password lewat grup WhatsApp umum.
 
@@ -132,7 +135,7 @@ Menu **Status Server** menampilkan backup malam ke NAS, uji restore, dan reboot 
 | Gejala | Tindakan |
 |---|---|
 | Halaman NOC kosong | Poller mati (bawaan) atau data basi. Minta owner mengaktifkan Poller NOC setelah verifikasi SNMP. |
-| Tombol **Proses** di Antrean PSB abu-abu | OLT belum diisi untuk area, atau layanan belum punya password PPPoE buatan sistem. |
+| Tombol **Proses** di Antrean PSB abu-abu | OLT belum diisi untuk area, atau layanan belum punya password PPPoE (password bersama belum diisi di Pengaturan > Password PPPoE). |
 | Scan ONU baru tidak menemukan apa-apa | ONU belum menyala atau belum terhubung ke PON yang benar; cek kabel dan redaman. |
 | Aksi OLT tetap "dry-run" | Normal sampai owner menyalakan live (pengaturan global dan saklar per OLT). |
 | Pelanggan sudah bayar tetapi masih isolir | Router dry-run atau perintah gagal; lihat **Riwayat isolir** di profil, lalu **Buka isolir** atau **Sinkron secret**. |

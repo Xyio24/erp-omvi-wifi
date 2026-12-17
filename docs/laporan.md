@@ -13,6 +13,19 @@ parameter `asOf` (bawaan hari ini).
 | Keuangan | arus kas per akun dan kategori, laba rugi sederhana (basis kas), komisi, kasbon berjalan |
 | Inventaris | nilai stok, mutasi per barang, ONT per model/status, material per jenis WO dan per WO |
 
+## Tampilan
+
+- Jenis laporan dipilih lewat tab di bawah judul. Bilah filter (Dari bulan, Sampai bulan, Per tanggal, Area, Paket;
+  hanya yang dipakai laporan itu) tetap menempel di atas saat halaman digulir. Di HP filter dibuka lewat tombol
+  **Filter** yang menunjukkan jumlah filter aktif.
+- Di bawah filter ada satu kalimat periode (mis. "Periode 01 Jul 2026 sampai 31 Des 2026, data per 18 Des 2026."),
+  lalu angka ringkas sebaris, lalu tabel. Kolom angka rata kanan; baris total ada di kaki tabel (`tfoot`) dan tetap
+  tampil di HP karena tabel laporan digulir ke samping, tidak dilipat menjadi daftar.
+- **Unduh semua tabel (XLSX)** ada di samping judul halaman; tiap tabel punya tombol **CSV** sendiri. Tabel bernomor
+  halaman memuat halaman berikutnya dari API (`page`, `pageSize` 25).
+- Cetak dari peramban menyembunyikan tab, filter, dan tombol unduh; judul, kalimat periode, angka ringkas, dan tabel
+  ikut tercetak.
+
 ## Hak akses
 
 Mengikuti `DASHBOARD_SECTION_ROLES` (lihat `reportAccess` di `packages/core/src/reports.ts`). Owner, super admin dan

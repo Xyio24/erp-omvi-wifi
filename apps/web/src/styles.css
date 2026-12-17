@@ -187,11 +187,25 @@
     cursor: not-allowed;
   }
 
+  /* Warna outline saat diam sudah biru: kontrol ber-transition-colors ikut menganimasikan outline-color, jadi
+     tanpa ini cincin sempat tampil sewarna teks (putih di tombol primer) selama transisi sebelum menjadi biru */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--color-primary);
+  }
   /* Cincin fokus: 2px biru cerah dengan celah putih 2px, jadi selalu berbatasan dengan putih (3,65:1) */
   :focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--color-surface);
+  }
+  /* Input tanggal/jam bawaan: fokus berpindah antar-segmen (jam, menit, tombol pemilih). Saat tombol pemilih di
+     dalamnya terfokus, Chrome tidak menganggap input itu :focus maupun :focus-visible (hanya :focus-within), jadi
+     cincin dipasang pada keduanya supaya tiap segmen tetap terlihat terfokus */
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"], [type="week"]):is(:focus, :focus-within) {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
   }
 
   ::selection {

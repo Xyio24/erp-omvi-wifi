@@ -130,7 +130,7 @@ function ShellBrand({ trailing }: { trailing?: ReactNode }) {
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-outline px-4">
       {/* Nama tautan = teks yang terlihat ("OMVI NET ERP"); sengaja tanpa kata "Dashboard" agar tidak bentrok dengan menu */}
-      <Link to="/" className="flex min-w-0 items-center gap-2 rounded-chip">
+      <Link to="/" className="flex min-h-11 min-w-0 items-center gap-2 rounded-chip">
         <BrandLogo variant="shell" logoUrl={brand?.logoUrl} name={brand?.companyName} />
         <span className="shrink-0 text-xs font-medium text-ink-soft">ERP</span>
       </Link>
@@ -331,7 +331,7 @@ export function AppShell() {
       <a
         href={`#${MAIN_ID}`}
         onClick={skipToContent}
-        className="sr-only z-50 rounded-pill bg-surface px-4 py-2.5 text-sm font-semibold text-primary-ink shadow-floating focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+        className="sr-only z-50 rounded-pill bg-surface text-sm font-semibold text-primary-ink shadow-floating focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:inline-flex focus:min-h-11 focus:items-center focus:px-4"
       >
         Lewati ke konten
       </a>
@@ -392,7 +392,7 @@ export function AppShell() {
 function MobileBrand() {
   const brand = useBrand();
   return (
-    <Link to="/" className="flex min-w-0 items-center rounded-chip">
+    <Link to="/" className="flex min-h-11 min-w-0 items-center rounded-chip">
       <BrandLogo variant="shell" logoUrl={brand?.logoUrl} name={brand?.companyName} />
     </Link>
   );

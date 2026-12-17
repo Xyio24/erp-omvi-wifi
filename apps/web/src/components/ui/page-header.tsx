@@ -41,7 +41,7 @@ export function PageHeader({ title, description, breadcrumb, meta, actions, over
                       /
                     </li>
                   )}
-                  <li className="min-w-0 truncate">{b}</li>
+                  <li className="min-w-0 truncate [&>a]:inline-flex [&>a]:items-center pointer-coarse:[&>a]:min-h-11">{b}</li>
                 </Fragment>
               ))}
             </ol>

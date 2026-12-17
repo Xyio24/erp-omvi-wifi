@@ -1,5 +1,6 @@
 import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS, LIVE_CHART_LIMITS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, MIKROTIK_WRITE_RATE_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
-import { cashAccounts, eq, networkDevices, settings, type DbOrTx } from "@omvi/db";
+import { cashAccounts, eq, inArray, networkDevices, settings, type DbOrTx } from "@omvi/db";
+import { pppoeRotations } from "@omvi/db/schema";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -329,6 +330,18 @@ export const settingsRoutes = new Hono<AuthedEnv>()
         if (prev.mode !== next.mode) {
           // Catatan audit tersendiri: mode menentukan apakah layanan baru memakai password bersama atau unik
           await audit(c, tx, { action: "pppoe.mode_changed", entityType: "settings", entityId: key, before: { mode: prev.mode }, after: { mode: next.mode } });
+          if (next.mode === "shared") {
+            // Rotasi yang ONU-nya belum tersentuh (pending/gagal) dibatalkan: worker tidak boleh menulis password acak
+            // ke ONU setelah keputusan password bersama. Yang sudah/mungkin menyentuh ONU dibiarkan terbuka agar bisa diselesaikan.
+            const cancelled = await tx
+              .update(pppoeRotations)
+              .set({ status: "cancelled", newPasswordEnc: null, completedAt: new Date(), error: "Dibatalkan otomatis: mode password PPPoE bersama diaktifkan" })
+              .where(inArray(pppoeRotations.status, ["pending", "failed"]))
+              .returning({ id: pppoeRotations.id });
+            if (cancelled.length > 0) {
+              await audit(c, tx, { action: "pppoe.rotations_cancelled", entityType: "settings", entityId: key, after: { count: cancelled.length, reason: "mode_shared" } });
+            }
+          }
         }
       }
       if (key === "genieacs") {

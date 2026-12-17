@@ -68,6 +68,15 @@ export function perServicePasswordChangeAllowed(mode: PppoeMode): boolean {
   return mode === "unique";
 }
 
+/**
+ * Mode bersama: rotasi yang sudah terbuka tetap boleh diulang bila ONU sudah (onu_done) atau mungkin
+ * (onu_unsure) memakai password baru, supaya ONU dan router bisa diselaraskan kembali. Rotasi yang ONU-nya
+ * belum tersentuh (pending/failed) tidak diulang; batalkan saja.
+ */
+export function sharedModeRetryAllowed(status: string): boolean {
+  return status === "onu_done" || status === "onu_unsure";
+}
+
 /** Fakta kesiapan: berapa layanan berbeda dari password bersama. */
 export interface PppoeSharedFacts {
   mode: PppoeMode;

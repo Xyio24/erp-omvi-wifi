@@ -544,6 +544,51 @@ describe("rotasi password PPPoE", () => {
     expect((await noc(`/api/olt/subscriptions/${sub.id}/rotate-pppoe`, { method: "POST" })).status).toBe(409);
   });
 
+  it("beralih ke mode bersama: rotasi pending/gagal dibatalkan otomatis; yang sudah menyentuh ONU tetap bisa diselesaikan", async () => {
+    const pendingSub = (await setup()).sub;
+    const failedSub = (await setup()).sub;
+    const doneSub = (await setup()).sub;
+    const unsureSub = (await setup()).sub;
+    const rotationFor = async (subId: string) => {
+      const start = await j(noc(`/api/olt/subscriptions/${subId}/rotate-pppoe`, { method: "POST" }));
+      await db.update(oltActionRuns).set({ status: "failed", finishedAt: new Date() }).where(eq(oltActionRuns.id, start.run.id));
+      return start.rotation.id as string;
+    };
+    const pendingId = await rotationFor(pendingSub.id);
+    const failedId = await rotationFor(failedSub.id);
+    const doneId = await rotationFor(doneSub.id);
+    const unsureId = await rotationFor(unsureSub.id);
+    await db.update(pppoeRotations).set({ status: "failed", error: "ONU tidak merespons" }).where(eq(pppoeRotations.id, failedId));
+    await db.update(pppoeRotations).set({ status: "onu_done", onuDoneAt: new Date() }).where(eq(pppoeRotations.id, doneId));
+    await db.update(pppoeRotations).set({ status: "onu_unsure" }).where(eq(pppoeRotations.id, unsureId));
+    netQueue.jobs.length = 0;
+
+    expect((await owner("/api/settings/pppoe", { method: "PUT", body: { mode: "shared" } })).status).toBe(200);
+    try {
+      const statusOf = async (id: string) => (await db.select().from(pppoeRotations).where(eq(pppoeRotations.id, id)))[0]!;
+      expect(await statusOf(pendingId)).toMatchObject({ status: "cancelled", newPasswordEnc: null });
+      expect(await statusOf(failedId)).toMatchObject({ status: "cancelled", newPasswordEnc: null });
+      expect((await statusOf(doneId)).status).toBe("onu_done");
+      expect((await statusOf(unsureId)).status).toBe("onu_unsure");
+      const cancelAudits = await db.select().from(auditLogs).where(eq(auditLogs.action, "pppoe.rotations_cancelled"));
+      expect(cancelAudits.length).toBeGreaterThanOrEqual(1);
+
+      // rotasi baru ditolak; mengulang rotasi yang sudah dibatalkan juga (dan tidak menulis ke ONU)
+      expect((await noc(`/api/olt/subscriptions/${pendingSub.id}/rotate-pppoe`, { method: "POST" })).status).toBe(409);
+      expect((await noc(`/api/olt/rotations/${pendingId}/retry`, { method: "POST" })).status).toBe(409);
+
+      // ONU sudah memakai password baru: langkah router boleh diselesaikan walau mode bersama
+      const retry = await noc(`/api/olt/rotations/${doneId}/retry`, { method: "POST" });
+      expect(retry.status).toBe(202);
+      expect(netQueue.jobs).toHaveLength(1);
+      expect(netQueue.jobs[0]).toMatchObject({ action: "sync_secret", subscriptionId: doneSub.id, rotationId: doneId });
+      // hasil ONU tidak pasti: boleh diulang supaya bisa diselesaikan
+      expect((await noc(`/api/olt/rotations/${unsureId}/retry`, { method: "POST" })).status).toBe(202);
+    } finally {
+      await setPppoeMode("unique");
+    }
+  });
+
   it("tidak layak: ONU belum terdaftar, layanan berhenti/pending", async () => {
     const fx = await addOlt();
     const noOnu = await addSub(fx);

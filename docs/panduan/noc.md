@@ -70,7 +70,7 @@ Perintah yang boleh dikirim ke OLT dibatasi daftar putih; OLT tidak pernah dihap
 
 ### Rotasi password PPPoE
 
-> Pada mode **password bersama** (bawaan, keputusan pemilik) tab ini dan tombol rotasi di profil pelanggan **tidak tersedia**, dan API-nya menolak dengan 409: semua pelanggan, termasuk pemasangan baru, memakai satu password yang sama. Bagian di bawah hanya berlaku bila mode dikembalikan ke **password unik**.
+> Pada mode **password bersama** (bawaan, keputusan pemilik) tab ini dan tombol rotasi di profil pelanggan **tidak tersedia**, dan API-nya menolak dengan 409: semua pelanggan, termasuk pemasangan baru, memakai satu password yang sama. Bagian di bawah hanya berlaku bila mode dikembalikan ke **password unik**. Saat mode beralih ke bersama, rotasi yang ONU-nya belum tersentuh (menunggu/gagal) dibatalkan otomatis; rotasi yang ONU-nya sudah atau mungkin berubah tetap terbuka dan boleh diulang sampai selesai.
 
 Pelanggan hasil migrasi masih memakai password lama yang sama sampai dirotasi. Rotasi dilakukan satu per satu, tidak ada rotasi massal otomatis.
 

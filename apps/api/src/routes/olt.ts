@@ -14,6 +14,7 @@ import {
   generatePppoePassword,
   PPPOE_SHARED_ROTATE_MESSAGE,
   perServicePasswordChangeAllowed,
+  sharedModeRetryAllowed,
   isOltReadAction,
   oltCliProblem,
   removalConfirmationMatches,
@@ -484,9 +485,12 @@ export const oltRoutes = new Hono<AuthedEnv>()
   })
   .post("/rotations/:id/retry", canOperate, v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
-    await assertRotationAllowed();
     const [rotation] = await db.select().from(pppoeRotations).where(eq(pppoeRotations.id, id));
     if (!rotation) throw new HTTPException(404, { message: "Rotasi tidak ditemukan" });
+    // Mode bersama: rotasi baru ditolak, tetapi rotasi yang ONU-nya sudah/mungkin berubah tetap boleh diselesaikan
+    if (!perServicePasswordChangeAllowed(await getPppoeMode()) && !sharedModeRetryAllowed(rotation.status)) {
+      throw new HTTPException(409, { message: PPPOE_SHARED_ROTATE_MESSAGE });
+    }
     const step = rotationRetryStep(rotation.status);
     if (step === null) throw new HTTPException(409, { message: "Rotasi ini sudah selesai/dibatalkan; mulai rotasi baru bila perlu" });
     const user = c.get("user");

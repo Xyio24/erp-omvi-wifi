@@ -6,6 +6,7 @@ import {
   perServicePasswordChangeAllowed,
   pppoeSettingsSchema,
   pppoeSharedPasswordIssue,
+  sharedModeRetryAllowed,
 } from "../src";
 
 describe("mode password PPPoE bersama (#40a)", () => {
@@ -23,6 +24,12 @@ describe("mode password PPPoE bersama (#40a)", () => {
   it("buat ulang / rotasi per layanan hanya di mode unik", () => {
     expect(perServicePasswordChangeAllowed("shared")).toBe(false);
     expect(perServicePasswordChangeAllowed("unique")).toBe(true);
+  });
+
+  it("mode bersama: rotasi yang sudah/mungkin menyentuh ONU boleh diselesaikan, sisanya tidak", () => {
+    expect(sharedModeRetryAllowed("onu_done")).toBe(true);
+    expect(sharedModeRetryAllowed("onu_unsure")).toBe(true);
+    for (const status of ["pending", "failed", "completed", "cancelled", "simulated"]) expect(sharedModeRetryAllowed(status)).toBe(false);
   });
 
   it("validasi password bersama: panjang, ASCII tanpa spasi, tanpa karakter terlarang CLI ZTE", () => {

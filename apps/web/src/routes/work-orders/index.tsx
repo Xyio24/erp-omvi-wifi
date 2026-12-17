@@ -5,7 +5,7 @@
  * Tata letak "List" (rencana 6): h1 ringkas, satu tombol terisi, FilterBar kaca, lalu papan atau DataTable.
  * Di HP tampilan bawaan adalah daftar.
  */
-import { WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_STATUSES, WO_TYPE_LABELS, WO_TYPES, type WoStatus } from "@omvi/core";
+import { WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_STATUSES, WO_TYPE_LABELS, WO_TYPES } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CalendarDays, Plus, UserRound } from "lucide-react";
@@ -36,11 +36,10 @@ import {
 } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { woBoardQuery, woListQuery, woOptionsQuery, type WoQueryFilters } from "../../lib/queries";
-import { WO_STATUS, type StatusMeta } from "../../lib/status";
 import type { WoListItem } from "../../lib/types";
 import { useDebounced } from "../../lib/use-debounced";
 import { formatDate, formatDateTime } from "../../lib/utils";
-import { assigneeNames, useWoPermissions, type WoSearch } from "./shared";
+import { assigneeNames, useWoPermissions, woStatusMeta, type WoSearch } from "./shared";
 
 const PAGE_SIZE = 20;
 
@@ -69,11 +68,6 @@ function baseFilters(search: WoSearch): Omit<WoQueryFilters, "status" | "page" |
 /** Jumlah filter aktif selain pencarian teks. */
 function activeFilterCount(search: WoSearch): number {
   return [search.type, search.assignee, search.from || search.to, search.status].filter(Boolean).length;
-}
-
-/** Status WO sebagai StatusMeta (keluarga dari lib/status, label dari @omvi/core). */
-function woStatusMeta(status: WoStatus): StatusMeta {
-  return { ...WO_STATUS[status]!, label: WO_STATUS_LABELS[status] };
 }
 
 /** Isi kartu WO di papan. */

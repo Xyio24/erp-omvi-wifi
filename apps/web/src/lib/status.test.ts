@@ -19,7 +19,7 @@ import {
   WO_STATUS,
   type StatusMeta,
 } from "./status";
-import { STATUS_META, subscriptionColor } from "./utils";
+import { STATUS_META, subscriptionColor, subscriptionMark } from "./utils";
 
 const MAPS: Record<string, Record<string, StatusMeta>> = {
   SERVICE_STATUS,
@@ -90,9 +90,38 @@ describe("pemetaan domain (rencana 2.3)", () => {
   });
 });
 
+describe("peta lama: status tidak hanya dibedakan oleh warna", () => {
+  it("Fasum berbeda dari Aktif dan Ditangguhkan berbeda dari Berhenti lewat tanda non-warna", () => {
+    expect(STATUS_META.fasum!.color).toBe(STATUS_META.active!.color);
+    expect(STATUS_META.fasum!.mark).not.toBe(STATUS_META.active!.mark);
+    expect(STATUS_META.suspended!.color).toBe(STATUS_META.terminated!.color);
+    expect(STATUS_META.suspended!.mark).not.toBe(STATUS_META.terminated!.mark);
+  });
+
+  it("setiap pasangan status yang berwarna sama punya tanda yang berbeda", () => {
+    const keys = ["active", "isolated", "pending_install", "suspended", "terminated", "fasum"] as const;
+    for (const a of keys) {
+      for (const b of keys) {
+        if (a >= b || STATUS_META[a]!.color !== STATUS_META[b]!.color) continue;
+        expect(STATUS_META[a]!.mark, `${a} lawan ${b}`).not.toBe(STATUS_META[b]!.mark);
+      }
+    }
+    // Berhenti dan Tanpa layanan sengaja satu tampilan (titik abu kecil di peta baru).
+    expect(STATUS_META.none!.mark).toBe(STATUS_META.terminated!.mark);
+  });
+
+  it("subscriptionMark: fasum menang kecuali sudah berhenti", () => {
+    expect(subscriptionMark("active", true)).toBe("outline");
+    expect(subscriptionMark("active", false)).toBe("solid");
+    expect(subscriptionMark("suspended", false)).toBe("ring");
+    expect(subscriptionMark("terminated", true)).toBe("solid");
+    expect(subscriptionMark("entah", false)).toBe("solid");
+  });
+});
+
 describe("STATUS_META tetap sebagai adaptor tipis", () => {
   it("label dari SERVICE_STATUS, warna dari cat peta", () => {
-    expect(STATUS_META.active).toEqual({ label: "Aktif", color: MAP_PAINT.customerActive });
+    expect(STATUS_META.active).toEqual({ label: "Aktif", color: MAP_PAINT.customerActive, mark: "solid" });
     expect(STATUS_META.isolated!.color).toBe(PALETTE.markNeutral);
     expect(STATUS_META.fasum!.label).toBe("Fasum");
   });

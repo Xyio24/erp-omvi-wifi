@@ -24,7 +24,7 @@ import type { MapSearch } from "../lib/map-search";
 import { alarmMapQuery, canViewAlarms } from "./alarms/api";
 import { CABLE_KEYS, cablesQuery, mapFeaturesQuery, meQuery, useApiMutation } from "../lib/queries";
 import type { CableFeature, CableProperties, FeatureCollection, NearestOdp } from "../lib/types";
-import { cn, formatDate, formatMeters, STATUS_META } from "../lib/utils";
+import { cn, FASUM_RING_COLOR, formatDate, formatMeters, STATUS_META, type StatusMark } from "../lib/utils";
 
 type LayerKey = "areas" | "cables" | "links" | "customers" | "odps" | "rks" | "olts";
 const LAYER_GROUPS: { key: LayerKey; label: string; ids: string[] }[] = [
@@ -94,14 +94,24 @@ function addNetworkLayers(map: MapLibreMap) {
     filter: kind("customer"),
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 7],
+      // Pembeda selain warna (STATUS_META.mark): Fasum = lingkar tinta, Ditangguhkan = cincin kosong.
       "circle-color": withAlarmColor([
         "case",
         ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]],
         STATUS_META.fasum!.color,
-        ["match", ["get", "status"], "active", STATUS_META.active!.color, "isolated", STATUS_META.isolated!.color, "pending_install", STATUS_META.pending_install!.color, "suspended", STATUS_META.suspended!.color, STATUS_META.none!.color],
+        ["==", ["get", "status"], "suspended"],
+        "#ffffff",
+        ["match", ["get", "status"], "active", STATUS_META.active!.color, "isolated", STATUS_META.isolated!.color, "pending_install", STATUS_META.pending_install!.color, STATUS_META.none!.color],
       ]),
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": whenAlarm(3, 1.5),
+      "circle-stroke-color": [
+        "case",
+        ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]],
+        FASUM_RING_COLOR,
+        ["==", ["get", "status"], "suspended"],
+        STATUS_META.suspended!.color,
+        "#ffffff",
+      ],
+      "circle-stroke-width": whenAlarm(3, ["case", ["==", ["get", "status"], "suspended"], 2.5, ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]], 2.5, 1.5]),
     },
   });
   map.addLayer({
@@ -560,7 +570,7 @@ export function MapPage() {
                 <p className="pt-1 font-medium text-slate-700">Pelanggan</p>
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
-                    <Legend key={k} color={STATUS_META[k]!.color} label={STATUS_META[k]!.label} />
+                    <Legend key={k} color={STATUS_META[k]!.color} label={STATUS_META[k]!.label} mark={STATUS_META[k]!.mark} />
                   ))}
                 </div>
                 <p className="pt-1 font-medium text-slate-700">Kabel (tebal = jumlah core)</p>
@@ -747,10 +757,13 @@ export function MapPage() {
   );
 }
 
-function Legend({ color, label, ring }: { color: string; label: string; ring?: boolean }) {
+function Legend({ color, label, ring, mark = "solid" }: { color: string; label: string; ring?: boolean; mark?: StatusMark }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span className={cn("size-2.5 rounded-full", ring && "ring-2 ring-slate-900")} style={{ backgroundColor: color }} />
+      <span
+        className={cn("size-2.5 rounded-full", (ring || mark === "outline") && "ring-2 ring-ink", mark === "ring" && "ring-2")}
+        style={mark === "ring" ? { backgroundColor: "#ffffff", ["--tw-ring-color" as string]: color } : { backgroundColor: color }}
+      />
       {label}
     </span>
   );

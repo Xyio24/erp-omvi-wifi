@@ -22,7 +22,7 @@ import {
 import { api } from "../../lib/api";
 import { areaTreeQuery, cableSummaryQuery, useApiMutation } from "../../lib/queries";
 import type { AreaTree, CableTotal, NodeDetail, NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
-import { cn, formatDbm, formatMeters, STATUS_META, subscriptionColor } from "../../lib/utils";
+import { cn, formatDbm, formatMeters, STATUS_META, subscriptionColor, subscriptionMark } from "../../lib/utils";
 import { LocationInput, locationFrom, type LocationValue } from "./location-input";
 import { NodeDetailDialog } from "./node-detail";
 
@@ -197,15 +197,20 @@ function OdpPortsGrid({ odp }: { odp: TreeOdp }) {
     <div className="grid grid-cols-4 gap-1">
       {odp.ports.map((p) => {
         const s = p.subscription;
+        const mark = s ? subscriptionMark(s.status, s.isFasum) : "solid";
+        const color = s ? subscriptionColor(s.status, s.isFasum) : undefined;
         return (
           <div
             key={p.id}
-            title={s ? `${s.customerCode} · ${s.customerName} · ${STATUS_META[s.status]?.label ?? s.status}` : `Port ${p.portNo} kosong`}
+            title={s ? `${s.customerCode} · ${s.customerName} · ${STATUS_META[s.status]?.label ?? s.status}${s.isFasum ? " · Fasum" : ""}` : `Port ${p.portNo} kosong`}
             className={cn(
               "flex h-9 flex-col items-center justify-center rounded border text-[10px] leading-tight",
-              s ? "border-transparent text-white" : "border-dashed border-slate-300 text-slate-400",
+              !s && "border-dashed border-slate-300 text-slate-400",
+              s && mark === "solid" && "border-transparent text-white",
+              s && mark === "outline" && "border-transparent text-white ring-2 ring-ink ring-inset",
+              s && mark === "ring" && "border-2 bg-white text-ink",
             )}
-            style={s ? { backgroundColor: subscriptionColor(s.status, s.isFasum) } : undefined}
+            style={s ? (mark === "ring" ? { borderColor: color } : { backgroundColor: color }) : undefined}
           >
             <span className="font-semibold">{p.portNo}</span>
             {s && <span className="font-mono">{s.customerCode}</span>}
@@ -367,7 +372,10 @@ export function AreaPage({ areaId }: { areaId: string }) {
       <div className="mb-4 flex flex-wrap gap-3 text-xs text-slate-600">
         {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
           <span key={k} className="inline-flex items-center gap-1.5">
-            <span className="size-3 rounded-sm" style={{ backgroundColor: STATUS_META[k]!.color }} />
+            <span
+              className={cn("size-3 rounded-sm", STATUS_META[k]!.mark === "outline" && "ring-2 ring-ink ring-inset")}
+              style={{ backgroundColor: STATUS_META[k]!.color }}
+            />
             {STATUS_META[k]!.label}
           </span>
         ))}

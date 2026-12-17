@@ -65,7 +65,7 @@ export interface Column<T> {
   cell: (row: T) => ReactNode;
   /** Angka/uang: rata kanan dan tabular. */
   numeric?: boolean;
-  /** Tampilan di bawah 768px: title = baris pertama, meta = baris kedua, hidden = tidak tampil. */
+  /** Tampilan di bawah 768px: title = baris pertama, meta (bawaan) = baris kedua, hidden = tidak tampil. */
   mobile?: "title" | "meta" | "hidden";
   className?: string;
   headerClassName?: string;
@@ -127,7 +127,8 @@ export function DataTable<T>({
 
   if (narrow && stackable) {
     const title = columns.filter((c) => c.mobile === "title");
-    const meta = columns.filter((c) => c.mobile === "meta");
+    // Kolom tanpa setelan mobile ikut di baris kedua: data tidak boleh hilang diam-diam di HP
+    const meta = columns.filter((c) => c.mobile === "meta" || c.mobile === undefined);
     return (
       <div className={className}>
         <ul aria-label={label} className="divide-y divide-outline rounded-control border border-outline bg-surface">

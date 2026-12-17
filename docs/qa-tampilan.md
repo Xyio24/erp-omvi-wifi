@@ -74,7 +74,7 @@ yang dibuat owner; tidak ada pengaturan yang diubah). `--roles a,b` untuk memili
 | `--csp` (atau `--csp=prod`) | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen; event pelanggaran dicatat | 0 pelanggaran |
 | `--inject=error\|empty` | `error`: semua GET `/api/**` dijawab 500; `empty`: daftar dikosongkan | `error`: harus ada `role=alert` dan tombol "Coba lagi"; `empty`: tidak boleh galat atau kosong melompong, EmptyState dicari |
 | `--clock` (atau `--clock=<ISO>`) | jam tetap (`context.clock.setFixedTime`); bawaan 2026-12-18T10:00:00+07:00 | untuk gambar yang bisa dibandingkan |
-| `--block-external` | host selain `--base` dibatalkan; tile OSM diganti PNG kosong | peta tetap tergambar tanpa menghubungi dunia luar |
+| `--block-external` | host selain `--base` dibatalkan; tile OSM diganti PNG kosong | peta tetap tergambar tanpa menghubungi dunia luar; otomatis aktif pada `--click=safe` (tab wa.me dan tile asli tidak pernah dimuat, asal yang diblokir dicatat sebagai bukti) |
 | `--shots=full\|fold\|both\|none` | gambar penuh (viewport sementara diperbesar karena isi menggulir di `main`), layar pertama (`--fold`), keduanya atau tanpa gambar | - |
 | `--dialogs` | buka dialog "Tambah/Buat/Ubah" (maks 3) dan laci menu di HP, ambil gambar | dialog harus tertutup dengan Escape |
 | `--stub-live` | jawaban `/api/system/device-modes` palsu dengan satu OLT dan satu router LIVE | untuk melihat penanda LIVE tanpa mengubah pengaturan atau menyambung perangkat |

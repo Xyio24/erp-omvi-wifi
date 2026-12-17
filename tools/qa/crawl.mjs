@@ -79,7 +79,8 @@ const flags = {
   reducedTransparency: args["reduced-transparency"],
   glass: enumOf("glass", args.glass, ["penuh", "ringan", "mati"]),
   clock: args.clock === undefined ? null : args.clock === "fixed" ? DEFAULT_CLOCK : args.clock,
-  blockExternal: args["block-external"],
+  // --click=safe memicu tab luar (wa.me) dan tile peta: host luar selalu diblokir pada mode klik
+  blockExternal: args["block-external"] || args.click !== undefined,
   csp: enumOf("csp", args.csp, ["prod"]),
   inject: enumOf("inject", args.inject, ["error", "empty"]),
   cls: args.cls,

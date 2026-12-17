@@ -52,7 +52,8 @@ export async function installRoutes(context, { base, flags, csp, stubs, state })
     if (url.protocol === "data:" || url.protocol === "blob:") return route.continue();
 
     if (url.origin !== origin) {
-      if (flags.blockExternal) {
+      // Mode klik selalu memblokir host luar: tombol seperti kirim WhatsApp membuka wa.me dan peta memuat tile asli
+      if (flags.blockExternal || flags.click || state.blockWrites) {
         if (TILE_HOSTS.test(url.hostname) && /\.(png|jpe?g|webp|pbf|mvt)(\?|$)/i.test(url.pathname)) {
           return route.fulfill({ status: 200, contentType: "image/png", body: TILE_PNG });
         }

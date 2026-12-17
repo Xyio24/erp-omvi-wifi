@@ -158,6 +158,7 @@ async function exercise(ctx, d) {
   }
 
   const before = await snapshot(page, sel, state);
+  const externalBefore = new Set(state.blockedExternal);
   const popupPromise = page.context().waitForEvent("page", { timeout: 1200 }).catch(() => null);
   const downloadPromise = page.waitForEvent("download", { timeout: 1200 }).catch(() => null);
   await page.locator(sel).click({ timeout: 3000 });
@@ -166,7 +167,10 @@ async function exercise(ctx, d) {
   if (popup) {
     const u = popup.url();
     await popup.close().catch(() => {});
-    return { status: "ok", effect: `membuka tab baru (${new URL(u, origin).pathname || u})`, detail: "" };
+    // Host luar tidak dihubungi (diblokir): catat asalnya sebagai bukti efek "membuka tab luar"
+    const blocked = [...state.blockedExternal].filter((o) => !externalBefore.has(o));
+    const where = blocked.length ? `tab luar diblokir (${blocked.join(", ")})` : `membuka tab baru (${new URL(u, origin).pathname || u})`;
+    return { status: "ok", effect: where, detail: "" };
   }
   if (download) return { status: "ok", effect: `unduhan berkas ${download.suggestedFilename()}`, detail: "" };
 

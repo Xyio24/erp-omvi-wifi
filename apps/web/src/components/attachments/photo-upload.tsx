@@ -211,19 +211,21 @@ export function PhotoUpload({
       </div>
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={addFiles} />
       <input ref={fileRef} type="file" accept={FILE_ACCEPT} multiple className="hidden" onChange={addFiles} />
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-ink-muted">
         JPG, PNG, WebP, HEIC, atau PDF, maks. {limits.data?.maxMb ?? 10} MB per file. Foto diperkecil otomatis sebelum diunggah.
       </p>
 
       {items.length > 0 && (
         <ul className="space-y-2">
           {items.map((it) => (
-            <li key={it.id} className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2">
-              <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-md bg-slate-100">
+            <li key={it.id} className="flex items-center gap-3 rounded-control border border-outline bg-surface p-2">
+              <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-chip bg-surface-sunken">
                 {it.previewUrl ? (
                   <img
                     src={it.previewUrl}
                     alt=""
+                    width={48}
+                    height={48}
                     className="size-full object-cover"
                     onError={(e) => {
                       // mis. HEIC di Chrome: pratinjau tidak bisa ditampilkan
@@ -231,41 +233,42 @@ export function PhotoUpload({
                     }}
                   />
                 ) : (
-                  <FileText className="size-5 text-slate-400" />
+                  <FileText className="size-5 text-ink-muted" aria-hidden />
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-800">{it.name}</p>
-                <p className={cn("text-xs", it.status === "error" ? "text-red-600" : "text-slate-500")}>
+                <p className="truncate text-sm font-medium text-ink">{it.name}</p>
+                <p className={cn("text-xs", it.status === "error" ? "text-danger" : "text-ink-muted")}>
                   {ATTACHMENT_KINDS[it.kind]} · {it.status === "error" ? it.error : statusText(it)}
                 </p>
                 {(it.status === "uploading" || it.status === "done") && (
                   <div
-                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                    className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-sunken"
                     role="progressbar"
+                    aria-label={`Unggah ${it.name}`}
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={Math.round(it.progress * 100)}
                   >
-                    <div className="h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${Math.round(it.progress * 100)}%` }} />
+                    <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(it.progress * 100)}%` }} />
                   </div>
                 )}
               </div>
               {it.status === "error" && it.retryable && (
                 <Button size="sm" variant="outline" onClick={() => update(it.id, { status: "queued", progress: 0, error: undefined })}>
-                  <RotateCcw className="size-3.5" /> Coba lagi
+                  <RotateCcw className="size-3.5" aria-hidden /> Coba lagi
                 </Button>
               )}
               {it.status === "done" ? (
-                <CircleCheck className="size-5 shrink-0 text-green-600" aria-label="Terunggah" />
+                <CircleCheck className="size-5 shrink-0 text-success" aria-label="Terunggah" />
               ) : (
                 <button
                   type="button"
-                  className="shrink-0 rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-chip text-ink-soft transition-colors hover:bg-surface-sunken hover:text-ink active:bg-outline"
                   onClick={() => remove(it.id)}
                   aria-label={it.status === "uploading" ? "Batalkan upload" : "Hapus dari daftar"}
                 >
-                  <X className="size-4" />
+                  <X className="size-4" aria-hidden />
                 </button>
               )}
             </li>

@@ -6,6 +6,8 @@
 #   ./infra/prod.sh ps | logs -f api | exec api node dist/create-admin.mjs ...
 #
 # Konfigurasi & rahasia HANYA dari .env.production (salin dari .env.production.example, chmod 600).
+# Wajib diisi: POSTGRES_PASSWORD dan VALKEY_PASSWORD (compose menolak mulai bila kosong).
+# Postgres, Valkey, dan WAHA read_only + cap_drop ALL (docs/keamanan.md R-05): hanya volume data & tmpfs yang bisa ditulis.
 # Ingress DEFAULT: Cloudflare -> IP publik -> Nginx Proxy Manager (NPM, di LAN) -> listener Caddy
 # :8081 di server ini (NPM_BIND:NPM_PORT, hanya melayani TRUSTED_PROXY = IP NPM). TLS berakhir di NPM.
 # Profile opsional (isi COMPOSE_PROFILES di .env.production, dipisah koma):
@@ -53,7 +55,7 @@ x-app: &app
     # Alamat layanan internal: menimpa nilai development di env file
     GENIEACS_NBI_URL: ${GENIEACS_NBI_URL:-http://genieacs-nbi:7557}
     DATABASE_URL: postgres://${POSTGRES_USER:-omvi}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi di .env.production}@postgres:5432/${POSTGRES_DB:-omvi}
-    REDIS_URL: redis://valkey:6379
+    REDIS_URL: redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD wajib diisi di .env.production}@valkey:6379
     WAHA_URL: http://waha:3000
     STORAGE_DIR: /app/storage
     # Peer langsung API = Caddy (jaringan Docker privat): hanya dari sana header IP klien dipercaya
@@ -151,6 +153,12 @@ services:
     shm_size: 512mb
     mem_limit: ${PG_MEM_LIMIT:-2g}
     stop_grace_period: 60s
+    # Pengerasan (docs/keamanan.md R-05): root filesystem read-only, hanya volume data & tmpfs yang bisa ditulis.
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /run/postgresql:size=4m,mode=1777
+    cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
       # Lewat TCP: saat inisialisasi pertama server sementara hanya mendengar di socket
@@ -164,22 +172,34 @@ services:
   valkey:
     # Antrean job BullMQ. noeviction wajib (job tidak boleh dibuang diam-diam); AOF supaya job
     # tidak hilang saat restart. maxmemory < mem_limit: penuh = tulis ditolak, bukan OOM-kill.
+    # Password WAJIB (VALKEY_PASSWORD, keputusan #131). Ditulis ke berkas konfigurasi di tmpfs lalu
+    # dimuat valkey-server (bukan argumen baris perintah, supaya tidak terlihat di `ps` host).
+    # Klien (api, worker, poller) memakai REDIS_URL dengan password yang sama.
     image: ${VALKEY_IMAGE:-valkey/valkey:9-alpine}
     restart: unless-stopped
     logging: *logging
+    # Langsung sebagai user valkey (bukan root yang menurunkan hak lewat entrypoint): tanpa capability sama sekali.
+    user: "999:1000"
     command:
-      - valkey-server
-      - --appendonly
-      - "yes"
-      - --appendfsync
-      - everysec
-      - --maxmemory
-      - ${VALKEY_MAXMEMORY:-384mb}
-      - --maxmemory-policy
-      - noeviction
+      - sh
+      - -c
+      - |
+        umask 077
+        printf 'requirepass %s\n' "$$VALKEY_PASSWORD" > /tmp/valkey-auth.conf
+        exec valkey-server /tmp/valkey-auth.conf --appendonly yes --appendfsync everysec --maxmemory "$$VALKEY_MAXMEMORY" --maxmemory-policy noeviction
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?VALKEY_PASSWORD wajib diisi di .env.production}
+      VALKEY_MAXMEMORY: ${VALKEY_MAXMEMORY:-384mb}
+      # Dibaca valkey-cli di dalam container (healthcheck, `exec valkey valkey-cli`) agar tidak perlu -a
+      REDISCLI_AUTH: ${VALKEY_PASSWORD:?VALKEY_PASSWORD wajib diisi di .env.production}
     volumes:
       - valkeydata:/data
     mem_limit: ${VALKEY_MEM_LIMIT:-512m}
+    # Pengerasan (docs/keamanan.md R-05): root filesystem read-only; hanya /data (volume) dan /tmp (tmpfs) yang bisa ditulis.
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
       test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
@@ -367,6 +387,12 @@ services:
     volumes:
       - waha_sessions:/app/.sessions
     mem_limit: ${WAHA_MEM_LIMIT:-1g}
+    # Pengerasan (docs/keamanan.md R-05): root filesystem read-only; yang ditulis hanya sesi (volume)
+    # dan berkas sementara/media (tmpfs, dibuang otomatis). Berjalan tanpa capability apa pun (diuji).
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     healthcheck:
       # Cek port saja (tanpa curl di image): WAHA dianggap hidup bila port 3000 menerima koneksi

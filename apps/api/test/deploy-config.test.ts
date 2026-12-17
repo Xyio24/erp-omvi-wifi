@@ -34,6 +34,9 @@ interface Service {
   pull_policy?: string;
   read_only?: boolean;
   cap_drop?: string[];
+  cap_add?: string[];
+  user?: string;
+  tmpfs?: string[];
   security_opt?: string[];
 }
 
@@ -45,6 +48,8 @@ const compose = parse(composeText, { merge: true }) as {
 };
 const services = compose.services;
 const APP_SERVICES = ["migrate", "api", "worker", "poller"];
+/** Alamat Valkey untuk app: password dari VALKEY_PASSWORD (wajib, keputusan #131). */
+const REDIS_URL_PROD = "redis://:${VALKEY_PASSWORD:?VALKEY_PASSWORD wajib diisi di .env.production}@valkey:6379";
 const ACS_SERVICES = ["mongodb", "genieacs-cwmp", "genieacs-nbi", "genieacs-fs", "genieacs-ui"];
 
 /** KEY=nilai dari env file contoh; baris komentar "# KEY=..." dicatat sebagai terdokumentasi. */
@@ -172,7 +177,7 @@ describe("docker-compose.prod.yml", () => {
     expect(worker.command).toEqual(["node", "/app/apps/worker/dist/index.mjs"]);
     expect(worker.environment?.HEALTHCHECK_FILE).toBe("/tmp/worker.alive");
     // Variabel app lain tetap terwarisi dari anchor
-    expect(worker.environment?.REDIS_URL).toBe("redis://valkey:6379");
+    expect(worker.environment?.REDIS_URL).toBe(REDIS_URL_PROD);
   });
 
   it("poller NOC: service inti dengan health check heartbeat, satu image dengan api", () => {
@@ -180,7 +185,7 @@ describe("docker-compose.prod.yml", () => {
     expect(poller.profiles).toBeUndefined();
     expect(poller.command).toEqual(["node", "/app/apps/poller/dist/index.mjs"]);
     expect(poller.environment?.HEALTHCHECK_FILE).toBe("/tmp/poller.alive");
-    expect(poller.environment?.REDIS_URL).toBe("redis://valkey:6379");
+    expect(poller.environment?.REDIS_URL).toBe(REDIS_URL_PROD);
     // Tidak butuh storage maupun folder host
     expect((poller as unknown as { volumes?: unknown[] }).volumes).toBeUndefined();
     // Harus bisa menjangkau OLT & router di LAN (jaringan edge, bukan hanya data internal)
@@ -272,6 +277,41 @@ describe("docker-compose.prod.yml", () => {
     expect(cmd).toContain("--appendonly yes");
   });
 
+  it("valkey: password wajib (#131), tidak ada di baris perintah, dan semua app memakainya lewat REDIS_URL", () => {
+    const valkey = services.valkey!;
+    const cmd = valkey.command!.join(" ");
+    // Password ditulis ke berkas konfigurasi di tmpfs lalu dimuat; nilainya tidak pernah jadi argumen proses
+    expect(cmd).toContain("requirepass");
+    expect(cmd).not.toMatch(/--requirepass/);
+    expect(cmd).not.toContain("${VALKEY_PASSWORD");
+    // Kosong = compose menolak mulai (bukan Valkey tanpa password diam-diam)
+    expect(valkey.environment?.VALKEY_PASSWORD).toMatch(/^\$\{VALKEY_PASSWORD:\?/);
+    expect(valkey.environment?.REDISCLI_AUTH).toMatch(/^\$\{VALKEY_PASSWORD:\?/);
+    for (const name of APP_SERVICES) expect(services[name]!.environment?.REDIS_URL, name).toBe(REDIS_URL_PROD);
+    // Pasangan ioredis/BullMQ: URL dengan password valid untuk skema env semua app
+    expect(EnvSchema.shape.REDIS_URL.safeParse("redis://:abc123@valkey:6379").success).toBe(true);
+    expect(() => new URL("redis://:abc123@valkey:6379")).not.toThrow();
+  });
+
+  it("pengerasan postgres, valkey & waha (#142): read-only, tanpa capability, tmpfs seperlunya", () => {
+    for (const name of ["postgres", "valkey", "waha"]) {
+      const svc = services[name]!;
+      expect(svc.read_only, name).toBe(true);
+      expect(svc.cap_drop, name).toEqual(["ALL"]);
+      expect(svc.security_opt, name).toContain("no-new-privileges:true");
+      // Hasil uji di server lokal: ketiganya berjalan tanpa capability tambahan
+      expect(svc.cap_add, name).toBeUndefined();
+      expect(svc.tmpfs?.some((t) => t.startsWith("/tmp:")), name).toBe(true);
+    }
+    expect(services.postgres!.tmpfs).toContain("/run/postgresql:size=4m,mode=1777");
+    // Valkey langsung berjalan sebagai user valkey (bukan root yang menurunkan hak lewat entrypoint)
+    expect(services.valkey!.user).toBe("999:1000");
+    // Data tetap di volume bernama (satu-satunya yang bisa ditulis selain tmpfs)
+    expect(composeText).toContain("pgdata:/home/postgres/pgdata");
+    expect(composeText).toContain("valkeydata:/data");
+    expect(composeText).toContain("waha_sessions:/app/.sessions");
+  });
+
   it("container app & caddy read-only tanpa capability Linux", () => {
     for (const name of [...APP_SERVICES, "caddy", "cloudflared"]) {
       expect(services[name]!.read_only, name).toBe(true);
@@ -322,6 +362,7 @@ describe(".env.production.example", () => {
   it("semua rahasia masih kosong (placeholder)", () => {
     for (const key of [
       "POSTGRES_PASSWORD",
+      "VALKEY_PASSWORD",
       "BETTER_AUTH_SECRET",
       "OMVI_ENCRYPTION_KEY",
       "CLOUDFLARE_TUNNEL_TOKEN",
@@ -337,6 +378,17 @@ describe(".env.production.example", () => {
     expect(envExample.values.get("CADDY_BIND")).toBe("127.0.0.1");
     expect(envExample.values.get("SITE_ADDRESS")).toBe(":80");
     expect(envExample.values.get("COMPOSE_PROFILES")).toBe("");
+  });
+
+  it("image pihak ketiga: contoh VALKEY_IMAGE sama dengan compose (9-alpine), WAHA wajib versi + digest", () => {
+    const text = read(".env.production.example");
+    expect(text).toMatch(/^# VALKEY_IMAGE=valkey\/valkey:9-alpine$/m);
+    expect(text).not.toMatch(/valkey\/valkey:8/);
+    expect(composeText).toContain("${VALKEY_IMAGE:-valkey/valkey:9-alpine}");
+    // Penjelasan pengunciannya ada di file contoh (bukan hanya di docs/deploy.md)
+    expect(text).toMatch(/WAHA WAJIB dikunci versi \+ digest/);
+    expect(text).toContain("@sha256:<digest>");
+    expect(read("docs/deploy.md")).toContain("@sha256:");
   });
 
   it("NPM: listener tertutup sampai IP LAN server & IP NPM diisi (tidak ada nilai yang membuka ke semua)", () => {
@@ -378,6 +430,36 @@ describe(".env.production.example", () => {
     expect(ignored(".env.production")).toBe(true);
     expect(ignored("infra/backup/backup.env")).toBe(true);
     expect(ignored("infra/cloudflared/config.yml")).toBe(true);
+  });
+});
+
+describe("GitHub Actions (#132)", () => {
+  const workflows = ["ci.yml"].map((f) => [f, read(`.github/workflows/${f}`)] as const);
+
+  it("setiap action dikunci ke SHA commit 40 hex dengan komentar versi", () => {
+    for (const [file, text] of workflows) {
+      const uses = [...text.matchAll(/^\s*(?:-\s+)?uses:\s*(\S+)(.*)$/gm)];
+      expect(uses.length, file).toBeGreaterThan(0);
+      for (const m of uses) {
+        const ref = m[1]!;
+        if (ref.startsWith("./")) continue;
+        expect(ref, `${file}: ${ref}`).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
+        expect(m[2], `${file}: ${ref}`).toMatch(/^\s+#\s+v\d+\.\d+\.\d+\s*$/);
+      }
+    }
+  });
+
+  it("Dependabot tetap memperbarui github-actions", () => {
+    expect(read(".github/dependabot.yml")).toMatch(/package-ecosystem: github-actions/);
+  });
+
+  it("job docker memberi VALKEY_PASSWORD acak dan memeriksa pengerasan di container yang berjalan", () => {
+    const ci = read(".github/workflows/ci.yml");
+    expect(ci).toContain("VALKEY_PASSWORD=$valkey_pw");
+    expect(ci).toContain("ReadonlyRootfs");
+    expect(ci).toContain("NOAUTH");
+    // CI & development tetap tanpa password
+    expect(ci).toContain("REDIS_URL: redis://localhost:6379");
   });
 });
 

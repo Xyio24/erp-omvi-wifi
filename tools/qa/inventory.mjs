@@ -7,8 +7,9 @@
  *
  * Mendaftar setiap Button, button, Link, a, Dialog, Tabs dan setiap elemen lain yang punya onClick, lengkap dengan
  * berkas, baris, label literal dan props utama. Dengan --check, setiap entri HARUS terpetakan ke salah satu:
- *   - baris bukti crawler (evidence.json: nama kontrol yang sama, atau pemetaan manual role dan keadaan),
- *   - langkah E2E (spec dan baris; label literal yang dipakai spec ditemukan otomatis),
+ *   - baris bukti crawler (evidence.json, hanya status "ok": nama kontrol yang sama bila label itu UNIK di inventaris,
+ *     atau pemetaan manual per berkas:baris),
+ *   - langkah E2E (spec dan baris; label literal pada getByRole/getByText/getByLabel/... bila label itu UNIK),
  *   - baris UAT pemilik bertanggal.
  * Entri tanpa pemetaan = GAGAL (kode keluar 1). Pemetaan manual ada di tools/qa/closure-map.json (lihat docs/qa-tampilan.md).
  */
@@ -18,8 +19,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const { values: args } = parseArgs({
-  options: {
+const OPTIONS = {
     root: { type: "string", default: "apps/web/src" },
     out: { type: "string" },
     evidence: { type: "string" },
@@ -28,8 +28,10 @@ const { values: args } = parseArgs({
     files: { type: "string" },
     list: { type: "string" },
     "no-e2e": { type: "boolean", default: false },
-  },
-});
+};
+// Sebagai modul yang diimpor (uji), argumen proses pemanggil tidak diurai
+const isMain = Boolean(process.argv[1]) && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const args = isMain ? parseArgs({ options: OPTIONS }).values : { root: "apps/web/src", map: "tools/qa/closure-map.json", "no-e2e": false };
 
 /** Jenis yang selalu didaftar; elemen lain hanya bila punya onClick. */
 const PRIMARY = new Set(["Button", "button", "Link", "a", "Dialog", "Tabs"]);
@@ -203,43 +205,72 @@ function rawCounts(root) {
 // ---------------------------------------------------------------------------
 const norm = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim();
 
-function loadEvidence(list) {
-  const lines = [];
-  for (const f of list) {
-    const json = JSON.parse(readFileSync(resolve(f), "utf8"));
-    for (const l of json.lines ?? []) if (l.status !== "skipped") lines.push(l);
-  }
+/** Baris bukti yang boleh menutup entri: hanya status "ok" (fail, warn, no-effect dan skipped adalah temuan, bukan penutupan). */
+export function evidenceByName(lines) {
   const byName = new Map();
   for (const l of lines) {
-    const k = norm(l.control.name);
+    if (l.status !== "ok") continue;
+    const k = norm(l.control?.name);
     if (!k) continue;
-    const prev = byName.get(k);
-    if (!prev) byName.set(k, l);
+    if (!byName.has(k)) byName.set(k, l);
   }
   return byName;
 }
 
-/** Label literal yang dipakai spec E2E: name: "X", getByText("X"), getByLabel("X"), getByRole("...", { name: "X" }). */
+function loadEvidence(list) {
+  const lines = [];
+  for (const f of list) {
+    const json = JSON.parse(readFileSync(resolve(f), "utf8"));
+    lines.push(...(json.lines ?? []));
+  }
+  return evidenceByName(lines);
+}
+
+/** Label yang boleh dipakai pencocokan otomatis: tidak kosong, bukan ekspresi dinamis ("…") dan bukan satu karakter. */
+const usableLabel = (label) => {
+  const k = norm(label);
+  return k.length >= 2 && k.replaceAll("…", "").trim().length >= 2 ? k : "";
+};
+
+/**
+ * Label literal yang dipakai pemanggilan locator spec E2E: getByRole("...", { name: "X" }), getByText("X"),
+ * getByLabel("X"), getByPlaceholder("X"), getByTitle("X"). `name: "X"` lepas (data fixture seperti
+ * `name: "Pelanggan Contoh"`) TIDAK dihitung.
+ */
+export const E2E_LOCATOR = /(?:getByRole\(\s*"[^"]+"\s*,\s*\{[^}]*?\bname:\s*|getByText\(\s*|getByLabel\(\s*|getByPlaceholder\(\s*|getByTitle\(\s*)"([^"]{2,80})"/g;
+
+export function e2eLabelsFromSource(file, text, map = new Map()) {
+  text.split("\n").forEach((line, idx) => {
+    for (const m of line.matchAll(E2E_LOCATOR)) {
+      const k = norm(m[1]);
+      if (!map.has(k)) map.set(k, `${file}:${idx + 1}`);
+    }
+  });
+  return map;
+}
+
 function loadE2eLabels() {
   const dir = resolve(REPO, "apps/e2e/tests");
   const map = new Map();
   if (!existsSync(dir)) return map;
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".spec.ts"))) {
-    const lines = readFileSync(join(dir, f), "utf8").split("\n");
-    lines.forEach((text, idx) => {
-      for (const m of text.matchAll(/(?:name:\s*|getByText\(|getByLabel\(|getByPlaceholder\(|getByTitle\()\s*"([^"]{2,80})"/g)) {
-        const k = norm(m[1]);
-        if (!map.has(k)) map.set(k, `${f}:${idx + 1}`);
-      }
-    });
-  }
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".spec.ts"))) e2eLabelsFromSource(f, readFileSync(join(dir, f), "utf8"), map);
   return map;
 }
 
 const globToRegex = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0000").replace(/\*/g, "[^/]*").replace(/\u0000/g, ".*")}$`);
 
-function applyMap(entries, evidence, e2e, mapFile) {
-  const map = existsSync(resolve(REPO, mapFile)) ? JSON.parse(readFileSync(resolve(REPO, mapFile), "utf8")) : { rules: [], entries: {} };
+/**
+ * Pemetaan otomatis lewat label hanya berlaku untuk label yang UNIK di seluruh inventaris. Label yang dipakai banyak
+ * elemen ("Simpan", "Batal") tidak membuktikan elemen mana yang diuji; entri itu harus dipetakan per berkas:baris
+ * (closure-map.json "entries") atau lewat aturan per berkas. Baris bukti non-ok tidak pernah menutup entri.
+ */
+export function applyMap(entries, evidence, e2e, mapFile, { noE2e = false, mapData = null } = {}) {
+  const labelCount = new Map();
+  for (const e of entries) {
+    const k = usableLabel(e.label);
+    if (k) labelCount.set(k, (labelCount.get(k) ?? 0) + 1);
+  }
+  const map = mapData ?? (existsSync(resolve(REPO, mapFile)) ? JSON.parse(readFileSync(resolve(REPO, mapFile), "utf8")) : { rules: [], entries: {} });
   const rules = (map.rules ?? []).map((r) => ({ ...r, re: globToRegex(r.files) }));
   const problems = [];
   for (const r of map.rules ?? []) {
@@ -253,60 +284,66 @@ function applyMap(entries, evidence, e2e, mapFile) {
     let m = null;
     const manual = map.entries?.[key];
     if (manual) m = { via: manual.via, ref: manual.ref, date: manual.date, source: "peta" };
-    if (!m) {
-      const ev = evidence?.get(norm(e.label));
-      if (ev && norm(e.label)) m = { via: "crawler", ref: `${ev.role}/${ev.viewport}${ev.path} ${ev.control.role} "${ev.control.name}"`, source: "bukti" };
+    const label = usableLabel(e.label);
+    const unique = label && labelCount.get(label) === 1;
+    if (!m && unique) {
+      const ev = evidence?.get(label);
+      if (ev) m = { via: "crawler", ref: `${ev.role}/${ev.viewport}${ev.path} ${ev.control.role} "${ev.control.name}"`, source: "bukti" };
     }
-    if (!m && !args["no-e2e"]) {
-      const hit = e2e.get(norm(e.label));
-      if (hit && norm(e.label)) m = { via: "e2e", ref: hit, source: "spec" };
+    if (!m && unique && !noE2e) {
+      const hit = e2e.get(label);
+      if (hit) m = { via: "e2e", ref: hit, source: "spec" };
     }
     if (!m) {
       const rule = rules.find((r) => r.re.test(e.file));
       if (rule) m = { via: rule.via, ref: rule.ref, date: rule.date, source: "aturan" };
     }
-    result.push({ ...e, mapped: m });
+    result.push({ ...e, mapped: m, ambiguousLabel: Boolean(label) && !unique });
   }
   return { result, problems };
 }
 
 // ---------------------------------------------------------------------------
-const entries = buildInventory();
-const kinds = new Map();
-for (const e of entries) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1);
-const raw = rawCounts(args.root);
-const evidenceFiles = args.evidence ? args.evidence.split(",").map((s) => s.trim()).filter(Boolean) : [];
-const evidence = evidenceFiles.length ? loadEvidence(evidenceFiles) : new Map();
-const { result, problems } = applyMap(entries, evidence, loadE2eLabels(), args.map);
+if (isMain) {
+  const entries = buildInventory();
+  const kinds = new Map();
+  for (const e of entries) kinds.set(e.kind, (kinds.get(e.kind) ?? 0) + 1);
+  const raw = rawCounts(args.root);
+  const evidenceFiles = args.evidence ? args.evidence.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  const evidence = evidenceFiles.length ? loadEvidence(evidenceFiles) : new Map();
+  const { result, problems } = applyMap(entries, evidence, loadE2eLabels(), args.map, { noE2e: args["no-e2e"] });
 
-const lines = ["# Inventaris elemen interaktif dan peta penutupan R-35", "", `Akar: ${args.root}; entri: ${entries.length}; onClick mentah: ${raw.onClick}`, "", "| Jenis | Jumlah |", "| --- | --- |"];
-for (const [k, n] of [...kinds.entries()].sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
-const bySource = new Map();
-for (const r of result) {
-  const k = r.mapped ? `${r.mapped.via} (${r.mapped.source})` : "TIDAK TERPETAKAN";
-  bySource.set(k, (bySource.get(k) ?? 0) + 1);
-}
-lines.push("", "## Pemetaan", "", "| Pemetaan | Jumlah |", "| --- | --- |");
-for (const [k, n] of [...bySource.entries()].sort()) lines.push(`| ${k} | ${n} |`);
-for (const p of problems) lines.push("", `Masalah peta: ${p}`);
-const unmapped = result.filter((r) => !r.mapped);
-const byFile = new Map();
-for (const r of unmapped) byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
-lines.push("", `## Belum terpetakan (${unmapped.length})`, "");
-for (const [file, list] of [...byFile.entries()].sort()) lines.push(`- ${file} (${list.length}): ${list.slice(0, 12).map((r) => `${r.line} ${r.kind}${r.label ? ` "${r.label.slice(0, 24)}"` : ""}`).join(", ")}${list.length > 12 ? ", ..." : ""}`);
-
-console.log(lines.slice(0, 20 + kinds.size).join("\n"));
-if (args.list) for (const r of result.filter((x) => x.kind === args.list)) console.log(`${r.file}:${r.line} ${r.kind} "${r.label}" ${r.mapped ? `-> ${r.mapped.via}` : "(belum)"}`);
-if (args.out) {
-  mkdirSync(resolve(args.out), { recursive: true });
-  writeFileSync(join(resolve(args.out), "inventory.json"), JSON.stringify({ counts: Object.fromEntries(kinds), rawOnClick: raw.onClick, entries: result }, null, 2));
-  writeFileSync(join(resolve(args.out), "closure-report.md"), lines.join("\n"));
-  console.log(`\nDitulis: ${join(resolve(args.out), "closure-report.md")}`);
-}
-if (args.check) {
-  if (unmapped.length || problems.length) {
-    console.error(`\nGAGAL: ${unmapped.length} entri tanpa pemetaan, ${problems.length} masalah peta.`);
-    process.exit(1);
+  const lines = ["# Inventaris elemen interaktif dan peta penutupan R-35", "", `Akar: ${args.root}; entri: ${entries.length}; onClick mentah: ${raw.onClick}`, "", "| Jenis | Jumlah |", "| --- | --- |"];
+  for (const [k, n] of [...kinds.entries()].sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
+  const bySource = new Map();
+  for (const r of result) {
+    const k = r.mapped ? `${r.mapped.via} (${r.mapped.source})` : "TIDAK TERPETAKAN";
+    bySource.set(k, (bySource.get(k) ?? 0) + 1);
   }
-  console.log("\nLULUS: semua entri terpetakan.");
+  lines.push("", "## Pemetaan", "", "| Pemetaan | Jumlah |", "| --- | --- |");
+  for (const [k, n] of [...bySource.entries()].sort()) lines.push(`| ${k} | ${n} |`);
+  const ambiguous = result.filter((r) => !r.mapped && r.ambiguousLabel).length;
+  if (ambiguous) lines.push("", `${ambiguous} entri belum terpetakan memakai label yang dipakai banyak elemen: pemetaan label otomatis hanya untuk label unik, petakan per berkas:baris di closure-map.json.`);
+  for (const p of problems) lines.push("", `Masalah peta: ${p}`);
+  const unmapped = result.filter((r) => !r.mapped);
+  const byFile = new Map();
+  for (const r of unmapped) byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
+  lines.push("", `## Belum terpetakan (${unmapped.length})`, "");
+  for (const [file, list] of [...byFile.entries()].sort()) lines.push(`- ${file} (${list.length}): ${list.slice(0, 12).map((r) => `${r.line} ${r.kind}${r.label ? ` "${r.label.slice(0, 24)}"` : ""}`).join(", ")}${list.length > 12 ? ", ..." : ""}`);
+
+  console.log(lines.slice(0, 20 + kinds.size).join("\n"));
+  if (args.list) for (const r of result.filter((x) => x.kind === args.list)) console.log(`${r.file}:${r.line} ${r.kind} "${r.label}" ${r.mapped ? `-> ${r.mapped.via}` : "(belum)"}`);
+  if (args.out) {
+    mkdirSync(resolve(args.out), { recursive: true });
+    writeFileSync(join(resolve(args.out), "inventory.json"), JSON.stringify({ counts: Object.fromEntries(kinds), rawOnClick: raw.onClick, entries: result }, null, 2));
+    writeFileSync(join(resolve(args.out), "closure-report.md"), lines.join("\n"));
+    console.log(`\nDitulis: ${join(resolve(args.out), "closure-report.md")}`);
+  }
+  if (args.check) {
+    if (unmapped.length || problems.length) {
+      console.error(`\nGAGAL: ${unmapped.length} entri tanpa pemetaan, ${problems.length} masalah peta.`);
+      process.exit(1);
+    }
+    console.log("\nLULUS: semua entri terpetakan.");
+  }
 }

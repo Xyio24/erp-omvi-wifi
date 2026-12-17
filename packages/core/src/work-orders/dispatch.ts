@@ -12,11 +12,11 @@ export interface WorkOrderSettings {
   technicianGroupKey: string;
   /** Kirim otomatis ke grup saat WO berstatus "Ditugaskan". */
   dispatchOnAssign: boolean;
-  /** Role (selain owner) yang boleh memvalidasi WO; bawaan hanya super admin. */
+  /** Role (selain owner) yang boleh memvalidasi WO; bawaan super admin + admin (keputusan #73). */
   validatorRoles: WoValidatorRole[];
 }
 
-export const DEFAULT_WORK_ORDER_SETTINGS: WorkOrderSettings = { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin"] };
+export const DEFAULT_WORK_ORDER_SETTINGS: WorkOrderSettings = { technicianGroupKey: "technician_group", dispatchOnAssign: true, validatorRoles: ["super_admin", "admin"] };
 
 /** Template pesan per jenis WO; jenis lain memakai teks umum. */
 export function woDispatchTemplateKey(type: WoType): string {

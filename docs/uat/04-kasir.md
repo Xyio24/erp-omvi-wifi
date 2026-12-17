@@ -17,7 +17,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Pakai pelanggan uji ("UJI ...") yang disiapkan
 | A4 | Atur **Jumlah periode** = 1, **Metode bayar** = **Tunai**, **Masuk ke kas** = akun tunai; klik **Bayar** | Konfirmasi total; setelah **Konfirmasi pembayaran**: "Pembayaran berhasil" dan nomor kuitansi tampil | [ ] Lulus [ ] Gagal | |
 | A5 | Cek **Jatuh tempo baru** | Bertambah tepat satu siklus (sesuai pengaturan siklus tagihan) dari jatuh tempo lama | [ ] Lulus [ ] Gagal | |
 | A6 | Klik tombol bayar dua kali berturut-turut dengan cepat (atau tekan Enter dua kali) | Hanya **satu** pembayaran tercatat ("Pembayaran sudah tercatat" untuk percobaan kedua) | [ ] Lulus [ ] Gagal | |
-| A7 | Cetak kuitansi | Kuitansi terbuka dan dapat dicetak (thermal 58 mm / A5 sesuai pilihan) | [ ] Lulus [ ] Gagal | |
+| A7 | Cetak kuitansi | Kuitansi terbuka dan dapat dicetak (thermal 58 mm / A5 sesuai pilihan); nama, alamat, dan logo perusahaan tampil bila sudah diisi di Pengaturan > Perusahaan | [ ] Lulus [ ] Gagal | |
 | A8 | Klik **Konfirmasi WhatsApp** / lihat pesan konfirmasi | Pesan **KONFIRMASI_BAYAR** masuk antrean manual; tidak terkirim otomatis | [ ] Lulus [ ] Gagal | |
 
 ## B. Transfer dan bukti

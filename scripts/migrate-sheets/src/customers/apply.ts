@@ -138,7 +138,7 @@ export async function applyCustomersTx(
     // ----- Pemeriksaan terhadap isi database -----
     const pkg = packageByKey.get(modelKey(c.packageName)) ?? null;
     if (!pkg) {
-      issues.error(cellOf(c, "package"), `Paket "${c.packageName}" tidak ada di tabel paket. Tambahkan di menu Paket, lalu jalankan ulang`, c.code);
+      issues.error(cellOf(c, "package"), `Paket "${c.packageName}" tidak ada di tabel paket. Tambahkan di Pengaturan > Paket layanan (menu Pengaturan, kartu "Paket layanan"), lalu jalankan ulang`, c.code);
     } else if (!c.isFasum && c.sheetPrice !== null && c.sheetPrice !== pkg.price) {
       issues.warn(cellOf(c, "price"), `Harga di sheet ${c.sheetPrice} berbeda dengan harga paket ${pkg.name} (${pkg.price}); tagihan memakai harga paket`, c.code);
     }

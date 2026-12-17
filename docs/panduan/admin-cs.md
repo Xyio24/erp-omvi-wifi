@@ -9,7 +9,7 @@ Dashboard, Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox 
 Yang **tidak** bisa dilakukan admin secara bawaan:
 
 - Mengubah Pengaturan, kecuali kartu **Cara pembayaran** (owner dan super admin mengubah sisanya).
-- Memvalidasi work order, kecuali owner mencentang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**. Saat ini hanya super admin (dan owner) yang boleh.
+- Mengoreksi jatuh tempo layanan (**Koreksi jatuh tempo** hanya untuk owner dan super admin).
 - Membuka password PPPoE (hanya owner, super admin, NOC). Pada mode **password bersama** (bawaan) semua pelanggan memakai satu password yang sama dan admin tidak membuat ulang password; password bersama diisi owner/super admin di **Pengaturan > Password PPPoE**.
 - Memberi atau mencabut peran Owner dan Super Admin (hanya owner).
 - Mengubah data akun **Owner** (nama, telepon, catatan, peran, status, password): hanya owner sendiri. Akun **Super Admin** hanya bisa diubah owner atau super admin. Tombol **Ubah** tidak tampil untuk akun-akun itu dan server menolak (403) bila dicoba lewat cara lain.
@@ -38,6 +38,7 @@ Di profil pelanggan:
 - **Tambah layanan**: layanan kedua untuk pelanggan yang sama.
 - **Ganti paket**: setelah disimpan, sinkron secret PPPoE (profil paket baru) diantrekan ke MikroTik; saat dry-run hanya dicatat.
 - **Pindah port**: memindahkan layanan ke port ODP lain.
+- **Koreksi jatuh tempo** (hanya owner dan super admin, tombol ini tidak tampil untuk admin): bila jatuh tempo salah, minta owner atau super admin.
 - **Ubah status**: Aktif, Isolir, Ditangguhkan, atau Berhenti sesuai urutan yang sah. Memilih **Isolir** atau kembali **Aktif** juga mengantrekan perintah isolir atau buka isolir ke router.
 - **Jaringan (MikroTik)** pada kartu layanan: tombol **Isolir sekarang** (layanan aktif), **Buka isolir** (layanan isolir), **Putus sesi**, **Sinkron secret**, dan **Nonaktifkan secret**. Semuanya lewat antrean aman dan masih dry-run; hasilnya muncul di riwayat di bawah tombol.
 - **Tunda isolir**: lihat bagian Penagihan di bawah.
@@ -83,11 +84,11 @@ NOC boleh membuat dan mengelola work order jenis Gangguan saja. Kasir tidak puny
 
 Menu **Menunggu Validasi** berisi hasil kerja teknisi yang menunggu pemeriksaan; yang terlama paling atas. Filter: **Jenis WO**, **Area**, **Teknisi**. Lencana angka di menu menunjukkan jumlah antrean. Lencana merah **isian belum lengkap** berarti ada isian wajib yang kosong.
 
-Validasi dilakukan super admin atau owner (admin hanya bila diizinkan di pengaturan). Admin yang tidak punya hak validasi tetap boleh memeriksa dan **Kembalikan untuk revisi**.
+Validasi dilakukan oleh admin, super admin, atau owner (keputusan owner: admin ikut memvalidasi secara bawaan). Owner dapat mencabut hak admin dengan membuang centang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**; admin yang kehilangan hak itu tetap boleh memeriksa dan **Kembalikan untuk revisi**.
 
 1. Buka work order dari antrean. Periksa **Hasil kerja**, foto, dan **Kelengkapan hasil**.
 2. Bila kurang, tekan **Kembalikan untuk revisi**, tulis catatan jelas. Teknisi melihatnya sebagai **Perlu revisi**.
-3. Bila sudah benar, buka panel **Validasi {jenis}** (lencana **Siap divalidasi** atau **Belum bisa divalidasi** menunjukkan apakah semua syarat terpenuhi). Isi **Tanggal pemasangan** bila berbeda (kosong berarti tanggal di hasil kerja atau hari ini; tidak boleh di masa depan).
+3. Bila sudah benar, buka panel **Validasi {jenis}** (lencana **Siap divalidasi** atau **Belum bisa divalidasi** menunjukkan apakah semua syarat terpenuhi). Isi **Tanggal pemasangan** bila berbeda. Bila dikosongkan, sistem memakai tanggal di hasil kerja teknisi; bila teknisi juga tidak mengisinya, dipakai **tanggal hasil kerja diterima server** (waktu WO dikirim, WIB), bukan tanggal validasi. Tanggal validasi hanya dipakai bila WO tidak punya waktu kirim. Tanggal tidak boleh di masa depan.
 4. Baca **Yang akan terjadi saat divalidasi**: aktivasi layanan (aktif sejak tanggal pasang, jatuh tempo pertama), pembayaran pertama (nominal, masuk ke akun kas, periode), perangkat dan topologi, stok yang terpakai, fee yang dicatat, dan tindakan router (berlabel **Dry-run** atau **LIVE**).
 5. Perhatikan **Yang menghalangi validasi** bila ada (misalnya stok kurang). Bila stok memang belum dimigrasi, centang **Validasi tanpa potong stok (stok belum dimigrasi)** dan isi alasannya.
 6. Tekan **Validasi**, lalu konfirmasi **Validasi {kode}?**. Semua efek tersimpan sekaligus; bila ada yang gagal, tidak ada yang berubah. Work order lalu ditutup otomatis.
@@ -131,7 +132,7 @@ Menu **Penagihan** (admin dan kasir) punya empat tab. Kartu di atas menunjukkan 
 
 ### Mengisolir kandidat
 
-1. Tab **Kandidat isolir**: layanan aktif (bukan FASUM) yang lewat jatuh tempo (ditambah toleransi hari bila diisi) dan tidak sedang ditunda.
+1. Tab **Kandidat isolir**: layanan aktif (bukan FASUM) yang lewat jatuh tempo (ditambah **toleransi hari** di Pengaturan > Isolir bila diisi; toleransi ini juga menggeser daftar di mode manual, bawaannya 0 hari) dan tidak sedang ditunda.
 2. Centang layanan yang akan diisolir (atau **Pilih semua**) lalu tekan **Isolir terpilih (n)**.
 3. Konfirmasi **Isolir n layanan?** dengan **Isolir sekarang**. Status menjadi Isolir, riwayat isolir tercatat, dan perintah ke MikroTik diantrekan (dry-run sampai live).
 4. Periksa hasil di profil pelanggan: tab **Layanan** (bagian **Jaringan (MikroTik)**) atau tab **Riwayat** (**Riwayat isolir**).
@@ -151,6 +152,8 @@ Tombol **Jalankan sekarang** membuka dialog **Jalankan job sekarang**: pilih **S
 ## Pembayaran dan keuangan
 
 - Admin boleh memakai **Kasir** seperti kasir (lihat [panduan Kasir](kasir.md)) dan punya dua hak tambahan: **Nominal manual (admin)** dengan alasan wajib (tercatat di kuitansi dan audit), dan **Batalkan** pembayaran dari **Riwayat pembayaran**.
+- Pembayaran hasil migrasi spreadsheet tidak bisa dibatalkan. Jatuh tempo yang salah dikoreksi owner atau super admin lewat **Koreksi jatuh tempo** di profil pelanggan; koreksi itu tidak membuat pembayaran atau baris kas.
+- Kuitansi memuat alamat dan logo perusahaan (diisi di **Pengaturan > Perusahaan** oleh owner atau super admin).
 - **Keuangan** memuat tab **Ringkasan**, **Buku Kas**, **Transfer**, **Kategori**, **Fee & Cashback**, **Kasbon**, **Pembayaran Online**, dan **Laporan**. Nominal fee dan cashback saat ini 0 sampai owner mengisinya di **Pengaturan > Fee & cashback**.
 - Baris kas hasil migrasi yang ditandai perlu dicek difilter lewat **Perlu dicek** di **Buku Kas**; admin yang memeriksa dan mengategorikannya.
 
@@ -177,7 +180,7 @@ Menu **Laporan** memuat laporan Pendapatan, Piutang & umur tunggakan, Pelanggan,
 | Gejala | Penyebab dan tindakan |
 |---|---|
 | Pelanggan sudah bayar tetapi internet masih terisolir | Router masih dry-run atau perintah buka isolir gagal. Cek profil pelanggan (tab **Riwayat**, bagian **Riwayat isolir**); minta NOC memeriksa dan, bila perlu, tekan **Buka isolir** atau **Sinkron secret** di tab **Layanan**. |
-| Tombol **Validasi** tidak ada | Anda tidak punya hak validasi (hanya super admin dan owner, kecuali pengaturan mengizinkan admin), atau work order belum **Menunggu validasi**. |
+| Tombol **Validasi** tidak ada | Owner mencabut hak validasi admin di **Pengaturan > Work order**, atau work order belum **Menunggu validasi**. |
 | Validasi ditolak karena stok kurang | Lengkapi stok di Inventaris, atau centang **Validasi tanpa potong stok** dengan alasan. |
 | Pesan WhatsApp tidak terkirim | Normal: kirim otomatis mati. Kirim manual dari **Pesan WhatsApp** atau tombol **Buka WhatsApp**. |
 | Layanan tidak muncul di kandidat isolir | FASUM, sedang ditunda, belum lewat jatuh tempo, atau bukan layanan aktif. |

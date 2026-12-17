@@ -1032,7 +1032,7 @@ export interface PaymentDetail extends PaymentListItem {
     text: string;
     waMeLink: string | null;
   } | null;
-  company: { name: string; phone: string };
+  company: { name: string; phone: string; address: string; logoUrl: string | null };
 }
 
 export type PaymentConfirmation =

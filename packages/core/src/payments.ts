@@ -190,7 +190,7 @@ export function voidBlockedReason(input: VoidCheckInput): string | null {
     return `Hanya pembayaran terakhir layanan ini yang bisa dibatalkan${input.latest ? ` (${input.latest.code})` : ""}`;
   }
   if (!p.periodEnd || !input.currentDueDate || compareDates(p.periodEnd, input.currentDueDate) !== 0) {
-    return "Jatuh tempo layanan sudah berubah sejak pembayaran ini; ubah jatuh tempo secara manual";
+    return "Jatuh tempo layanan sudah berubah sejak pembayaran ini; minta owner/super admin mengoreksi jatuh tempo di profil pelanggan (kartu Layanan > Koreksi jatuh tempo)";
   }
   return null;
 }

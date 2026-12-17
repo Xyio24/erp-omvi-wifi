@@ -476,7 +476,9 @@ async function leadClosingStaff(ctx: Ctx): Promise<string | null> {
 }
 
 function installDateFor(ctx: Ctx, submitted: string | null | undefined): LocalDate {
-  const date = woRule(() => resolveInstallDate({ override: ctx.input.installDate, submitted, today: ctx.today }));
+  // #74: tanggal kosong -> tanggal hasil kerja diterima server (WIB), bukan tanggal validasi
+  const submittedAtDate = ctx.wo.submittedAt ? todayLocal(ctx.wo.submittedAt) : null;
+  const date = woRule(() => resolveInstallDate({ override: ctx.input.installDate, submitted, submittedAtDate, today: ctx.today }));
   ctx.effects.installDate = date;
   return date;
 }

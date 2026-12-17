@@ -235,7 +235,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
 
       <FilterBar
         sticky
-        search={{ label: "Cari pelanggan", value: q, onChange: setQ, placeholder: "Cari ID, nama, no. HP, alamat…" }}
+        search={{ label: "Cari pelanggan", value: q, onChange: setQ, placeholder: "Cari ID, nama, HP" }}
         activeCount={activeCount}
         onClear={clearFilters}
         resultCount={

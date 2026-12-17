@@ -2,7 +2,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { MapPin, Plus } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "../../components/layout/app-shell";
 import {
   buttonClass,
@@ -23,6 +23,7 @@ import {
 import { areasQuery, customersQuery, type CustomerListParams } from "../../lib/queries";
 import type { SubscriptionStatus } from "../../lib/types";
 import { cn, formatPhone } from "../../lib/utils";
+import { useStickyScrollPadding } from "./sticky-padding";
 import { DueDate, STATUS_LABELS, SubscriptionStatusBadge, useCustomerPermissions } from "./shared";
 
 const PAGE_SIZE = 25;
@@ -92,6 +93,9 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
   const perms = useCustomerPermissions();
   const areas = useQuery({ ...areasQuery, enabled: perms.canRead });
   const [q, setQ] = useState(search.q ?? "");
+  const contentRef = useRef<HTMLDivElement>(null);
+  // FilterBar lengket di bawah bilah atas: baris yang difokus lewat Tab tidak boleh tersembunyi di belakangnya
+  useStickyScrollPadding(contentRef, (el) => el.querySelector(":scope > .sticky"), "top", perms.canRead);
 
   const params: CustomerListParams = {
     q: search.q,
@@ -233,6 +237,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
         }
       />
 
+      <div ref={contentRef}>
       <FilterBar
         sticky
         search={{ label: "Cari pelanggan", value: q, onChange: setQ, placeholder: "Cari ID, nama, HP" }}
@@ -355,6 +360,7 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
           ) : undefined
         }
       />
+      </div>
     </Page>
   );
 }

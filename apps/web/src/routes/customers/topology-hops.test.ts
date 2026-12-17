@@ -5,6 +5,7 @@ import { statusChangeTouchesRouter } from "./dialogs";
 import { canCorrectDueDate } from "./due-date-correction";
 import { canCreatePortalLink } from "./portal-login-link";
 import { dueNote } from "./shared";
+import { stickyScrollPadding, TOP_BAR_PX } from "./sticky-padding";
 import { fiberHops, fiberPathText, routerLabel, routerMode } from "./topology-hops";
 
 const TOPO = { ponCode: "PON 1/1/1", rkCode: "TSTM 1.3.7.1", odpCode: "TSTM 1.3.7.1.3", portNo: 5 };
@@ -116,5 +117,13 @@ describe("aturan aksi profil", () => {
     expect(dueNote("soon", "2026-12-18", "2026-12-20")).toBe("H-2");
     expect(dueNote("ok", "2026-12-18", "2027-01-18")).toBeNull();
     expect(dueNote("overdue", "2026-12-18", null)).toBeNull();
+  });
+});
+
+describe("stickyScrollPadding", () => {
+  it("bilah atas halaman ditambah bilah kaca 56px, bilah bawah hanya tingginya sendiri, plus jarak 8px", () => {
+    expect(stickyScrollPadding(70, "top")).toBe(TOP_BAR_PX + 78);
+    expect(stickyScrollPadding(68.4, "bottom")).toBe(76);
+    expect(stickyScrollPadding(-5, "bottom")).toBe(8);
   });
 });

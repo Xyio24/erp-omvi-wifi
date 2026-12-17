@@ -97,7 +97,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   if (!perms.canRead) {
     return (
       <Page>
-        <PageHeader title="Profil pelanggan" breadcrumb={breadcrumb} />
+        <PageHeader size="display" title="Profil pelanggan" breadcrumb={breadcrumb} />
         <ForbiddenState message="Data pelanggan hanya untuk admin, kasir, NOC, teknisi, sales, super admin dan owner." />
       </Page>
     );
@@ -106,7 +106,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
   if (profile.isPending || profile.isError) {
     return (
       <Page>
-        <PageHeader title="Profil pelanggan" breadcrumb={breadcrumb} />
+        <PageHeader size="display" title="Profil pelanggan" breadcrumb={breadcrumb} />
         {profile.isPending ? <LoadingState label="Memuat profil pelanggan…" rows={4} /> : <ErrorBlock error={profile.error} onRetry={() => void profile.refetch()} />}
       </Page>
     );
@@ -145,6 +145,8 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
       <PageHeader
         size="display"
         breadcrumb={breadcrumb}
+        // Di bawah xl aksi selalu di baris sendiri: tanpa ini lebar judul yang berubah saat dimuat memindahkan aksi (CLS)
+        className="max-xl:[&>div:last-child]:basis-full"
         title={c.name}
         meta={
           <>

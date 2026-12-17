@@ -1,14 +1,15 @@
 /** Tambah pelanggan + layanan pertama (pola Form: satu kolom, bilah aksi lengket). ID diterbitkan server dari port ODP yang dipilih. */
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { MAIN_ID, Page } from "../../components/layout/app-shell";
+import { Page } from "../../components/layout/app-shell";
 import { Button, buttonClass, ErrorState, ForbiddenState, PageHeader, StickyActionBar } from "../../components/ui";
 import { api } from "../../lib/api";
 import { areasQuery, codePreviewQuery, CUSTOMER_KEYS, packagesQuery, staffQuery, useApiMutation } from "../../lib/queries";
 import type { CreateCustomerResult } from "../../lib/types";
 import { CustomerFields, customerFormValid, customerPayload, emptyCustomerForm, Notice, useCustomerPermissions } from "./shared";
+import { useStickyScrollPadding } from "./sticky-padding";
 import { CodePreviewBox, emptySubscriptionForm, SubscriptionFields, subscriptionFormValid, subscriptionPayload } from "./subscription-fields";
 
 const breadcrumb = [
@@ -16,29 +17,6 @@ const breadcrumb = [
     Pelanggan
   </Link>,
 ];
-
-/**
- * Bilah aksi lengket di bawah menutupi bagian bawah <main>: beri scroll-padding-bottom setinggi bilah supaya
- * kontrol yang difokus lewat Tab tidak tersembunyi di belakangnya (kerangka belum menyediakannya; lihat wiringNotes).
- */
-function useMainScrollPaddingBottom(formRef: RefObject<HTMLFormElement | null>, active: boolean) {
-  useEffect(() => {
-    if (!active) return;
-    const main = document.getElementById(MAIN_ID);
-    const bar = formRef.current?.lastElementChild;
-    if (!main || !(bar instanceof HTMLElement)) return;
-    const apply = () => {
-      main.style.scrollPaddingBottom = `${bar.offsetHeight + 8}px`;
-    };
-    apply();
-    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(apply);
-    ro?.observe(bar);
-    return () => {
-      ro?.disconnect();
-      main.style.scrollPaddingBottom = "";
-    };
-  }, [formRef, active]);
-}
 
 export function NewCustomerPage() {
   const perms = useCustomerPermissions();
@@ -56,7 +34,8 @@ export function NewCustomerPage() {
     { name: "area", q: useQuery({ ...areasQuery, enabled: perms.canWrite }) },
     { name: "daftar pegawai", q: useQuery({ ...staffQuery, enabled: perms.canWrite }) },
   ];
-  useMainScrollPaddingBottom(formRef, perms.canWrite);
+  // Bilah aksi lengket = elemen terakhir formulir
+  useStickyScrollPadding(formRef, (form) => form.lastElementChild, "bottom", perms.canWrite);
 
   const save = useApiMutation({
     fn: () =>

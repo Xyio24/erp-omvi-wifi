@@ -6,7 +6,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { addDays, todayLocal } from "@omvi/core";
-import { and, eq, inArray, sql } from "@omvi/db";
+import { and, asc, eq, inArray, sql } from "@omvi/db";
 import {
   auditLogs,
   cashAccounts,
@@ -159,7 +159,8 @@ beforeAll(async () => {
   pkg = p!;
   const [bank] = await db.insert(cashAccounts).values({ name: "Rekening Gateway Uji", type: "bank", openingBalance: 0 }).returning();
   gwAccount = bank!.id;
-  cashAccount = (await db.select().from(cashAccounts)).find((a) => a.type === "cash")!.id;
+  // sama seperti pilihan kas tunai bawaan API (aktif, tertua dulu); berkas tes lain menambah akun kas di DB bersama
+  cashAccount = (await db.select().from(cashAccounts).where(and(eq(cashAccounts.type, "cash"), eq(cashAccounts.active, true))).orderBy(asc(cashAccounts.createdAt), asc(cashAccounts.name)))[0]!.id;
   originalSetting = (await db.select().from(settings).where(eq(settings.key, "payment_gateway")))[0]?.value;
   await putGateway();
   // {{info_rekening}} wajib terisi untuk template KONFIRMASI_BAYAR; dikembalikan di afterAll

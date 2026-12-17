@@ -162,7 +162,9 @@ beforeAll(async () => {
 
   const [p] = await db.select({ id: packages.id, price: packages.price }).from(packages).where(eq(packages.name, "15 Mbps"));
   pkg15 = p!;
-  const accounts = await db.select().from(cashAccounts);
+  // Berkas tes lain menambah akun kas ke database bersama: pilih akun tunai dengan aturan yang sama seperti API
+  // (aktif, tertua dulu), jangan sekadar "yang pertama ditemukan".
+  const accounts = await db.select().from(cashAccounts).where(eq(cashAccounts.active, true)).orderBy(asc(cashAccounts.createdAt), asc(cashAccounts.name));
   kasTunai = accounts.find((x) => x.type === "cash")!.id;
   rekening = accounts.find((x) => x.type === "bank")!.id;
 

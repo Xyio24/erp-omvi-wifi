@@ -105,7 +105,8 @@ export function ValidationQueuePage() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const list = useQuery(pendingValidationQuery(filters));
   const areas = useQuery(areasQuery);
-  const options = useQuery({ ...woOptionsQuery, retry: false });
+  // Ulang seperti daftar (403 tidak diulang): galat pilihan teknisi tidak muncul lebih dulu dari galat daftar
+  const options = useQuery(woOptionsQuery);
   const activeCount = [filters.type, filters.areaId, filters.technicianId].filter(Boolean).length;
 
   return (

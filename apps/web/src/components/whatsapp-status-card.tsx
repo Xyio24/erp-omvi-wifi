@@ -11,7 +11,7 @@ import { ApiError } from "../lib/api";
 import { whatsappStatusQuery } from "../lib/queries";
 import { OUTBOX_STATUS, type StatusMeta } from "../lib/status";
 import type { WhatsappStatus } from "../lib/types";
-import { formatNumber } from "../lib/utils";
+import { cn, formatNumber } from "../lib/utils";
 import { blockDomId } from "./settings/anchors";
 import { SettingsBlock } from "./settings/settings-layout";
 import { Button, ErrorState, FactList, LoadingState, StatusGlyph, StatusTag } from "./ui";
@@ -31,15 +31,20 @@ function phoneOf(id: string | null | undefined): string | null {
 
 const count = (key: keyof WhatsappStatus["counts"], n: number): StatusMeta => ({ ...OUTBOX_STATUS[key]!, label: `${formatNumber(n)} ${OUTBOX_STATUS[key]!.label.toLowerCase()}` });
 
-/** Strip ringkas untuk bagian atas halaman Pesan WhatsApp. */
+/**
+ * Strip ringkas untuk bagian atas halaman Pesan WhatsApp. Dua baris di bawah xl (koneksi, lalu antrean) dan satu
+ * baris di xl ke atas, dengan tinggi minimum yang sama di setiap keadaan (memuat, galat, data) supaya tab dan log di
+ * bawahnya tidak bergeser saat status tiba (CLS).
+ */
+const STRIP_BOX = "mb-4 min-h-[3.25rem] xl:min-h-10";
+
 export function WhatsappStatusStrip() {
   const q = useQuery(whatsappStatusQuery);
-  // Tinggi tetap selama memuat supaya isi halaman tidak bergeser (CLS)
-  if (q.isPending) return <div className="mb-4 h-10" aria-hidden />;
+  if (q.isPending) return <div className={STRIP_BOX} aria-hidden />;
   if (q.error instanceof ApiError && q.error.status === 403) return null;
   if (q.isError || !q.data) {
     return (
-      <p className="mb-4 flex flex-wrap items-center gap-2 text-sm text-ink">
+      <p className={cn(STRIP_BOX, "flex flex-wrap items-center gap-2 text-sm text-ink")}>
         <StatusGlyph shape="square" className="text-danger" /> Status WAHA gagal dimuat.
         <button
           type="button"
@@ -53,19 +58,25 @@ export function WhatsappStatusStrip() {
   }
   const s = q.data;
   const sum = sessionSummary(s);
+  const needsCheck = s.counts.held + s.counts.failed + s.counts.manual_pending;
   return (
-    <div className="mb-4 flex min-h-10 flex-wrap items-center gap-2 text-sm">
-      <StatusTag meta={sum} label={`WAHA: ${sum.label}`} title={sum.hint} />
-      <StatusTag meta={s.autoEnabled ? { label: "Kirim otomatis aktif", family: "success" } : { label: "Kirim otomatis mati", family: "neutral" }} />
-      <StatusTag
-        meta={{
-          label: `Hari ini ${formatNumber(s.sentToday)}/${formatNumber(s.dailyLimit)}`,
-          family: s.remainingToday > 0 ? "neutral" : "warning",
-        }}
-      />
-      {s.counts.held > 0 && <StatusTag meta={count("held", s.counts.held)} />}
-      {s.counts.failed > 0 && <StatusTag meta={count("failed", s.counts.failed)} />}
-      {s.counts.manual_pending > 0 && <StatusTag meta={count("manual_pending", s.counts.manual_pending)} />}
+    <div className={cn(STRIP_BOX, "flex flex-col justify-center gap-2 text-sm xl:flex-row xl:flex-wrap xl:items-center xl:justify-start")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusTag meta={sum} label={`WAHA: ${sum.label}`} title={sum.hint} />
+        <StatusTag meta={s.autoEnabled ? { label: "Kirim otomatis aktif", family: "success" } : { label: "Kirim otomatis mati", family: "neutral" }} />
+        <StatusTag
+          meta={{
+            label: `Hari ini ${formatNumber(s.sentToday)}/${formatNumber(s.dailyLimit)}`,
+            family: s.remainingToday > 0 ? "neutral" : "warning",
+          }}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {s.counts.held > 0 && <StatusTag meta={count("held", s.counts.held)} />}
+        {s.counts.failed > 0 && <StatusTag meta={count("failed", s.counts.failed)} />}
+        {s.counts.manual_pending > 0 && <StatusTag meta={count("manual_pending", s.counts.manual_pending)} />}
+        {needsCheck === 0 && <span className="text-xs text-ink-muted">Tidak ada pesan ditahan, gagal, atau menunggu kirim manual.</span>}
+      </div>
     </div>
   );
 }

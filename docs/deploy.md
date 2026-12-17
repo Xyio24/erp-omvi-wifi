@@ -620,8 +620,10 @@ berisi:
   (menu **Status Server**, untuk owner/super admin/admin/NOC): waktu sukses terakhir, ukuran, jumlah
   file, dan pesan error bila gagal. Backup yang tidak sukses lebih dari 36 jam ditandai terlambat.
 - Uji restore mingguan (Minggu 04:00): snapshot terbaru direstore ke container Postgres sementara
-  tanpa jaringan, lalu jumlah baris tiap tabel dicocokkan dengan catatan saat backup; keberadaan
-  `.env.production` di snapshot juga dicek. Database produksi tidak disentuh.
+  tanpa jaringan, lalu jumlah baris tiap tabel, jumlah migrasi, checksum tabel bisnis, dan sampel file
+  storage (ukuran + sha256) dicocokkan dengan catatan saat backup; keberadaan `.env.production` di
+  snapshot juga dicek. Database produksi tidak disentuh. Latihan **bulanan** (restore lokal dengan
+  pengukuran RTO) dan cara membaca hasilnya: [backup-restore.md](backup-restore.md).
 - `.env.production` ada di NAS bersama dump yang berisi data terenkripsi. Repo restic sendiri
   terenkripsi dengan password restic; **simpan password restic terpisah** dari NAS (password
   manager), jangan hanya di server.

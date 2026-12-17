@@ -84,6 +84,10 @@ ketika pelanggan bertambah.
 - **Laporan lanjutan**: pendapatan, piutang, churn, kinerja teknisi, keuangan, stok, ekspor CSV/XLSX beraudit.
 - **Alat parallel run**: `corepack pnpm migrate:sheets compare` membandingkan ERP dengan spreadsheet ([panduan](docs/parallel-run.md));
   kunci sesi OLT lintas proses dan penyapu aksi OLT macet.
+- **Uji beban & operasi produksi**: pembangkit data sintetis 2.000/10.000 pelanggan dan pengukur latensi
+  (`scripts/load-test`, hanya database `*_load`; hasil di [docs/performa.md](docs/performa.md)), latihan restore bulanan
+  ([docs/backup-restore.md](docs/backup-restore.md)), `./infra/prod.sh preflight` (pemeriksaan kesiapan produksi),
+  status antrean latar di menu Status Server, dan ID permintaan di log API.
 
 **Direncanakan (gelombang 5)**: uji E2E Playwright, review keamanan menyeluruh, panduan pengguna per peran,
 checklist UAT & cutover, uji restore dan beban, persiapan deploy produksi.
@@ -193,6 +197,8 @@ diisi di `.env`.
 | `corepack pnpm --filter @omvi/worker dev` | Jalankan worker saja (antrean WhatsApp); `corepack pnpm dev` sudah termasuk worker |
 | `corepack pnpm infra:up:wa` | PostgreSQL + Valkey + WAHA (hanya bila WhatsApp otomatis mau dicoba) |
 | `corepack pnpm --filter @omvi/api rotate-encryption-key` | Enkripsi ulang semua kredensial dengan kunci baru (`OMVI_ENCRYPTION_KEY_NEW`); tanpa `--apply` hanya simulasi. Langkah lengkap di [docs/deploy.md](docs/deploy.md) |
+| `corepack pnpm --filter @omvi/load-test generate --customers 2000 --database-url <.../nama_load>` | Bangkitkan data sintetis uji beban (menolak database `omvi` dan `omvi_test`); ukur dengan `bench`. Lihat [docs/performa.md](docs/performa.md) |
+| `./infra/prod.sh preflight` | Pemeriksaan kesiapan produksi yang tidak destruktif (env, disk, waktu, Docker, port, backup); lihat [docs/deploy.md](docs/deploy.md) |
 | `corepack pnpm infra:down` | Matikan container |
 
 Produksi (server Ubuntu) memakai `infra/prod.sh` sebagai pembungkus `docker compose`; lihat [docs/deploy.md](docs/deploy.md).

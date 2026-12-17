@@ -233,13 +233,17 @@ Prasyarat dan penjelasan lengkap: [mikrotik.md](mikrotik.md) bagian 3 sampai 7.
 
 1. Di **Router MikroTik**: router terdaftar dengan TLS (`api-ssl`), sidik jari dipin, kredensial akun API khusus terisi; klik **Tes koneksi** (hanya baca).
 2. Buka **Rekonsiliasi MikroTik**: hasil migrasi akan tampil sebagai *Secret belum dikelola ERP*. Itu wajar.
-3. Pilih **satu pelanggan percobaan** (karyawan atau pelanggan yang sudah setuju, jaringan nyata). Adopsi secretnya (menambah penanda `omvi:<ID>` di komentar;
-   komentar lama dipertahankan). Dialog menampilkan selisihnya; baca sebelum menyetujui.
+3. Pilih **satu pelanggan percobaan** (karyawan atau pelanggan yang sudah setuju, jaringan nyata). Coba **Adopsi** secretnya hanya untuk melihat
+   pratinjau selisihnya (penanda `omvi:<ID>` di komentar; komentar lama dipertahankan). Selama dry-run adopsi **hanya disimulasikan**: router tidak berubah dan
+   secret belum benar-benar ditandai. Adopsi yang sungguhan dilakukan di langkah 6 setelah mode live menyala.
 4. Uji **dry-run** dulu: pada profil pelanggan, **Isolir sekarang**. Periksa pratinjau perintah: hanya `/ppp/secret/set` dan `/ppp/active/remove` untuk username itu.
 5. Pastikan profil **ISOLIR** ada di router dan alurnya sudah diuji (halaman isolir: [halaman-isolir.md](halaman-isolir.md)).
 6. Owner menyalakan **mode live** pada router itu (Router MikroTik > ubah), lalu mematikan **dry-run** di Pengaturan > MikroTik (aksi) (catatan audit
-   `router.live_enabled` dan `mikrotik.dry_run_disabled`).
-7. Pada pelanggan percobaan: **Isolir sekarang**. Verifikasi di router (Winbox/WebFig): profil secret berganti ke `ISOLIR`, sesi lama terputus, sesi baru
+   `router.live_enabled` dan `mikrotik.dry_run_disabled`). Batas tulis ke router (bawaan 60 perintah per menit) bisa diatur di kartu yang sama (10 sampai 600);
+   perubahan berlaku di job berikutnya tanpa restart worker.
+   **Setelah live menyala, adopsi ulang secret pelanggan percobaan** di Rekonsiliasi MikroTik: adopsi saat dry-run hanya simulasi, jadi penanda `omvi:<ID>`
+   baru benar-benar tertulis di router pada langkah ini. Adopsi tetap satu per satu; periksa selisih di dialog sebelum menyetujui.
+7. Pada pelanggan percobaan (yang secretnya sudah diadopsi di langkah 6): **Isolir sekarang**. Verifikasi di router (Winbox/WebFig): profil secret berganti ke `ISOLIR`, sesi lama terputus, sesi baru
    mendapat halaman isolir. Lalu **Buka isolir**: profil kembali ke profil paket, internet pulih. Riwayat isolir di ERP mencatat hasil `ok`.
 8. Bila hasil sesuai, ulangi untuk router berikutnya (bila ada). Item "Profil isolir terverifikasi di router" di Kesiapan Go-Live menjadi Siap.
 9. **Berhenti** dan matikan lagi dry-run (Pengaturan) bila ada hasil yang tidak sesuai (profil salah, sesi tidak putus, secret ganda, pelanggan lain terdampak).
@@ -252,7 +256,9 @@ Prasyarat dan penjelasan lengkap: [mikrotik.md](mikrotik.md) bagian 3 sampai 7.
    Status "Poller NOC nonaktif" hilang. Poller hanya membaca.
 3. Ujilah provisioning di **dry-run** (Provisioning ONU): pratinjau perintah harus sesuai template, tanpa perintah terlarang, dan diakhiri `write`.
 4. Pilih **satu ONU percobaan** (ONU stok baru, bukan pelanggan hidup) dan satu WO PSB percobaan.
-5. Owner menyalakan **Aktifkan live** pada OLT itu dan mematikan dry-run **ZTE** di Pengaturan > OLT ZTE.
+5. Owner menyalakan **Aktifkan live** pada OLT itu dan mematikan dry-run **ZTE** di Pengaturan > OLT ZTE. Hanya ada **satu saklar dry-run global untuk OLT**
+   (`zte.dryRun`); kartu Provisioning ONU tidak lagi punya mode uji sendiri. Aksi tulis ke OLT berjalan live hanya bila dry-run ZTE mati **dan** OLT itu
+   sendiri diaktifkan live. Nilai lama `provisioning.dryRun` yang mungkin masih tersimpan diabaikan.
 6. Jalankan provisioning pada ONU percobaan. Setelah selesai: periksa di OLT (CLI, hanya baca) bahwa ONU terdaftar di port yang benar dengan profil VLAN/TCONT
    yang benar, konfigurasi tersimpan (`write`), dan di ERP aksi berstatus sukses dengan verifikasi baca-ulang.
 7. Bila sesuai, matikan **hanya** bila ada masalah (kembali ke dry-run). Selebihnya biarkan live untuk PSB berikutnya, dan awasi PSB nyata pertama bersama teknisi.

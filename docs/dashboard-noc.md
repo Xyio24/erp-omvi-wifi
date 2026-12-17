@@ -47,7 +47,7 @@ API tidak pernah menghubungi perangkat.
   sampel tersimpan terakhir dan memberi tahu klien.
 - Mode `stored`: sampel terbaru di `traffic_samples` (diisi poller berkala).
 - Event SSE: `ready` (mode, interval), `sample`, `notice`, `end` (`max_duration` atau `disconnect`).
-- Pembatas: berhenti otomatis setelah 5 menit, maksimal 3 aliran bersamaan per pengguna dan 30 total (HTTP 429),
+- Pembatas: berhenti otomatis setelah 5 menit, maksimal 3 aliran bersamaan per pengguna dan 30 total (HTTP 429). Angka ini bawaan; owner/super admin mengubahnya di Pengaturan > Poller NOC (`noc.liveCharts`: perUser 1-10, total 5-100, durationMinutes 1-30) dan dibaca ulang setiap grafik baru dibuka tanpa restart,
   poller menggabungkan permintaan beruntun (minimal 1,5 detik per layanan), maksimal 2 pembacaan router bersamaan,
   dan router yang gagal dikenai backoff.
 - Reverse proxy harus meneruskan SSE tanpa buffering (header `X-Accel-Buffering: no` sudah dikirim; di Nginx Proxy Manager

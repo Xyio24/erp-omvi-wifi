@@ -37,10 +37,10 @@ Perintah: `corepack pnpm migrate:sheets <nama>` lalu `... <nama> --apply`. Varia
 
 | Langkah | Uji | Jam | Hasil | Kembali jika gagal |
 |---|---|---|---|---|
-| Router 1: Tes koneksi, adopsi secret 1 pelanggan, mode live ON, dry-run MikroTik OFF | Isolir lalu Buka isolir, cek di router | ____ | [ ] ok | dry-run MikroTik ON |
+| Router 1: Tes koneksi, mode live ON, dry-run MikroTik OFF, lalu **adopsi ulang** secret 1 pelanggan (adopsi saat dry-run hanya simulasi) | Isolir lalu Buka isolir, cek di router | ____ | [ ] ok | dry-run MikroTik ON |
 | Router 2 (bila ada): ulangi | idem | ____ | [ ] ok / N/A | idem |
 | OLT: SNMP terverifikasi, poller ON | Halaman NOC masuk akal | ____ | [ ] ok | poller OFF |
-| OLT: provisioning dry-run, lalu live ON + dry-run ZTE OFF | 1 ONU percobaan, cek di OLT (`write` tersimpan) | ____ | [ ] ok | dry-run ZTE ON; Matikan live |
+| OLT: provisioning dry-run, lalu live ON pada OLT + dry-run ZTE OFF (satu-satunya saklar global OLT) | 1 ONU percobaan, cek di OLT (`write` tersimpan) | ____ | [ ] ok | dry-run ZTE ON; Matikan live |
 | WAHA: QR dipindai, pesan percobaan ke nomor pemilik | Terkirim; webhook masuk | ____ | [ ] ok | tetap manual |
 | Isolir otomatis | **TIDAK** hari ini (tetap manual) | | | |
 | WhatsApp otomatis | **TIDAK** hari ini (mulai H+1 satu template: KONFIRMASI_BAYAR) | | | |

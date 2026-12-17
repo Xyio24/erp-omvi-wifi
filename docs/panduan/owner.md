@@ -11,7 +11,7 @@ Selama keputusan di bawah belum Anda ubah, sistem berjalan seperti ini:
 | Kirim WhatsApp otomatis | Mati; semua pesan menunggu dikirim manual (wa.me atau salin) | Pengaturan > WhatsApp (WAHA), **Aktifkan kirim otomatis**, plus status per template |
 | Isolir pelanggan | Manual; job harian hanya menghitung kandidat | Pengaturan > Isolir, **Mode isolir** |
 | Perintah ke router MikroTik | Dry-run (hanya dicatat) | Pengaturan > MikroTik, dan **Izinkan mode live** per router |
-| Perintah ke OLT ZTE | Dry-run (hanya dicatat) | Pengaturan > OLT ZTE dan Provisioning ONU, dan saklar live per OLT |
+| Perintah ke OLT ZTE | Dry-run (hanya dicatat) | Pengaturan > OLT ZTE (satu saklar dry-run global) dan saklar live per OLT |
 | Poller NOC (pemantauan SNMP) | Mati | Pengaturan > Poller NOC |
 | Fee PSB, fee AE, cashback | 0 (tidak dicatat) | Pengaturan > Fee & cashback |
 | Payment gateway (QRIS atau VA) | Tidak dipakai | Pengaturan > Payment gateway (QRIS / virtual account) |
@@ -83,15 +83,15 @@ Prinsip bersama: nyalakan satu per satu, uji dengan satu pelanggan percobaan, da
 Prasyarat (`docs/mikrotik.md`): akun API khusus ERP di router dan sertifikat api-ssl (port 8729), sidik jari sertifikat dicatat, profil `ISOLIR` ada di router, dan dry-run sudah diuji.
 
 1. Di **Router MikroTik**, buka router lalu centang **Izinkan mode live**.
-2. Di **Pengaturan > MikroTik**, matikan **Mode uji (dry-run)** dan konfirmasi peringatan.
-3. Uji dengan satu pelanggan percobaan: isolir, lalu buka isolir. Periksa hasilnya di **Rekonsiliasi MikroTik** dan **Riwayat isolir** pelanggan.
+2. Di **Pengaturan > MikroTik**, matikan **Mode uji (dry-run)** dan konfirmasi peringatan. Di kartu yang sama ada **Batas perintah tulis per router (per menit)** (10 sampai 600, bawaan 60); perubahan berlaku di job berikutnya tanpa restart.
+3. Adopsi ulang secret pelanggan percobaan di **Rekonsiliasi MikroTik** (adopsi saat dry-run hanya simulasi). Lalu uji: isolir, lalu buka isolir. Periksa hasilnya di **Rekonsiliasi MikroTik** dan **Riwayat isolir** pelanggan.
 
 Sistem hanya menyentuh secret PPPoE bertanda ERP, memverifikasi setiap tulisan, dan tidak pernah mengubah alamat IP, rute, firewall, atau antarmuka. Untuk berhenti seketika, nyalakan kembali dry-run.
 
 ### OLT live
 
 1. Uji **Tes koneksi** di **Provisioning ONU > OLT & mode**.
-2. Matikan dry-run di **Pengaturan > OLT ZTE** dan **Pengaturan > Provisioning ONU**.
+2. Matikan dry-run di **Pengaturan > OLT ZTE**. Ini satu-satunya saklar dry-run global untuk OLT; kartu Provisioning ONU tidak punya mode uji sendiri lagi. Aksi tulis ke OLT baru live bila saklar ini mati **dan** OLT itu sendiri diaktifkan live (langkah 3).
 3. Nyalakan live untuk OLT yang bersangkutan (**Aktifkan live**; tercatat di audit).
 4. Mulai dari satu ONU uji. Sintaks perintah untuk ganti WiFi, reboot ONU, dan baca konfigurasi belum diverifikasi di OLT sungguhan; konfigurasi disimpan dengan `write` setelah provisioning.
 
@@ -101,7 +101,7 @@ Ubah **Mode isolir** ke **Otomatis** hanya bila siap: setelah itu job harian men
 
 ### Poller NOC dan alarm
 
-Aktifkan **Poller NOC** setelah NOC memverifikasi OID SNMP (`docs/noc-verifikasi-snmp.md`). Mesin alarm baru bekerja bila poller aktif. Notifikasi alarm ke grup WhatsApp NOC butuh Chat ID grup diisi di **Pesan WhatsApp > Grup tujuan**.
+Aktifkan **Poller NOC** setelah NOC memverifikasi OID SNMP (`docs/noc-verifikasi-snmp.md`). Di kartu yang sama Anda mengatur batas grafik traffic live: jumlah grafik bersamaan per pengguna (1 sampai 10, bawaan 3), total di server (5 sampai 100, bawaan 30), dan lama satu grafik (1 sampai 30 menit, bawaan 5); berlaku untuk grafik yang dibuka berikutnya. Mesin alarm baru bekerja bila poller aktif. Notifikasi alarm ke grup WhatsApp NOC butuh Chat ID grup diisi di **Pesan WhatsApp > Grup tujuan**.
 
 ### Payment gateway dan portal pelanggan
 

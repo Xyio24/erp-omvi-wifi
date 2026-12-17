@@ -129,9 +129,10 @@ describe("matriks otorisasi: kelengkapan tabel", () => {
       .sort();
     expect(ownerOnly).toEqual(
       [
-        "POST /api/work-orders/:id/validate",
-        "POST /api/work-orders/:id/validation/preview",
+        "DELETE /api/company/logo",
+        "POST /api/subscriptions/:id/due-date",
         "PUT /api/acs/credentials",
+        "PUT /api/company/logo",
         "PUT /api/olt/olts/:id/live",
         "PUT /api/payment-gateway/credentials",
         "PUT /api/settings/:key",

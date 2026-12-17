@@ -56,6 +56,7 @@ export const AUTHZ: Record<string, AuthzRule> = {
 
   // /api/attachments
   "DELETE /api/attachments/:id": ADMIN,
+  "DELETE /api/company/logo": OWNER_ONLY,
 
   // /api/cables
   "DELETE /api/cables/:id": ADMIN_NOC,
@@ -113,6 +114,8 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/attachments": ANY_STAFF,
   "GET /api/attachments/:id/file": ANY_STAFF,
   "GET /api/attachments/limits": ANY_STAFF,
+  "GET /api/company/logo": ANY_STAFF,
+  "GET /api/company/logo/info": ANY_STAFF,
 
   // /api/billing
   "GET /api/billing/dismantle-candidates": ADMIN_KASIR,
@@ -483,6 +486,7 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "POST /api/staff": ADMIN,
 
   // /api/subscriptions
+  "POST /api/subscriptions/:id/due-date": OWNER_ONLY,
   "POST /api/subscriptions/:id/move-port": ADMIN,
   "POST /api/subscriptions/:id/pppoe-password/regenerate": ADMIN,
   "POST /api/subscriptions/:id/pppoe-password/reveal": NOC,
@@ -516,11 +520,13 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "POST /api/work-orders/:id/start": ADMIN_TEKNISI_NOC_SALES,
   "POST /api/work-orders/:id/submit": ADMIN_TEKNISI_NOC_SALES,
   // Validator WO: owner/super admin, ditambah role yang dicentang di Pengaturan > Work Order (bawaan tidak ada)
-  "POST /api/work-orders/:id/validate": OWNER_ONLY,
-  "POST /api/work-orders/:id/validation/preview": OWNER_ONLY,
+  // Keputusan #73: admin boleh memvalidasi secara bawaan; handler memeriksa work_orders.validatorRoles (diuji di work-order-validation.test.ts)
+  "POST /api/work-orders/:id/validate": ADMIN,
+  "POST /api/work-orders/:id/validation/preview": ADMIN,
 
   // /api/acs
   "PUT /api/acs/credentials": OWNER_ONLY,
+  "PUT /api/company/logo": OWNER_ONLY,
   "PUT /api/acs/devices/:id/link": ADMIN_NOC,
 
   // /api/inbox

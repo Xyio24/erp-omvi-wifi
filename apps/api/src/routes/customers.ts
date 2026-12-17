@@ -1115,10 +1115,10 @@ export const subscriptionRoutes = new Hono<AuthedEnv>()
    */
   .post("/:id/pppoe-password/regenerate", canRegeneratePassword, v("param", uuidParam), async (c) => {
     const { id } = c.req.valid("param");
-    // Mode password bersama (#40a): tidak ada password per layanan yang dibuat ulang
-    if (!perServicePasswordChangeAllowed(await getPppoeMode())) throw new HTTPException(409, { message: PPPOE_SHARED_REGENERATE_MESSAGE });
     const row = await db.transaction(async (tx) => {
       const before = await loadSubscriptionForUpdate(tx, id);
+      // Mode password bersama (#40a): tidak ada password per layanan yang dibuat ulang
+      if (!perServicePasswordChangeAllowed(await getPppoeMode(tx))) throw new HTTPException(409, { message: PPPOE_SHARED_REGENERATE_MESSAGE });
       if (before.status === "terminated") throw new HTTPException(409, { message: "Layanan sudah berhenti" });
       const [updated] = await tx
         .update(subscriptions)

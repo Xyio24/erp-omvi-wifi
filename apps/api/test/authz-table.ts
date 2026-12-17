@@ -261,6 +261,9 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/reports/:id": ANY_STAFF,
   "GET /api/reports/:id/export": ANY_STAFF,
 
+  // /api/pppoe-shared
+  "GET /api/pppoe-shared": OWNER_ONLY,
+
   // /api/settings
   "GET /api/settings": ANY_STAFF,
   "GET /api/settings/customer-id-strategies": ANY_STAFF,
@@ -536,6 +539,9 @@ export const AUTHZ: Record<string, AuthzRule> = {
 
   // /api/payment-gateway
   "PUT /api/payment-gateway/credentials": OWNER_ONLY,
+
+  // /api/pppoe-shared (password PPPoE bersama, keputusan #40a; nilai hanya ditulis, tidak pernah dikirim balik)
+  "PUT /api/pppoe-shared/password": OWNER_ONLY,
 
   // /api/settings
   // Per kunci: hanya payment_instructions yang boleh diubah admin (diuji di security.test.ts); kunci lain khusus owner/super admin

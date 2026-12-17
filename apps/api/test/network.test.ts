@@ -10,6 +10,7 @@ import { createTestCertificate, RouterOsSimulator } from "@omvi/mikrotik/testing
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app";
 import { db, pool } from "../src/db";
+import { setPppoeMode } from "./pppoe-mode-helpers";
 import { webOrigins } from "../src/env";
 import { createLoginAccount } from "../src/lib/accounts";
 import { createMemoryNetworkTransport, enqueueNetworkAction, setNetworkJobTransport, type MemoryNetworkTransport } from "../src/services/network-actions";
@@ -102,6 +103,7 @@ async function makeSub(status: "pending_install" | "active" | "isolated" | "susp
 }
 
 beforeAll(async () => {
+  await setPppoeMode("unique"); // perilaku password unik per layanan (mode bersama diuji di pppoe-shared.test.ts)
   [owner, admin, noc, kasir, teknisi] = await Promise.all([login("owner"), login("admin"), login("noc"), login("kasir"), login("teknisi")]);
   sim = await RouterOsSimulator.start();
   sim.addProfile({ name: "PAKET-10M" }); // ISOLIR sudah ada bawaan simulator

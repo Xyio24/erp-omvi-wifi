@@ -129,11 +129,13 @@ describe("matriks otorisasi: kelengkapan tabel", () => {
       .sort();
     expect(ownerOnly).toEqual(
       [
+        "GET /api/pppoe-shared",
         "POST /api/work-orders/:id/validate",
         "POST /api/work-orders/:id/validation/preview",
         "PUT /api/acs/credentials",
         "PUT /api/olt/olts/:id/live",
         "PUT /api/payment-gateway/credentials",
+        "PUT /api/pppoe-shared/password",
         "PUT /api/settings/:key",
         "PUT /api/subscriptions/:id/pppoe-password",
       ].sort(),

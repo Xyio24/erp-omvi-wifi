@@ -76,8 +76,9 @@ const COLUMNS: Column<OnuDevice>[] = [
     mobile: "meta",
     cell: (d) =>
       d.customerId ? (
-        // relative z-10: tautan pelanggan berada di atas tautan baris yang direntangkan
-        <Link to="/customers/$customerId" params={{ customerId: d.customerId }} className={cn(CELL_LINK, "relative z-10")}>
+        // relative z-10: tautan pelanggan berada di atas tautan baris yang direntangkan; inline-block supaya
+        // kotaknya utuh saat teks terbungkus dua baris (tanpa celah tempat tautan baris ikut tertekan)
+        <Link to="/customers/$customerId" params={{ customerId: d.customerId }} className={cn(CELL_LINK, "relative z-10 inline-block")}>
           <span className="font-mono text-xs">{d.customerCode}</span>&nbsp;{d.customerName}
         </Link>
       ) : (

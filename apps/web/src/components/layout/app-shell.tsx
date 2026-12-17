@@ -1,209 +1,311 @@
-import { accessibleReports, canReadCustomers, canUseTickets, canUseWorkOrders, leadScopeForRoles, ticketPermissions, woPermissions } from "@omvi/core";
+/**
+ * Kerangka aplikasi staf (gelombang 7, rencana bagian 5 "Shell").
+ *
+ * - Desktop (>= 1024px): sidebar kaca 248px (merek, "Menu utama", kaki berisi nama perusahaan dan versi build).
+ * - HP/tablet: laci <dialog> bawaan berbingkai kaca (Esc, fokus terkunci, latar inert), dibuka tombol menu 44px.
+ *   Sidebar desktop dan isi laci tidak pernah dirender bersamaan: hanya satu navigasi "Menu utama" di DOM.
+ * - Bilah atas kaca 56px melayang di atas <main>; <main> tetap wadah gulir (peta memakai h-full, Lead cepat
+ *   menggulir <main>), isinya bergulir di bawah bilah (kaca membiaskan isi asli, bukan hiasan).
+ * - Kanan bilah atas: penanda reboot (noc/owner/super admin), chip LIVE (owner/super_admin/admin/noc, Q4), dan
+ *   menu akun (nama, peran, "Efek kaca" Penuh/Ringan/Mati, Keluar).
+ * - Tautan "Lewati ke konten" adalah elemen pertama yang bisa difokus.
+ */
+import { canUseTickets, ticketPermissions } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, useNavigate } from "@tanstack/react-router";
-import {
-  Banknote,
-  BarChart3,
-  BellRing,
-  BookOpen,
-  Boxes,
-  ClipboardCheck,
-  ClipboardList,
-  Cpu,
-  Handshake,
-  Inbox,
-  LifeBuoy,
-  Landmark,
-  Ticket,
-  LayoutDashboard,
-  LogOut,
-  Map as MapIcon,
-  Menu,
-  MessageCircle,
-  MessageSquareText,
-  Network,
-  PlugZap,
-  RadioTower,
-  Siren,
-  Server,
-  Rocket,
-  Router as RouterIcon,
-  Scale,
-  Settings,
-  UserCog,
-  Users,
-  Smartphone,
-  X,
-  type LucideIcon,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
+import { LogOut, Menu as MenuIcon, Radio, X } from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast } from "sonner";
-import { logoutWarning, performLogout } from "../../pwa/logout";
 import { errorMessage } from "../../lib/api";
+import { useBrand } from "../../lib/brand";
+import { BUILD_ID } from "../../lib/build-info";
+import { cn } from "../../lib/cn";
+import { liveSummary, useDeviceModes } from "../../lib/device-modes";
+import { GLASS_PREF_HINTS, GLASS_PREF_LABELS, GLASS_PREFS, useGlassPref } from "../../lib/glass-pref";
+import { APP_TITLE, TITLE_PRIORITY_FALLBACK, usePageTitle } from "../../lib/page-title";
 import { meQuery, ticketSummaryQuery } from "../../lib/queries";
+import { DEVICE_MODE } from "../../lib/status";
+import { ROLE_LABELS, type StaffRole } from "../../lib/types";
+import { useMediaQuery } from "../../lib/use-media-query";
+import { logoutWarning, performLogout } from "../../pwa/logout";
 import { AlarmNavBadge } from "../../routes/alarms/common";
 import { InboxNavBadge } from "../../routes/inbox/badge";
 import { ValidationNavBadge } from "../../routes/work-orders/validation-badge";
-import { ROLE_LABELS, type StaffRole } from "../../lib/types";
-import { cn } from "../../lib/utils";
-import { RebootBanner } from "../system/reboot";
-import { Button } from "../ui";
+import { BrandLogo } from "../brand/brand-logo";
+import { RebootChip } from "../system/reboot";
+import { Button, CountBadge, GlassSurface, Menu, type MenuEntry } from "../ui";
 import { useConfirm } from "../ui/confirm-dialog";
+import { NAV_ICONS } from "../ui/icons";
+import { activeNavTo, initials, navTitleFor, visibleNav, type NavItem } from "./nav-model";
 
-interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  soon?: string;
-  /** Lencana jumlah di samping label ("tickets" = tiket berjalan, merah bila ada yang terlambat). */
-  counter?: "tickets";
-  /** Tampilkan hanya bila role pengguna memenuhi syarat (bawaan: semua). */
-  visible?: (roles: readonly StaffRole[]) => boolean;
-  /** Penanda kecil di ujung kanan menu (mis. jumlah yang menunggu). */
-  badge?: ReactNode;
+const DESKTOP_QUERY = "(min-width: 1024px)";
+export const MAIN_ID = "konten";
+
+// ---------------------------------------------------------------------------
+// Menu utama
+// ---------------------------------------------------------------------------
+
+function TicketCounter({ descriptionId }: { descriptionId: string }) {
+  const { data: me } = useQuery(meQuery);
+  const enabled = canUseTickets(ticketPermissions(me?.roles ?? []));
+  const tickets = useQuery(ticketSummaryQuery(enabled));
+  const open = tickets.data?.open ?? 0;
+  const breached = tickets.data?.breached ?? 0;
+  return (
+    <>
+      {open > 0 && <CountBadge count={open} tone={breached > 0 ? "alert" : "neutral"} />}
+      <span id={descriptionId} hidden>
+        {open > 0 ? (breached > 0 ? `${open} tiket berjalan, ${breached} terlambat` : `${open} tiket berjalan`) : ""}
+      </span>
+    </>
+  );
 }
 
-/** Filter visibilitas menu: owner & super admin selalu boleh (sama dengan requireRole di API). */
-const anyOf =
-  (...allowed: StaffRole[]) =>
-  (roles: readonly StaffRole[]) =>
-    roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
+function NavBadge({ item, descriptionId }: { item: NavItem; descriptionId: string }) {
+  if (item.counter === "tickets") return <TicketCounter descriptionId={descriptionId} />;
+  if (item.badge === "validation") return <ValidationNavBadge descriptionId={descriptionId} />;
+  if (item.badge === "inbox") return <InboxNavBadge descriptionId={descriptionId} />;
+  if (item.badge === "alarms") return <AlarmNavBadge descriptionId={descriptionId} />;
+  return null;
+}
 
-// Urutan menu: Dashboard; Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Tugas Saya, Aplikasi Teknisi (HP),
-// Kasir, Penagihan, Keuangan (termasuk Pembayaran Online), Inventaris, Laporan; Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU,
-// Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik; Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan,
-// Status Server, Kesiapan Go-Live, Bantuan (terakhir, semua peran). Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
-const NAV: { section: string; items: NavItem[] }[] = [
-  {
-    section: "Utama",
-    items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }],
-  },
-  {
-    section: "Operasional",
-    items: [
-      { to: "/customers", label: "Pelanggan", icon: Users, visible: (roles) => canReadCustomers(roles) },
-      { to: "/leads", label: "Lead & Sales", icon: Handshake, visible: (roles) => leadScopeForRoles(roles) !== null },
-      { to: "/work-orders", label: "Work Order", icon: ClipboardList, visible: (roles) => canUseWorkOrders(woPermissions(roles)) },
-      { to: "/work-orders/validation", label: "Menunggu Validasi", icon: ClipboardCheck, visible: anyOf("admin"), badge: <ValidationNavBadge /> },
-      { to: "/tickets", label: "Tiket", icon: LifeBuoy, counter: "tickets", visible: (roles) => canUseTickets(ticketPermissions(roles)) },
-      { to: "/inbox", label: "Inbox WhatsApp", icon: Inbox, visible: anyOf("admin", "kasir", "noc"), badge: <InboxNavBadge /> },
-      { to: "/my-tasks", label: "Tugas Saya", icon: ClipboardCheck, visible: (roles) => roles.includes("teknisi") },
-      // Area teknisi di HP (PWA, bisa dipakai tanpa sinyal) dengan tata letak sendiri
-      { to: "/teknisi", label: "Aplikasi Teknisi (HP)", icon: Smartphone, visible: (roles) => roles.includes("teknisi") },
-      { to: "/kasir", label: "Kasir", icon: Banknote, visible: anyOf("kasir", "admin") },
-      { to: "/penagihan", label: "Penagihan", icon: BellRing, visible: anyOf("kasir", "admin") },
-      { to: "/finance", label: "Keuangan", icon: Landmark, visible: anyOf("admin", "kasir") },
-      { to: "/inventory", label: "Inventaris", icon: Boxes, visible: anyOf("admin", "teknisi", "noc") },
-      { to: "/laporan", label: "Laporan", icon: BarChart3, visible: (roles) => accessibleReports(roles).length > 0 },
-    ],
-  },
-  {
-    section: "Jaringan",
-    items: [
-      { to: "/topology", label: "Topologi FTTH", icon: Network },
-      { to: "/map", label: "Peta Jaringan", icon: MapIcon },
-      { to: "/noc", label: "NOC", icon: RadioTower, visible: anyOf("admin", "noc") },
-      { to: "/noc/alarms", label: "Alarm", icon: Siren, visible: anyOf("admin", "noc"), badge: <AlarmNavBadge /> },
-      { to: "/noc/provisioning", label: "Provisioning ONU", icon: PlugZap, visible: anyOf("admin", "noc") },
-      { to: "/noc/acs", label: "Perangkat ACS", icon: Cpu, visible: anyOf("admin", "noc") },
-      { to: "/network/routers", label: "Router MikroTik", icon: RouterIcon, visible: anyOf("admin", "noc") },
-      { to: "/voucher-hotspot", label: "Voucher Hotspot", icon: Ticket, visible: anyOf("admin", "noc", "kasir") },
-      { to: "/network/reconciliation", label: "Rekonsiliasi MikroTik", icon: Scale, visible: anyOf("admin", "noc") },
-    ],
-  },
-  {
-    section: "Sistem",
-    items: [
-      { to: "/messages", label: "Pesan WhatsApp", icon: MessageCircle, visible: anyOf("admin", "kasir", "noc") },
-      // Keputusan owner #130/#153: tersembunyi bagi kasir, sales, dan teknisi (GET /api/settings juga hanya admin & NOC)
-      { to: "/templates", label: "Template Pesan", icon: MessageSquareText, visible: anyOf("admin", "noc") },
-      { to: "/staff", label: "Pegawai & Akses", icon: UserCog, visible: anyOf("admin", "noc") },
-      { to: "/settings", label: "Pengaturan", icon: Settings, visible: anyOf("admin", "noc") },
-      { to: "/system", label: "Status Server", icon: Server, visible: anyOf("admin", "noc") },
-      { to: "/go-live", label: "Kesiapan Go-Live", icon: Rocket, visible: anyOf("admin") },
-      // Panduan per peran; selalu paling bawah dan terlihat oleh semua peran
-      { to: "/bantuan", label: "Bantuan", icon: BookOpen },
-    ],
-  },
-];
-
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
-  const { data: me } = useQuery(meQuery);
-  const roles = me?.roles ?? [];
-  const tickets = useQuery(ticketSummaryQuery(canUseTickets(ticketPermissions(roles))));
+function NavRow({ item, current, onNavigate }: { item: NavItem; current: boolean; onNavigate?: () => void }) {
+  const descId = useId();
+  const hasBadge = Boolean(item.counter || item.badge);
+  const Icon = NAV_ICONS[item.to].icon;
   return (
-    <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-4">
-      {NAV.map((group) => (
-        <div key={group.section}>
-          <p className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-brand-200/70">{group.section}</p>
-          <ul className="space-y-0.5">
-            {group.items.filter((item) => !item.visible || item.visible(roles)).map((item) => (
-              <li key={item.to}>
-                {item.soon ? (
-                  <span
-                    className="flex cursor-not-allowed items-center gap-3 rounded-md px-3 py-2 text-sm text-brand-100/40"
-                    title={`Menyusul di ${item.soon}`}
-                  >
-                    <item.icon className="size-4" />
-                    <span className="flex-1">{item.label}</span>
-                    <span className="rounded bg-white/5 px-1.5 py-0.5 text-[10px]">{item.soon}</span>
-                  </span>
-                ) : (
-                  <Link
-                    to={item.to}
-                    onClick={onNavigate}
-                    activeOptions={{ exact: item.to === "/" || item.to === "/noc" }}
-                    className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-brand-50/85 transition-colors hover:bg-white/10 hover:text-white"
-                    activeProps={{ className: "bg-white/15 font-medium text-white" }}
-                  >
-                    <item.icon className="size-4" />
-                    <span className="flex-1">{item.label}</span>
-                    {item.counter === "tickets" && tickets.data && tickets.data.open > 0 && (
-                      <span
-                        className={cn(
-                          "rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
-                          tickets.data.breached > 0 ? "bg-red-500 text-white" : "bg-white/20 text-white",
-                        )}
-                        title={tickets.data.breached > 0 ? `${tickets.data.open} tiket berjalan, ${tickets.data.breached} terlambat` : `${tickets.data.open} tiket berjalan`}
-                      >
-                        {tickets.data.open}
-                      </span>
-                    )}
-                    {item.badge}
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <li>
+      <Link
+        to={item.to}
+        onClick={onNavigate}
+        // Penanda aktif dihitung sendiri (awalan terpanjang, lihat activeNavTo); Link tidak menandai apa pun
+        activeOptions={{ exact: true, includeSearch: false }}
+        activeProps={{}}
+        aria-current={current ? "page" : undefined}
+        aria-describedby={hasBadge ? descId : undefined}
+        className={cn(
+          "flex min-h-10 items-center gap-3 rounded-chip px-3 text-sm transition-colors pointer-coarse:min-h-11",
+          // Item aktif di dalam kaca selalu putih padat (aturan kaca 3): ikon aksen #0A84FF 3,65:1, teks #0066CC 5,57:1
+          current ? "bg-surface font-semibold text-primary-ink shadow-raised" : "text-ink hover:bg-ink/6 active:bg-ink/10",
+        )}
+      >
+        <Icon className={cn("size-4 shrink-0", current ? "text-primary" : "text-ink-soft")} aria-hidden />
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+        {hasBadge && <NavBadge item={item} descriptionId={descId} />}
+      </Link>
+    </li>
+  );
+}
+
+function MainNav({ roles, onNavigate }: { roles: readonly StaffRole[]; onNavigate?: () => void }) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const groups = visibleNav(roles);
+  const current = activeNavTo(
+    pathname,
+    groups.flatMap((g) => g.items),
+  );
+  const baseId = useId();
+  return (
+    <nav aria-label="Menu utama" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4">
+      <div className="flex flex-col gap-5">
+        {groups.map((group, gi) => (
+          <div key={group.section}>
+            <p id={`${baseId}-g${gi}`} className="px-3 pb-1.5 text-xs font-semibold text-ink-soft">
+              {group.section}
+            </p>
+            <ul aria-labelledby={`${baseId}-g${gi}`} className="flex flex-col gap-0.5">
+              {group.items.map((item) => (
+                <NavRow key={item.to} item={item} current={item.to === current} onNavigate={onNavigate} />
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
     </nav>
   );
 }
 
-function Brand() {
+function ShellBrand({ trailing }: { trailing?: ReactNode }) {
+  const brand = useBrand();
   return (
-    <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-5">
-      <img src="/favicon.svg" alt="" className="size-7" />
-      <div className="leading-tight">
-        <p className="text-sm font-semibold text-white">OMVI ERP</p>
-        <p className="text-[11px] text-brand-200/80">ISP FTTH</p>
-      </div>
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-outline px-4">
+      {/* Nama tautan = teks yang terlihat ("OMVI NET ERP"); sengaja tanpa kata "Dashboard" agar tidak bentrok dengan menu */}
+      <Link to="/" className="flex min-w-0 items-center gap-2 rounded-chip">
+        <BrandLogo variant="shell" logoUrl={brand?.logoUrl} name={brand?.companyName} />
+        <span className="shrink-0 text-xs font-medium text-ink-soft">ERP</span>
+      </Link>
+      {trailing && <div className="ml-auto shrink-0">{trailing}</div>}
     </div>
   );
 }
 
+/** Kaki menu: info dukungan nyata (nama perusahaan dan versi build), landmark footer (R-39). */
+function ShellFooter() {
+  const brand = useBrand();
+  return (
+    <footer className="shrink-0 border-t border-outline px-6 py-3 text-xs text-ink-soft">
+      <p className="truncate font-medium">{brand?.companyName || "OMVI NET"}</p>
+      <p>
+        Versi <span className="font-mono">{BUILD_ID}</span>
+      </p>
+    </footer>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Laci HP (<dialog> bawaan)
+// ---------------------------------------------------------------------------
+
+function Drawer({ id, open, onClose, roles }: { id: string; open: boolean; onClose: () => void; roles: readonly StaffRole[] }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <GlassSurface
+      as="dialog"
+      id={id}
+      variant="frame"
+      ref={ref as never}
+      aria-label="Menu"
+      onClose={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+      onClick={(e) => {
+        // Klik di latar (di luar kotak laci) menutup; laci hanya berisi tautan, tidak ada isian yang bisa hilang
+        if (e.target === ref.current) onClose();
+      }}
+      className={cn(
+        "m-0 h-dvh max-h-none w-[min(20rem,85vw)] max-w-none border-0 border-r border-outline p-0 text-ink shadow-floating backdrop:bg-scrim",
+        "pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]",
+      )}
+    >
+      {open && (
+        <div className="flex h-full flex-col">
+          <ShellBrand
+            trailing={
+              <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup menu" className="size-11 text-ink-soft pointer-coarse:size-11">
+                <X className="size-5" aria-hidden />
+              </Button>
+            }
+          />
+          <MainNav roles={roles} onNavigate={onClose} />
+          <ShellFooter />
+        </div>
+      )}
+    </GlassSurface>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Bilah atas
+// ---------------------------------------------------------------------------
+
+/** Chip LIVE (Q4): satu-satunya chip merah padat; hanya diminta untuk owner/super_admin/admin/noc. */
+function LiveChip({ roles }: { roles: readonly StaffRole[] | undefined }) {
+  const modes = useDeviceModes(roles);
+  const summary = liveSummary(modes);
+  if (!summary) return null;
+  const device = summary.replace(/^LIVE: /, "");
+  return (
+    <div role="status" className="flex">
+      <span
+        title={DEVICE_MODE.live.sentence(device)}
+        className="inline-flex h-9 max-w-56 items-center gap-1.5 rounded-chip bg-danger-strong px-2.5 text-xs font-semibold text-on-primary pointer-coarse:h-11"
+      >
+        {/* Radio = siaran langsung: perintah benar-benar dikirim ke perangkat */}
+        <Radio className="size-3.5 shrink-0" aria-hidden />
+        <span>LIVE</span>
+        <span className="truncate max-sm:sr-only">: {device}</span>
+      </span>
+    </div>
+  );
+}
+
+function UserMenu({ name, roles, onLogout }: { name: string; roles: readonly StaffRole[]; onLogout: () => void }) {
+  const glass = useGlassPref();
+  const items: MenuEntry[] = [
+    { type: "label", label: "Efek kaca" },
+    ...GLASS_PREFS.map(
+      (p): MenuEntry => ({ type: "radio", label: GLASS_PREF_LABELS[p], hint: GLASS_PREF_HINTS[p], checked: glass.pref === p, onSelect: () => glass.setPref(p) }),
+    ),
+    { type: "separator" },
+    { label: "Keluar", onSelect: onLogout, icon: <LogOut /> },
+  ];
+  return (
+    <Menu
+      variant="ghost"
+      size="sm"
+      solid
+      triggerLabel={`Akun ${name}`}
+      triggerClassName="h-11 gap-2 px-1.5 pointer-coarse:h-11 lg:pr-3"
+      trigger={
+        <>
+          <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary-subtle text-xs font-semibold text-primary-ink">
+            {initials(name)}
+          </span>
+          <span className="hidden max-w-48 truncate text-sm font-medium text-ink lg:inline">{name}</span>
+        </>
+      }
+      header={
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-ink">{name}</p>
+          <p className="text-xs text-ink-soft">{roles.map((r) => ROLE_LABELS[r]).join(", ") || "Tanpa peran"}</p>
+        </div>
+      }
+      items={items}
+    />
+  );
+}
+
+/** Lebar scrollbar <main>: bilah atas berhenti sebelum scrollbar supaya panah gulir tidak tertutup. */
+function useScrollbarWidth(el: React.RefObject<HTMLElement | null>): number {
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const node = el.current;
+    if (!node || typeof ResizeObserver === "undefined") return;
+    const measure = () => setW(Math.max(0, node.offsetWidth - node.clientWidth));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(node);
+    return () => ro.disconnect();
+  }, [el]);
+  return w;
+}
+
+// ---------------------------------------------------------------------------
+// Kerangka
+// ---------------------------------------------------------------------------
+
 export function AppShell() {
   const { data: me } = useQuery(meQuery);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const roles = me?.roles ?? [];
+  const desktop = useMediaQuery(DESKTOP_QUERY);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerId = useId();
+  const mainRef = useRef<HTMLElement>(null);
+  const scrollbar = useScrollbarWidth(mainRef);
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { confirm } = useConfirm();
 
+  // Judul tab cadangan dari menu; PageHeader halaman menimpanya (prioritas lebih tinggi)
+  usePageTitle(navTitleFor(pathname), APP_TITLE, TITLE_PRIORITY_FALLBACK);
+
+  // Laci ditutup saat pindah halaman atau saat layar melebar ke ukuran desktop
+  useEffect(() => setDrawerOpen(false), [pathname]);
+  useEffect(() => {
+    if (desktop) setDrawerOpen(false);
+  }, [desktop]);
+
   async function logout() {
     // Draf & antrean PWA teknisi di perangkat ini ikut terhapus saat keluar: minta konfirmasi bila ada
     const warning = await logoutWarning();
-    if (warning && !(await confirm({ title: "Keluar dari aplikasi?", message: warning, confirmLabel: "Ya, keluar", destructive: true }))) return;
+    if (warning && !(await confirm({ title: "Keluar dari aplikasi?", message: warning, confirmLabel: "Keluar dan hapus draf", destructive: true }))) return;
     try {
       await performLogout();
     } catch (e) {
@@ -214,55 +316,67 @@ export function AppShell() {
     await navigate({ to: "/login" });
   }
 
+  function skipToContent(e: React.MouseEvent<HTMLAnchorElement>) {
+    e.preventDefault();
+    mainRef.current?.focus();
+  }
+
   return (
-    <div className="flex h-full">
-      {/* Sidebar desktop */}
-      <aside className="hidden w-60 shrink-0 flex-col bg-brand-900 lg:flex">
-        <Brand />
-        <Sidebar />
-      </aside>
+    <div className="flex h-full bg-surface">
+      <a
+        href={`#${MAIN_ID}`}
+        onClick={skipToContent}
+        className="sr-only z-50 rounded-pill bg-surface px-4 py-2.5 text-sm font-semibold text-primary-ink shadow-floating focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+      >
+        Lewati ke konten
+      </a>
 
-      {/* Sidebar mobile */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex h-full w-64 flex-col bg-brand-900">
-            <button
-              className="absolute right-2 top-3 rounded p-1.5 text-white/80 hover:bg-white/10"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Tutup menu"
-            >
-              <X className="size-5" />
-            </button>
-            <Brand />
-            <Sidebar onNavigate={() => setMobileOpen(false)} />
-          </aside>
-        </div>
+      {desktop && (
+        <GlassSurface variant="bar" className="hidden w-62 shrink-0 flex-col border-r border-outline lg:flex">
+          <ShellBrand />
+          <MainNav roles={roles} />
+          <ShellFooter />
+        </GlassSurface>
       )}
+      {!desktop && <Drawer id={drawerId} open={drawerOpen} onClose={() => setDrawerOpen(false)} roles={roles} />}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 lg:px-6">
-          <button className="rounded p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Buka menu">
-            <Menu className="size-5" />
-          </button>
-          <div className="flex-1" />
-          {me && (
-            <div className="flex items-center gap-3">
-              <div className="hidden text-right leading-tight sm:block">
-                <p className="text-sm font-medium text-slate-800">{me.name}</p>
-                <p className="text-xs text-slate-500">{me.roles.map((r) => ROLE_LABELS[r]).join(", ") || "Tanpa role"}</p>
-              </div>
-              <div className="flex size-8 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800">
-                {me.name.slice(0, 1).toUpperCase()}
-              </div>
-              <Button variant="ghost" size="icon" onClick={logout} title="Keluar" aria-label="Keluar">
-                <LogOut className="size-4" />
+      <div className="relative flex min-w-0 flex-1 flex-col">
+        <GlassSurface
+          as="header"
+          variant="bar"
+          className="absolute top-0 left-0 z-30 flex h-14 items-center gap-2 border-b border-outline px-2 sm:px-4 lg:px-6"
+          style={{ right: scrollbar } as CSSProperties}
+        >
+          {!desktop && (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11 text-ink pointer-coarse:size-11"
+                aria-label="Buka menu"
+                aria-haspopup="dialog"
+                aria-expanded={drawerOpen}
+                aria-controls={drawerId}
+                onClick={() => setDrawerOpen(true)}
+              >
+                <MenuIcon className="size-5" aria-hidden />
               </Button>
-            </div>
+              <MobileBrand />
+            </>
           )}
-        </header>
-        <RebootBanner />
-        <main className={cn("min-h-0 flex-1 overflow-y-auto")}>
+          <div className="flex-1" />
+          <RebootChip />
+          <LiveChip roles={me?.roles} />
+          {me && <UserMenu name={me.name} roles={me.roles} onLogout={() => void logout()} />}
+        </GlassSurface>
+        <main
+          ref={mainRef}
+          id={MAIN_ID}
+          tabIndex={-1}
+          // scroll-padding: fokus keyboard dan gulir otomatis tidak pernah berhenti di bawah bilah atas (aturan kaca 6).
+          // Tanpa cincin fokus: <main> hanya tujuan tautan lewati, bukan kontrol.
+          className="min-h-0 flex-1 overflow-y-auto pt-14 scroll-pt-16 focus-visible:shadow-none focus-visible:outline-none"
+        >
           <Outlet />
         </main>
       </div>
@@ -270,7 +384,16 @@ export function AppShell() {
   );
 }
 
-/** Pembungkus konten halaman standar (padding & lebar maksimum). */
+function MobileBrand() {
+  const brand = useBrand();
+  return (
+    <Link to="/" className="flex min-w-0 items-center rounded-chip">
+      <BrandLogo variant="shell" logoUrl={brand?.logoUrl} name={brand?.companyName} />
+    </Link>
+  );
+}
+
+/** Pembungkus konten halaman standar (padding & lebar maksimum 1248px, DESIGN). */
 export function Page({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("mx-auto max-w-7xl px-4 py-6 lg:px-8", className)}>{children}</div>;
+  return <div className={cn("mx-auto max-w-page px-4 py-6 sm:px-6 lg:py-8", className)}>{children}</div>;
 }

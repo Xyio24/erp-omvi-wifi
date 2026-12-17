@@ -2,7 +2,7 @@
 import { ALARM_SEVERITY_LABELS, ALARM_TYPE_LABELS, formatAlarmDuration, type AlarmSeverity, type AlarmType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Badge } from "../../components/ui";
+import { Badge, CountBadge } from "../../components/ui";
 import { alarmCountQuery, SEVERITY_TONE } from "./api";
 
 export function SeverityBadge({ severity }: { severity: AlarmSeverity }) {
@@ -29,17 +29,26 @@ export function AlarmDuration({ startedAt, clearedAt, now }: { startedAt: string
   return <span className="tabular-nums">{formatAlarmDuration(Math.max(0, end - new Date(startedAt).getTime()))}</span>;
 }
 
-/** Lencana jumlah alarm akar terbuka di menu samping (tersembunyi bila 0 atau pengguna tidak berhak: API menjawab 403). */
-export function AlarmNavBadge() {
+/**
+ * Lencana jumlah alarm akar terbuka di menu samping (tersembunyi bila 0 atau pengguna tidak berhak: API menjawab 403).
+ * Merah padat bila ada alarm mayor/kritis, netral bila tidak. `descriptionId`: rincian ("2 belum di-ack") untuk
+ * aria-describedby tautan menu, supaya nama tautan tetap "Alarm N".
+ */
+export function AlarmNavBadge({ descriptionId }: { descriptionId?: string } = {}) {
   const q = useQuery(alarmCountQuery);
-  if (!q.data?.open) return null;
+  const open = q.data?.open ?? 0;
+  const description = q.data && open ? `${open} alarm terbuka, ${q.data.unacked} belum di-ack` : "";
+  const hidden = descriptionId ? (
+    <span id={descriptionId} hidden>
+      {description}
+    </span>
+  ) : null;
+  if (!q.data || !open) return hidden;
   const hot = q.data.bySeverity.critical + q.data.bySeverity.major > 0;
   return (
-    <span
-      className={`ml-auto rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${hot ? "bg-red-500 text-white" : "bg-amber-400 text-amber-950"}`}
-      title={`${q.data.open} alarm terbuka, ${q.data.unacked} belum di-ack`}
-    >
-      {q.data.open}
-    </span>
+    <>
+      <CountBadge count={open} tone={hot ? "alert" : "neutral"} />
+      {hidden}
+    </>
   );
 }

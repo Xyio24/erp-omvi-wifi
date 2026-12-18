@@ -52,6 +52,7 @@ import { useDebounced } from "../../lib/use-debounced";
 import { formatDate, formatPhone } from "../../lib/utils";
 import { DueDate, SubscriptionStatusBadge } from "../customers/shared";
 import { subscriptionFacts } from "./facts";
+import { paymentBlockedReason } from "./form-state";
 import { OnlineChargeNotice } from "../online-payments/pending-warning";
 import { CashierForbidden, CashierTabs, confirmationFromDetail, SummaryRow, useCashierPermissions, WhatsappConfirmation } from "./shared";
 
@@ -293,12 +294,22 @@ function PaymentForm({
   const manualAmount = override ? Number(amount.replace(/\D/g, "")) : null;
   const finalAmount = manualAmount ?? preview.data?.amount ?? 0;
   const accountName = accountOptions.find((a) => a.id === accountId)?.name ?? null;
-  const formValid =
-    sub.payable &&
-    Boolean(preview.data) &&
-    Boolean(accountId) &&
-    (method === "cash" || (Boolean(proofDate) && proofDate <= today)) &&
-    (!override || (Boolean(manualAmount) && amountReason.trim().length > 0));
+  // Pratinjau lama (keepPreviousData) bukan milik jumlah periode yang sekarang: tahan Proses sampai yang baru tiba
+  const previewStale = preview.isPlaceholderData;
+  const blockedReason = paymentBlockedReason({
+    payable: sub.payable,
+    hasPreview: Boolean(preview.data),
+    previewStale,
+    accountId,
+    method,
+    proofDate,
+    today,
+    override,
+    manualAmount,
+    amountReason,
+  });
+  const formValid = sub.payable && blockedReason === null;
+  const blockedId = useId();
 
   const create = useApiMutation({
     fn: () =>
@@ -521,10 +532,15 @@ function PaymentForm({
             <CardContent className="space-y-4 py-5">
               <PaymentSummary preview={preview.data} loading={preview.isFetching} error={preview.error} onRetry={() => void preview.refetch()} manualAmount={manualAmount} />
               <div className="flex flex-col gap-2">
-                <Button className="w-full" disabled={!formValid} onClick={() => setConfirming(true)}>
+                <Button className="w-full" disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
                   {/* Banknote: menerima uang (aksi utama kasir) */}
                   <Banknote className="size-5" aria-hidden /> Proses {formatRupiah(finalAmount)}
                 </Button>
+                {blockedReason && (
+                  <p id={blockedId} className="text-center text-sm text-ink-soft">
+                    Proses belum aktif. {blockedReason}
+                  </p>
+                )}
                 <Button variant="ghost" className="w-full" onClick={onCancel}>
                   Batal
                 </Button>
@@ -534,7 +550,7 @@ function PaymentForm({
         </section>
       )}
 
-      {confirming && preview.data && (
+      {confirming && preview.data && !previewStale && (
         <Dialog
           open
           onClose={() => !create.isPending && setConfirming(false)}

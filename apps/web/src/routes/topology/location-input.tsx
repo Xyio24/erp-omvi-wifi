@@ -87,7 +87,7 @@ export function LocationInput({
               href={googleMapsLink(parsed)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-0.5 text-primary-ink underline underline-offset-2 hover:no-underline"
+              className="inline-flex items-center gap-0.5 text-primary-ink underline underline-offset-2 hover:no-underline pointer-coarse:min-h-11"
             >
               Buka di Google Maps <ExternalLink className="size-3" aria-hidden />
               <span className="sr-only">(tab baru)</span>

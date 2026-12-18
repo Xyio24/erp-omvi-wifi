@@ -33,7 +33,7 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
           href={googleMapsLink(node.location)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-primary-ink underline underline-offset-2 hover:no-underline"
+          className="inline-flex items-center gap-1 font-mono text-primary-ink underline underline-offset-2 hover:no-underline pointer-coarse:min-h-11"
         >
           {formatCoordinate(node.location, 6)} <ExternalLink className="size-3" aria-hidden />
           <span className="sr-only">(buka Google Maps di tab baru)</span>

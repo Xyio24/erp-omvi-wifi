@@ -43,7 +43,7 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
       ),
     ],
     ["Penempatan", text(node.placement)],
-    ["Redaman input", formatDbm(node.inputPowerDbm)],
+    ["Redaman input", node.inputPowerDbm === null ? EMPTY : formatDbm(node.inputPowerDbm)],
     ["Tanggal bangun", node.builtAt && isLocalDate(node.builtAt) ? formatDateId(node.builtAt) : text(node.builtAt)],
     ["Tipe kabel", text(node.cableType)],
     ["Kabel terpakai", meters(node.cableUsedM)],

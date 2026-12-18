@@ -37,6 +37,9 @@ import { NodeDetailDialog } from "./node-detail";
 
 const TOPOLOGY_KEYS = [["topology"]];
 
+/** Redaman input; kosong ditulis jelas (bukan tanda pisah). */
+const dbm = (v: number | null) => (v === null ? "belum diukur" : formatDbm(v));
+
 /** Status titik RK/ODP (bukan status layanan). */
 const NODE_STATUS: Record<NodeStatus, StatusMeta> = {
   active: { label: "Aktif", family: "success" },
@@ -238,10 +241,11 @@ function OdpPortList({ odp, linkCustomers }: { odp: TreeOdp; linkCustomers: bool
         const label = `${st.meta.label}${st.fasum ? `, ${FASUM_TAG.label}` : ""}`;
         const body = (
           <>
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-start gap-1.5">
               <span className="font-semibold tabular-nums">{p.portNo}</span>
-              <StatusGlyph shape={glyphOf(st.meta)} />
-              <span className="truncate">{label}</span>
+              <StatusGlyph shape={glyphOf(st.meta)} className="mt-[3px]" />
+              {/* Label status dibiarkan membungkus (bukan dipotong): "Menunggu pasang" harus terbaca utuh */}
+              <span className="min-w-0 break-words">{label}</span>
             </span>
             <span className="block truncate font-mono text-ink">{s.customerCode}</span>
             <span className="sr-only">{s.customerName}</span>
@@ -287,7 +291,7 @@ function OdpCell({ odp, rkPort, canEdit, linkCustomers, onDialog }: { odp: TreeO
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
             <StatusTag meta={odpCapacityStatus(free)} />
             <span>
-              {used} dari {odp.ports.length} terpakai, input {formatDbm(odp.inputPowerDbm)}
+              {used} dari {odp.ports.length} terpakai, input {dbm(odp.inputPowerDbm)}
             </span>
           </p>
         </div>
@@ -334,7 +338,7 @@ function RkCard({
             {rk.status !== "active" && <StatusTag meta={NODE_STATUS[rk.status]} />}
           </CardTitle>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
-            <span>Input {formatDbm(rk.inputPowerDbm)}</span>
+            <span>Input {dbm(rk.inputPowerDbm)}</span>
             <span>
               {odpCount} dari 8 ODP, {used} pelanggan
             </span>
@@ -372,7 +376,7 @@ function RkCard({
                 <button
                   type="button"
                   onClick={() => onDialog({ kind: "add-odp", rk, rkPort: port.portNo })}
-                  className="flex min-h-28 w-full flex-col items-center justify-center gap-1 rounded-control border border-dashed border-outline-strong text-sm text-ink transition-colors hover:bg-surface-raised"
+                  className="flex min-h-16 w-full flex-col sm:min-h-28 items-center justify-center gap-1 rounded-control border border-dashed border-outline-strong text-sm text-ink transition-colors hover:bg-surface-raised"
                 >
                   <span className="text-xs text-ink-muted">Port RK {port.portNo} kosong</span>
                   <span className="inline-flex items-center gap-1 font-medium">
@@ -381,7 +385,7 @@ function RkCard({
                 </button>
               </li>
             ) : (
-              <li key={port.id} className="flex min-h-28 items-center justify-center rounded-control border border-dashed border-outline-strong text-sm text-ink-muted">
+              <li key={port.id} className="flex min-h-16 sm:min-h-28 items-center justify-center rounded-control border border-dashed border-outline-strong text-sm text-ink-muted">
                 Port RK {port.portNo} kosong
               </li>
             ),

@@ -13,6 +13,11 @@ export const canEditTopology = (roles: readonly string[]): boolean => canEditCab
 /** Hapus RK/ODP: hanya admin di API (owner & super_admin selalu boleh). */
 export const canDeleteTopology = (roles: readonly string[]): boolean => roles.some((r) => r === "admin" || r === "owner" || r === "super_admin");
 
+/** Nama perangkat untuk chip mode: "OLT Pusat", tanpa "OLT OLT ..." bila namanya sudah diawali OLT. */
+export function oltDeviceName(name: string): string {
+  return /^olt\b/i.test(name.trim()) ? name.trim() : `OLT ${name.trim()}`;
+}
+
 /**
  * Mode efektif OLT dan alasannya. Saklar OLT mati = pasti simulasi. Saklar OLT menyala: mode efektif
  * hanya diketahui dari /system/device-modes (admin/NOC); peran lain melihat "Mode tidak diketahui".

@@ -35,7 +35,7 @@ import { useDeviceModes, type DeviceModes } from "../../lib/device-modes";
 import { areasQuery, cableSummaryQuery, meQuery, oltsQuery, useApiMutation } from "../../lib/queries";
 import type { AreaSummary, Olt } from "../../lib/types";
 import { cn, formatMeters } from "../../lib/utils";
-import { canEditTopology, oltEffectiveMode } from "./access";
+import { canEditTopology, oltDeviceName, oltEffectiveMode } from "./access";
 import { LocationInput, type LocationValue } from "./location-input";
 
 const TOPOLOGY_KEYS = [["topology"]];
@@ -279,6 +279,7 @@ function AreaDialog({ open, onClose, olts }: { open: boolean; onClose: () => voi
 // ---------------------------------------------------------------------------
 function OltRow({ olt, areas, modes, canEdit, onEdit, onAddPon }: { olt: Olt; areas: readonly AreaSummary[]; modes: DeviceModes | undefined; canEdit: boolean; onEdit: () => void; onAddPon: () => void }) {
   const eff = oltEffectiveMode(olt, modes);
+  const device = oltDeviceName(olt.name);
   const areaByPon = new Map(areas.filter((a) => a.ponPortId).map((a) => [a.ponPortId!, a]));
   const used = olt.ponPorts.filter((p) => areaByPon.has(p.id)).length;
   return (
@@ -300,7 +301,7 @@ function OltRow({ olt, areas, modes, canEdit, onEdit, onAddPon }: { olt: Olt; ar
           )}
         </p>
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <ModeChip mode={eff.mode} device={`OLT ${olt.name}`} />
+          <ModeChip mode={eff.mode} device={device} />
           <span className="text-ink-soft">{eff.reason}</span>
         </p>
         {olt.ponPorts.length === 0 ? (
@@ -334,10 +335,10 @@ function OltRow({ olt, areas, modes, canEdit, onEdit, onAddPon }: { olt: Olt; ar
       </div>
       {canEdit && (
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="outline" onClick={onEdit}>
+          <Button size="sm" variant="outline" onClick={onEdit} aria-label={`Ubah OLT ${olt.name}`}>
             Ubah OLT
           </Button>
-          <Button size="sm" variant="outline" onClick={onAddPon}>
+          <Button size="sm" variant="outline" onClick={onAddPon} aria-label={`Tambah PON port di ${olt.name}`}>
             <Plus className="size-4" aria-hidden /> Tambah PON port
           </Button>
         </div>
@@ -382,9 +383,10 @@ export function TopologyPage() {
       cell: (a) => (a.portCode ? <span className="font-mono">{a.portCode}</span> : <StatusTag meta={{ label: "Belum ada PON", family: "warning" }} />),
     },
     { key: "olt", header: "OLT", cell: (a) => a.oltName ?? "Belum ada OLT" },
-    { key: "rk", header: "RK", numeric: true, cell: (a) => `${a.rkCount} dari 2` },
-    { key: "odp", header: "ODP", numeric: true, cell: (a) => a.odpCount },
-    { key: "cust", header: "Pelanggan", numeric: true, cell: (a) => `${a.customerCount} dari ${a.capacity}` },
+    // Satuan tertulis di bawah md (tabel menjadi daftar bertumpuk tanpa judul kolom)
+    { key: "rk", header: "RK", numeric: true, cell: (a) => <>{a.rkCount} dari 2<span className="md:hidden"> RK</span></> },
+    { key: "odp", header: "ODP", numeric: true, cell: (a) => <>{a.odpCount}<span className="md:hidden"> ODP</span></> },
+    { key: "cust", header: "Pelanggan", numeric: true, cell: (a) => <>{a.customerCount} dari {a.capacity}<span className="md:hidden"> pelanggan</span></> },
     {
       key: "cable",
       header: "Panjang kabel di peta",

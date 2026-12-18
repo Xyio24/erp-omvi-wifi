@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDeleteTopology, canEditTopology, oltEffectiveMode } from "./access";
+import { canDeleteTopology, canEditTopology, oltDeviceName, oltEffectiveMode } from "./access";
 
 describe("akses topologi", () => {
   it("ubah: admin, NOC, owner, super_admin; peran lain hanya membaca", () => {
@@ -14,6 +14,11 @@ describe("akses topologi", () => {
 });
 
 describe("mode efektif OLT", () => {
+  it("nama perangkat tidak menggandakan kata OLT", () => {
+    expect(oltDeviceName("OLT Contoh")).toBe("OLT Contoh");
+    expect(oltDeviceName("Pusat")).toBe("OLT Pusat");
+  });
+
   const olt = { id: "olt-1", liveMode: true };
   it("saklar OLT mati = simulasi, tanpa perlu data mode", () => {
     expect(oltEffectiveMode({ ...olt, liveMode: false }, undefined).mode).toBe("dry_run");

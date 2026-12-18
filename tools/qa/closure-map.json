@@ -1,47 +1,47 @@
 {
   "rules": [],
   "entries": {
-    "apps/web/src/components/acs/acs-panel.tsx:148": {
+    "apps/web/src/components/acs/acs-panel.tsx:147": {
       "via": "crawler",
       "ref": "klik-terarah.json: profil > ACS (distub aktif) 'Segarkan' -> POST /api/acs/subscriptions/:id/refresh (diblokir)"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:151": {
+    "apps/web/src/components/acs/acs-panel.tsx:150": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Reboot ONT (ACS)' membuka dialog, Batal lalu kirim"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:155": {
+    "apps/web/src/components/acs/acs-panel.tsx:154": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Ganti WiFi (ACS)' membuka dialog, Batal lalu kirim"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:171": {
+    "apps/web/src/components/acs/acs-panel.tsx:170": {
       "via": "crawler",
       "ref": "klik-terarah.json: details 'Riwayat aksi ACS' -> 'Lihat hasil Segarkan…' -> dialog Hasil aksi ACS"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:187": {
+    "apps/web/src/components/acs/acs-panel.tsx:186": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Reboot ONT lewat ACS'"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:193": {
+    "apps/web/src/components/acs/acs-panel.tsx:192": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog Reboot ONT"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:196": {
+    "apps/web/src/components/acs/acs-panel.tsx:195": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan reboot ONT' -> POST /api/acs/subscriptions/:id/reboot (diblokir)"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:212": {
+    "apps/web/src/components/acs/acs-panel.tsx:211": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Ganti WiFi lewat ACS'"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:219": {
+    "apps/web/src/components/acs/acs-panel.tsx:218": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog Ganti WiFi ACS"
     },
-    "apps/web/src/components/acs/acs-panel.tsx:222": {
+    "apps/web/src/components/acs/acs-panel.tsx:221": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan ganti WiFi' -> POST /api/acs/subscriptions/:id/wifi (diblokir)"
     },
-    "apps/web/src/components/acs/run-view.tsx:92": {
+    "apps/web/src/components/acs/run-view.tsx:91": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Hasil aksi ACS', Tutup menutup"
     },
@@ -85,115 +85,115 @@
       "via": "crawler",
       "ref": "komponen Link internal yang dirender baris 38-77 (lihat entri itu)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:152": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:151": {
       "via": "crawler",
       "ref": "klik-terarah.json: rotasi gagal distub, 'Simulasikan langkah ONU' -> POST /api/olt/rotations/:id/retry (diblokir)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:159": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:158": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Batalkan rotasi' -> POST /api/olt/rotations/:id/cancel (diblokir)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:169": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:168": {
       "via": "crawler",
       "ref": "klik-terarah.json: pelanggan Aktif B (tanpa ONU) 'Daftarkan ONU' -> dialog ProvisionFlow lengkap"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:174": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:173": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: admin desktop profil ?tab=perangkat 'Detail & redaman' -> POST /onu/detail (diblokir), notifikasi tampil"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:177": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:176": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Reboot ONU' membuka dialog, Escape, fokus kembali; live-stub.json: 'Simulasikan reboot' biru / 'Reboot ONU (LIVE)' merah"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:180": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:179": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Ganti WiFi' membuka dialog 'Ganti WiFi pelanggan', Escape, fokus kembali"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:184": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:183": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2 (pppoe.mode unique distub): 'Rotasi password PPPoE' -> dialog bermode; mode bersama (#40a) tombol tidak dirender"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:188": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:187": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Hapus ONU' dialog + Tutup; klik-terarah.json: kirim nonaktif tanpa WO, fase 2 aktif setelah WO+ID diisi"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:201": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:200": {
       "via": "crawler",
       "ref": "klik-terarah.json: riwayat panel (run distub) 'Lihat hasil: Reboot…' -> dialog Hasil aksi OLT, Escape"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:220": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:219": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Daftarkan ONU' (Aktif B), Selesai menutup"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:224": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:223": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Reboot ONU?' Batal lalu kirim"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:232": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:231": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog 'Reboot ONU?'"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:235": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:234": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan reboot' -> POST /api/olt/subscriptions/:id/onu/reboot (diblokir); live-stub.json: 'Reboot ONU (LIVE)' merah saat OLT live distub"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:244": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:243": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Ganti WiFi pelanggan' Batal lalu kirim"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:251": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:250": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog 'Ganti WiFi pelanggan'"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:254": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:253": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan ganti WiFi' -> POST /api/olt/subscriptions/:id/onu/wifi (diblokir)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:281": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:280": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: dialog 'Rotasi password PPPoE?' dengan strip OLT + router"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:288": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:287": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: Batal menutup dialog rotasi"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:291": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:290": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: 'Simulasikan rotasi' -> POST /api/olt/subscriptions/:id/rotate-pppoe (diblokir)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:308": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:307": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Hapus ONU dari OLT?' (WO dismantle distub di fase 2)"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:315": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:314": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog Hapus ONU"
     },
-    "apps/web/src/components/olt/onu-remote-panel.tsx:318": {
+    "apps/web/src/components/olt/onu-remote-panel.tsx:317": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: 'Simulasikan hapus ONU' aktif setelah WO + ID pelanggan -> POST /onu/remove (diblokir)"
     },
-    "apps/web/src/components/olt/provision-flow.tsx:100": {
+    "apps/web/src/components/olt/provision-flow.tsx:99": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Selesai' setelah run provisioning simulasi (dijawab stub browser) menutup dialog"
     },
-    "apps/web/src/components/olt/provision-flow.tsx:112": {
+    "apps/web/src/components/olt/provision-flow.tsx:111": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Scan ONU baru' -> POST /scan (dijawab stub browser, tidak sampai API)"
     },
-    "apps/web/src/components/olt/provision-flow.tsx:134": {
+    "apps/web/src/components/olt/provision-flow.tsx:133": {
       "via": "crawler",
       "ref": "klik-terarah.json: kandidat ZTEG0000ABCD aria-pressed=true, nomor ONU terisi 2"
     },
-    "apps/web/src/components/olt/provision-flow.tsx:162": {
+    "apps/web/src/components/olt/provision-flow.tsx:161": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Pratinjau perintah' -> POST /provision/preview (stub browser) -> CommandBlock"
     },
-    "apps/web/src/components/olt/provision-flow.tsx:194": {
+    "apps/web/src/components/olt/provision-flow.tsx:193": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan provisioning' -> POST /provision (stub browser) -> hasil run"
     },
-    "apps/web/src/components/olt/run-view.tsx:116": {
+    "apps/web/src/components/olt/run-view.tsx:115": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Hasil aksi OLT' Tutup dan Escape menutup"
     },
@@ -413,43 +413,43 @@
       "via": "e2e",
       "ref": "06-halaman-publik 'halaman /isolir tampil untuk sambungan yang tidak dikenali': tautan Cek tagihan dengan ID pelanggan href /cek-tagihan"
     },
-    "apps/web/src/routes/acs.tsx:70": {
+    "apps/web/src/routes/acs.tsx:71": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Tautkan perangkat ke layanan' (perangkat ACS distub)"
     },
-    "apps/web/src/routes/acs.tsx:76": {
+    "apps/web/src/routes/acs.tsx:77": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup LinkDialog"
     },
-    "apps/web/src/routes/acs.tsx:108": {
+    "apps/web/src/routes/acs.tsx:109": {
       "via": "crawler",
       "ref": "klik-terarah.json: cari 'Contoh' -> 'Tautkan ke <nama>' -> PUT /api/acs/devices/:id/link (diblokir)"
     },
-    "apps/web/src/routes/acs.tsx:159": {
+    "apps/web/src/routes/acs.tsx:160": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab Tertaut, link pelanggan -> /customers/:id"
     },
-    "apps/web/src/routes/acs.tsx:204": {
+    "apps/web/src/routes/acs.tsx:205": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Lepas tautan <SN>' -> konfirmasi bahaya disetujui -> DELETE /api/acs/devices/:id/link (diblokir)"
     },
-    "apps/web/src/routes/acs.tsx:215": {
+    "apps/web/src/routes/acs.tsx:216": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab Belum tertaut 'Tautkan <SN>' membuka LinkDialog"
     },
-    "apps/web/src/routes/acs.tsx:262": {
+    "apps/web/src/routes/acs.tsx:263": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: PageHeader 'Perangkat ACS' (link nav -> /noc/acs)"
     },
-    "apps/web/src/routes/acs.tsx:266": {
+    "apps/web/src/routes/acs.tsx:267": {
       "via": "crawler",
       "ref": "klik-terarah.json: integrasi aktif distub, 'Sinkron sekarang' -> POST /api/acs/sync (diblokir); seed: nonaktif"
     },
-    "apps/web/src/routes/acs.tsx:301": {
+    "apps/web/src/routes/acs.tsx:302": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: owner desktop /noc/acs link 'Pengaturan' -> /settings"
     },
-    "apps/web/src/routes/acs.tsx:312": {
+    "apps/web/src/routes/acs.tsx:313": {
       "via": "crawler",
       "ref": "klik-terarah.json: Tabs 'Kelompok perangkat ACS' memilih 'Tertaut'"
     },
@@ -509,6 +509,110 @@
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms tab Pemeliharaan dengan satu jadwal Terjadwal fiktif di database QA paket: Batalkan membuka konfirmasi Batalkan pemeliharaan?, Batal menutup tanpa permintaan tulis"
     },
+    "apps/web/src/routes/billing/index.tsx:159": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 91 (admin/desktop /penagihan): tab \"Reminder hari ini 0\" -> ?tab=reminder, aria-selected=true"
+    },
+    "apps/web/src/routes/billing/index.tsx:200": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 94 (admin/desktop /penagihan): link \"Pelanggan Contoh Jatuh Tempo 112111\" -> /customers/:id"
+    },
+    "apps/web/src/routes/billing/index.tsx:266": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 95 dan 301 (admin desktop/mobile /penagihan): \"Tunda isolir Pelanggan Contoh Jatuh Tempo\" membuka dialog Tunda isolir, Tutup, fokus kembali"
+    },
+    "apps/web/src/routes/billing/index.tsx:309": {
+      "via": "e2e",
+      "ref": "04-penagihan-kandidat-isolir.spec.ts:51 \"Isolir terpilih (2)\""
+    },
+    "apps/web/src/routes/billing/index.tsx:385": {
+      "via": "e2e",
+      "ref": "04-penagihan-kandidat-isolir.spec.ts:52 dialog \"Isolir 2 layanan?\""
+    },
+    "apps/web/src/routes/billing/index.tsx:446": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 95 dan 301 (admin desktop/mobile /penagihan): dialog \"Tunda isolir\" terbuka, ditutup dengan Tutup, fokus kembali ke pemicu"
+    },
+    "apps/web/src/routes/billing/index.tsx:727": {
+      "via": "e2e",
+      "ref": "04-penagihan-kandidat-isolir.spec.ts:27 \"Jalankan\" di dialog Jalankan job sekarang"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:58": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 6, 15, 24, 33 (owner/admin desktop/mobile): Aksi lain > Ubah data -> dialog \"Ubah data 111111\", Escape menutup, fokus kembali ke Aksi lain"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:108": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 0, 9, 18, 27: Aksi lain untuk layanan > Ganti paket -> dialog \"Ganti paket\" chip Simulasi, Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:213": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 1, 10, 19, 28: Ubah status -> dialog \"Ubah status layanan\", konfirmasi isolir chip Simulasi lalu Batal, Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:302": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 2, 11, 20, 29: Pindah port -> dialog \"Pindah port ODP\", Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:381": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 5, 14, 23, 32: Password PPPoE -> dialog \"Password PPPoE\", Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:551": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 3, 12, 21, 30: Tunda isolir -> dialog \"Tunda isolir\", Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/dialogs.tsx:624": {
+      "via": "crawler",
+      "ref": "skrip klik terarah D:/Projects/OMVI-qa-out/w7b-customers/dialog-evidence.json baris 7, 16, 25, 34: Aksi lain > Tambah layanan -> dialog \"Tambah layanan\", Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/index.tsx:153": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 18, 38, 59, 134, 245, 336 (kasir/owner/admin/noc/teknisi/sales mobile /customers): link nama di baris -> /customers/:id"
+    },
+    "apps/web/src/routes/customers/new.tsx:152": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 63 dan 68 (owner/admin mobile /customers/new): link \"Batal\" -> /customers"
+    },
+    "apps/web/src/routes/customers/odp-port-picker.tsx:215": {
+      "via": "e2e",
+      "ref": "02-psb-lead-sampai-validasi.spec.ts:38 tombol port \"N kosong\" di dialog konversi"
+    },
+    "apps/web/src/routes/customers/portal-login-link.tsx:126": {
+      "via": "e2e",
+      "ref": "07-portal-pelanggan.spec.ts:30 \"Buat link login portal\" di dalam dialog Login portal pelanggan"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:179": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 296 dan 313 (owner/admin mobile ?tab=layanan): link area \"Zona QA Alpha\" -> /topology/areas/:id"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:233": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 300 dan 317 (owner/admin mobile ?tab=layanan): \"Tambah layanan\" membuka dialog, Escape, fokus kembali"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:266": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/click-verify/evidence.json baris 51 dan 52 (owner/mobile ?tab=layanan): \"Isolir sekarang\" dan \"Putus sesi\" membuka konfirmasi, Tutup, fokus kembali (crawl-click baris 297/298 gagal sebelum perbaikan)"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:373": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 350 dan 363 (owner/admin mobile ?tab=tagihan): link \"Kuitansi KW-2612-0001\" tab baru, href diperiksa"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:400": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 349 (owner/mobile ?tab=tagihan, scope main): link \"Bayar\" -> /kasir?customer&subscription"
+    },
+    "apps/web/src/routes/customers/profile-sections.tsx:574": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 437 dan 450 (owner/admin mobile ?tab=riwayat): link \"WO-GGN-2612-0005\" -> /work-orders/:id"
+    },
+    "apps/web/src/routes/customers/profile.tsx:166": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 70 (kasir/mobile, scope header) dan click-verify/evidence.json baris 4, 22: link \"Bayar\" -> /kasir?customer&subscription"
+    },
+    "apps/web/src/routes/customers/profile.tsx:180": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-customers/click-verify/evidence.json baris 9-15 (kasir/mobile) dan 28-35 (owner/mobile): tab Ringkasan, Layanan, Tagihan, Perangkat, Tiket, Riwayat, Lokasi aria-selected=true dan ?tab berubah"
+    },
     "apps/web/src/routes/dashboard.tsx:69": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner, admin, noc desktop /: Perlu tindakan \"2 tiket lewat SLA\" -> navigasi ke /tickets?breached=true"
@@ -529,23 +633,23 @@
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /: Link \"Topologi FTTH\" -> navigasi ke /topology"
     },
-    "apps/web/src/routes/finance/advances.tsx:45": {
+    "apps/web/src/routes/finance/advances.tsx:44": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kasbon: Dialog \"Kasbon baru\" -> dialog \"Kasbon baru\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/advances.tsx:338": {
+    "apps/web/src/routes/finance/advances.tsx:334": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kasbon: Button \"Kasbon baru\" -> dialog \"Kasbon baru\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/commissions.tsx:50": {
+    "apps/web/src/routes/finance/commissions.tsx:49": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=fee: Dialog \"Catat fee atau cashback\" -> dialog \"Catat fee atau cashback\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/commissions.tsx:302": {
+    "apps/web/src/routes/finance/commissions.tsx:304": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=fee: Link \"Pengaturan, bagian Fee & cashback\" -> navigasi ke /settings"
     },
-    "apps/web/src/routes/finance/ledger.tsx:90": {
+    "apps/web/src/routes/finance/ledger.tsx:89": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Dialog \"Catat transaksi kas\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
@@ -553,23 +657,23 @@
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Dialog \"Detail transaksi kas\" -> dialog \"Detail transaksi kas\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/ledger.tsx:558": {
+    "apps/web/src/routes/finance/ledger.tsx:553": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/ledger.tsx:659": {
+    "apps/web/src/routes/finance/ledger.tsx:654": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/transfers.tsx:24": {
+    "apps/web/src/routes/finance/transfers.tsx:23": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Dialog \"Transfer antar akun\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/transfers.tsx:116": {
+    "apps/web/src/routes/finance/transfers.tsx:117": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Button \"Transfer baru\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/transfers.tsx:136": {
+    "apps/web/src/routes/finance/transfers.tsx:137": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Button \"Transfer baru\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
@@ -605,123 +709,123 @@
       "via": "crawler",
       "ref": "klik terarah teknisi 390px /bantuan?p=teknisi: 'Kembali ke aplikasi teknisi' 188x44 di y=80 -> /teknisi/akun; owner tidak melihat tautan"
     },
-    "apps/web/src/routes/hotspot/index.tsx:179": {
+    "apps/web/src/routes/hotspot/index.tsx:180": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: kasir/admin tab Voucher/Batch/Penjualan/Profil & harga aria-selected; klik-terarah.json: ArrowRight dari Voucher memilih Batch"
     },
-    "apps/web/src/routes/hotspot/index.tsx:336": {
+    "apps/web/src/routes/hotspot/index.tsx:337": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: 'Jual voucher'.first() membuka dialog Jual voucher"
     },
-    "apps/web/src/routes/hotspot/index.tsx:361": {
+    "apps/web/src/routes/hotspot/index.tsx:362": {
       "via": "crawler",
       "ref": "klik-terarah.json: pilih voucher lalu 'Jual' -> dialog Jual voucher dengan tab 'Terpilih (1)'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:366": {
+    "apps/web/src/routes/hotspot/index.tsx:367": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Cetak kartu' href /voucher-hotspot/cetak?ids=…, membuka tab baru"
     },
-    "apps/web/src/routes/hotspot/index.tsx:371": {
+    "apps/web/src/routes/hotspot/index.tsx:372": {
       "via": "crawler",
       "ref": "live-stub.json: 'Tarik dari router' -> konfirmasi 'Tarik dari router' (simulasi) / 'Tarik dari router (LIVE)' (router live distub), fokus awal Batal, Escape menutup"
     },
-    "apps/web/src/routes/hotspot/index.tsx:389": {
+    "apps/web/src/routes/hotspot/index.tsx:390": {
       "via": "crawler",
       "ref": "live-stub.json + klik-terarah.json: 'Batal pilih' menghapus bilah pilihan"
     },
-    "apps/web/src/routes/hotspot/index.tsx:460": {
+    "apps/web/src/routes/hotspot/index.tsx:461": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: dialog 'Jual voucher' (tab Rentang nomor, Batch, Dari/Sampai nomor)"
     },
-    "apps/web/src/routes/hotspot/index.tsx:468": {
+    "apps/web/src/routes/hotspot/index.tsx:469": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog Jual voucher"
     },
-    "apps/web/src/routes/hotspot/index.tsx:471": {
+    "apps/web/src/routes/hotspot/index.tsx:472": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: 'Catat penjualan' mencatat penjualan rentang"
     },
-    "apps/web/src/routes/hotspot/index.tsx:478": {
+    "apps/web/src/routes/hotspot/index.tsx:479": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab cara memilih (Rentang nomor / Terpilih) berpindah; spec 11 memakai tab 'Rentang nomor'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:564": {
+    "apps/web/src/routes/hotspot/index.tsx:565": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: 'Buat batch' (substring unik) membuka dialog Buat batch voucher"
     },
-    "apps/web/src/routes/hotspot/index.tsx:600": {
+    "apps/web/src/routes/hotspot/index.tsx:601": {
       "via": "crawler",
       "ref": "live-stub.json + klik-terarah.json: 'Detail & riwayat' membuka dialog batch dengan tombol kirim ulang bermode"
     },
-    "apps/web/src/routes/hotspot/index.tsx:605": {
+    "apps/web/src/routes/hotspot/index.tsx:606": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: kartu batch link 'Cetak' -> popup 'Cetak voucher hotspot'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:608": {
+    "apps/web/src/routes/hotspot/index.tsx:609": {
       "via": "crawler",
       "ref": "klik-terarah.json: link 'CSV' href /api/hotspot/export.csv?batchId=… -> GET 200 text/csv"
     },
-    "apps/web/src/routes/hotspot/index.tsx:645": {
+    "apps/web/src/routes/hotspot/index.tsx:646": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: dialog 'Buat batch voucher' (Profil & harga, Jumlah (maks. 500))"
     },
-    "apps/web/src/routes/hotspot/index.tsx:652": {
+    "apps/web/src/routes/hotspot/index.tsx:653": {
       "via": "crawler",
       "ref": "live-stub.json: Batal menutup dialog Buat batch voucher"
     },
-    "apps/web/src/routes/hotspot/index.tsx:656": {
+    "apps/web/src/routes/hotspot/index.tsx:657": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: tombol /^Buat/ membuat batch; live-stub.json: 'Buat batch' biru / 'Buat batch (LIVE)' merah"
     },
-    "apps/web/src/routes/hotspot/index.tsx:743": {
+    "apps/web/src/routes/hotspot/index.tsx:744": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog detail batch (riwayat run, aksi bermode)"
     },
-    "apps/web/src/routes/hotspot/index.tsx:752": {
+    "apps/web/src/routes/hotspot/index.tsx:753": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simulasikan kirim ulang' -> POST /api/hotspot/batches/:id/sync (diblokir); live-stub.json: '… (LIVE)' saat router live distub"
     },
-    "apps/web/src/routes/hotspot/index.tsx:756": {
+    "apps/web/src/routes/hotspot/index.tsx:757": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Batalkan batch' -> konfirmasi disetujui -> POST /api/hotspot/batches/:id/cancel (diblokir); live-stub.json: 'Batalkan batch (LIVE)'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:851": {
+    "apps/web/src/routes/hotspot/index.tsx:852": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Ubah profil <nama>' membuka dialog 'Ubah profil …'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:868": {
+    "apps/web/src/routes/hotspot/index.tsx:869": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: 'Tambah profil' membuka dialog Tambah profil hotspot"
     },
-    "apps/web/src/routes/hotspot/index.tsx:895": {
+    "apps/web/src/routes/hotspot/index.tsx:896": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Baca pemakaian <router>' -> POST /api/hotspot/usage/refresh (diblokir), galat tampil"
     },
-    "apps/web/src/routes/hotspot/index.tsx:953": {
+    "apps/web/src/routes/hotspot/index.tsx:954": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: dialog 'Tambah profil hotspot'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:961": {
+    "apps/web/src/routes/hotspot/index.tsx:962": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog Ubah profil"
     },
-    "apps/web/src/routes/hotspot/index.tsx:964": {
+    "apps/web/src/routes/hotspot/index.tsx:965": {
       "via": "e2e",
       "ref": "11-hotspot-voucher.spec.ts: 'Simpan' membuat profil; klik-terarah.json: Simpan di Ubah profil -> PATCH /api/hotspot/profiles/:id (diblokir)"
     },
-    "apps/web/src/routes/hotspot/index.tsx:1064": {
+    "apps/web/src/routes/hotspot/index.tsx:1065": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab Penjualan 'Batalkan' per baris membuka dialog Batalkan penjualan"
     },
-    "apps/web/src/routes/hotspot/index.tsx:1119": {
+    "apps/web/src/routes/hotspot/index.tsx:1120": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog 'Batalkan penjualan'"
     },
-    "apps/web/src/routes/hotspot/index.tsx:1126": {
+    "apps/web/src/routes/hotspot/index.tsx:1127": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Kembali' menutup dialog"
     },
-    "apps/web/src/routes/hotspot/index.tsx:1129": {
+    "apps/web/src/routes/hotspot/index.tsx:1130": {
       "via": "crawler",
       "ref": "klik-terarah.json: alasan diisi, 'Batalkan penjualan' -> POST /api/hotspot/sales/:id/void (diblokir)"
     },
@@ -865,35 +969,35 @@
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=model: Button \"Tambah model\" -> dialog \"Tambah model ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/onu-tab.tsx:133": {
+    "apps/web/src/routes/inventory/onu-tab.tsx:129": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Button \"Daftarkan ONT\" -> dialog \"Daftarkan ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/onu-tab.tsx:241": {
+    "apps/web/src/routes/inventory/onu-tab.tsx:237": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Dialog \"Daftarkan ONT\" -> dialog \"Daftarkan ONT massal\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/onu-tab.tsx:251": {
+    "apps/web/src/routes/inventory/onu-tab.tsx:247": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Button \"Daftarkan\" -> dialog \"Daftarkan ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/onu-tab.tsx:311": {
+    "apps/web/src/routes/inventory/onu-tab.tsx:307": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Dialog \"Daftarkan ONT massal\" -> dialog \"Daftarkan ONT massal\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:118": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:113": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=rab: Button \"Buat RAB\" -> dialog \"Buat RAB\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:160": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:155": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=rab: Button \"Buat RAB\" -> dialog \"Buat RAB\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:478": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:476": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
     },
-    "apps/web/src/routes/inventory/suppliers-tab.tsx:49": {
+    "apps/web/src/routes/inventory/suppliers-tab.tsx:48": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
     },
@@ -904,6 +1008,34 @@
     "apps/web/src/routes/inventory/suppliers-tab.tsx:82": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=supplier: Button \"Tambah supplier\" -> dialog \"Tambah supplier\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/kasir/history.tsx:133": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 71 (admin/desktop /kasir/riwayat): link \"111122 Pelanggan Contoh Aktif D\" -> /customers/:id?tab=tagihan"
+    },
+    "apps/web/src/routes/kasir/history.tsx:197": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 73, 79, 280 (admin desktop/mobile, owner desktop /kasir/riwayat): \"Batalkan KW-2612-0004\" membuka dialog, Tutup, fokus kembali"
+    },
+    "apps/web/src/routes/kasir/history.tsx:342": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 79 (owner/desktop /kasir/riwayat): dialog \"Batalkan pembayaran\" (memuat detail) tampil, Tutup, fokus kembali"
+    },
+    "apps/web/src/routes/kasir/index.tsx:215": {
+      "via": "e2e",
+      "ref": "03-kasir-bayar-pelanggan-isolir.spec.ts:19 tombol layanan dipilih lewat username PPPoE"
+    },
+    "apps/web/src/routes/kasir/index.tsx:535": {
+      "via": "e2e",
+      "ref": "03-kasir-bayar-pelanggan-isolir.spec.ts:23 /^Proses Rp/ membuka Konfirmasi pembayaran"
+    },
+    "apps/web/src/routes/kasir/recap.tsx:89": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 81 (admin/desktop /kasir/setoran): \"Cetak rekap\" memanggil cetak"
+    },
+    "apps/web/src/routes/kasir/recap.tsx:176": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 83 (admin/desktop /kasir/setoran): link \"Rincian pembayaran QA Kasir\" -> /kasir/riwayat?from&to&cashier"
     },
     "apps/web/src/routes/kasir/receipt.tsx:88": {
       "via": "crawler",
@@ -920,6 +1052,34 @@
     "apps/web/src/routes/kasir/receipt.tsx:130": {
       "via": "e2e",
       "ref": "03-kasir-bayar-pelanggan-isolir: kuitansi tampil dengan nama pelanggan dan tombol Cetak; dokumen dicetak diperiksa print-pdf.mjs (A5 1 halaman, 58mm 1 halaman, logo 58mm grayscale)"
+    },
+    "apps/web/src/routes/kasir/shared.tsx:51": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 66 (admin/desktop /kasir, nav Menu kasir): link \"Riwayat pembayaran\" -> /kasir/riwayat"
+    },
+    "apps/web/src/routes/kasir/shared.tsx:211": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 73 dan 280 (admin desktop/mobile /kasir/riwayat): dialog \"Batalkan KW-2612-0004?\" terbuka, Tutup, fokus kembali"
+    },
+    "apps/web/src/routes/leads/detail.tsx:213": {
+      "via": "e2e",
+      "ref": "02-psb-lead-sampai-validasi.spec.ts:34 /Konversi ke WO PSB/ membuka dialog konversi"
+    },
+    "apps/web/src/routes/leads/detail.tsx:326": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 42 (super_admin/mobile /leads/:id terkonversi): link \"Buka profil pelanggan\" -> /customers/:id"
+    },
+    "apps/web/src/routes/leads/detail.tsx:342": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 43 (super_admin/mobile /leads/:id): link \"WO-PSB-2612-0002\" -> /work-orders/:id"
+    },
+    "apps/web/src/routes/leads/index.tsx:106": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 8 dan 9 (super_admin/mobile /leads tabel): link nama lead -> /leads/:id"
+    },
+    "apps/web/src/routes/leads/index.tsx:321": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 467-469 (owner/desktop /leads papan): kartu lead -> /leads/:id"
     },
     "apps/web/src/routes/map.tsx:600": {
       "via": "crawler",
@@ -1081,87 +1241,87 @@
       "via": "crawler",
       "ref": "owner/mobile /messages: tab 'Log pesan' dan 'Grup tujuan' aria-selected=true (c-klik)"
     },
-    "apps/web/src/routes/network/action-dialog.tsx:86": {
+    "apps/web/src/routes/network/action-dialog.tsx:85": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: profil ?tab=layanan 'Isolir sekarang' / 'Putus sesi' membuka dialog, Tutup, fokus kembali; klik-terarah.json: dari rekonsiliasi 'Buka isolir 111111'"
     },
-    "apps/web/src/routes/network/action-dialog.tsx:94": {
+    "apps/web/src/routes/network/action-dialog.tsx:93": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup NetworkActionDialog"
     },
-    "apps/web/src/routes/network/action-dialog.tsx:97": {
+    "apps/web/src/routes/network/action-dialog.tsx:96": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Buka isolir' (restore mengubah ERP, label sama di simulasi) -> POST /api/network/subscriptions/:id/actions (diblokir)"
     },
-    "apps/web/src/routes/network/reconciliation.tsx:111": {
+    "apps/web/src/routes/network/reconciliation.tsx:112": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: admin desktop link 'Router MikroTik' -> /network/routers"
     },
-    "apps/web/src/routes/network/reconciliation.tsx:160": {
+    "apps/web/src/routes/network/reconciliation.tsx:161": {
       "via": "crawler",
       "ref": "klik-terarah.json: temuan distub, link '111111' -> /customers/:id?tab=layanan"
     },
-    "apps/web/src/routes/network/reconciliation.tsx:184": {
+    "apps/web/src/routes/network/reconciliation.tsx:185": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Buka isolir 111111' membuka NetworkActionDialog"
     },
-    "apps/web/src/routes/network/reconciliation.tsx:212": {
+    "apps/web/src/routes/network/reconciliation.tsx:213": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Baca router' -> GET /api/network/reconciliation 400 (router seed tanpa kredensial) ditampilkan sebagai pesan galat; klik-terarah.json: hasil distub"
     },
-    "apps/web/src/routes/network/reconciliation.tsx:225": {
+    "apps/web/src/routes/network/reconciliation.tsx:226": {
       "via": "crawler",
       "ref": "klik-terarah.json: GET /api/network/routers distub 500 -> 'Coba lagi' memuat ulang"
     },
-    "apps/web/src/routes/network/routers.tsx:149": {
+    "apps/web/src/routes/network/routers.tsx:150": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: dialog 'Tambah router MikroTik' / 'Ubah router <nama>' Escape, fokus kembali"
     },
-    "apps/web/src/routes/network/routers.tsx:157": {
+    "apps/web/src/routes/network/routers.tsx:158": {
       "via": "crawler",
       "ref": "klik-terarah.json: Batal menutup dialog router"
     },
-    "apps/web/src/routes/network/routers.tsx:160": {
+    "apps/web/src/routes/network/routers.tsx:161": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Simpan' -> PATCH /api/network/routers/:id (diblokir)"
     },
-    "apps/web/src/routes/network/routers.tsx:338": {
+    "apps/web/src/routes/network/routers.tsx:339": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Tes koneksi <router>' -> POST /api/network/routers/:id/test (diblokir), notifikasi tampil"
     },
-    "apps/web/src/routes/network/routers.tsx:343": {
+    "apps/web/src/routes/network/routers.tsx:344": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Ubah router <nama>' membuka dialog, Escape, fokus kembali"
     },
-    "apps/web/src/routes/network/routers.tsx:346": {
+    "apps/web/src/routes/network/routers.tsx:347": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Hapus router <nama>' (ikon 44px) -> konfirmasi, Tutup, fokus kembali"
     },
-    "apps/web/src/routes/network/routers.tsx:382": {
+    "apps/web/src/routes/network/routers.tsx:383": {
       "via": "crawler",
       "ref": "klik-terarah.json: FactList kartu Aksi jaringan, GET /api/settings distub 500 -> 'Gagal dimuat' + Coba lagi"
     },
-    "apps/web/src/routes/network/routers.tsx:392": {
+    "apps/web/src/routes/network/routers.tsx:393": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Coba lagi' batas tulis memuat ulang pengaturan"
     },
-    "apps/web/src/routes/network/routers.tsx:412": {
+    "apps/web/src/routes/network/routers.tsx:413": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: owner desktop link 'Pengaturan' -> /settings"
     },
-    "apps/web/src/routes/network/routers.tsx:429": {
+    "apps/web/src/routes/network/routers.tsx:430": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: PageHeader 'Router MikroTik'"
     },
-    "apps/web/src/routes/network/routers.tsx:435": {
+    "apps/web/src/routes/network/routers.tsx:436": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: link 'Rekonsiliasi' -> /network/reconciliation"
     },
-    "apps/web/src/routes/network/routers.tsx:438": {
+    "apps/web/src/routes/network/routers.tsx:439": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: 'Tambah router' -> dialog 'Tambah router MikroTik', Escape, fokus kembali"
     },
-    "apps/web/src/routes/network/routers.tsx:492": {
+    "apps/web/src/routes/network/routers.tsx:493": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3: daftar router distub kosong -> EmptyState 'Belum ada router' -> 'Tambah router' membuka dialog"
     },
@@ -1201,47 +1361,51 @@
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc penyegaran ringkasan gagal (500 disuntik): chip Pembaruan tertunda muncul, data lama tetap; Perbarui sekarang menghilangkan chip setelah berhasil"
     },
-    "apps/web/src/routes/provisioning.tsx:89": {
+    "apps/web/src/routes/online-payments/index.tsx:320": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 114 (admin/desktop /finance?tab=online): tab \"Tinjauan 1\" aria-selected=true"
+    },
+    "apps/web/src/routes/provisioning.tsx:90": {
       "via": "crawler",
       "ref": "klik-terarah.json: owner /noc/provisioning tab Antrean, link WO-PSB-… -> /work-orders/:id"
     },
-    "apps/web/src/routes/provisioning.tsx:144": {
+    "apps/web/src/routes/provisioning.tsx:145": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Proses provisioning <nama>' (antrean distub hasPppoePassword) membuka ProvisionFlow; Scan + Pratinjau dijawab stub browser"
     },
-    "apps/web/src/routes/provisioning.tsx:169": {
+    "apps/web/src/routes/provisioning.tsx:170": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog ProvisionFlow dari antrean, Escape menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:250": {
+    "apps/web/src/routes/provisioning.tsx:251": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2 (pppoe.mode unique distub): tab Rotasi, 'Rotasi password <nama>' membuka dialog"
     },
-    "apps/web/src/routes/provisioning.tsx:305": {
+    "apps/web/src/routes/provisioning.tsx:306": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: dialog 'Rotasi password · <nama>' berisi OnuRemotePanel, Escape menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:332": {
+    "apps/web/src/routes/provisioning.tsx:333": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab Riwayat (run distub), 'Lihat hasil: <run>' -> dialog Hasil aksi OLT, Tutup menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:391": {
+    "apps/web/src/routes/provisioning.tsx:392": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: kasir+admin+owner+noc desktop/mobile link 'Topologi FTTH' -> /topology"
     },
-    "apps/web/src/routes/provisioning.tsx:414": {
+    "apps/web/src/routes/provisioning.tsx:415": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3 (CLI OLT lengkap distub): 'Tes koneksi' -> POST /api/olt/olts/:id/test (diblokir); seed: nonaktif dengan alasan 'username belum diisi'"
     },
-    "apps/web/src/routes/provisioning.tsx:420": {
+    "apps/web/src/routes/provisioning.tsx:421": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3: 'Matikan live' tanpa konfirmasi -> PUT /api/olt/olts/:id/live (diblokir); live-stub.json: kelas outline"
     },
-    "apps/web/src/routes/provisioning.tsx:424": {
+    "apps/web/src/routes/provisioning.tsx:425": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3: 'Aktifkan live' -> konfirmasi 'Aktifkan live (LIVE)' disetujui -> PUT /api/olt/olts/:id/live (diblokir); live-stub.json: saklar global simulasi -> tombol tanpa LIVE, Batal"
     },
-    "apps/web/src/routes/provisioning.tsx:505": {
+    "apps/web/src/routes/provisioning.tsx:506": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: tab Antrean PSB / Riwayat aksi OLT / OLT & mode aria-selected=true (owner, admin, noc)"
     },
@@ -1545,6 +1709,38 @@
       "via": "crawler",
       "ref": "semua role desktop /templates: 'Pemberitahuan Isolir' aria-current=true, editor dan pratinjau berganti (c-klik; klik terarah)"
     },
+    "apps/web/src/routes/tickets/detail.tsx:298": {
+      "via": "e2e",
+      "ref": "05-tiket-wo-gangguan.spec.ts:32 \"Buat WO\" di dialog Buat WO gangguan"
+    },
+    "apps/web/src/routes/tickets/detail.tsx:349": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 300, 319, 334 (super_admin/mobile /tickets/:id): link kode dan nama pelanggan -> /customers/:id"
+    },
+    "apps/web/src/routes/tickets/detail.tsx:495": {
+      "via": "e2e",
+      "ref": "05-tiket-wo-gangguan.spec.ts:29; juga D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 295 (super_admin/mobile): membuka dialog Buat WO gangguan, Escape, fokus kembali"
+    },
+    "apps/web/src/routes/tickets/index.tsx:105": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 275-279 (super_admin/mobile /tickets tabel): link subjek -> /tickets/:id"
+    },
+    "apps/web/src/routes/tickets/index.tsx:200": {
+      "via": "e2e",
+      "ref": "05-tiket-wo-gangguan.spec.ts:17; juga D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 273 (super_admin/mobile): dialog Tiket baru, Escape, fokus kembali"
+    },
+    "apps/web/src/routes/tickets/index.tsx:276": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 771-775 (owner/desktop /tickets papan): kartu tiket -> /tickets/:id"
+    },
+    "apps/web/src/routes/tickets/new-dialog.tsx:76": {
+      "via": "e2e",
+      "ref": "05-tiket-wo-gangguan.spec.ts:18 dialog \"Tiket baru\""
+    },
+    "apps/web/src/routes/tickets/new-dialog.tsx:87": {
+      "via": "e2e",
+      "ref": "05-tiket-wo-gangguan.spec.ts:23 \"Buat tiket\" -> /tickets/:id"
+    },
     "apps/web/src/routes/topology/area.tsx:186": {
       "via": "crawler",
       "ref": "crawl-penuh (7 role x 5 viewport, prod CSP): dialog Tambah/Ubah RK dan ODP terbuka, ditutup Escape, fokus kembali"
@@ -1628,6 +1824,52 @@
     "apps/web/src/routes/topology/node-detail.tsx:66": {
       "via": "crawler",
       "ref": "probe2.json admin mobile360+desktop (prod CSP): \"Tutup\" menutup dialog detail"
+    },
+    "apps/web/src/routes/work-orders/convert-dialog.tsx:54": {
+      "via": "e2e",
+      "ref": "02-psb-lead-sampai-validasi.spec.ts:35-41 dialog Konversi ke WO PSB: Area, ODP, port kosong, Paket, teknisi, Konversi & tugaskan"
+    },
+    "apps/web/src/routes/work-orders/detail.tsx:171": {
+      "via": "uat",
+      "date": "2026-12-18",
+      "ref": "docs/uat/03-admin-cs.md B5/B6: Aksi lain > Kembalikan untuk revisi / Batalkan work order membuka dialog alasan"
+    },
+    "apps/web/src/routes/work-orders/detail.tsx:187": {
+      "via": "uat",
+      "date": "2026-12-18",
+      "ref": "docs/uat/03-admin-cs.md B5/B6: Kembalikan ke teknisi / Batalkan WO dengan alasan tertulis"
+    },
+    "apps/web/src/routes/work-orders/detail.tsx:267": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 106, 123, 147, 180, 194 (super_admin/mobile /work-orders/:id): link kode dan nama pelanggan -> /customers/:id"
+    },
+    "apps/web/src/routes/work-orders/detail.tsx:291": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 107, 124, 148, 181, 195 (super_admin/mobile /work-orders/:id): link area \"Zona QA Alpha\"/\"Zona QA Beta\" -> /topology/areas/:id"
+    },
+    "apps/web/src/routes/work-orders/detail.tsx:425": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 120 (super_admin/mobile, WO ditugaskan): \"Mulai kerjakan\" -> POST /api/work-orders/:id/start diblokir"
+    },
+    "apps/web/src/routes/work-orders/index.tsx:104": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 56 dan 62 (super_admin/mobile /work-orders tabel): link judul WO -> /work-orders/:id"
+    },
+    "apps/web/src/routes/work-orders/index.tsx:275": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 568-577 (owner/desktop /work-orders papan): kartu WO -> /work-orders/:id"
+    },
+    "apps/web/src/routes/work-orders/submission-form.tsx:321": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 142 dan 238 (super_admin/mobile, WO dikerjakan): \"Tambah material\" menambah baris material"
+    },
+    "apps/web/src/routes/work-orders/submission-form.tsx:517": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 143 dan 239 (super_admin/mobile): \"Simpan sementara\" -> PATCH /api/work-orders/:id/submission diblokir"
+    },
+    "apps/web/src/routes/work-orders/validation-queue.tsx:59": {
+      "via": "crawler",
+      "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 95 (super_admin/mobile /work-orders/validation): link judul WO -> /work-orders/:id"
     }
   }
 }

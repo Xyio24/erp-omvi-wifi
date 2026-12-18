@@ -6,7 +6,7 @@
  * Klik latar hanya menutup bila dismissOnBackdrop (konfirmasi, dialog baca saja): form panjang tidak hilang
  * karena klik meleset.
  * Fokus kembali ke pembuka saat dialog ditutup (Escape, tombol, simpan) dan saat dilepas selagi terbuka
- * ({open && <Dialog open />}), termasuk pembuka item menu (Menu kit memindah fokus ke pemicunya lebih dulu). Bila
+ * (induk me-render dialog secara bersyarat), termasuk pembuka item menu (Menu kit memindah fokus ke pemicunya lebih dulu). Bila
  * pembuka sudah hilang atau dialog dibuka tanpa pembuka (dari URL), `returnFocus` memberi target cadangan.
  */
 import { X } from "lucide-react";

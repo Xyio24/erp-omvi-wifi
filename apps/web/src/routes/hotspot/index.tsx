@@ -1,35 +1,60 @@
 /**
  * Voucher Hotspot: profil, batch, daftar voucher (jual / cetak / tarik), dan laporan penjualan.
- * Perubahan di router dikerjakan worker (dry-run sampai pemilik mengaktifkan live), jadi status "Siap jual"
+ * Perubahan di router dikerjakan worker (simulasi sampai pemilik mengaktifkan live), jadi status "Siap jual"
  * baru muncul setelah voucher terbukti ada di router.
+ *
+ * Halaman konsol NOC yang juga dibuka kasir (jual dan cetak): judul ringkas, strip mode router dari
+ * GET /hotspot/options SAJA (kasir tidak boleh memanggil endpoint pengaturan, OLT, atau device-modes), lalu tab.
+ * Titik fokus per tab: tabel voucher, kartu batch, dan angka kunci "Pendapatan" di tab Penjualan.
+ * Setiap tombol yang menulis ke router menyebut modenya: "... (LIVE)" merah atau "Simulasikan ..." biru.
+ * Sales dan teknisi melihat ForbiddenState tanpa satu permintaan pun.
+ *
+ * Ikon tombol (R-04): Plus = menambah data baru, Printer = membuka halaman cetak kartu, Download = berkas CSV,
+ * RefreshCw = kirim/baca ulang dari router, Ban = menarik voucher dari router. Tombol lain tanpa ikon.
  */
-import { formatRupiah, VOUCHER_STATUSES, VOUCHER_STATUS_LABELS, type VoucherStatus } from "@omvi/core";
+import { formatRupiah, hotspotPermissions, VOUCHER_STATUSES, VOUCHER_STATUS_LABELS, type VoucherStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { Ban, Download, FileText, Plus, Printer, RefreshCw, ShoppingCart, Ticket, Undo2 } from "lucide-react";
+import { Ban, Download, Plus, Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
+import { CommandBlock, DeviceNotice } from "../../components/olt/device-notice";
+import { writeActionLabel, writeActionVariant } from "../../components/olt/modes";
 import { Page } from "../../components/layout/app-shell";
 import {
-  Badge,
   Button,
   buttonClass,
   Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
   Checkbox,
+  DataTable,
   Dialog,
   EmptyState,
   ErrorBlock,
+  ErrorState,
   Field,
+  FilterBar,
+  FilteredEmptyState,
+  ForbiddenState,
   Input,
-  LoadingBlock,
+  KeyFigure,
+  LoadingState,
+  ModeChip,
+  ModeStrip,
   PageHeader,
+  Pagination,
+  QuerySelect,
   Select,
+  Stat,
+  StatRow,
+  StatusTag,
+  StickyActionBar,
+  TabPanel,
   Tabs,
   Textarea,
+  type Column,
+  type QueryLike,
 } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
+import { cn } from "../../lib/cn";
 import {
   hotspotMetaQuery,
   hotspotOptionsQuery,
@@ -37,23 +62,28 @@ import {
   hotspotRunsQuery,
   hotspotSalesQuery,
   newIdempotencyKey,
-  RUN_STATUS_TONE,
   saleReportQuery,
   voucherBatchesQuery,
   voucherBatchQuery,
   vouchersQuery,
-  VOUCHER_STATUS_TONE,
+  type HotspotOptions,
   type HotspotProfile,
   type HotspotRun,
+  type HotspotSale,
   type VoucherBatch,
   type VoucherItem,
 } from "../../lib/hotspot";
-import { useApiMutation } from "../../lib/queries";
+import { meQuery, useApiMutation } from "../../lib/queries";
+import { DEVICE_RUN_STATUS, PAYMENT_STATUS } from "../../lib/status";
 import { formatDate, formatDateTime, formatNumber } from "../../lib/utils";
+import { BATCH_STATUS_META, confirmModeOf, hotspotModeEntries, hotspotRouterReason, hotspotWriteMode, VOUCHER_STATUS_META, type HotspotWriteMode } from "./modes";
 
 type TabKey = "voucher" | "batch" | "profil" | "penjualan";
 
 const PAGE_SIZE = 50;
+const ID_BASE = "hotspot";
+
+type OptionsQuery = QueryLike<HotspotOptions>;
 
 function today(): string {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
@@ -67,40 +97,92 @@ function usageLabel(v: VoucherItem): string {
   return `${hours} j ${minutes} m · ${formatNumber(mb)} MB`;
 }
 
+/** Turunan QueryLike dengan data yang sudah dipetakan (untuk QuerySelect dari sebagian respons). */
+function mapQuery<T, U>(q: QueryLike<T>, pick: (data: T) => U): QueryLike<U> {
+  return { data: q.data === undefined ? undefined : pick(q.data), error: q.error, isPending: q.isPending, isError: q.isError, refetch: q.refetch };
+}
+
+/** Chip mode + kalimat penjelas di badan dialog (permukaan buram, bukan kaca). */
+function WriteModeLine({ mode, className }: { mode: HotspotWriteMode; className?: string }) {
+  return (
+    <p className={cn("flex flex-wrap items-center gap-2 text-sm text-ink-soft", className)}>
+      <ModeChip mode={mode.mode} device={mode.device ?? undefined} />
+      <span>{hotspotRouterReason(mode.mode)}</span>
+    </p>
+  );
+}
+
+const header = (
+  <PageHeader title="Voucher Hotspot" description="Voucher WiFi tamu lewat hotspot MikroTik. Worker mengirim voucher ke router; dalam mode simulasi tidak ada yang ditulis ke router." />
+);
+
 export function HotspotPage() {
-  const meta = useQuery(hotspotMetaQuery);
+  const me = useQuery(meQuery);
+  // Hak akses dari peran sesi (aturan @omvi/core yang sama dengan API): tanpa hak, tidak ada permintaan 403
+  const allowed = me.data ? hotspotPermissions(me.data.roles).view : false;
+  const meta = useQuery({ ...hotspotMetaQuery, enabled: allowed });
+  const options = useQuery({ ...hotspotOptionsQuery, enabled: allowed });
   const [tab, setTab] = useState<TabKey>("voucher");
 
-  if (meta.isPending) return <Page><LoadingBlock /></Page>;
-  if (meta.isError) return <Page><ErrorBlock error={meta.error} onRetry={() => void meta.refetch()} /></Page>;
+  if (me.isPending)
+    return (
+      <Page>
+        <LoadingState label="Memuat…" />
+      </Page>
+    );
+  if (me.isError)
+    return (
+      <Page>
+        {header}
+        <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />
+      </Page>
+    );
+  if (!allowed)
+    return (
+      <Page>
+        {header}
+        <ForbiddenState message="Voucher Hotspot hanya untuk admin, NOC, kasir, super admin, dan owner." />
+      </Page>
+    );
+  if (meta.isPending)
+    return (
+      <Page>
+        {header}
+        <LoadingState label="Memuat voucher hotspot…" />
+      </Page>
+    );
+  if (meta.isError)
+    return (
+      <Page>
+        {header}
+        <ErrorBlock error={meta.error} onRetry={() => void meta.refetch()} />
+      </Page>
+    );
   const perm = meta.data.permissions;
+  const tabs = [
+    { key: "voucher" as const, label: "Voucher" },
+    { key: "batch" as const, label: "Batch" },
+    ...(perm.manage ? [{ key: "profil" as const, label: "Profil & harga" }] : []),
+    { key: "penjualan" as const, label: "Penjualan" },
+  ];
 
   return (
     <Page>
-      <PageHeader
-        title="Voucher Hotspot"
-        description="Voucher WiFi tamu lewat hotspot MikroTik (VLAN hotspot). Voucher dikirim ke router oleh worker; selama mode dry-run belum ada yang benar-benar ditulis ke router."
-      />
-      {!meta.data.settings.allowSaleUnsynced && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Voucher hanya bisa dijual setelah terbukti ada di router (status “Siap jual”). Saat router masih dry-run, voucher tetap berstatus “Dibuat”.
-        </div>
-      )}
-      <Tabs
-        className="mb-4"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { key: "voucher", label: "Voucher" },
-          { key: "batch", label: "Batch" },
-          ...(perm.manage ? [{ key: "profil" as const, label: "Profil & harga" }] : []),
-          { key: "penjualan", label: "Penjualan" },
-        ]}
-      />
-      {tab === "voucher" && <VoucherTab canSell={perm.sell} canPrint={perm.print} canManage={perm.manage} />}
-      {tab === "batch" && <BatchTab canManage={perm.manage} canPrint={perm.print} />}
-      {tab === "profil" && perm.manage && <ProfileTab />}
-      {tab === "penjualan" && <SalesTab canManage={perm.manage} />}
+      {header}
+      <div className="-mt-4 mb-5 space-y-3">
+        <ModeStrip devices={hotspotModeEntries(options.data?.routers)} />
+        {options.isError && <ErrorState title="Daftar router gagal dimuat" error={options.error} onRetry={() => void options.refetch()} />}
+        {!meta.data.settings.allowSaleUnsynced && (
+          <DeviceNotice tone="info">Voucher baru bisa dijual setelah terbukti ada di router (status “Siap jual”). Selama router disimulasikan, voucher tetap berstatus “Dibuat”.</DeviceNotice>
+        )}
+      </div>
+      <Tabs items={tabs} value={tab} onChange={setTab} idBase={ID_BASE} label="Bagian voucher hotspot" className="mb-5" />
+      <TabPanel idBase={ID_BASE} tabKey={tab}>
+        {tab === "voucher" && <VoucherTab canSell={perm.sell} canPrint={perm.print} canManage={perm.manage} options={options} />}
+        {tab === "batch" && <BatchTab canManage={perm.manage} canPrint={perm.print} options={options} />}
+        {tab === "profil" && perm.manage && <ProfileTab options={options} />}
+        {tab === "penjualan" && <SalesTab canManage={perm.manage} />}
+      </TabPanel>
     </Page>
   );
 }
@@ -109,188 +191,237 @@ export function HotspotPage() {
 // Voucher
 // ---------------------------------------------------------------------------
 
-function VoucherTab({ canSell, canPrint, canManage }: { canSell: boolean; canPrint: boolean; canManage: boolean }) {
+function VoucherTab({ canSell, canPrint, canManage, options }: { canSell: boolean; canPrint: boolean; canManage: boolean; options: OptionsQuery }) {
   const batches = useQuery(voucherBatchesQuery);
   const { confirm } = useConfirm();
   const [batchId, setBatchId] = useState("");
   const [status, setStatus] = useState<VoucherStatus | "">("");
   const [code, setCode] = useState("");
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // id voucher -> id batch (untuk mengetahui router mana yang disentuh saat ditarik)
+  const [selected, setSelected] = useState<ReadonlyMap<string, string>>(new Map());
   const [selling, setSelling] = useState(false);
 
-  const list = useQuery({ ...vouchersQuery({ batchId: batchId || undefined, status, code: code.trim().length >= 4 ? code.trim() : undefined, page, pageSize: PAGE_SIZE }), placeholderData: (p) => p });
+  const codeQuery = code.trim().length >= 4 ? code.trim() : undefined;
+  const list = useQuery({ ...vouchersQuery({ batchId: batchId || undefined, status, code: codeQuery, page, pageSize: PAGE_SIZE }), placeholderData: (p) => p });
   const items = list.data?.items ?? [];
-  const pages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
+  const filterCount = (batchId ? 1 : 0) + (status ? 1 : 0) + (codeQuery ? 1 : 0);
+  const clearFilters = () => {
+    setBatchId("");
+    setStatus("");
+    setCode("");
+    setPage(1);
+  };
+
+  const routerIds = useMemo(() => {
+    if (!batches.data) return undefined;
+    const ids = [...new Set(selected.values())].map((b) => batches.data.find((x) => x.id === b)?.routerId);
+    return ids.every((x): x is string => Boolean(x)) ? ids : undefined;
+  }, [batches.data, selected]);
+  const retireMode: HotspotWriteMode = routerIds ? hotspotWriteMode(options.data?.routers, routerIds) : { mode: "unknown", device: null };
 
   const retire = useApiMutation({
-    fn: () => api<{ requested: number; skipped: number }>("/hotspot/vouchers/retire", { method: "POST", body: { voucherIds: [...selected] } }),
+    fn: () => api<{ requested: number; skipped: number }>("/hotspot/vouchers/retire", { method: "POST", body: { voucherIds: [...selected.keys()] } }),
     invalidate: [["hotspot"]],
     success: (r) => `${r.requested} voucher diminta ditarik dari router${r.skipped ? ` (${r.skipped} dilewati)` : ""}`,
-    onSuccess: () => setSelected(new Set()),
+    onSuccess: () => setSelected(new Map()),
   });
 
-  const toggle = (id: string) =>
+  const toggle = (v: VoucherItem) =>
     setSelected((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      const n = new Map(s);
+      if (n.has(v.id)) n.delete(v.id);
+      else n.set(v.id, v.batchId);
       return n;
     });
   const allOnPage = items.length > 0 && items.every((i) => selected.has(i.id));
-  const printHref = selected.size ? `/voucher-hotspot/cetak?ids=${[...selected].join(",")}` : null;
+  const toggleAll = () =>
+    setSelected((s) => {
+      const n = new Map(s);
+      for (const i of items) {
+        if (allOnPage) n.delete(i.id);
+        else n.set(i.id, i.batchId);
+      }
+      return n;
+    });
+  const printHref = selected.size ? `/voucher-hotspot/cetak?ids=${[...selected.keys()].join(",")}` : null;
+
+  const columns: Column<VoucherItem>[] = [
+    {
+      key: "pilih",
+      header: <span className="sr-only">Pilih</span>,
+      headerClassName: "relative w-10",
+      mobile: "title",
+      cell: (v) => (
+        // Label 44px di layar sentuh: seluruh area bisa diketuk; nama tetap "Pilih voucher <no>" (sr-only)
+        <label className="relative inline-flex min-h-6 min-w-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+          <input type="checkbox" className="size-5 shrink-0 rounded-chip accent-primary-strong" checked={selected.has(v.id)} onChange={() => toggle(v)} />
+          <span className="sr-only">Pilih voucher {v.seq}</span>
+        </label>
+      ),
+    },
+    { key: "kode", header: "Kode", mobile: "title", cell: (v) => <span className="font-mono">{v.codeMasked}</span> },
+    { key: "no", header: "No", numeric: true, cell: (v) => v.seq },
+    {
+      key: "batch",
+      header: "Batch / profil",
+      cell: (v) => (
+        <span className="inline-flex flex-col">
+          <span className="font-mono text-ink">{v.batchCode}</span>
+          <span className="text-xs text-ink-muted">{v.profileName}</span>
+        </span>
+      ),
+    },
+    { key: "harga", header: "Harga", numeric: true, cell: (v) => formatRupiah(v.price) },
+    {
+      key: "status",
+      header: "Status",
+      mobile: "title",
+      cell: (v) => (
+        <span className="inline-flex flex-col items-start gap-1">
+          <span className="inline-flex flex-wrap gap-1">
+            <StatusTag meta={VOUCHER_STATUS_META[v.status]} />
+            {v.retireRequestedAt && v.status !== "disabled" && <StatusTag meta={{ label: "Menunggu ditarik", family: "neutral", glyph: "clock" }} />}
+          </span>
+          {v.syncError && <span className="max-w-xs text-xs text-danger [overflow-wrap:anywhere]">{v.syncError}</span>}
+        </span>
+      ),
+    },
+    { key: "terjual", header: "Terjual", cell: (v) => (v.soldAt ? formatDateTime(v.soldAt) : "–") },
+    { key: "pakai", header: "Pemakaian", cell: (v) => usageLabel(v) },
+  ];
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardContent className="grid gap-3 sm:grid-cols-4">
-          <Field label="Batch">
-            {(id) => (
-              <Select id={id} value={batchId} onChange={(e) => { setBatchId(e.target.value); setPage(1); }}>
-                <option value="">Semua batch</option>
-                {(batches.data ?? []).map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.code} · {b.profileName}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Status">
-            {(id) => (
-              <Select id={id} value={status} onChange={(e) => { setStatus(e.target.value as VoucherStatus | ""); setPage(1); }}>
-                <option value="">Semua status</option>
-                {VOUCHER_STATUSES.map((s) => (
-                  <option key={s} value={s}>
-                    {VOUCHER_STATUS_LABELS[s]}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label="Cari kode lengkap" hint="Ketik/scan kode utuh (min. 4 karakter)">
-            {(id) => <Input id={id} value={code} onChange={(e) => { setCode(e.target.value); setPage(1); }} placeholder="ABCD2345" autoComplete="off" />}
-          </Field>
-          <div className="flex flex-wrap items-end gap-2">
-            {canSell && (
-              <Button onClick={() => setSelling(true)}>
-                <ShoppingCart className="size-4" /> Jual voucher
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+      <FilterBar
+        search={{ label: "Cari kode lengkap", value: code, onChange: (s) => { setCode(s); setPage(1); }, placeholder: "Kode utuh, min. 4 karakter" }}
+        filters={
+          <>
+            <Field label="Batch" className="min-w-48">
+              {(id) => (
+                <QuerySelect
+                  id={id}
+                  query={batches}
+                  placeholder="Semua batch"
+                  emptyLabel="Semua batch"
+                  value={batchId}
+                  onChange={(e) => { setBatchId(e.target.value); setPage(1); }}
+                  optionValue={(b) => b.id}
+                  optionLabel={(b) => `${b.code} · ${b.profileName}`}
+                />
+              )}
+            </Field>
+            <Field label="Status" className="min-w-48">
+              {(id) => (
+                <Select id={id} value={status} onChange={(e) => { setStatus(e.target.value as VoucherStatus | ""); setPage(1); }}>
+                  <option value="">Semua status</option>
+                  {VOUCHER_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {VOUCHER_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </>
+        }
+        activeCount={filterCount}
+        resultCount={list.data ? `${formatNumber(list.data.total)} voucher` : undefined}
+        onClear={clearFilters}
+      />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Checkbox label="Pilih semua di halaman ini" checked={allOnPage} disabled={items.length === 0} onChange={toggleAll} />
+        {canSell && <Button onClick={() => setSelling(true)}>Jual voucher</Button>}
+      </div>
+
+      <DataTable
+        label="Daftar voucher"
+        columns={columns}
+        rows={list.data?.items}
+        rowKey={(v) => v.id}
+        loading={list.isPending}
+        error={list.isError ? list.error : undefined}
+        onRetry={() => void list.refetch()}
+        isSelected={(v) => selected.has(v.id)}
+        empty={
+          filterCount > 0 ? (
+            <FilteredEmptyState onClearFilter={clearFilters} />
+          ) : (
+            <EmptyState title="Belum ada voucher">{canManage ? "Buat batch voucher lewat tab Batch." : "Admin atau NOC membuat batch voucher lebih dulu."}</EmptyState>
+          )
+        }
+        pagination={list.data && list.data.total > PAGE_SIZE ? <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPageChange={setPage} /> : undefined}
+      />
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-4 py-2 text-sm">
-          <span className="font-medium text-brand-900">{selected.size} dipilih</span>
+        <StickyActionBar summary={<span className="font-medium">{selected.size} voucher dipilih</span>}>
           {canSell && (
             <Button size="sm" onClick={() => setSelling(true)}>
-              <ShoppingCart className="size-3.5" /> Jual
+              Jual
             </Button>
           )}
           {canPrint && printHref && (
             <a href={printHref} target="_blank" rel="noreferrer" className={buttonClass("outline", "sm")}>
-              <Printer className="size-3.5" /> Cetak kartu
+              <Printer className="size-4" aria-hidden /> Cetak kartu
             </a>
           )}
           {canManage && (
-            <Button size="sm" variant="outline" loading={retire.isPending} onClick={async () => {
-              const ok = await confirm({
-                title: `Tarik ${selected.size} voucher dari router?`,
-                message: "Voucher yang belum dipakai dihapus dari router, selebihnya dinonaktifkan.",
-                confirmLabel: "Tarik dari router",
-                destructive: true,
-              });
-              if (ok) retire.mutate(undefined);
-            }}>
-              <Ban className="size-3.5" /> Tarik dari router
+            <Button
+              size="sm"
+              variant="outline"
+              loading={retire.isPending}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `Tarik ${selected.size} voucher dari router?`,
+                  message: `Voucher yang belum dipakai dihapus dari router, selebihnya dinonaktifkan. ${retireMode.mode === "dry_run" ? "Router disimulasikan: perintah hanya dicatat." : retireMode.mode === "unknown" ? "Mode router belum diketahui; worker memeriksa ulang saat perintah dikirim." : ""}`.trim(),
+                  confirmLabel: "Tarik dari router",
+                  destructive: true,
+                  mode: confirmModeOf(retireMode),
+                });
+                if (ok) retire.mutate(undefined);
+              }}
+            >
+              <Ban className="size-4" aria-hidden /> Tarik dari router
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Map())}>
             Batal pilih
           </Button>
-        </div>
+        </StickyActionBar>
       )}
 
-      {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
-      ) : items.length === 0 ? (
-        <EmptyState icon={<Ticket className="size-8" />} title="Belum ada voucher">
-          Buat batch voucher lewat tab Batch (admin/NOC).
-        </EmptyState>
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="w-8 px-3 py-2">
-                    <input type="checkbox" aria-label="Pilih semua di halaman" className="size-4 accent-brand-700" checked={allOnPage} onChange={() => setSelected((s) => { const n = new Set(s); items.forEach((i) => (allOnPage ? n.delete(i.id) : n.add(i.id))); return n; })} />
-                  </th>
-                  <th className="px-3 py-2">No</th>
-                  <th className="px-3 py-2">Kode</th>
-                  <th className="px-3 py-2">Batch / profil</th>
-                  <th className="px-3 py-2 text-right">Harga</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Terjual</th>
-                  <th className="px-3 py-2">Pemakaian</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {items.map((v) => (
-                  <tr key={v.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2">
-                      <input type="checkbox" aria-label={`Pilih voucher ${v.seq}`} className="size-4 accent-brand-700" checked={selected.has(v.id)} onChange={() => toggle(v.id)} />
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">{v.seq}</td>
-                    <td className="px-3 py-2 font-mono">{v.codeMasked}</td>
-                    <td className="px-3 py-2">
-                      <div className="font-medium text-slate-800">{v.batchCode}</div>
-                      <div className="text-xs text-slate-500">{v.profileName}</div>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(v.price)}</td>
-                    <td className="px-3 py-2">
-                      <Badge tone={VOUCHER_STATUS_TONE[v.status]}>{VOUCHER_STATUS_LABELS[v.status]}</Badge>
-                      {v.retireRequestedAt && v.status !== "disabled" && <Badge tone="amber" className="ml-1">Menunggu ditarik</Badge>}
-                      {v.syncError && <p className="mt-0.5 max-w-xs truncate text-xs text-red-600" title={v.syncError}>{v.syncError}</p>}
-                    </td>
-                    <td className="px-3 py-2 text-slate-600">{v.soldAt ? formatDateTime(v.soldAt) : "–"}</td>
-                    <td className="px-3 py-2 text-slate-600">{usageLabel(v)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="flex items-center justify-between border-t border-slate-100 px-4 py-2 text-sm text-slate-600">
-            <span>{formatNumber(list.data?.total ?? 0)} voucher</span>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                Sebelumnya
-              </Button>
-              <span>
-                {page} / {pages}
-              </span>
-              <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
-                Berikutnya
-              </Button>
-            </div>
-          </div>
-        </Card>
+      {selling && (
+        <SellDialog
+          selectedIds={[...selected.keys()]}
+          defaultBatchId={batchId}
+          batches={batches}
+          options={options}
+          onClose={(done) => {
+            setSelling(false);
+            if (done) setSelected(new Map());
+          }}
+        />
       )}
-
-      {selling && <SellDialog selectedIds={[...selected]} defaultBatchId={batchId} onClose={(done) => { setSelling(false); if (done) setSelected(new Set()); }} />}
     </div>
   );
 }
 
 type SellMode = "terpilih" | "kode" | "rentang";
 
-function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: string[]; defaultBatchId: string; onClose: (done: boolean) => void }) {
-  const options = useQuery(hotspotOptionsQuery);
-  const batches = useQuery(voucherBatchesQuery);
+function SellDialog({
+  selectedIds,
+  defaultBatchId,
+  batches,
+  options,
+  onClose,
+}: {
+  selectedIds: string[];
+  defaultBatchId: string;
+  batches: QueryLike<VoucherBatch[]>;
+  options: OptionsQuery;
+  onClose: (done: boolean) => void;
+}) {
   const meta = useQuery(hotspotMetaQuery);
   const [mode, setMode] = useState<SellMode>(selectedIds.length ? "terpilih" : "kode");
   const [codes, setCodes] = useState("");
@@ -306,6 +437,7 @@ function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: str
   const accounts = options.data?.cashAccounts ?? [];
   const account = accountId || accounts[0]?.id || "";
   const codeList = useMemo(() => codes.split(/[\s,;]+/).map((c) => c.trim()).filter(Boolean), [codes]);
+  const activeBatches = mapQuery(batches, (list) => list.filter((b) => b.status === "active"));
 
   const body = () => {
     const common = { cashAccountId: account, resellerStaffId: reseller || null, notes: notes || null };
@@ -322,13 +454,14 @@ function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: str
     onSuccess: () => onClose(true),
   });
 
+  const commission = meta.data?.settings.resellerCommissionPercent ?? 0;
   return (
     <Dialog
       open
       wide
       onClose={() => onClose(false)}
       title="Jual voucher"
-      description="Uang masuk dicatat ke buku kas (kategori Voucher hotspot)."
+      description="Uang masuk dicatat ke buku kas (kategori Voucher hotspot). Router tidak diubah saat menjual."
       footer={
         <>
           <Button variant="outline" onClick={() => onClose(false)}>
@@ -344,29 +477,33 @@ function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: str
         <Tabs
           value={mode}
           onChange={setMode}
+          label="Cara memilih voucher"
           items={[
             ...(selectedIds.length ? [{ key: "terpilih" as const, label: `Terpilih (${selectedIds.length})` }] : []),
             { key: "kode", label: "Scan / ketik kode" },
             { key: "rentang", label: "Rentang nomor" },
           ]}
         />
+        {mode === "terpilih" && <p className="text-sm text-ink-muted">{selectedIds.length} voucher yang dipilih di tabel akan dicatat terjual.</p>}
         {mode === "kode" && (
-          <Field label="Kode voucher" hint="Satu atau beberapa kode, dipisah spasi/baris baru.">
-            {(id) => <Textarea id={id} rows={3} value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="ABCD2345" autoFocus />}
+          <Field label="Kode voucher" hint="Satu atau beberapa kode, dipisah spasi atau baris baru.">
+            {(id, describedBy) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="ABCD2345" autoFocus />}
           </Field>
         )}
         {mode === "rentang" && (
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Batch" className="sm:col-span-3">
               {(id) => (
-                <Select id={id} value={batchId} onChange={(e) => setBatchId(e.target.value)}>
-                  <option value="">Pilih batch…</option>
-                  {(batches.data ?? []).filter((b: VoucherBatch) => b.status === "active").map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.code} · {b.profileName} ({b.count})
-                    </option>
-                  ))}
-                </Select>
+                <QuerySelect
+                  id={id}
+                  query={activeBatches}
+                  placeholder="Pilih batch"
+                  emptyLabel="Belum ada batch aktif"
+                  value={batchId}
+                  onChange={(e) => setBatchId(e.target.value)}
+                  optionValue={(b) => b.id}
+                  optionLabel={(b) => `${b.code} · ${b.profileName} (${b.count})`}
+                />
               )}
             </Field>
             <Field label="Dari nomor">{(id) => <Input id={id} type="number" min={1} value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
@@ -376,25 +513,31 @@ function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: str
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Masuk ke akun kas">
             {(id) => (
-              <Select id={id} value={account} onChange={(e) => setAccountId(e.target.value)}>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </Select>
+              <QuerySelect
+                id={id}
+                query={mapQuery(options, (o) => o.cashAccounts)}
+                placeholder="Pilih akun kas"
+                emptyLabel="Belum ada akun kas aktif"
+                value={account}
+                onChange={(e) => setAccountId(e.target.value)}
+                optionValue={(a) => a.id}
+                optionLabel={(a) => a.name}
+              />
             )}
           </Field>
-          <Field label="Reseller (opsional)" hint={meta.data && meta.data.settings.resellerCommissionPercent > 0 ? `Komisi ${meta.data.settings.resellerCommissionPercent}%` : "Komisi reseller belum diaktifkan (0%)"}>
-            {(id) => (
-              <Select id={id} value={reseller} onChange={(e) => setReseller(e.target.value)}>
-                <option value="">Tanpa reseller</option>
-                {(options.data?.resellers ?? []).map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.name}
-                  </option>
-                ))}
-              </Select>
+          <Field label="Reseller (opsional)" hint={commission > 0 ? `Komisi ${commission}%` : "Komisi reseller belum diaktifkan (0%)"}>
+            {(id, describedBy) => (
+              <QuerySelect
+                id={id}
+                aria-describedby={describedBy}
+                query={mapQuery(options, (o) => o.resellers)}
+                placeholder="Tanpa reseller"
+                emptyLabel="Tanpa reseller"
+                value={reseller}
+                onChange={(e) => setReseller(e.target.value)}
+                optionValue={(r) => r.id}
+                optionLabel={(r) => r.name}
+              />
             )}
           </Field>
         </div>
@@ -408,7 +551,7 @@ function SellDialog({ selectedIds, defaultBatchId, onClose }: { selectedIds: str
 // Batch
 // ---------------------------------------------------------------------------
 
-function BatchTab({ canManage, canPrint }: { canManage: boolean; canPrint: boolean }) {
+function BatchTab({ canManage, canPrint, options }: { canManage: boolean; canPrint: boolean; options: OptionsQuery }) {
   const batches = useQuery(voucherBatchesQuery);
   const [creating, setCreating] = useState(false);
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -418,78 +561,82 @@ function BatchTab({ canManage, canPrint }: { canManage: boolean; canPrint: boole
       {canManage && (
         <div className="flex justify-end">
           <Button onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> Buat batch voucher
+            <Plus className="size-4" aria-hidden /> Buat batch voucher
           </Button>
         </div>
       )}
       {batches.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat batch voucher…" rows={3} />
       ) : batches.isError ? (
         <ErrorBlock error={batches.error} onRetry={() => void batches.refetch()} />
       ) : batches.data.length === 0 ? (
-        <EmptyState icon={<Ticket className="size-8" />} title="Belum ada batch">
-          Buat profil dan harga lebih dulu (tab Profil & harga), lalu buat batch voucher.
+        <EmptyState title="Belum ada batch">
+          {canManage ? "Buat profil dan harga lebih dulu (tab Profil & harga), lalu buat batch voucher." : "Admin atau NOC membuat batch voucher lebih dulu."}
         </EmptyState>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <ul className="grid gap-3 md:grid-cols-2" aria-label="Daftar batch voucher">
           {batches.data.map((b) => (
-            <Card key={b.id}>
-              <CardHeader>
-                <div>
-                  <CardTitle>{b.code}</CardTitle>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {b.profileName} · {b.count} voucher · {formatDateTime(b.createdAt)}
-                  </p>
+            <li key={b.id} className="min-w-0">
+              {/* Satu kartu div per batch (spec 11 mencari div berisi kode batch dan tautan "Cetak") */}
+              <Card className="h-full p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="font-mono text-base font-semibold text-ink">{b.code}</h2>
+                    <p className="mt-0.5 text-sm text-ink-muted">
+                      {b.profileName} · {formatNumber(b.count)} voucher · {formatDateTime(b.createdAt)}
+                    </p>
+                  </div>
+                  <StatusTag meta={BATCH_STATUS_META[b.status]} />
                 </div>
-                <Badge tone={b.status === "active" ? "green" : "slate"}>{b.status === "active" ? "Aktif" : "Dibatalkan"}</Badge>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-1.5">
+                <ul className="mt-3 flex flex-wrap gap-1.5" aria-label={`Status voucher batch ${b.code}`}>
                   {VOUCHER_STATUSES.filter((s) => (b.statusCounts[s] ?? 0) > 0).map((s) => (
-                    <Badge key={s} tone={VOUCHER_STATUS_TONE[s]}>
-                      {VOUCHER_STATUS_LABELS[s]}: {b.statusCounts[s]}
-                    </Badge>
+                    <li key={s}>
+                      <StatusTag meta={VOUCHER_STATUS_META[s]} label={`${VOUCHER_STATUS_LABELS[s]}: ${formatNumber(b.statusCounts[s] ?? 0)}`} />
+                    </li>
                   ))}
-                </div>
-                <div className="flex flex-wrap gap-2">
+                </ul>
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => setDetailId(b.id)}>
-                    <FileText className="size-3.5" /> Detail & riwayat
+                    Detail & riwayat
                   </Button>
                   {canPrint && b.status === "active" && (
                     <>
                       <a href={`/voucher-hotspot/cetak?batchId=${b.id}`} target="_blank" rel="noreferrer" className={buttonClass("outline", "sm")}>
-                        <Printer className="size-3.5" /> Cetak
+                        <Printer className="size-4" aria-hidden /> Cetak
                       </a>
                       <a href={`/api/hotspot/export.csv?batchId=${b.id}`} className={buttonClass("outline", "sm")}>
-                        <Download className="size-3.5" /> CSV
+                        <Download className="size-4" aria-hidden /> CSV
                       </a>
                     </>
                   )}
                 </div>
-              </CardContent>
-            </Card>
+              </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-      {creating && <BatchDialog onClose={() => setCreating(false)} />}
-      {detailId && <BatchDetailDialog id={detailId} canManage={canManage} onClose={() => setDetailId(null)} />}
+      {creating && <BatchDialog options={options} onClose={() => setCreating(false)} />}
+      {detailId && <BatchDetailDialog id={detailId} canManage={canManage} options={options} onClose={() => setDetailId(null)} />}
     </div>
   );
 }
 
-function BatchDialog({ onClose }: { onClose: () => void }) {
+function BatchDialog({ options, onClose }: { options: OptionsQuery; onClose: () => void }) {
   const profiles = useQuery(hotspotProfilesQuery);
   const [profileId, setProfileId] = useState("");
   const [count, setCount] = useState("20");
   const [prefix, setPrefix] = useState("");
   const [length, setLength] = useState("8");
   const [notes, setNotes] = useState("");
-  const active = (profiles.data ?? []).filter((p) => p.active);
+  const activeProfiles = mapQuery(profiles, (list) => list.filter((p) => p.active));
+  const active = activeProfiles.data ?? [];
   const profile = profileId || active[0]?.id || "";
+  const chosen = active.find((p) => p.id === profile);
+  const mode = chosen ? hotspotWriteMode(options.data?.routers, [chosen.routerId]) : ({ mode: "unknown", device: null } satisfies HotspotWriteMode);
   const create = useApiMutation({
     fn: () => api("/hotspot/batches", { method: "POST", body: { profileId: profile, count: Number(count), prefix, codeLength: Number(length), notes } }),
     invalidate: [["hotspot"]],
-    success: "Batch dibuat; voucher dikirim ke router oleh worker",
+    success: mode.mode === "dry_run" ? "Batch dibuat; pengiriman ke router disimulasikan oleh worker" : "Batch dibuat; voucher dikirim ke router oleh worker",
     onSuccess: onClose,
   });
   const valid = Boolean(profile) && Number(count) >= 1 && Number(count) <= 500 && Number(length) >= 4 && Number(length) <= 12 && /^[A-Za-z0-9]{0,6}$/.test(prefix);
@@ -498,74 +645,99 @@ function BatchDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Buat batch voucher"
-      description="Kode dibuat acak tanpa karakter yang mudah tertukar (0/O, 1/I/L)."
+      description="Kode dibuat acak tanpa karakter yang mudah tertukar (0/O, 1/I/L). Voucher dicatat di ERP lalu dikirim ke router oleh worker."
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             Batal
           </Button>
-          <Button loading={create.isPending} disabled={!valid} onClick={() => create.mutate(undefined)}>
-            Buat
+          {/* Kata kerja "Buat" tetap: batch tercatat di ERP walau router disimulasikan (seperti isolir) */}
+          <Button variant={writeActionVariant(mode.mode)} loading={create.isPending} disabled={!valid} onClick={() => create.mutate(undefined)}>
+            {mode.mode === "live" ? "Buat batch (LIVE)" : "Buat batch"}
           </Button>
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Profil & harga" className="sm:col-span-2">
-          {(id) => (
-            <Select id={id} value={profile} onChange={(e) => setProfileId(e.target.value)}>
-              {active.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} · {formatRupiah(p.price)} · {p.uptimeLabel}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <Field label="Jumlah (maks. 500)">{(id) => <Input id={id} type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />}</Field>
-        <Field label="Panjang kode">{(id) => <Input id={id} type="number" min={4} max={12} value={length} onChange={(e) => setLength(e.target.value)} />}</Field>
-        <Field label="Awalan (opsional)" hint="Huruf besar/angka, maks. 6">{(id) => <Input id={id} value={prefix} maxLength={6} onChange={(e) => setPrefix(e.target.value.toUpperCase())} />}</Field>
-        <Field label="Catatan (opsional)">{(id) => <Input id={id} value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />}</Field>
+      <div className="space-y-4">
+        <WriteModeLine mode={mode} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Profil & harga" className="sm:col-span-2">
+            {(id) => (
+              <QuerySelect
+                id={id}
+                query={activeProfiles}
+                placeholder="Pilih profil"
+                emptyLabel="Belum ada profil aktif"
+                value={profile}
+                onChange={(e) => setProfileId(e.target.value)}
+                optionValue={(p) => p.id}
+                optionLabel={(p) => `${p.name} · ${formatRupiah(p.price)} · ${p.uptimeLabel}`}
+              />
+            )}
+          </Field>
+          <Field label="Jumlah (maks. 500)">{(id) => <Input id={id} type="number" min={1} max={500} value={count} onChange={(e) => setCount(e.target.value)} />}</Field>
+          <Field label="Panjang kode" hint="4 sampai 12 karakter">
+            {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="number" min={4} max={12} value={length} onChange={(e) => setLength(e.target.value)} />}
+          </Field>
+          <Field label="Awalan (opsional)" hint="Huruf atau angka, maks. 6, otomatis huruf besar">
+            {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={prefix} maxLength={6} onChange={(e) => setPrefix(e.target.value.toUpperCase())} />}
+          </Field>
+          <Field label="Catatan (opsional)">{(id) => <Input id={id} value={notes} maxLength={200} onChange={(e) => setNotes(e.target.value)} />}</Field>
+        </div>
+        {activeProfiles.data && active.length === 0 && <DeviceNotice tone="warning">Belum ada profil aktif. Buat di tab Profil & harga.</DeviceNotice>}
       </div>
-      {active.length === 0 && <p className="mt-3 text-sm text-amber-700">Belum ada profil aktif. Buat di tab Profil & harga.</p>}
     </Dialog>
   );
 }
 
-function RunRow({ run }: { run: HotspotRun }) {
+function RunItem({ run }: { run: HotspotRun }) {
   const detail = typeof run.result?.detail === "string" ? run.result.detail : (run.error ?? "");
   return (
-    <li className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+    <li className="py-3 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium text-slate-800">{run.actionLabel}</span>
-        <Badge tone={RUN_STATUS_TONE[run.status]}>{{ queued: "Menunggu", running: "Berjalan", ok: "Berhasil", partial: "Sebagian", failed: "Gagal", skipped: "Dilewati", dry_run: "Simulasi (dry-run)" }[run.status]}</Badge>
-        <span className="text-xs text-slate-500">{formatDateTime(run.createdAt)} · {run.actorLabel}</span>
+        <span className="font-medium text-ink">{run.actionLabel}</span>
+        <StatusTag map={DEVICE_RUN_STATUS} value={run.status} />
+        <span className="text-xs text-ink-muted">
+          {formatDateTime(run.createdAt)} · {run.actorLabel}
+        </span>
       </div>
-      {detail && <p className="mt-1 text-slate-600">{detail}</p>}
+      {detail && <p className="mt-1 text-ink [overflow-wrap:anywhere]">{detail}</p>}
       {run.commands.length > 0 && (
         <details className="mt-1">
-          <summary className="cursor-pointer text-xs text-slate-500">Perintah ({run.commands.length})</summary>
-          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 text-xs">{run.commands.join("\n")}</pre>
+          <summary className="text-xs font-medium text-ink-soft pointer-coarse:py-3">Perintah ({run.commands.length})</summary>
+          <div className="mt-1">
+            <CommandBlock label={`Perintah ${run.actionLabel}`} commands={run.commands} maxHeight="max-h-40" />
+          </div>
         </details>
       )}
     </li>
   );
 }
 
-function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: boolean; onClose: () => void }) {
+/** Daftar riwayat aksi router dengan keadaan memuat, galat, dan kosong (R-27). */
+function RunList({ runs, limit, emptyText }: { runs: QueryLike<HotspotRun[]>; limit?: number; emptyText: string }) {
+  if (runs.isPending) return <LoadingState label="Memuat riwayat router…" className="py-4" />;
+  if (runs.isError || !runs.data) return <ErrorState title="Riwayat router gagal dimuat" error={runs.error} onRetry={() => void runs.refetch()} />;
+  if (runs.data.length === 0) return <p className="text-sm text-ink-muted">{emptyText}</p>;
+  return <ul className="divide-y divide-outline">{(limit ? runs.data.slice(0, limit) : runs.data).map((r) => <RunItem key={r.id} run={r} />)}</ul>;
+}
+
+function BatchDetailDialog({ id, canManage, options, onClose }: { id: string; canManage: boolean; options: OptionsQuery; onClose: () => void }) {
   const batch = useQuery(voucherBatchQuery(id));
   const { confirm } = useConfirm();
+  const b = batch.data;
+  const mode: HotspotWriteMode = b ? hotspotWriteMode(options.data?.routers, [b.routerId]) : { mode: "unknown", device: null };
   const resync = useApiMutation({
     fn: () => api(`/hotspot/batches/${id}/sync`, { method: "POST" }),
     invalidate: [["hotspot"]],
-    success: "Permintaan dikirim ke antrean router",
+    success: mode.mode === "dry_run" ? "Kirim ulang diantrekan (simulasi: perintah hanya dicatat)" : "Kirim ulang diantrekan ke router",
   });
   const cancel = useApiMutation({
     fn: () => api<{ retiring: number }>(`/hotspot/batches/${id}/cancel`, { method: "POST" }),
     invalidate: [["hotspot"]],
     success: (r) => `Batch dibatalkan; ${r.retiring} voucher belum terjual ditarik dari router`,
   });
-  const b = batch.data;
+  const runs = mapQuery(batch, (d) => d.runs);
   return (
     <Dialog
       open
@@ -576,20 +748,25 @@ function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: 
       footer={
         canManage && b ? (
           <>
-            <Button variant="outline" loading={resync.isPending} onClick={() => resync.mutate(undefined)}>
-              <RefreshCw className="size-4" /> Kirim ulang yang belum di router
+            <Button variant={writeActionVariant(mode.mode)} loading={resync.isPending} onClick={() => resync.mutate(undefined)}>
+              <RefreshCw className="size-4" aria-hidden /> {writeActionLabel(mode.mode, "Kirim ulang yang belum di router", "Simulasikan kirim ulang")}
             </Button>
             {b.status === "active" && (
-              <Button variant="danger" loading={cancel.isPending} onClick={async () => {
-                const ok = await confirm({
-                  title: "Batalkan batch ini?",
-                  message: "Voucher yang belum terjual ditarik dari router; yang sudah terjual tetap berlaku.",
-                  confirmLabel: "Batalkan batch",
-                  destructive: true,
-                });
-                if (ok) cancel.mutate(undefined);
-              }}>
-                <Undo2 className="size-4" /> Batalkan batch
+              <Button
+                variant="danger"
+                loading={cancel.isPending}
+                onClick={async () => {
+                  const ok = await confirm({
+                    title: "Batalkan batch ini?",
+                    message: `Voucher yang belum terjual ditarik dari router; yang sudah terjual tetap berlaku.${mode.mode === "dry_run" ? " Router disimulasikan: penarikan hanya dicatat." : ""}`,
+                    confirmLabel: "Batalkan batch",
+                    destructive: true,
+                    mode: confirmModeOf(mode),
+                  });
+                  if (ok) cancel.mutate(undefined);
+                }}
+              >
+                Batalkan batch
               </Button>
             )}
           </>
@@ -597,22 +774,25 @@ function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: 
       }
     >
       {batch.isPending ? (
-        <LoadingBlock />
-      ) : batch.isError ? (
-        <ErrorBlock error={batch.error} />
+        <LoadingState label="Memuat batch…" />
+      ) : batch.isError || !b ? (
+        <ErrorState title="Batch gagal dimuat" error={batch.error} onRetry={() => void batch.refetch()} />
       ) : (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-1.5">
-            {VOUCHER_STATUSES.filter((s) => (b!.statusCounts[s] ?? 0) > 0).map((s) => (
-              <Badge key={s} tone={VOUCHER_STATUS_TONE[s]}>
-                {VOUCHER_STATUS_LABELS[s]}: {b!.statusCounts[s]}
-              </Badge>
+          <WriteModeLine mode={mode} />
+          <ul className="flex flex-wrap gap-1.5" aria-label="Jumlah voucher per status">
+            {VOUCHER_STATUSES.filter((s) => (b.statusCounts[s] ?? 0) > 0).map((s) => (
+              <li key={s}>
+                <StatusTag meta={VOUCHER_STATUS_META[s]} label={`${VOUCHER_STATUS_LABELS[s]}: ${formatNumber(b.statusCounts[s] ?? 0)}`} />
+              </li>
             ))}
-          </div>
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-slate-800">Riwayat pengiriman ke router</h3>
-            {b!.runs.length === 0 ? <p className="text-sm text-slate-500">Belum ada.</p> : <ul className="space-y-2">{b!.runs.map((r) => <RunRow key={r.id} run={r} />)}</ul>}
-          </div>
+          </ul>
+          <section aria-labelledby="riwayat-batch">
+            <h3 id="riwayat-batch" className="text-sm font-semibold text-ink">
+              Riwayat pengiriman ke router
+            </h3>
+            <RunList runs={runs} emptyText="Belum ada pengiriman untuk batch ini." />
+          </section>
         </div>
       )}
     </Dialog>
@@ -623,86 +803,111 @@ function BatchDetailDialog({ id, canManage, onClose }: { id: string; canManage: 
 // Profil
 // ---------------------------------------------------------------------------
 
-function ProfileTab() {
+function ProfileTab({ options }: { options: OptionsQuery }) {
   const profiles = useQuery(hotspotProfilesQuery);
   const runs = useQuery(hotspotRunsQuery);
   const [editing, setEditing] = useState<HotspotProfile | "new" | null>(null);
-  const options = useQuery(hotspotOptionsQuery);
   const refresh = useApiMutation({
     fn: (routerId: string) => api("/hotspot/usage/refresh", { method: "POST", body: { routerId } }),
     invalidate: [["hotspot"]],
     success: "Pembacaan pemakaian diminta",
   });
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          {(options.data?.routers ?? []).map((r) => (
-            <Button key={r.id} size="sm" variant="outline" loading={refresh.isPending} onClick={() => refresh.mutate(r.id)}>
-              <RefreshCw className="size-3.5" /> Baca pemakaian {r.name}
-            </Button>
-          ))}
-        </div>
-        <Button onClick={() => setEditing("new")}>
-          <Plus className="size-4" /> Tambah profil
+  const columns: Column<HotspotProfile>[] = [
+    {
+      key: "nama",
+      header: "Nama",
+      mobile: "title",
+      cell: (p) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className="font-medium text-ink">{p.name}</span>
+          {!p.active && <StatusTag meta={{ label: "Nonaktif", family: "neutral" }} />}
+        </span>
+      ),
+    },
+    {
+      key: "router",
+      header: "Router / profil router",
+      cell: (p) => (
+        <span className="inline-flex flex-col">
+          <span>
+            {p.routerName} · <span className="font-mono">{p.mikrotikProfile}</span>
+          </span>
+          <span className="text-xs text-ink-muted">
+            {p.sharedUsers} perangkat{p.rateLimit ? ` · ${p.rateLimit}` : ""}
+          </span>
+        </span>
+      ),
+    },
+    { key: "batas", header: "Batas", cell: (p) => `${p.uptimeLabel} · ${p.quotaLabel}` },
+    { key: "harga", header: "Harga", numeric: true, mobile: "title", cell: (p) => formatRupiah(p.price) },
+    { key: "berlaku", header: "Berlaku", cell: (p) => (p.validityDays ? `${p.validityDays} hari` : "–") },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (p) => (
+        <Button size="sm" variant="ghost" aria-label={`Ubah profil ${p.name}`} onClick={() => setEditing(p)}>
+          Ubah
         </Button>
-      </div>
-      {profiles.isPending ? (
-        <LoadingBlock />
-      ) : profiles.isError ? (
-        <ErrorBlock error={profiles.error} onRetry={() => void profiles.refetch()} />
-      ) : profiles.data.length === 0 ? (
-        <EmptyState title="Belum ada profil">
-          Profil menghubungkan harga jual dengan user-profile hotspot di router. User-profile (kecepatan, shared users) dibuat dulu di router; lihat docs/hotspot-voucher.md.
-        </EmptyState>
-      ) : (
-        <Card className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-3 py-2">Nama</th>
-                  <th className="px-3 py-2">Router / profil router</th>
-                  <th className="px-3 py-2">Batas</th>
-                  <th className="px-3 py-2 text-right">Harga</th>
-                  <th className="px-3 py-2">Berlaku</th>
-                  <th className="px-3 py-2" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {profiles.data.map((p) => (
-                  <tr key={p.id} className={p.active ? "" : "text-slate-400"}>
-                    <td className="px-3 py-2 font-medium">{p.name}{!p.active && <Badge className="ml-2">Nonaktif</Badge>}</td>
-                    <td className="px-3 py-2">
-                      {p.routerName} · <span className="font-mono">{p.mikrotikProfile}</span>
-                      <div className="text-xs text-slate-500">{p.sharedUsers} perangkat{p.rateLimit ? ` · ${p.rateLimit}` : ""}</div>
-                    </td>
-                    <td className="px-3 py-2">{p.uptimeLabel} · {p.quotaLabel}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatRupiah(p.price)}</td>
-                    <td className="px-3 py-2">{p.validityDays ? `${p.validityDays} hari` : "–"}</td>
-                    <td className="px-3 py-2 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
-                        Ubah
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      ),
+    },
+  ];
+  const routers = options.data?.routers ?? [];
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="judul-profil" className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="judul-profil" className="text-base font-semibold text-ink">
+              Profil & harga
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">Perubahan batas atau harga hanya berlaku untuk batch baru.</p>
           </div>
-        </Card>
-      )}
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-slate-800">Aksi router terakhir</h3>
-        {runs.data && runs.data.length > 0 ? <ul className="space-y-2">{runs.data.slice(0, 8).map((r) => <RunRow key={r.id} run={r} />)}</ul> : <p className="text-sm text-slate-500">Belum ada.</p>}
-      </div>
-      {editing && <ProfileDialog profile={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
+          <Button onClick={() => setEditing("new")}>
+            <Plus className="size-4" aria-hidden /> Tambah profil
+          </Button>
+        </div>
+        <DataTable
+          label="Profil hotspot"
+          columns={columns}
+          rows={profiles.data}
+          rowKey={(p) => p.id}
+          loading={profiles.isPending}
+          error={profiles.isError ? profiles.error : undefined}
+          onRetry={() => void profiles.refetch()}
+          empty={
+            <EmptyState title="Belum ada profil">
+              Profil menghubungkan harga jual dengan user-profile hotspot di router. User-profile (kecepatan, shared users) dibuat dulu di router; lihat panduan Voucher Hotspot.
+            </EmptyState>
+          }
+        />
+      </section>
+
+      <section aria-labelledby="judul-aksi-router" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h2 id="judul-aksi-router" className="text-base font-semibold text-ink">
+            Aksi router terakhir
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {routers.map((r) => (
+              <Button key={r.id} size="sm" variant="outline" loading={refresh.isPending && refresh.variables === r.id} onClick={() => refresh.mutate(r.id)}>
+                <RefreshCw className="size-4" aria-hidden /> Baca pemakaian {r.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        {options.isPending && <LoadingState label="Memuat daftar router…" className="py-2" />}
+        {options.isError && <ErrorState title="Daftar router gagal dimuat" error={options.error} onRetry={() => void options.refetch()} />}
+        {options.data && routers.length === 0 && <p className="text-sm text-ink-muted">Belum ada router aktif. Tambahkan di menu Router MikroTik.</p>}
+        <RunList runs={runs} limit={8} emptyText="Belum ada aksi router untuk voucher." />
+      </section>
+      {editing && <ProfileDialog profile={editing === "new" ? null : editing} options={options} onClose={() => setEditing(null)} />}
     </div>
   );
 }
 
-function ProfileDialog({ profile, onClose }: { profile: HotspotProfile | null; onClose: () => void }) {
-  const options = useQuery(hotspotOptionsQuery);
+function ProfileDialog({ profile, options, onClose }: { profile: HotspotProfile | null; options: OptionsQuery; onClose: () => void }) {
   const meta = useQuery(hotspotMetaQuery);
   const [f, setF] = useState({
     routerId: profile?.routerId ?? "",
@@ -749,7 +954,7 @@ function ProfileDialog({ profile, onClose }: { profile: HotspotProfile | null; o
       wide
       onClose={onClose}
       title={profile ? `Ubah profil ${profile.name}` : "Tambah profil hotspot"}
-      description="Perubahan batas/harga hanya berlaku untuk batch baru; voucher yang sudah dibuat tidak berubah."
+      description="Perubahan batas atau harga hanya berlaku untuk batch baru; voucher yang sudah dibuat tidak berubah. Profil hanya disimpan di ERP; router tidak diubah."
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -765,36 +970,42 @@ function ProfileDialog({ profile, onClose }: { profile: HotspotProfile | null; o
         <Field label="Nama (tampil di kartu)">{(id) => <Input id={id} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="Voucher 3 Jam" />}</Field>
         <Field label="Router">
           {(id) => (
-            <Select id={id} value={routerId} disabled={Boolean(profile)} onChange={(e) => set("routerId", e.target.value)}>
-              {(options.data?.routers ?? []).map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </Select>
+            <QuerySelect
+              id={id}
+              query={mapQuery(options, (o) => o.routers)}
+              placeholder="Pilih router"
+              emptyLabel="Belum ada router aktif"
+              value={routerId}
+              disabled={Boolean(profile)}
+              onChange={(e) => set("routerId", e.target.value)}
+              optionValue={(r) => r.id}
+              optionLabel={(r) => r.name}
+            />
           )}
         </Field>
-        <Field label="User-profile di router" hint="Sudah dibuat di router (ERP tidak membuat/mengubah profil)">
-          {(id) => <Input id={id} value={f.mikrotikProfile} onChange={(e) => set("mikrotikProfile", e.target.value)} />}
+        <Field label="User-profile di router" hint="Sudah dibuat di router (ERP tidak membuat atau mengubah profil)">
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={f.mikrotikProfile} onChange={(e) => set("mikrotikProfile", e.target.value)} />}
         </Field>
-        <Field label="Server hotspot (opsional)" hint="Kosong = pengaturan hotspot / “all”">
-          {(id) => <Input id={id} value={f.serverName} onChange={(e) => set("serverName", e.target.value)} />}
+        <Field label="Server hotspot (opsional)" hint="Kosong = pengaturan hotspot atau “all”">
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={f.serverName} onChange={(e) => set("serverName", e.target.value)} />}
         </Field>
         <Field label="Batas waktu pakai" hint="Format RouterOS: 30m, 3h, 1d. Kosong = tanpa batas">
-          {(id) => <Input id={id} value={f.uptimeLimit} onChange={(e) => set("uptimeLimit", e.target.value)} placeholder="3h" />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={f.uptimeLimit} onChange={(e) => set("uptimeLimit", e.target.value)} placeholder="3h" />}
         </Field>
         <Field label="Kuota (MB)" hint="Kosong = tanpa kuota">
-          {(id) => <Input id={id} type="number" min={0} value={f.quotaMb} onChange={(e) => set("quotaMb", e.target.value)} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="number" min={0} value={f.quotaMb} onChange={(e) => set("quotaMb", e.target.value)} />}
         </Field>
         <Field label="Perangkat bersamaan (info)">{(id) => <Input id={id} type="number" min={1} max={100} value={f.sharedUsers} onChange={(e) => set("sharedUsers", e.target.value)} />}</Field>
         <Field label="Batas kecepatan (info)" hint="Diatur di profil router, mis. 2M/2M">
-          {(id) => <Input id={id} value={f.rateLimit} onChange={(e) => set("rateLimit", e.target.value)} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={f.rateLimit} onChange={(e) => set("rateLimit", e.target.value)} />}
         </Field>
         <Field label="Harga (Rp)">{(id) => <Input id={id} inputMode="numeric" value={f.price} onChange={(e) => set("price", e.target.value)} />}</Field>
         <Field label="Masa berlaku (hari)" hint="Sejak pertama dipakai; kosong = tanpa batas">
-          {(id) => <Input id={id} type="number" min={1} value={f.validityDays} onChange={(e) => set("validityDays", e.target.value)} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="number" min={1} value={f.validityDays} onChange={(e) => set("validityDays", e.target.value)} />}
         </Field>
-        <Field label="Catatan" className="sm:col-span-2">{(id) => <Textarea id={id} rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} />}</Field>
+        <Field label="Catatan" className="sm:col-span-2">
+          {(id) => <Textarea id={id} rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} />}
+        </Field>
         <Checkbox label="Profil aktif (bisa dipakai untuk batch baru)" checked={f.active} onChange={(e) => set("active", e.target.checked)} />
       </div>
     </Dialog>
@@ -816,74 +1027,99 @@ function SalesTab({ canManage }: { canManage: boolean }) {
     fn: () => api(`/hotspot/sales/${voiding}/void`, { method: "POST", body: { reason } }),
     invalidate: [["hotspot"], ["finance"]],
     success: "Penjualan dibatalkan; baris kas dikoreksi",
-    onSuccess: () => { setVoiding(null); setReason(""); },
+    onSuccess: () => {
+      setVoiding(null);
+      setReason("");
+    },
   });
+
+  const columns: Column<HotspotSale>[] = [
+    {
+      key: "isi",
+      header: "Penjualan",
+      mobile: "title",
+      cell: (s) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className={cn("font-medium text-ink", s.voidedAt && "line-through")}>
+            {formatNumber(s.voucherCount)} voucher · {formatRupiah(s.total)}
+          </span>
+          {s.voidedAt && <StatusTag map={PAYMENT_STATUS} value="void" />}
+        </span>
+      ),
+    },
+    { key: "waktu", header: "Waktu", cell: (s) => formatDateTime(s.soldAt) },
+    { key: "penjual", header: "Penjual", cell: (s) => s.soldByLabel },
+    { key: "reseller", header: "Reseller", cell: (s) => s.resellerName ?? "–" },
+    { key: "catatan", header: "Alasan batal", cell: (s) => s.voidReason ?? "–" },
+    ...(canManage
+      ? [
+          {
+            key: "aksi",
+            header: <span className="sr-only">Aksi</span>,
+            headerClassName: "relative",
+            className: "text-right",
+            cell: (s: HotspotSale) =>
+              s.voidedAt ? null : (
+                <Button size="sm" variant="outline" aria-label={`Batalkan penjualan ${formatDateTime(s.soldAt)}`} onClick={() => setVoiding(s.id)}>
+                  Batalkan
+                </Button>
+              ),
+          },
+        ]
+      : []),
+  ];
+
   const r = report.data;
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="grid gap-3 sm:grid-cols-4">
-          <Field label="Dari">{(id) => <Input id={id} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />}</Field>
-          <Field label="Sampai">{(id) => <Input id={id} type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />}</Field>
-        </CardContent>
-      </Card>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Dari">{(id) => <Input id={id} type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />}</Field>
+        <Field label="Sampai">{(id) => <Input id={id} type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} />}</Field>
+      </div>
+
       {report.isPending ? (
-        <LoadingBlock />
-      ) : report.isError ? (
+        <LoadingState label="Memuat ringkasan penjualan…" />
+      ) : report.isError || !r ? (
         <ErrorBlock error={report.error} onRetry={() => void report.refetch()} />
       ) : (
-        <>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <Stat label="Pendapatan" value={formatRupiah(r!.totals.revenue)} />
-            <Stat label="Voucher terjual" value={formatNumber(r!.totals.vouchers)} />
-            <Stat label="Transaksi" value={formatNumber(r!.totals.sales)} />
-            <Stat label="Komisi reseller" value={formatRupiah(r!.totals.commission)} />
+        <section aria-label="Ringkasan penjualan" className="space-y-6">
+          <div className="flex flex-wrap items-end gap-x-12 gap-y-4">
+            <KeyFigure label="Pendapatan" value={formatRupiah(r.totals.revenue)} sub={`${formatDate(r.from)} sampai ${formatDate(r.to)}`} />
+            <StatRow>
+              <Stat label="Voucher terjual" value={formatNumber(r.totals.vouchers)} />
+              <Stat label="Transaksi" value={formatNumber(r.totals.sales)} />
+              <Stat label="Komisi reseller" value={formatRupiah(r.totals.commission)} />
+            </StatRow>
           </div>
           <div className="grid gap-3 md:grid-cols-3">
-            <Breakdown title="Per hari" rows={r!.byDay.map((d) => [formatDate(d.day), d.vouchers, d.revenue])} />
-            <Breakdown title="Per penjual" rows={r!.bySeller.map((d) => [d.seller, d.vouchers, d.revenue])} />
-            <Breakdown title="Per profil" rows={r!.byProfile.map((d) => [d.profile, d.vouchers, d.revenue])} />
+            <Breakdown title="Per hari" rows={r.byDay.map((d) => [formatDate(d.day), d.vouchers, d.revenue])} />
+            <Breakdown title="Per penjual" rows={r.bySeller.map((d) => [d.seller, d.vouchers, d.revenue])} />
+            <Breakdown title="Per profil" rows={r.byProfile.map((d) => [d.profile, d.vouchers, d.revenue])} />
           </div>
-        </>
+        </section>
       )}
-      <Card className="overflow-hidden">
-        <CardHeader>
-          <CardTitle>Transaksi</CardTitle>
-        </CardHeader>
-        {sales.isPending ? (
-          <LoadingBlock />
-        ) : !sales.data || sales.data.length === 0 ? (
-          <div className="px-5 py-8 text-center text-sm text-slate-500">Belum ada penjualan pada rentang ini.</div>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {sales.data.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
-                <div className="min-w-[12rem] flex-1">
-                  <div className="font-medium text-slate-800">
-                    {s.voucherCount} voucher · {formatRupiah(s.total)}
-                    {s.voidedAt && <Badge tone="red" className="ml-2">Dibatalkan</Badge>}
-                  </div>
-                  <div className="text-xs text-slate-500">
-                    {formatDateTime(s.soldAt)} · {s.soldByLabel}
-                    {s.resellerName ? ` · reseller ${s.resellerName}` : ""}
-                    {s.voidReason ? ` · ${s.voidReason}` : ""}
-                  </div>
-                </div>
-                {canManage && !s.voidedAt && (
-                  <Button size="sm" variant="outline" onClick={() => setVoiding(s.id)}>
-                    Batalkan
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+
+      <section aria-labelledby="judul-transaksi" className="space-y-3">
+        <h2 id="judul-transaksi" className="text-base font-semibold text-ink">
+          Transaksi
+        </h2>
+        <DataTable
+          label="Transaksi penjualan voucher"
+          columns={columns}
+          rows={sales.data}
+          rowKey={(s) => s.id}
+          loading={sales.isPending}
+          error={sales.isError ? sales.error : undefined}
+          onRetry={() => void sales.refetch()}
+          empty={<EmptyState title="Belum ada penjualan pada rentang ini" />}
+        />
+      </section>
+
       <Dialog
         open={voiding !== null}
         onClose={() => setVoiding(null)}
         title="Batalkan penjualan"
-        description="Hanya bisa bila semua voucher belum dipakai. Baris kas dikoreksi dan voucher kembali bisa dijual."
+        description="Hanya bisa bila semua voucher belum dipakai. Baris kas dikoreksi dan voucher kembali bisa dijual. Router tidak diubah."
         footer={
           <>
             <Button variant="outline" onClick={() => setVoiding(null)}>
@@ -895,44 +1131,33 @@ function SalesTab({ canManage }: { canManage: boolean }) {
           </>
         }
       >
-        <Field label="Alasan">{(id) => <Input id={id} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}</Field>
+        <Field label="Alasan" hint="Minimal 3 karakter">
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />}
+        </Field>
       </Dialog>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <Card>
-      <CardContent>
-        <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-        <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{value}</p>
-      </CardContent>
-    </Card>
-  );
-}
-
 function Breakdown({ title, rows }: { title: string; rows: (string | number)[][] }) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">{title}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-1 text-sm">
-        {rows.length === 0 ? (
-          <p className="text-slate-500">Tidak ada data.</p>
-        ) : (
-          rows.map(([label, n, amount], i) => (
-            <div key={i} className="flex justify-between gap-2">
-              <span className="truncate text-slate-700">{label}</span>
-              <span className="shrink-0 tabular-nums text-slate-600">
+    <Card className="p-4">
+      {/* h2: setingkat "Transaksi", langsung di bawah h1 halaman (tanpa melompati tingkat) */}
+      <h2 className="text-sm font-semibold text-ink">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="mt-2 text-sm text-ink-muted">Tidak ada penjualan.</p>
+      ) : (
+        <ul className="mt-2 divide-y divide-outline text-sm">
+          {rows.map(([label, n, amount], i) => (
+            <li key={i} className="flex justify-between gap-3 py-1.5">
+              <span className="min-w-0 text-ink [overflow-wrap:anywhere]">{label}</span>
+              <span className="shrink-0 text-ink-muted tabular-nums">
                 {n} · {formatRupiah(Number(amount))}
               </span>
-            </div>
-          ))
-        )}
-      </CardContent>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
-

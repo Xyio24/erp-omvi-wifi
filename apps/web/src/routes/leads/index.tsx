@@ -103,7 +103,7 @@ const LEAD_COLUMNS: readonly Column<Lead>[] = [
     mobile: "title",
     cell: (lead) => (
       <div className="min-w-0">
-        <Link to="/leads/$leadId" params={{ leadId: lead.id }} className={cn("font-medium text-ink hover:text-primary-ink hover:underline", STRETCHED_LINK)}>
+        <Link to="/leads/$leadId" params={{ leadId: lead.id }} className={cn("inline-flex items-center font-medium text-ink hover:text-primary-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}>
           {lead.name}
         </Link>
         <p className="text-xs font-normal text-ink-muted tabular-nums">{formatPhone(lead.phone)}</p>

@@ -100,7 +100,7 @@ const WO_COLUMNS: readonly Column<WoListItem>[] = [
     mobile: "title",
     cell: (wo) => (
       <div className="min-w-0">
-        <Link to="/work-orders/$woId" params={{ woId: wo.id }} className={cn("font-medium text-ink hover:text-primary-ink hover:underline", STRETCHED_LINK)}>
+        <Link to="/work-orders/$woId" params={{ woId: wo.id }} className={cn("inline-flex items-center font-medium text-ink hover:text-primary-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}>
           {wo.title}
         </Link>
         {wo.customerName && (

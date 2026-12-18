@@ -19,7 +19,7 @@ const COLUMNS: readonly Column<TicketListItem>[] = [
     mobile: "title",
     cell: (t) => (
       <div className="min-w-0">
-        <Link to="/tickets/$ticketId" params={{ ticketId: t.id }} className={cn("font-medium text-ink hover:text-primary-ink hover:underline", STRETCHED_LINK)}>
+        <Link to="/tickets/$ticketId" params={{ ticketId: t.id }} className={cn("inline-flex items-center font-medium text-ink hover:text-primary-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}>
           {t.subject}
         </Link>
         <p className="text-xs font-normal text-ink-muted">

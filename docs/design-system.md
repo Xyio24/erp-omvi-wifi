@@ -241,4 +241,5 @@ dengan sendirinya:
   tautan Beranda `/portal` harus berada di dalam scope. Chrome menyatakan portal bisa dipasang tanpa service
   worker (`Page.getInstallabilityErrors` kosong), jadi portal tidak mendapat service worker.
 - **Em dash** tidak dipakai di teks UI maupun komentar; `apps/web/tools/emdash-guard.test.ts` memindai
-  `apps/web/src` (kecuali `src/vendor`), `index.html`, dan `public`.
+  `apps/web/src` (kecuali `src/vendor`), `index.html`, `public`, `apps/api/src`, `apps/worker/src`,
+  `packages/*/src`, `docs/`, `README.md`, dan `ROADMAP.md`.

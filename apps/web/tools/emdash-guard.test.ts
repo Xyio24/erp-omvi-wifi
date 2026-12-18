@@ -4,9 +4,10 @@
  * di tempat lain di aplikasi.
  *
  * Cakupan (rencana 7.5): apps/web/src (termasuk komentar dan uji), apps/web/index.html, apps/web/public (manifest),
- * apps/api/src, apps/worker/src, packages/*\/src, docs/** dan README.md.
+ * apps/api/src, apps/worker/src, packages/*\/src, docs/**, README.md, dan ROADMAP.md (dibersihkan dan ditambahkan
+ * di tahap Finalize gelombang 7b).
  * Dikecualikan: apps/web/src/vendor/** (kode pihak ketiga disalin apa adanya dan dijaga hash-nya; lihat README
- * vendor). ROADMAP.md belum masuk cakupan; tahap Finalize gelombang 7b membersihkannya lalu menambahkannya di sini.
+ * vendor).
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -47,6 +48,7 @@ function scopeFiles(): string[] {
     ...packages.flatMap(files),
     ...files(join(ROOT, "docs")),
     join(ROOT, "README.md"),
+    join(ROOT, "ROADMAP.md"),
   ];
 }
 
@@ -56,7 +58,7 @@ export function emDashLines(text: string): number[] {
 }
 
 describe("tanpa tanda pisah panjang (R-02)", () => {
-  it("web, api, worker, packages, docs dan README bebas U+2014", () => {
+  it("web, api, worker, packages, docs, README dan ROADMAP bebas U+2014", () => {
     const offenders: string[] = [];
     for (const file of scopeFiles()) {
       const lines = emDashLines(readFileSync(file, "utf8"));
@@ -78,6 +80,6 @@ describe("tanpa tanda pisah panjang (R-02)", () => {
       expect(scanned.some((f) => f.startsWith(prefix))).toBe(true);
     }
     expect(scanned).toContain("README.md");
-    expect(scanned).not.toContain("ROADMAP.md");
+    expect(scanned).toContain("ROADMAP.md");
   });
 });

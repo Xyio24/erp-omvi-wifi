@@ -13,7 +13,18 @@ dan (opsional) dijawab otomatis berdasarkan kata kunci. Tiket gangguan bisa dibu
    beberapa pelanggan memakai nomor yang sama = ambigu; tidak ada = tidak dikenal. Staf bisa menautkan manual.
    Hanya metadata media (jenis, nama berkas, ukuran) yang disimpan; berkas tidak diunduh.
 
-## Balasan otomatis (Pengaturan › Kotak Masuk WhatsApp)
+## Tampilan di aplikasi
+
+- Dua panel setinggi layar: daftar percakapan di kiri dan utas yang dibuka di kanan (di HP satu panel bergantian, tombol
+  **Kembali ke daftar**). Kotak **Isi balasan** dan tombol **Balas** selalu terlihat di dasar utas; pesan lama digulir di dalam utas.
+- Saringan daftar: pencarian **Cari percakapan**, status **Terbuka** / **Selesai** / **Semua**, dan tombol saring **Belum dibaca**
+  dan **Milik saya** (di HP dikumpulkan di tombol **Filter**). Jumlah pesan belum dibaca tampil sebagai angka di baris percakapan.
+- Pesan masuk tampil di gelembung putih di kiri; balasan kantor di gelembung biru muda di kanan. Status balasan memakai label
+  yang sama dengan menu Pesan WhatsApp (mis. **Menunggu kirim manual**, **Ditahan**, **Terkirim**, **Gagal**).
+- Selama kirim otomatis belum menyala, balasan tidak terkirim sendiri: tampil catatan "Kirim otomatis WhatsApp belum menyala"
+  dengan tombol **Buka WhatsApp** dan **Salin**, lalu **Tandai terkirim** di gelembungnya setelah dikirim manual.
+
+## Balasan otomatis (Pengaturan › WhatsApp › Kotak Masuk WhatsApp)
 
 Bawaan MATI. Bila dinyalakan, kata PERTAMA pesan dicocokkan dengan kata kunci:
 

@@ -1,11 +1,13 @@
 /**
  * Halaman Bantuan (rute /bantuan): menyambungkan HelpView ke sesi (peran pengguna) dan URL (?p=<panduan>&b=<bagian>).
+ * Teknisi yang datang dari tombol "Panduan" di tab Akun aplikasi HP (?p=teknisi) mendapat tautan kembali ke sana.
  */
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowLeft } from "lucide-react";
 import { useCallback } from "react";
 import { Page } from "../components/layout/app-shell";
-import { LoadingBlock, PageHeader } from "../components/ui";
+import { ErrorBlock, LoadingState, PageHeader } from "../components/ui";
 import { meQuery } from "../lib/queries";
 import { HelpView } from "./help-view";
 
@@ -25,12 +27,21 @@ export function HelpPage() {
     return (
       <Page>
         <PageHeader title="Bantuan" />
-        <LoadingBlock />
+        {me.isError ? <ErrorBlock error={me.error} onRetry={() => void me.refetch()} /> : <LoadingState label="Memuat panduan…" />}
       </Page>
     );
   }
+  const fromTechnicianApp = search.p === "teknisi" && me.data.roles.includes("teknisi");
   return (
     <Page>
+      {fromTechnicianApp && (
+        <Link
+          to="/teknisi/akun"
+          className="mb-3 inline-flex min-h-11 items-center gap-1.5 rounded-chip text-sm font-medium text-primary-ink hover:text-primary-active hover:underline"
+        >
+          <ArrowLeft className="size-4" aria-hidden /> Kembali ke aplikasi teknisi
+        </Link>
+      )}
       <HelpView roles={me.data.roles} slug={search.p} section={search.b} onOpen={open} />
     </Page>
   );

@@ -1,12 +1,38 @@
+/**
+ * Status Server: backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar.
+ *
+ * Alasan (R-31):
+ * - Titik fokus = satu kalimat putusan di atas (system-verdict.ts): label status + kalimat yang menyebut apa yang
+ *   perlu dicek, supaya operator tidak perlu membaca empat kartu untuk tahu server aman atau tidak.
+ * - Kartu memakai StatusTag (glyph + teks); judul kartu tanpa ikon hiasan.
+ */
 import { useQuery } from "@tanstack/react-query";
-import { DatabaseBackup, HardDrive, ListChecks, Power, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { HardDrive, RefreshCw } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
 import { ApproveRebootDialog, canSeeReboot, REBOOT_STATE_LABEL, useCancelReboot, windowText } from "../components/system/reboot";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorBlock,
+  ErrorState,
+  FactList,
+  ForbiddenState,
+  LoadingState,
+  PageHeader,
+  StatusGlyph,
+  StatusTag,
+  type Fact,
+} from "../components/ui";
+import { cn } from "../lib/cn";
 import { meQuery, queueStatusQuery, systemStatusQuery } from "../lib/queries";
-import type { JobStatus, QueueHealth, QueueStatus, QueueStatusReport, RebootStatus, StaffRole } from "../lib/types";
+import type { JobStatus, QueueStatus, QueueStatusReport, RebootStatus, StaffRole } from "../lib/types";
 import { formatDateTime, formatNumber } from "../lib/utils";
+import { jobStatusMeta, QUEUE_HEALTH, rebootStatusMeta, systemVerdict } from "./system-verdict";
 
 function formatBytes(n: number | null): string {
   if (n === null) return "–";
@@ -22,49 +48,39 @@ function formatDuration(sec: number | null): string {
   return `${Math.floor(sec / 60)} mnt ${sec % 60} dtk`;
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/** Catatan bertint di dalam kartu (galat job, peringatan). Teks ink di atas tint, glyph membawa arti. */
+function Notice({ tone, children }: { tone: "danger" | "warning"; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-4 gap-y-0.5 border-b border-slate-100 py-2 text-sm last:border-0">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-800">{children}</dd>
-    </div>
+    <p className={cn("mb-3 flex items-start gap-2 rounded-control px-3 py-2 text-sm text-ink", tone === "danger" ? "bg-danger-tint" : "bg-warning-tint")}>
+      <StatusGlyph shape={tone === "danger" ? "square" : "triangle"} className={cn("mt-1 shrink-0", tone === "danger" ? "text-danger" : "text-warning-ink")} />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{children}</span>
+    </p>
   );
 }
 
-function jobBadge(job: JobStatus) {
-  if (!job.available || !job.state) return <Badge>Belum ada data</Badge>;
-  if (job.state === "running") return <Badge tone={job.warning === "stuck" ? "red" : "blue"}>{job.warning === "stuck" ? "Berjalan terlalu lama" : "Sedang berjalan"}</Badge>;
-  if (job.state === "failed") return <Badge tone="red">Gagal</Badge>;
-  return job.warning === "overdue" ? <Badge tone="amber">Terlambat</Badge> : <Badge tone="green">Berhasil</Badge>;
-}
-
-function JobCard({ title, icon, job, extra, emptyHint }: { title: string; icon: React.ReactNode; job: JobStatus; extra?: React.ReactNode; emptyHint: string }) {
+function JobCard({ title, job, facts, emptyHint }: { title: string; job: JobStatus; facts: Fact[]; emptyHint: string }) {
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2">
-          {icon} {title}
-        </CardTitle>
-        {jobBadge(job)}
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardTitle>{title}</CardTitle>
+        <StatusTag meta={jobStatusMeta(job)} />
       </CardHeader>
       <CardContent>
         {!job.available ? (
-          <p className="text-sm text-slate-500">{emptyHint}</p>
+          <p className="text-sm text-ink-muted">{emptyHint}</p>
         ) : (
           <>
-            {job.error && <p className="mb-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{job.error}</p>}
-            {job.warning === "overdue" && !job.error && (
-              <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Belum ada yang berhasil dalam waktu yang wajar. Periksa timer systemd dan koneksi NAS di server.
-              </p>
-            )}
-            <dl>
-              <Row label="Sukses terakhir">{formatDateTime(job.lastSuccessAt)}</Row>
-              <Row label="Percobaan terakhir">{formatDateTime(job.startedAt)}</Row>
-              {job.snapshotId && <Row label="Snapshot">{job.snapshotId}</Row>}
-              {job.durationSec !== null && <Row label="Lama">{formatDuration(job.durationSec)}</Row>}
-              {extra}
-            </dl>
+            {job.error && <Notice tone="danger">{job.error}</Notice>}
+            {job.warning === "overdue" && !job.error && <Notice tone="warning">Belum ada yang berhasil dalam waktu yang wajar. Periksa timer systemd dan koneksi NAS di server.</Notice>}
+            <FactList
+              facts={[
+                { label: "Sukses terakhir", value: formatDateTime(job.lastSuccessAt) },
+                { label: "Percobaan terakhir", value: formatDateTime(job.startedAt) },
+                ...(job.snapshotId ? [{ label: "Snapshot", value: job.snapshotId, mono: true }] : []),
+                ...(job.durationSec !== null ? [{ label: "Lama", value: formatDuration(job.durationSec) }] : []),
+                ...facts,
+              ]}
+            />
           </>
         )}
       </CardContent>
@@ -75,39 +91,34 @@ function JobCard({ title, icon, job, extra, emptyHint }: { title: string; icon: 
 function RebootCard({ reboot, canApprove }: { reboot: RebootStatus; canApprove: boolean }) {
   const [open, setOpen] = useState(false);
   const cancel = useCancelReboot();
-  const tone = reboot.state === "none" ? "green" : reboot.state === "pending" ? "amber" : "blue";
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2">
-          <Power className="size-4" /> Reboot setelah update kernel
-        </CardTitle>
-        {reboot.available ? <Badge tone={tone}>{REBOOT_STATE_LABEL[reboot.state]}</Badge> : <Badge>Pemantau belum terpasang</Badge>}
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardTitle>Reboot setelah update kernel</CardTitle>
+        <StatusTag meta={rebootStatusMeta(reboot, REBOOT_STATE_LABEL)} />
       </CardHeader>
       <CardContent>
         {!reboot.available ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-ink-muted">
             Pemantau reboot di server belum aktif. Pasang <code>omvi-reboot-watch.timer</code> (docs/deploy.md bagian 10).
           </p>
         ) : (
           <>
-            {reboot.stale && (
-              <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Status tidak diperbarui lebih dari 30 menit: pemantau di server kemungkinan mati. Persetujuan belum bisa diproses.
-              </p>
-            )}
-            <dl>
-              {reboot.kernelRunning && <Row label="Kernel berjalan">{reboot.kernelRunning}</Row>}
-              {reboot.state !== "none" && (
-                <>
-                  <Row label="Diminta sejak">{formatDateTime(reboot.requestedAt)}</Row>
-                  <Row label="Pemicu">{reboot.packages.length ? reboot.packages.join(", ") : "Update keamanan"}</Row>
-                  <Row label="Jendela reboot">{windowText(reboot)}</Row>
-                </>
-              )}
-              {reboot.approvedBy && <Row label="Disetujui oleh">{`${reboot.approvedBy} (${formatDateTime(reboot.approvedAt)})`}</Row>}
-              {reboot.blockedBy && <Row label="Ditunda karena">{reboot.blockedBy} masih berjalan</Row>}
-            </dl>
+            {reboot.stale && <Notice tone="warning">Status tidak diperbarui lebih dari 30 menit: pemantau di server kemungkinan mati. Persetujuan belum bisa diproses.</Notice>}
+            <FactList
+              facts={[
+                ...(reboot.kernelRunning ? [{ label: "Kernel berjalan", value: reboot.kernelRunning, mono: true }] : []),
+                ...(reboot.state !== "none"
+                  ? [
+                      { label: "Diminta sejak", value: formatDateTime(reboot.requestedAt) },
+                      { label: "Pemicu", value: reboot.packages.length ? reboot.packages.join(", ") : "Update keamanan" },
+                      { label: "Jendela reboot", value: windowText(reboot) },
+                    ]
+                  : []),
+                ...(reboot.approvedBy ? [{ label: "Disetujui oleh", value: `${reboot.approvedBy} (${formatDateTime(reboot.approvedAt)})` }] : []),
+                ...(reboot.blockedBy ? [{ label: "Ditunda karena", value: `${reboot.blockedBy} masih berjalan` }] : []),
+              ]}
+            />
             {canApprove && reboot.state === "pending" && (
               <div className="mt-4">
                 <Button variant="danger" disabled={reboot.stale} onClick={() => setOpen(true)}>
@@ -122,8 +133,8 @@ function RebootCard({ reboot, canApprove }: { reboot: RebootStatus; canApprove: 
                 </Button>
               </div>
             )}
-            {!canApprove && reboot.state === "pending" && <p className="mt-3 text-sm text-slate-500">Hanya NOC (atau owner/super admin) yang bisa menyetujui reboot.</p>}
-            {reboot.state === "none" && <p className="mt-3 text-sm text-slate-500">Update kernel berikutnya akan memunculkan permintaan reboot di sini dan sebagai penanda di bilah atas.</p>}
+            {!canApprove && reboot.state === "pending" && <p className="mt-3 text-sm text-ink-muted">Hanya NOC (atau owner/super admin) yang bisa menyetujui reboot.</p>}
+            {reboot.state === "none" && <p className="mt-3 text-sm text-ink-muted">Update kernel berikutnya akan memunculkan permintaan reboot di sini dan sebagai penanda di bilah atas.</p>}
             {open && <ApproveRebootDialog status={reboot} onClose={() => setOpen(false)} />}
           </>
         )}
@@ -132,45 +143,38 @@ function RebootCard({ reboot, canApprove }: { reboot: RebootStatus; canApprove: 
   );
 }
 
-const QUEUE_HEALTH: Record<QueueHealth, { label: string; tone: "green" | "amber" | "red" }> = {
-  ok: { label: "Normal", tone: "green" },
-  warn: { label: "Perlu dicek", tone: "amber" },
-  error: { label: "Bermasalah", tone: "red" },
-};
-
 /** Status antrean latar hanya untuk admin/NOC (owner & super admin selalu boleh). */
 function canSeeQueues(roles: readonly StaffRole[]): boolean {
   return roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
 }
 
 function QueueRow({ q }: { q: QueueStatus }) {
-  const h = QUEUE_HEALTH[q.health];
   return (
-    <div className="border-b border-slate-100 py-3 text-sm last:border-0">
+    <li className="border-b border-outline py-3 text-sm last:border-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="font-medium text-slate-800">{q.label}</div>
-        <Badge tone={h.tone}>{h.label}</Badge>
+        <h3 className="font-medium text-ink">{q.label}</h3>
+        <StatusTag meta={QUEUE_HEALTH[q.health]} />
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-slate-600">
+      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-ink-muted tabular-nums">
         <span>Menunggu: {formatNumber(q.counts.waiting)}</span>
         <span>Aktif: {formatNumber(q.counts.active)}</span>
         <span>Tertunda: {formatNumber(q.counts.delayed)}</span>
-        <span className={q.counts.failed > 0 ? "font-medium text-red-700" : ""}>Gagal: {formatNumber(q.counts.failed)}</span>
-      </div>
-      {q.reasons.length > 0 && <p className="mt-1 text-xs text-amber-800">{q.reasons.join(" ")}</p>}
+        <span className={q.counts.failed > 0 ? "font-medium text-danger" : undefined}>Gagal: {formatNumber(q.counts.failed)}</span>
+      </p>
+      {q.reasons.length > 0 && <p className="mt-1 text-xs text-warning-ink">{q.reasons.join(" ")}</p>}
       {q.lastCompleted && (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-ink-muted">
           Selesai terakhir: {formatDateTime(q.lastCompleted.at)} ({q.lastCompleted.job}
           {q.lastCompleted.durationMs !== null ? `, ${formatNumber(q.lastCompleted.durationMs)} ms` : ""})
         </p>
       )}
       {q.lastFailed && (
-        <p className="mt-1 text-xs text-red-700">
+        <p className="mt-1 text-xs text-danger [overflow-wrap:anywhere]">
           Gagal terakhir: {formatDateTime(q.lastFailed.at)} ({q.lastFailed.job}): {q.lastFailed.reason}
         </p>
       )}
       {q.schedulers.length > 0 && (
-        <ul className="mt-1 space-y-0.5 text-xs text-slate-500">
+        <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
           {q.schedulers.map((s) => (
             <li key={s.id}>
               {s.job} ({s.schedule}): berikutnya {formatDateTime(s.nextRunAt)}, terakhir {formatDateTime(s.lastRunAt)}
@@ -178,40 +182,39 @@ function QueueRow({ q }: { q: QueueStatus }) {
           ))}
         </ul>
       )}
-    </div>
+    </li>
   );
 }
 
-function QueueCard({ report }: { report: QueueStatusReport }) {
+function QueueCard({ query }: { query: { data: QueueStatusReport | undefined; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown } }) {
+  const report = query.data;
   return (
     <Card>
-      <CardHeader className="flex items-center justify-between gap-3">
-        <CardTitle className="flex items-center gap-2">
-          <ListChecks className="size-4" /> Antrean &amp; job latar
-        </CardTitle>
-        <Badge tone={report.available ? "green" : "red"}>{report.available ? "Valkey terhubung" : "Valkey tidak terjangkau"}</Badge>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-3">
+        <CardTitle>Antrean &amp; job latar</CardTitle>
+        {report && <StatusTag meta={report.available ? { label: "Valkey terhubung", family: "success" } : { label: "Valkey tidak terjangkau", family: "danger" }} />}
       </CardHeader>
       <CardContent>
-        {!report.available ? (
-          <p className="text-sm text-slate-500">{report.error ?? "Status antrean tidak bisa dibaca."} Periksa container Valkey dan proses worker.</p>
+        {query.isPending ? (
+          <LoadingState label="Memuat status antrean…" />
+        ) : query.isError || !report ? (
+          <ErrorState title="Status antrean gagal dimuat" error={query.error} onRetry={() => void query.refetch()} />
+        ) : !report.available ? (
+          <p className="text-sm text-ink-muted">{report.error ?? "Status antrean tidak bisa dibaca."} Periksa container Valkey dan proses worker.</p>
         ) : (
           <>
-            <div>
+            <ul>
               {report.queues.map((q) => (
                 <QueueRow key={q.name} q={q} />
               ))}
-            </div>
+            </ul>
             {report.billingRuns.length > 0 && (
               <div className="mt-4">
-                <h3 className="mb-1 text-sm font-semibold text-slate-700">Job harian penagihan (terakhir)</h3>
-                <dl>
-                  {report.billingRuns.map((r) => (
-                    <Row key={r.job} label={r.job}>{`${r.status} (${r.businessDate}, ${r.trigger}) mulai ${formatDateTime(r.startedAt)}`}</Row>
-                  ))}
-                </dl>
+                <h3 className="mb-1 text-sm font-semibold text-ink">Job harian penagihan (terakhir)</h3>
+                <FactList facts={report.billingRuns.map((r) => ({ label: r.job, value: `${r.status} (${r.businessDate}, ${r.trigger}) mulai ${formatDateTime(r.startedAt)}` }))} />
               </div>
             )}
-            <p className="mt-3 text-xs text-slate-400">Hanya baca. Diperiksa {formatDateTime(report.checkedAt)}.</p>
+            <p className="mt-3 text-xs text-ink-muted">Hanya baca. Diperiksa {formatDateTime(report.checkedAt)}.</p>
           </>
         )}
       </CardContent>
@@ -220,15 +223,52 @@ function QueueCard({ report }: { report: QueueStatusReport }) {
 }
 
 export function SystemPage() {
-  const { data: me } = useQuery(meQuery);
-  const { data, error, isLoading, refetch } = useQuery(systemStatusQuery);
-  const queues = useQuery({ ...queueStatusQuery, enabled: canSeeQueues(me?.roles ?? []) });
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles;
+  // Sama dengan GET /api/system/status dan /api/system/queues (admin, NOC; owner & super admin selalu):
+  // role lain langsung melihat ForbiddenState tanpa permintaan 403
+  const canView = roles ? canSeeQueues(roles) : undefined;
+  const { data, error, refetch } = useQuery({ ...systemStatusQuery, enabled: canView === true });
+  const [manualRefresh, setManualRefresh] = useState(false);
+  const queues = useQuery({ ...queueStatusQuery, enabled: canView === true });
+  const verdictId = useId();
+  // Antrean yang belum/gagal dimuat tidak ikut putusan; kartunya sendiri menampilkan keadaannya
+  const verdict = data?.configured ? systemVerdict(data, queues.data ?? null) : null;
 
   return (
     <Page>
-      <PageHeader title="Status Server" description="Backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar. Data dari skrip di server dan Valkey, diperbarui otomatis." />
-      {isLoading && <LoadingBlock />}
+      <PageHeader
+        title="Status Server"
+        description="Backup malam ke NAS, uji restore, reboot setelah update kernel, dan antrean job latar. Data dari skrip di server dan Valkey, diperbarui otomatis."
+        actions={
+          canView && (
+            <Button
+              variant="outline"
+              // Hanya berputar saat diklik: polling latar (30 dtk) tidak membuat tombol berkedip/nonaktif
+              loading={manualRefresh}
+              onClick={() => {
+                setManualRefresh(true);
+                void Promise.allSettled([refetch(), queues.refetch()]).finally(() => setManualRefresh(false));
+              }}
+            >
+              <RefreshCw className="size-4" aria-hidden /> Periksa ulang
+            </Button>
+          )
+        }
+      />
+      {me.isError && <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />}
+      {canView === false && <ForbiddenState />}
+      {(me.isPending || (canView && !data && !error)) && <LoadingState label="Memuat status server…" />}
       {error && <ErrorBlock error={error} onRetry={() => void refetch()} />}
+      {verdict && (
+        <section aria-labelledby={verdictId} className="mb-8 max-w-read">
+          <h2 id={verdictId} className="sr-only">
+            Ringkasan status server
+          </h2>
+          <StatusTag size="md" meta={{ label: verdict.label, family: verdict.family }} />
+          <p className="mt-2 text-lg font-semibold text-ink">{verdict.sentence}</p>
+        </section>
+      )}
       {data && !data.configured && (
         <EmptyState icon={<HardDrive className="size-8" />} title="Folder status server belum dipasang">
           Isi <code>OMVI_HOST_STATUS_DIR</code> dan <code>OMVI_HOST_APPROVAL_DIR</code> di <code>.env.production</code> lalu jalankan ulang aplikasi (docs/deploy.md bagian 9-10).
@@ -238,38 +278,32 @@ export function SystemPage() {
         <div className="grid gap-5 lg:grid-cols-2">
           <JobCard
             title="Backup malam ke NAS"
-            icon={<DatabaseBackup className="size-4" />}
             job={data.backup}
             emptyHint="Belum ada hasil backup. Backup berjalan tiap malam pukul 02:00 WIB setelah timer dipasang (docs/deploy.md bagian 9)."
-            extra={
-              <>
-                <Row label="Database">{`${formatBytes(data.backup.dumpBytes)}${data.backup.tables !== null ? `, ${formatNumber(data.backup.tables)} tabel` : ""}`}</Row>
-                <Row label="File upload">{data.backup.storageFiles === null ? "–" : `${formatNumber(data.backup.storageFiles)} file`}</Row>
-                <Row label=".env.production ikut dibackup">{data.backup.envIncluded === null ? "–" : data.backup.envIncluded ? "Ya" : "Tidak"}</Row>
-                {data.backup.keep && <Row label="Retensi">{data.backup.keep}</Row>}
-              </>
-            }
+            facts={[
+              { label: "Database", value: `${formatBytes(data.backup.dumpBytes)}${data.backup.tables !== null ? `, ${formatNumber(data.backup.tables)} tabel` : ""}` },
+              { label: "File upload", value: data.backup.storageFiles === null ? "–" : `${formatNumber(data.backup.storageFiles)} file` },
+              { label: ".env.production ikut dibackup", value: data.backup.envIncluded === null ? "–" : data.backup.envIncluded ? "Ya" : "Tidak" },
+              ...(data.backup.keep ? [{ label: "Retensi", value: data.backup.keep }] : []),
+            ]}
           />
           <JobCard
             title="Uji restore mingguan"
-            icon={<ShieldCheck className="size-4" />}
             job={data.restoreTest}
             emptyHint="Belum ada hasil uji restore. Berjalan tiap Minggu pukul 04:00 WIB."
-            extra={
-              <>
-                {data.restoreTest.tables !== null && <Row label="Tabel dicocokkan">{formatNumber(data.restoreTest.tables)}</Row>}
-                <Row label=".env.production ada di snapshot">{data.restoreTest.envIncluded === null ? "–" : data.restoreTest.envIncluded ? "Ya" : "Tidak"}</Row>
-              </>
-            }
+            facts={[
+              ...(data.restoreTest.tables !== null ? [{ label: "Tabel dicocokkan", value: formatNumber(data.restoreTest.tables) }] : []),
+              { label: ".env.production ada di snapshot", value: data.restoreTest.envIncluded === null ? "–" : data.restoreTest.envIncluded ? "Ya" : "Tidak" },
+            ]}
           />
           <div className="lg:col-span-2">
-            <RebootCard reboot={data.reboot} canApprove={data.canApprove && canSeeReboot(me?.roles ?? [])} />
+            <RebootCard reboot={data.reboot} canApprove={data.canApprove && canSeeReboot(roles ?? [])} />
           </div>
         </div>
       )}
-      {queues.data && (
+      {canView && (
         <div className="mt-5">
-          <QueueCard report={queues.data} />
+          <QueueCard query={queues} />
         </div>
       )}
     </Page>

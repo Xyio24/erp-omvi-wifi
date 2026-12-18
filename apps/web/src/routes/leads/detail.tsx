@@ -1,16 +1,18 @@
 /**
  * Detail lead: ubah data, cek coverage, ubah status (jadwalkan/tolak/batalkan), riwayat.
- * Konversi lead -> pelanggan + WO PSB lewat dialog (admin); WO terhubung tampil di kartu samping.
+ * Konversi lead -> pelanggan + WO PSB lewat dialog (admin); WO terhubung tampil di rail fakta.
+ * Tata letak "Detail" (rencana 6): blok identitas (nama 32px, StatusTag, satu tombol langkah berikutnya),
+ * aksi lain di menu "Aksi lain", isi 2/3 dan rail fakta tonal 1/3 yang lengket di layar lebar.
  */
-import { LEAD_STATUS_LABELS, type LeadScope, type LeadStatus } from "@omvi/core";
+import { LEAD_STATUS_LABELS, WO_STATUS_LABELS, type LeadScope, type LeadStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Ban, CalendarCheck, ClipboardPlus, CircleX, Handshake, History, Lock, Save, Trash2, type LucideIcon } from "lucide-react";
+import { CalendarCheck, ClipboardPlus } from "lucide-react";
 import { useState } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
+import { Timeline } from "../../components/board/timeline";
 import { Page } from "../../components/layout/app-shell";
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -19,39 +21,48 @@ import {
   Dialog,
   EmptyState,
   ErrorBlock,
+  FactList,
   Field,
-  LoadingBlock,
-  Spinner,
+  ForbiddenState,
+  LoadingState,
+  PageHeader,
+  Panel,
+  StatusGlyph,
+  StatusTag,
   Textarea,
+  type MenuEntry,
 } from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { leadHistoryQuery, leadQuery, useApiMutation } from "../../lib/queries";
+import { WO_STATUS } from "../../lib/status";
 import type { Lead, LeadDetail, LeadHistoryEntry, LeadSaved } from "../../lib/types";
 import { ConvertLeadDialog } from "../work-orders/convert-dialog";
-import { WoStatusBadge } from "../work-orders/shared";
 import { CoveragePanel } from "./coverage-panel";
 import { canSubmitLead, LeadContactFields, LeadDetailFields, leadFormFrom, leadPayload } from "./lead-fields";
-import { closingLabel, formatDateTime, LeadSourceBadge, LeadStatusBadge, useLeadScope } from "./shared";
+import { closingLabel, formatDateTime, LeadStatusBadge, leadSourceLabel, useLeadScope } from "./shared";
 
-const STATUS_ACTIONS: Partial<Record<LeadStatus, { label: string; icon: LucideIcon; title: string; description: string; noteLabel: string; danger?: boolean }>> = {
+/** Tautan teks kecil: 44px di layar sentuh tanpa mengubah kepadatan desktop. */
+const TEXT_LINK = "inline-flex items-center font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11";
+
+const STATUS_ACTIONS: Partial<Record<LeadStatus, { label: string; confirm: string; title: string; description: string; noteLabel: string; danger?: boolean }>> = {
   scheduled: {
     label: "Jadwalkan",
-    icon: CalendarCheck,
+    confirm: "Jadwalkan pemasangan",
     title: "Jadwalkan pemasangan",
     description: "Lead diteruskan untuk dijadwalkan PSB. Setelah ini sales tidak bisa mengubah lead lagi.",
     noteLabel: "Catatan jadwal (opsional)",
   },
   rejected: {
-    label: "Tolak",
-    icon: CircleX,
+    label: "Tolak lead",
+    confirm: "Tolak lead",
     title: "Tolak lead",
     description: "Mis. di luar jangkauan ODP atau data tidak valid. Status final, tidak bisa dibuka lagi.",
     noteLabel: "Alasan penolakan",
     danger: true,
   },
   cancelled: {
-    label: "Batalkan",
-    icon: Ban,
+    label: "Batalkan lead",
+    confirm: "Batalkan lead",
     title: "Batalkan lead",
     description: "Calon pelanggan tidak jadi pasang. Status final, tidak bisa dibuka lagi.",
     noteLabel: "Alasan pembatalan",
@@ -115,7 +126,7 @@ function StatusDialog({ lead, to, onClose }: { lead: Lead; to: LeadStatus; onClo
             Kembali
           </Button>
           <Button variant={action.danger ? "danger" : "primary"} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            {action.label}
+            {action.confirm}
           </Button>
         </>
       }
@@ -140,44 +151,43 @@ function DeleteDialog({ lead, onClose }: { lead: Lead; onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
+      dismissOnBackdrop
       title="Hapus lead?"
-      description={`Lead "${lead.name}" beserta fotonya dihapus permanen (tetap tercatat di audit log). Untuk calon pelanggan yang tidak jadi, lebih baik pakai Batalkan.`}
+      description={`Lead "${lead.name}" beserta fotonya dihapus permanen (tetap tercatat di audit log). Untuk calon pelanggan yang tidak jadi, lebih baik pakai Batalkan lead.`}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             Batal
           </Button>
           <Button variant="danger" loading={del.isPending} onClick={() => del.mutate(undefined)}>
-            Hapus
+            Hapus lead
           </Button>
         </>
       }
     >
-      <p className="text-sm text-slate-600">Lead yang sudah dijadwalkan atau terhubung ke work order tidak bisa dihapus.</p>
+      <p className="text-sm text-ink">Lead yang sudah dijadwalkan atau terhubung ke work order tidak bisa dihapus.</p>
     </Dialog>
   );
 }
 
 function LeadHistory({ leadId }: { leadId: string }) {
   const history = useQuery(leadHistoryQuery(leadId));
-  if (history.isPending) return <Spinner />;
-  if (history.isError) return <p className="text-sm text-red-600">Gagal memuat riwayat.</p>;
-  if (history.data.length === 0) return <p className="text-sm text-slate-500">Belum ada riwayat.</p>;
+  if (history.isPending) return <LoadingState label="Memuat riwayat…" className="py-4" />;
+  if (history.isError) return <ErrorBlock error={history.error} onRetry={() => void history.refetch()} />;
+  if (history.data.length === 0) return <p className="text-sm text-ink-muted">Belum ada riwayat.</p>;
   return (
-    <ol className="space-y-3">
-      {history.data.map((h) => {
+    <Timeline
+      label="Riwayat lead"
+      entries={history.data.map((h) => {
         const { title, note } = historyText(h);
-        return (
-          <li key={h.id} className="border-l-2 border-slate-200 pl-3 text-sm">
-            <p className="text-slate-800">{title}</p>
-            {note && <p className="mt-0.5 whitespace-pre-line text-xs text-slate-600">“{note}”</p>}
-            <p className="mt-0.5 text-xs text-slate-400">
-              {formatDateTime(h.at)} · {h.actor ?? "sistem"}
-            </p>
-          </li>
-        );
+        return {
+          key: h.id,
+          title,
+          body: note ? <span className="text-ink-soft">“{note}”</span> : undefined,
+          meta: `${formatDateTime(h.at)} · ${h.actor ?? "sistem"}`,
+        };
       })}
-    </ol>
+    />
   );
 }
 
@@ -197,59 +207,56 @@ function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope })
     success: "Perubahan lead disimpan",
   });
 
+  // Satu langkah berikutnya sebagai tombol terisi: konversi (admin) atau jadwalkan; sisanya di "Aksi lain"
+  const canSchedule = access.transitions.includes("scheduled");
+  const primary = lead.canConvert ? (
+    <Button onClick={() => setConverting(true)}>
+      {/* ClipboardPlus: membuat work order baru dari lead */}
+      <ClipboardPlus className="size-4" aria-hidden /> Konversi ke WO PSB
+    </Button>
+  ) : canSchedule ? (
+    <Button onClick={() => setStatusTo("scheduled")}>
+      <CalendarCheck className="size-4" aria-hidden /> Jadwalkan
+    </Button>
+  ) : null;
+  const overflow: MenuEntry[] = [];
+  if (lead.canConvert && canSchedule) overflow.push({ label: "Jadwalkan", onSelect: () => setStatusTo("scheduled") });
+  for (const to of ["rejected", "cancelled"] as const) {
+    if (access.transitions.includes(to)) overflow.push({ label: STATUS_ACTIONS[to]!.label, destructive: true, onSelect: () => setStatusTo(to) });
+  }
+  if (access.delete) overflow.push({ label: "Hapus lead", destructive: true, onSelect: () => setDeleting(true) });
+
   return (
     <Page>
-      <Link to="/leads" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700">
-        <ArrowLeft className="size-4" /> Semua lead
-      </Link>
-
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{lead.name}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-            <LeadStatusBadge status={lead.status} />
-            <LeadSourceBadge source={lead.source} />
-            <span>Masuk {formatDateTime(lead.submittedAt)}</span>
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {access.transitions.map((to) => {
-            const a = STATUS_ACTIONS[to];
-            if (!a) return null;
-            return (
-              <Button key={to} variant={a.danger ? "outline" : "primary"} onClick={() => setStatusTo(to)}>
-                <a.icon className="size-4" /> {a.label}
-              </Button>
-            );
-          })}
-          {lead.canConvert && (
-            <Button onClick={() => setConverting(true)}>
-              <ClipboardPlus className="size-4" /> Konversi ke WO PSB
-            </Button>
-          )}
-          {access.delete && (
-            <Button variant="ghost" onClick={() => setDeleting(true)} title="Hapus lead" aria-label="Hapus lead">
-              <Trash2 className="size-4 text-red-600" />
-            </Button>
-          )}
-        </div>
-      </div>
-
+      <PageHeader
+        size="display"
+        breadcrumb={[
+          <Link key="leads" to="/leads">
+            Lead & Sales
+          </Link>,
+        ]}
+        title={lead.name}
+        meta={
+          <>
+            <LeadStatusBadge status={lead.status} size="md" />
+            <span className="text-sm text-ink-muted">Masuk {formatDateTime(lead.submittedAt)}</span>
+          </>
+        }
+        actions={primary}
+        overflowActions={overflow}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
               <CardTitle>Data lead</CardTitle>
-              {!access.edit && (
-                <Badge tone="slate">
-                  <Lock className="size-3" /> Hanya baca
-                </Badge>
-              )}
+              {!access.edit && <StatusTag meta={{ label: "Hanya baca", family: "neutral", glyph: "lock" }} />}
             </CardHeader>
             <CardContent className="space-y-4">
               {!access.edit && (
-                <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                <p className="flex items-start gap-2 rounded-control bg-surface-raised px-3 py-2 text-sm text-ink">
+                  <StatusGlyph shape="lock" className="mt-1 text-mark-neutral" />
                   {final
                     ? `Lead berstatus ${LEAD_STATUS_LABELS[lead.status]} sudah final, data tidak bisa diubah.`
                     : "Lead ini sudah diproses admin, jadi tidak bisa diubah lagi dari akun sales. Hubungi admin/CS bila ada perubahan."}
@@ -258,17 +265,26 @@ function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope })
               <LeadContactFields form={form} setForm={setForm} disabled={!access.edit} columns={2} />
               <LeadDetailFields form={form} setForm={setForm} scope={scope} disabled={!access.edit} columns={2} />
               {access.edit && (
-                <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <div className="flex flex-wrap justify-end gap-2 border-t border-outline pt-4">
                   {dirty && (
                     <Button variant="outline" onClick={() => setForm(leadFormFrom(lead))}>
                       Batalkan perubahan
                     </Button>
                   )}
                   <Button disabled={!dirty || !canSubmitLead(form)} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-                    <Save className="size-4" /> Simpan
+                    Simpan perubahan
                   </Button>
                 </div>
               )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Cek coverage</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <CoveragePanel point={form.location.point} />
             </CardContent>
           </Card>
 
@@ -280,69 +296,59 @@ function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope })
               <AttachmentGallery ownerType="lead" ownerId={lead.id} editable emptyText="Belum ada foto rumah / KTP calon pelanggan." />
             </CardContent>
           </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Cek coverage</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CoveragePanel point={form.location.point} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="space-y-1.5 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">Sales / closing</span>
-                <span className="text-right font-medium text-slate-800">{closingLabel(lead)}</span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-slate-500">Diubah</span>
-                <span className="text-right text-slate-700">{formatDateTime(lead.updatedAt)}</span>
-              </div>
-              {lead.convertedCustomerId && lead.status === "converted" && (
-                <div className="flex justify-between gap-4">
-                  <span className="text-slate-500">Pelanggan</span>
-                  <Badge tone="green">Sudah jadi pelanggan</Badge>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          {lead.workOrders.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Work order</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                {lead.workOrders.map((w) => (
-                  <Link key={w.id} to="/work-orders/$woId" params={{ woId: w.id }} className="flex items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm hover:border-brand-300">
-                    <span className="font-mono text-xs font-semibold">{w.code}</span>
-                    <WoStatusBadge status={w.status} />
-                  </Link>
-                ))}
-                {lead.convertedCustomerId && (
-                  <Link to="/customers/$customerId" params={{ customerId: lead.convertedCustomerId }} className="block text-sm text-brand-700 hover:underline">
-                    Buka profil pelanggan
-                  </Link>
-                )}
-              </CardContent>
-            </Card>
-          )}
 
           <Card>
             <CardHeader>
-              <CardTitle className="inline-flex items-center gap-2">
-                <History className="size-4" /> Riwayat
-              </CardTitle>
+              <CardTitle>Riwayat</CardTitle>
             </CardHeader>
             <CardContent>
               <LeadHistory leadId={lead.id} />
             </CardContent>
           </Card>
         </div>
+
+        <Panel as="aside" aria-labelledby="lead-facts" className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+          <div>
+            <h2 id="lead-facts" className="text-base font-semibold text-ink">
+              Ringkasan
+            </h2>
+            <FactList
+              className="mt-2"
+              facts={[
+                { label: "Sales / closing", value: closingLabel(lead) },
+                { label: "Sumber", value: leadSourceLabel(lead.source) },
+                { label: "Diubah", value: formatDateTime(lead.updatedAt) },
+                ...(lead.convertedCustomerId && lead.status === "converted"
+                  ? [
+                      {
+                        label: "Pelanggan",
+                        value: (
+                          <Link to="/customers/$customerId" params={{ customerId: lead.convertedCustomerId }} className={TEXT_LINK}>
+                            Buka profil pelanggan
+                          </Link>
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </div>
+          {lead.workOrders.length > 0 && (
+            <div>
+              <h2 className="text-base font-semibold text-ink">Work order</h2>
+              <ul className="mt-2 divide-y divide-outline">
+                {lead.workOrders.map((w) => (
+                  <li key={w.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <Link to="/work-orders/$woId" params={{ woId: w.id }} className={`${TEXT_LINK} font-mono text-sm`}>
+                      {w.code}
+                    </Link>
+                    <StatusTag meta={{ ...WO_STATUS[w.status]!, label: WO_STATUS_LABELS[w.status] }} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Panel>
       </div>
 
       {statusTo && <StatusDialog lead={lead} to={statusTo} onClose={() => setStatusTo(null)} />}
@@ -359,27 +365,30 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
   if (lead.isPending || scope === undefined) {
     return (
       <Page>
-        <LoadingBlock />
+        <LoadingState label="Memuat lead…" />
       </Page>
     );
   }
   if (lead.isError || scope === null) {
+    const notFound = lead.isError && lead.error instanceof ApiError && lead.error.status === 404;
     return (
       <Page>
-        {lead.isError && !(lead.error instanceof ApiError && lead.error.status === 404) ? (
-          <ErrorBlock error={lead.error} onRetry={() => void lead.refetch()} />
-        ) : lead.isError ? (
-          <EmptyState icon={<Handshake className="size-8" />} title="Lead tidak ditemukan">
+        {scope === null ? (
+          <ForbiddenState message="Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner." />
+        ) : notFound ? (
+          <EmptyState
+            title="Lead tidak ditemukan"
+            action={
+              <Link to="/leads" className={TEXT_LINK}>
+                Kembali ke daftar lead
+              </Link>
+            }
+          >
             Lead mungkin sudah dihapus, atau bukan lead milik Anda.
           </EmptyState>
         ) : (
-          <EmptyState icon={<Handshake className="size-8" />} title="Tidak punya akses">
-            Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner.
-          </EmptyState>
+          <ErrorBlock error={lead.error} onRetry={() => void lead.refetch()} />
         )}
-        <Link to="/leads" className="mt-4 inline-block text-sm text-brand-700 hover:underline">
-          Kembali ke daftar lead
-        </Link>
       </Page>
     );
   }

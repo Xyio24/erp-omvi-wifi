@@ -1,26 +1,61 @@
 /**
  * Detail work order: ringkasan, data awal, hasil kerja teknisi (form + checklist kelengkapan),
- * galeri foto, pesan ke grup WhatsApp (dengan salin/wa.me), timeline status, dan tombol aksi
- * yang hanya muncul untuk transisi yang sah & boleh dilakukan pengguna.
+ * galeri foto, pesan ke grup WhatsApp (dengan salin/wa.me), riwayat status, dan aksi yang hanya muncul
+ * untuk transisi yang sah & boleh dilakukan pengguna.
+ * Tata letak "Detail" (rencana 6): judul 32px, StatusTag, chip nomor WO, jalur serat layanan (bila ada),
+ * satu tombol langkah berikutnya ("Mulai kerjakan" atau ke panel validasi), aksi lain di menu "Aksi lain",
+ * isi 2/3 dan rail fakta tonal 1/3. Rail tidak dibuat lengket karena memuat checklist kelengkapan yang
+ * bisa lebih tinggi dari layar (bagian bawahnya tidak akan terjangkau).
  */
-import { GANGGUAN_SOURCE_LABELS, OUTBOX_STATUS_LABELS, WO_PRIORITIES, WO_PRIORITY_LABELS, WO_STATUS_LABELS, type GangguanSource, type WoPriority } from "@omvi/core";
+import { GANGGUAN_SOURCE_LABELS, OUTBOX_STATUS_LABELS, WO_PRIORITIES, WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_TYPE_LABELS, type GangguanSource, type WoPriority } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Ban, CheckCircle2, Circle, ClipboardList, Copy, ExternalLink, Pencil, Play, RotateCcw, Send, UserPlus } from "lucide-react";
+import { Copy, ExternalLink, Play, ShieldCheck, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
+import { Timeline } from "../../components/board/timeline";
 import { Page } from "../../components/layout/app-shell";
 import { WhatsAppBubble } from "../../components/whatsapp-text";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import {
+  Button,
+  buttonClass,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Dialog,
+  EmptyState,
+  ErrorBlock,
+  FactList,
+  FiberPath,
+  Field,
+  Input,
+  LoadingState,
+  PageHeader,
+  Panel,
+  Select,
+  StatusGlyph,
+  StatusTag,
+  Textarea,
+  type Fact,
+  type MenuEntry,
+} from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { WO_KEYS, woDetailQuery, useApiMutation } from "../../lib/queries";
+import { OUTBOX_STATUS } from "../../lib/status";
 import type { OutboxMessage, WoDetail, WoDispatch, WoValidationResult } from "../../lib/types";
 import { formatDate, formatDateTime, formatPhone } from "../../lib/utils";
 import { TechnicianPicker } from "./new";
-import { displayValue, useWoPermissions, WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
+import { displayValue, useWoPermissions, woFiberHops, WoPriorityBadge, WoStatusBadge, woStatusMeta } from "./shared";
 import { SubmissionForm, SubmissionView } from "./submission-form";
 import { ValidationPanel, ValidationResultDialog } from "./validation-panel";
+
+/** Tautan teks kecil: 44px di layar sentuh tanpa mengubah kepadatan desktop. */
+const TEXT_LINK = "inline-flex items-center gap-1.5 font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11";
+
+/** Id bagian yang dituju tombol langkah berikutnya. */
+const VALIDATION_ANCHOR = "validasi";
 
 /** Peringatan dispatch ke grup (grup belum diatur, template nonaktif, kirim otomatis mati). */
 function toastDispatch(d: WoDispatch | null | undefined) {
@@ -56,12 +91,15 @@ function AssignDialog({ wo, onClose }: { wo: WoDetail; onClose: () => void }) {
             Batal
           </Button>
           <Button disabled={ids.length === 0 && wo.status !== "draft"} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan teknisi
           </Button>
         </>
       }
     >
-      <TechnicianPicker value={ids} onChange={setIds} />
+      <fieldset className="space-y-1.5">
+        <legend className="text-sm font-medium text-ink">Teknisi</legend>
+        <TechnicianPicker value={ids} onChange={setIds} />
+      </fieldset>
     </Dialog>
   );
 }
@@ -89,7 +127,7 @@ function EditDialog({ wo, onClose }: { wo: WoDetail; onClose: () => void }) {
             Batal
           </Button>
           <Button disabled={!title.trim()} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan perubahan
           </Button>
         </>
       }
@@ -116,15 +154,7 @@ function EditDialog({ wo, onClose }: { wo: WoDetail; onClose: () => void }) {
   );
 }
 
-function NoteDialog({
-  wo,
-  mode,
-  onClose,
-}: {
-  wo: WoDetail;
-  mode: "return" | "cancel";
-  onClose: () => void;
-}) {
+function NoteDialog({ wo, mode, onClose }: { wo: WoDetail; mode: "return" | "cancel"; onClose: () => void }) {
   const [text, setText] = useState("");
   const isReturn = mode === "return";
   const run = useApiMutation({
@@ -154,7 +184,7 @@ function NoteDialog({
             Kembali
           </Button>
           <Button variant={isReturn ? "primary" : "danger"} disabled={!text.trim()} loading={run.isPending} onClick={() => run.mutate(undefined)}>
-            {isReturn ? "Kembalikan" : "Batalkan WO"}
+            {isReturn ? "Kembalikan ke teknisi" : "Batalkan WO"}
           </Button>
         </>
       }
@@ -196,132 +226,124 @@ const PAYLOAD_LABELS: Record<string, string> = {
   newPortNo: "Port ODP baru",
 };
 
+/** Nilai pengenal (kode, SN, koordinat) memakai huruf mono. */
+const MONO_PAYLOAD = new Set(["plannedCode", "areaPortCode", "rkCode", "plannedLocation", "location", "oldOnuSn", "newLocation", "newOdpCode", "sourceRef"]);
+
 function PayloadView({ wo }: { wo: WoDetail }) {
-  const rows = Object.entries(PAYLOAD_LABELS).flatMap(([key, label]) => {
+  const facts: Fact[] = Object.entries(PAYLOAD_LABELS).flatMap(([key, label]) => {
     const raw = wo.payload[key];
     if (raw === undefined || raw === null || raw === "") return [];
     const value = key === "source" ? (GANGGUAN_SOURCE_LABELS[raw as GangguanSource] ?? displayValue(raw)) : displayValue(raw);
-    return [{ key, label, value }];
+    return [{ label, value, mono: MONO_PAYLOAD.has(key) }];
   });
-  if (rows.length === 0 && !wo.notes) return <p className="text-sm text-slate-500">Tidak ada data awal tambahan.</p>;
+  if (facts.length === 0 && !wo.notes) return <p className="text-sm text-ink-muted">Tidak ada data awal tambahan.</p>;
   return (
-    <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-      {rows.map((r) => (
-        <div key={r.key} className="flex justify-between gap-3 border-b border-slate-50 py-1">
-          <dt className="text-slate-500">{r.label}</dt>
-          <dd className="text-right font-medium text-slate-800">{r.value}</dd>
-        </div>
-      ))}
+    <div className="space-y-4">
+      {facts.length > 0 && <FactList facts={facts} />}
       {wo.notes && (
-        <div className="sm:col-span-2">
-          <dt className="text-slate-500">Catatan</dt>
-          <dd className="whitespace-pre-line text-slate-800">{wo.notes}</dd>
+        <div>
+          <h3 className="text-sm font-semibold text-ink">Catatan</h3>
+          <p className="mt-1 whitespace-pre-line text-sm text-ink [overflow-wrap:anywhere]">{wo.notes}</p>
         </div>
       )}
-    </dl>
-  );
-}
-
-function Summary({ wo }: { wo: WoDetail }) {
-  const row = (label: string, value: React.ReactNode) => (
-    <div className="flex justify-between gap-4">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right text-slate-800">{value}</span>
     </div>
   );
-  return (
-    <Card>
-      <CardContent className="space-y-1.5 text-sm">
-        {row("Teknisi", wo.assignees.length ? wo.assignees.map((a) => (a.isLead && wo.assignees.length > 1 ? `${a.name} (ketua)` : a.name)).join(", ") : "Belum ditugaskan")}
-        {row("Jadwal", formatDate(wo.scheduledDate))}
-        {row("Dibuat", `${formatDateTime(wo.createdAt)}${wo.createdByName ? ` · ${wo.createdByName}` : ""}`)}
-        {wo.submittedAt && row("Hasil dikirim", formatDateTime(wo.submittedAt))}
-        {wo.cancelReason && row("Alasan batal", wo.cancelReason)}
-        {wo.customer &&
-          row(
-            "Pelanggan",
-            <Link to="/customers/$customerId" params={{ customerId: wo.customer.id }} className="font-medium text-brand-700 hover:underline">
-              {wo.customer.code} · {wo.customer.name}
-            </Link>,
-          )}
-        {wo.customer?.phone && row("No. WhatsApp", formatPhone(wo.customer.phone))}
-        {wo.customer?.address && row("Alamat", wo.customer.address)}
-        {wo.subscription && row("Layanan", `${wo.subscription.packageName ?? "–"} · ${wo.subscription.odpCode ?? "–"} port ${wo.subscription.portNo ?? "–"}`)}
-        {wo.lead &&
-          row(
-            "Lead asal",
-            <Link to="/leads/$leadId" params={{ leadId: wo.lead.id }} className="font-medium text-brand-700 hover:underline">
-              {wo.lead.name}
-            </Link>,
-          )}
-        {wo.topology.areaId &&
-          row(
-            "Area",
-            <Link to="/topology/areas/$areaId" params={{ areaId: wo.topology.areaId }} className="text-brand-700 hover:underline">
-              {wo.topology.areaName}
-            </Link>,
-          )}
-        {wo.topology.rkCode && row("RK", wo.topology.rkCode)}
-        {wo.topology.odpCode && row("ODP", wo.topology.odpCode)}
-      </CardContent>
-    </Card>
-  );
 }
 
+function summaryFacts(wo: WoDetail): Fact[] {
+  const facts: Fact[] = [
+    { label: "Jenis", value: WO_TYPE_LABELS[wo.type] },
+    { label: "Teknisi", value: wo.assignees.length ? wo.assignees.map((a) => (a.isLead && wo.assignees.length > 1 ? `${a.name} (ketua)` : a.name)).join(", ") : "Belum ditugaskan" },
+    { label: "Jadwal", value: wo.scheduledDate ? formatDate(wo.scheduledDate) : "Belum dijadwalkan" },
+    { label: "Dibuat", value: `${formatDateTime(wo.createdAt)}${wo.createdByName ? ` · ${wo.createdByName}` : ""}` },
+  ];
+  if (wo.submittedAt) facts.push({ label: "Hasil dikirim", value: formatDateTime(wo.submittedAt) });
+  if (wo.cancelReason) facts.push({ label: "Alasan batal", value: wo.cancelReason });
+  if (wo.customer)
+    facts.push({
+      label: "Pelanggan",
+      value: (
+        <Link to="/customers/$customerId" params={{ customerId: wo.customer.id }} className={TEXT_LINK}>
+          {wo.customer.code} · {wo.customer.name}
+        </Link>
+      ),
+    });
+  if (wo.customer?.phone) facts.push({ label: "No. WhatsApp", value: formatPhone(wo.customer.phone) });
+  if (wo.customer?.address) facts.push({ label: "Alamat", value: wo.customer.address });
+  if (wo.subscription) {
+    facts.push({ label: "Paket", value: wo.subscription.packageName ?? "–" });
+    facts.push({ label: "PPPoE", value: wo.subscription.pppoeUsername, mono: true });
+  }
+  if (wo.lead)
+    facts.push({
+      label: "Lead asal",
+      value: (
+        <Link to="/leads/$leadId" params={{ leadId: wo.lead.id }} className={TEXT_LINK}>
+          {wo.lead.name}
+        </Link>
+      ),
+    });
+  if (wo.topology.areaId)
+    facts.push({
+      label: "Area",
+      value: (
+        <Link to="/topology/areas/$areaId" params={{ areaId: wo.topology.areaId }} className={TEXT_LINK}>
+          {wo.topology.areaName}
+        </Link>
+      ),
+    });
+  return facts;
+}
+
+/** Checklist kelengkapan hasil: glyph + teks per butir, ringkasan "x dari y lengkap" sebagai tag status. */
 function Checklist({ wo }: { wo: WoDetail }) {
   const total = wo.checklist.length;
   const done = wo.checklist.filter((c) => c.done).length;
   const sections = [...new Set(wo.checklist.map((c) => c.section))];
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Kelengkapan hasil</CardTitle>
-        <Badge tone={done === total ? "green" : "amber"}>
-          {done}/{total}
-        </Badge>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {sections.map((sec) => (
-          <div key={sec ?? "umum"}>
-            {sec && <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{sec}</p>}
-            <ul className="space-y-1">
-              {wo.checklist
-                .filter((c) => c.section === sec)
-                .map((c) => (
-                  <li key={c.key} className="flex items-center gap-2 text-sm">
-                    {c.done ? <CheckCircle2 className="size-4 shrink-0 text-green-600" /> : <Circle className="size-4 shrink-0 text-outline-strong" aria-hidden />}
-                    <span className={c.done ? "text-slate-700" : "text-slate-500"}>{c.label}</span>
-                  </li>
-                ))}
-            </ul>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
+    <section aria-labelledby="wo-checklist" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="wo-checklist" className="text-base font-semibold text-ink">
+          Kelengkapan hasil
+        </h2>
+        <StatusTag meta={{ family: done === total ? "success" : "warning", label: `${done} dari ${total} lengkap` }} />
+      </div>
+      {sections.map((sec) => (
+        <div key={sec ?? "umum"}>
+          {sec && <h3 className="mb-1 text-sm font-semibold text-ink">{sec}</h3>}
+          <ul className="space-y-1">
+            {wo.checklist
+              .filter((c) => c.section === sec)
+              .map((c) => (
+                <li key={c.key} className="flex items-baseline gap-2 text-sm">
+                  <StatusGlyph shape={c.done ? "dot" : "ring"} className={c.done ? "text-success" : "text-ink-muted"} />
+                  <span className="text-ink">
+                    <span className="sr-only">{c.done ? "Lengkap: " : "Belum: "}</span>
+                    {c.label}
+                  </span>
+                </li>
+              ))}
+          </ul>
+        </div>
+      ))}
+    </section>
   );
 }
 
-function Timeline({ wo }: { wo: WoDetail }) {
+function WoTimeline({ wo }: { wo: WoDetail }) {
+  const entries = [...wo.events].reverse().map((e) => ({
+    key: e.id,
+    tags: <StatusTag meta={woStatusMeta(e.toStatus)} />,
+    title: e.fromStatus && e.fromStatus !== e.toStatus ? `dari ${WO_STATUS_LABELS[e.fromStatus]}` : e.fromStatus ? "" : "Dibuat",
+    body: e.note ? `“${e.note}”` : undefined,
+    meta: `${formatDateTime(e.at)} · ${e.actorName ?? "sistem"}`,
+  }));
   return (
     <Card>
       <CardHeader>
         <CardTitle>Riwayat</CardTitle>
       </CardHeader>
-      <CardContent>
-        <ol className="space-y-3">
-          {[...wo.events].reverse().map((e) => (
-            <li key={e.id} className="border-l-2 border-slate-200 pl-3 text-sm">
-              <p className="text-slate-800">
-                {e.fromStatus && e.fromStatus !== e.toStatus ? `${WO_STATUS_LABELS[e.fromStatus]} → ${WO_STATUS_LABELS[e.toStatus]}` : e.fromStatus ? WO_STATUS_LABELS[e.toStatus] : `Dibuat (${WO_STATUS_LABELS[e.toStatus]})`}
-              </p>
-              {e.note && <p className="mt-0.5 whitespace-pre-line text-xs text-slate-600">“{e.note}”</p>}
-              <p className="mt-0.5 text-xs text-slate-400">
-                {formatDateTime(e.at)} · {e.actorName ?? "sistem"}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </CardContent>
+      <CardContent>{entries.length ? <Timeline label="Riwayat work order" entries={entries} /> : <p className="text-sm text-ink-muted">Belum ada riwayat.</p>}</CardContent>
     </Card>
   );
 }
@@ -342,29 +364,25 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
   }
   return (
     <li className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <Badge tone={m.status === "sent" || m.status === "manual_done" ? "green" : m.status === "failed" || m.status === "cancelled" ? "red" : "amber"}>{OUTBOX_STATUS_LABELS[m.status]}</Badge>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <StatusTag meta={{ ...(OUTBOX_STATUS[m.status] ?? { family: "neutral" }), label: OUTBOX_STATUS_LABELS[m.status] }} />
         <span>
           ke {m.toLabel ?? m.toChatId} · {formatDateTime(m.createdAt)}
         </span>
       </div>
-      {m.holdReason && <p className="text-xs text-amber-700">{m.holdReason}</p>}
-      {m.lastError && <p className="text-xs text-red-600">{m.lastError}</p>}
+      {m.holdReason && <p className="text-xs text-warning-ink">{m.holdReason}</p>}
+      {m.lastError && <p className="text-xs text-danger">{m.lastError}</p>}
       <WhatsAppBubble text={m.body} />
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="outline" onClick={() => void copy()}>
-          <Copy className="size-3.5" /> Salin teks
+          <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
-        <a
-          href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-        >
-          <ExternalLink className="size-3.5" /> Buka WhatsApp
+        <a href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`} target="_blank" rel="noopener noreferrer" className={buttonClass("outline", "sm")}>
+          {/* ExternalLink: membuka WhatsApp di tab/aplikasi lain (tautan keluar) */}
+          <ExternalLink className="size-4" aria-hidden /> Buka WhatsApp
         </a>
         {canMark && m.status === "manual_pending" && (
-          <Button size="sm" loading={mark.isPending} onClick={() => mark.mutate(undefined)}>
+          <Button size="sm" variant="secondary" loading={mark.isPending} onClick={() => mark.mutate(undefined)}>
             Tandai terkirim
           </Button>
         )}
@@ -397,59 +415,63 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
 
   const showForm = wo.status === "in_progress" && actions.saveSubmission;
   const hasSubmission = Boolean(wo.submission && Object.keys(wo.submission).length);
+  const assignLabel = wo.assignees.length ? "Ubah teknisi" : "Tugaskan teknisi";
+
+  // Satu langkah berikutnya sebagai tombol terisi; sisanya di menu "Aksi lain"
+  const primaryKind = actions.start ? "start" : actions.validate ? "validate" : actions.assign && wo.assignees.length === 0 ? "assign" : null;
+  const primary =
+    primaryKind === "start" ? (
+      <Button loading={start.isPending} onClick={() => start.mutate(undefined)}>
+        {/* Play: mulai pekerjaan */}
+        <Play className="size-4" aria-hidden /> Mulai kerjakan
+      </Button>
+    ) : primaryKind === "validate" ? (
+      // Tautan ke panel validasi di halaman ini; tombol "Validasi" yang sebenarnya ada di panel itu
+      <a href={`#${VALIDATION_ANCHOR}`} className={buttonClass("primary")}>
+        <ShieldCheck className="size-4" aria-hidden /> Periksa untuk validasi
+      </a>
+    ) : primaryKind === "assign" ? (
+      <Button onClick={() => setDialog("assign")}>
+        {/* UserPlus: menambahkan orang (teknisi) ke pekerjaan */}
+        <UserPlus className="size-4" aria-hidden /> {assignLabel}
+      </Button>
+    ) : null;
+
+  const overflow: MenuEntry[] = [];
+  if (actions.assign && primaryKind !== "assign") overflow.push({ label: assignLabel, onSelect: () => setDialog("assign") });
+  if (actions.update) overflow.push({ label: "Ubah work order", onSelect: () => setDialog("edit") });
+  if (actions.dispatch) overflow.push({ label: "Kirim ulang ke grup", disabled: resend.isPending, onSelect: () => resend.mutate(undefined) });
+  if (actions.return) overflow.push({ label: "Kembalikan untuk revisi", onSelect: () => setDialog("return") });
+  if (actions.cancel) overflow.push({ type: "separator" }, { label: "Batalkan work order", destructive: true, onSelect: () => setDialog("cancel") });
+
+  const hops = woFiberHops(wo);
 
   return (
     <Page>
-      <Link to="/work-orders" search={{}} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700">
-        <ArrowLeft className="size-4" /> Semua work order
-      </Link>
-
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="font-mono text-xs font-semibold text-slate-500">{wo.code}</p>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{wo.title}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <WoStatusBadge status={wo.status} />
-            <WoTypeBadge type={wo.type} />
-            <WoPriorityBadge priority={wo.priority} />
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {actions.start && (
-            <Button loading={start.isPending} onClick={() => start.mutate(undefined)}>
-              <Play className="size-4" /> Mulai kerjakan
-            </Button>
-          )}
-          {actions.assign && (
-            <Button variant="outline" onClick={() => setDialog("assign")}>
-              <UserPlus className="size-4" /> {wo.assignees.length ? "Ubah teknisi" : "Tugaskan teknisi"}
-            </Button>
-          )}
-          {actions.update && (
-            <Button variant="outline" onClick={() => setDialog("edit")}>
-              <Pencil className="size-4" /> Ubah
-            </Button>
-          )}
-          {actions.dispatch && (
-            <Button variant="outline" loading={resend.isPending} onClick={() => resend.mutate(undefined)}>
-              <Send className="size-4" /> Kirim ulang ke grup
-            </Button>
-          )}
-          {actions.return && (
-            <Button variant="outline" onClick={() => setDialog("return")}>
-              <RotateCcw className="size-4" /> Kembalikan untuk revisi
-            </Button>
-          )}
-          {actions.cancel && (
-            <Button variant="outline" onClick={() => setDialog("cancel")}>
-              <Ban className="size-4 text-red-600" /> Batalkan
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        size="display"
+        breadcrumb={[
+          <Link key="wo" to="/work-orders" search={{}}>
+            Work order
+          </Link>,
+        ]}
+        title={wo.title}
+        meta={
+          <>
+            <span className="rounded-chip bg-surface-sunken px-2 py-0.5 font-mono text-sm text-ink">{wo.code}</span>
+            <WoStatusBadge status={wo.status} size="md" />
+            <WoPriorityBadge priority={wo.priority} always size="md" />
+            {hops && <FiberPath hops={hops} className="basis-full" />}
+          </>
+        }
+        actions={primary}
+        overflowActions={overflow}
+      />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          {actions.validate && <ValidationPanel id={VALIDATION_ANCHOR} wo={wo} onValidated={onValidated} />}
+
           {showForm && (
             <Card>
               <CardHeader>
@@ -460,8 +482,6 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
               </CardContent>
             </Card>
           )}
-
-          {actions.validate && <ValidationPanel wo={wo} onValidated={onValidated} />}
 
           <Card>
             <CardHeader>
@@ -477,7 +497,7 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
               <CardHeader>
                 <CardTitle>Hasil kerja</CardTitle>
               </CardHeader>
-              <CardContent>{hasSubmission ? <SubmissionView wo={wo} /> : <p className="text-sm text-slate-500">Belum ada hasil kerja.</p>}</CardContent>
+              <CardContent>{hasSubmission ? <SubmissionView wo={wo} /> : <p className="text-sm text-ink-muted">Belum ada hasil kerja.</p>}</CardContent>
             </Card>
           )}
 
@@ -487,12 +507,7 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
                 <CardTitle>Foto & lampiran</CardTitle>
               </CardHeader>
               <CardContent>
-                <AttachmentGallery
-                  ownerType="work_order"
-                  ownerId={wo.id}
-                  editable={actions.saveSubmission || actions.update || canAddPhotos}
-                  emptyText="Belum ada foto untuk work order ini."
-                />
+                <AttachmentGallery ownerType="work_order" ownerId={wo.id} editable={actions.saveSubmission || actions.update || canAddPhotos} emptyText="Belum ada foto untuk work order ini." />
               </CardContent>
             </Card>
           )}
@@ -504,9 +519,9 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
               </CardHeader>
               <CardContent>
                 {wo.messages.length === 0 ? (
-                  <p className="text-sm text-slate-500">Belum ada pesan. Gunakan "Kirim ulang ke grup" untuk membuat pesan; mode kirim manual/otomatis mengikuti template.</p>
+                  <p className="text-sm text-ink-muted">Belum ada pesan. Pilih "Kirim ulang ke grup" di menu Aksi lain untuk membuat pesan; mode kirim manual/otomatis mengikuti template.</p>
                 ) : (
-                  <ul className="space-y-5">
+                  <ul className="space-y-6">
                     {wo.messages.map((m) => (
                       <MessageItem key={m.id} m={m} canMark={actions.dispatch} />
                     ))}
@@ -515,13 +530,22 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
               </CardContent>
             </Card>
           )}
+
+          <WoTimeline wo={wo} />
         </div>
 
-        <div className="space-y-6">
-          <Summary wo={wo} />
-          <Checklist wo={wo} />
-          <Timeline wo={wo} />
-        </div>
+        <aside aria-label="Ringkasan work order" className="min-w-0 space-y-6">
+          <Panel className="space-y-2">
+            <h2 className="text-base font-semibold text-ink">Ringkasan</h2>
+            <FactList facts={summaryFacts(wo)} />
+          </Panel>
+          {/* Panel validasi sudah memuat checklist; tidak ditampilkan dua kali */}
+          {!actions.validate && wo.checklist.length > 0 && (
+            <Panel>
+              <Checklist wo={wo} />
+            </Panel>
+          )}
+        </aside>
       </div>
 
       {dialog === "assign" && <AssignDialog wo={wo} onClose={() => setDialog(null)} />}
@@ -538,7 +562,7 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
   if (wo.isPending) {
     return (
       <Page>
-        <LoadingBlock />
+        <LoadingState label="Memuat work order…" />
       </Page>
     );
   }
@@ -546,15 +570,19 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
     return (
       <Page>
         {wo.error instanceof ApiError && (wo.error.status === 404 || wo.error.status === 403) ? (
-          <EmptyState icon={<ClipboardList className="size-8" />} title="Work order tidak ditemukan">
+          <EmptyState
+            title="Work order tidak ditemukan"
+            action={
+              <Link to="/work-orders" search={{}} className={TEXT_LINK}>
+                Kembali ke daftar work order
+              </Link>
+            }
+          >
             Work order mungkin tidak ada, atau tidak ditugaskan kepada Anda.
           </EmptyState>
         ) : (
           <ErrorBlock error={wo.error} onRetry={() => void wo.refetch()} />
         )}
-        <Link to="/work-orders" search={{}} className="mt-4 inline-block text-sm text-brand-700 hover:underline">
-          Kembali ke daftar work order
-        </Link>
       </Page>
     );
   }

@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button, Checkbox, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Button, Checkbox, Dialog, ErrorState, Field, Input, LoadingState, QuerySelect, Select, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
 import { customerQuery, TICKET_KEYS, ticketOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { TicketDetail } from "../../lib/types";
@@ -93,9 +94,15 @@ export function NewTicketDialog({
         <Field label="Pelanggan" hint="Kosongkan bila penelepon belum dikenali; tiket tanpa pelanggan tidak bisa dibuatkan WO.">
           {(id) =>
             fixedCustomerId ? (
-              <p id={id} className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
-                {customerLabel ?? (profile.data ? `${profile.data.customer.code} · ${profile.data.customer.name}` : "Memuat pelanggan…")}
-              </p>
+              customerLabel || profile.data ? (
+                <p id={id} className="rounded-control bg-surface-raised px-3 py-2.5 text-sm text-ink">
+                  {customerLabel ?? `${profile.data!.customer.code} · ${profile.data!.customer.name}`}
+                </p>
+              ) : profile.isError ? (
+                <ErrorState title="Data pelanggan gagal dimuat" error={profile.error} onRetry={() => void profile.refetch()} />
+              ) : (
+                <LoadingState label="Memuat pelanggan…" className="py-3" />
+              )
             ) : (
               <CustomerPicker
                 id={id}
@@ -165,16 +172,18 @@ export function NewTicketDialog({
         <Field label="Subjek">{(id) => <Input id={id} value={subject} maxLength={160} placeholder="mis. Internet mati sejak pagi" onChange={(e) => setSubject(e.target.value)} />}</Field>
         <Field label="Keterangan">{(id) => <Textarea id={id} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />}</Field>
 
-        <Field label="Penanggung jawab">
+        <Field label="Penanggung jawab (opsional)">
           {(id) => (
-            <Select id={id} value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-              <option value="">Belum ditentukan</option>
-              {(options.data?.handlers ?? []).map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </Select>
+            <QuerySelect
+              id={id}
+              query={mapQuery(options, (o) => o.handlers)}
+              placeholder="Belum ditentukan"
+              emptyLabel="Belum ada pegawai penanggung jawab"
+              optionValue={(h) => h.id}
+              optionLabel={(h) => h.name}
+              value={assignee}
+              onChange={(e) => setAssignee(e.target.value)}
+            />
           )}
         </Field>
 

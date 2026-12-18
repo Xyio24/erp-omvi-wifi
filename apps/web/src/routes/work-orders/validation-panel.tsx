@@ -3,16 +3,38 @@
  * Pengaturan › Work order): checklist kelengkapan, pratinjau SEMUA efek (aktivasi, pembayaran, stok, fee, router,
  * topologi), pilihan "Validasi tanpa potong stok", dan dialog konfirmasi. Pratinjau dihitung server di transaksi yang
  * dibatalkan, jadi angkanya sama dengan yang akan terjadi.
+ * Mode router (Simulasi / LIVE) tampil sebagai ModeChip dari data pratinjau dan hasil validasi itu sendiri, bukan
+ * dari panggilan API lain, supaya peran validator mana pun melihat mode yang benar-benar dipakai.
  */
 import { formatRupiah, PAYMENT_METHOD_LABELS, WO_TYPE_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Circle, Copy, ExternalLink, ShieldCheck, XCircle } from "lucide-react";
+import { Copy, ExternalLink, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { WhatsAppBubble } from "../../components/whatsapp-text";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Dialog, ErrorBlock, Field, Input, LoadingBlock, Textarea } from "../../components/ui";
+import {
+  Button,
+  buttonClass,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Dialog,
+  ErrorState,
+  FactList,
+  Field,
+  Input,
+  LoadingState,
+  ModeChip,
+  StatusGlyph,
+  StatusTag,
+  Textarea,
+  type Fact,
+} from "../../components/ui";
 import { api } from "../../lib/api";
 import { WO_KEYS, useApiMutation } from "../../lib/queries";
+import { DEVICE_MODE } from "../../lib/status";
 import type { WoDetail, WoValidationEffects, WoValidationPreview, WoValidationResult } from "../../lib/types";
 import { formatDate } from "../../lib/utils";
 
@@ -23,119 +45,121 @@ interface ValidateBody {
 
 const FEE_LABELS: Record<string, string> = { psb_fee: "Fee PSB teknisi", ae_fee: "Fee AE/sales", cashback: "Cashback pelanggan", other: "Lainnya" };
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+const qty = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+
+/** Satu kelompok efek: judul kalimat biasa (bukan huruf kapital berspasi) lalu isinya. */
+function EffectGroup({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-slate-50 py-1.5 text-sm last:border-0">
-      <span className="shrink-0 text-slate-500">{label}</span>
-      <span className="text-right text-slate-800">{children}</span>
-    </div>
+    <section className="space-y-1">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      {children}
+    </section>
   );
 }
-
-const qty = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
 
 /** Daftar efek yang akan terjadi, dipakai di pratinjau & dialog konfirmasi. */
 export function EffectsList({ effects }: { effects: WoValidationEffects }) {
   const e = effects;
+  const activationFacts: Fact[] = e.activation
+    ? [
+        { label: "Pelanggan", value: e.customer ? `${e.customer.code} · ${e.customer.name}` : null },
+        { label: "Aktif sejak", value: formatDate(e.activation.psbDate) },
+        { label: "Jatuh tempo pertama", value: e.activation.isFasum ? "Fasum (tanpa jatuh tempo)" : formatDate(e.activation.nextDueDate) },
+        ...(e.activation.packageName ? [{ label: "Paket", value: e.activation.packageName }] : []),
+      ]
+    : [];
+  const paymentFacts: Fact[] = e.payment
+    ? [
+        {
+          label: "Nominal",
+          value: (
+            <>
+              <span className="tabular-nums">{formatRupiah(e.payment.amount)}</span>
+              {e.payment.overridden && <span className="ml-1 text-xs text-warning-ink">(harga paket {formatRupiah(e.payment.normalAmount)})</span>}
+            </>
+          ),
+        },
+        { label: "Masuk ke", value: `${e.payment.accountName} · ${PAYMENT_METHOD_LABELS[e.payment.method]}` },
+        { label: "Periode", value: `${formatDate(e.payment.periodStart)} – ${formatDate(e.payment.periodEnd)}` },
+      ]
+    : [];
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {e.activation && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Aktivasi layanan</p>
-          <Row label="Pelanggan">
-            {e.customer ? `${e.customer.code} · ${e.customer.name}` : "–"}
-          </Row>
-          <Row label="Aktif sejak">{formatDate(e.activation.psbDate)}</Row>
-          <Row label="Jatuh tempo pertama">{e.activation.isFasum ? "Fasum (tanpa jatuh tempo)" : formatDate(e.activation.nextDueDate)}</Row>
-          {e.activation.packageName && <Row label="Paket">{e.activation.packageName}</Row>}
-        </div>
+        <EffectGroup title="Aktivasi layanan">
+          <FactList facts={activationFacts} />
+        </EffectGroup>
       )}
 
       {(e.payment || e.paymentNote) && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Pembayaran pertama</p>
-          {e.payment ? (
-            <>
-              <Row label="Nominal">
-                {formatRupiah(e.payment.amount)}
-                {e.payment.overridden && <span className="ml-1 text-xs text-amber-700">(harga paket {formatRupiah(e.payment.normalAmount)})</span>}
-              </Row>
-              <Row label="Masuk ke">
-                {e.payment.accountName} · {PAYMENT_METHOD_LABELS[e.payment.method]}
-              </Row>
-              <Row label="Periode">
-                {formatDate(e.payment.periodStart)} – {formatDate(e.payment.periodEnd)}
-              </Row>
-            </>
-          ) : (
-            <p className="text-sm text-slate-600">{e.paymentNote}</p>
-          )}
-        </div>
+        <EffectGroup title="Pembayaran pertama">{e.payment ? <FactList facts={paymentFacts} /> : <p className="text-sm text-ink">{e.paymentNote}</p>}</EffectGroup>
       )}
 
       {(e.onu.length > 0 || e.topology.length > 0) && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Perangkat & topologi</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-slate-700">
+        <EffectGroup title="Perangkat & topologi">
+          <ul className="list-disc space-y-0.5 pl-5 text-sm text-ink">
             {[...e.onu, ...e.topology].map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>
-        </div>
+        </EffectGroup>
       )}
 
       {e.stock && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {e.stock.mode === "consume" ? "Material (stok keluar)" : "Material kembali ke gudang"}
-          </p>
-          {e.stock.skipped && <p className="mb-1 rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-800">Stok tidak disentuh; baris dicatat di riwayat WO. Alasan: {e.stock.reason}</p>}
-          <ul className="space-y-0.5 text-sm">
+        <EffectGroup title={e.stock.mode === "consume" ? "Material (stok keluar)" : "Material kembali ke gudang"}>
+          {e.stock.skipped && (
+            <p className="flex items-start gap-1.5 rounded-chip bg-warning-tint px-2 py-1 text-xs text-warning-strong">
+              <StatusGlyph shape="triangle" className="mt-0.5" /> Stok tidak disentuh; baris dicatat di riwayat WO. Alasan: {e.stock.reason}
+            </p>
+          )}
+          <ul className="divide-y divide-outline text-sm">
             {e.stock.lines.map((l) => (
-              <li key={l.itemId} className="flex justify-between gap-3">
-                <span className="text-slate-700">{l.name}</span>
-                <span className={l.shortage > 0 ? "font-medium text-red-600" : "text-slate-700"}>
-                  {qty(l.qty)}
-                  {l.unit ? ` ${l.unit}` : ""}
-                  {l.balance !== null && <span className="ml-1 text-xs text-slate-400">(stok {qty(l.balance)})</span>}
-                  {l.shortage > 0 && <span className="ml-1 text-xs">kurang {qty(l.shortage)}</span>}
+              <li key={l.itemId} className="flex justify-between gap-3 py-1.5">
+                <span className="text-ink">{l.name}</span>
+                <span className={l.shortage > 0 ? "text-right font-medium text-danger" : "text-right text-ink"}>
+                  <span className="tabular-nums">
+                    {qty(l.qty)}
+                    {l.unit ? ` ${l.unit}` : ""}
+                  </span>
+                  {l.balance !== null && <span className="ml-1 text-xs text-ink-muted">(stok {qty(l.balance)})</span>}
+                  {l.shortage > 0 && (
+                    <span className="ml-1 inline-flex items-center gap-1 text-xs">
+                      <StatusGlyph shape="square" /> kurang {qty(l.shortage)}
+                    </span>
+                  )}
                 </span>
               </li>
             ))}
           </ul>
-        </div>
+        </EffectGroup>
       )}
 
       {e.fees.length > 0 && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Fee yang dicatat</p>
-          {e.fees.map((f, i) => (
-            <Row key={i} label={`${FEE_LABELS[f.type] ?? f.type}${f.staffName ? ` · ${f.staffName}` : ""}`}>
-              {formatRupiah(f.amount)}
-            </Row>
-          ))}
-        </div>
+        <EffectGroup title="Fee yang dicatat">
+          <FactList facts={e.fees.map((f) => ({ label: `${FEE_LABELS[f.type] ?? f.type}${f.staffName ? ` · ${f.staffName}` : ""}`, value: <span className="tabular-nums">{formatRupiah(f.amount)}</span> }))} />
+        </EffectGroup>
       )}
 
       {e.network && (
-        <div>
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Router MikroTik (setelah simpan)</p>
-          <p className="text-sm text-slate-700">
-            <Badge tone={e.network.mode === "live" ? "red" : "amber"}>{e.network.mode === "live" ? "LIVE" : "Dry-run"}</Badge> {e.network.description}
+        <EffectGroup title="Router MikroTik (setelah simpan)">
+          <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+            <ModeChip mode={e.network.mode} device="Router" />
+            <span>{e.network.description}</span>
           </p>
-        </div>
+          <p className="text-xs text-ink-muted">{DEVICE_MODE[e.network.mode].sentence("router")}.</p>
+        </EffectGroup>
       )}
 
       {(e.powerReadings > 0 || e.photos > 0) && (
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-ink">
           {[e.powerReadings > 0 && `${e.powerReadings} pengukuran redaman dicatat`, e.photos > 0 && `${e.photos} foto ditautkan ke data induknya`].filter(Boolean).join(" · ")}
         </p>
       )}
 
       {e.review.length > 0 && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
-          <p className="mb-0.5 flex items-center gap-1 font-medium">
-            <AlertTriangle className="size-4" /> Perlu ditinjau
+        <div className="rounded-control bg-warning-tint p-3 text-sm text-warning-strong">
+          <p className="mb-0.5 flex items-center gap-1.5 font-semibold">
+            <StatusGlyph shape="triangle" /> Perlu ditinjau
           </p>
           <ul className="list-disc pl-5">
             {e.review.map((r) => (
@@ -148,26 +172,40 @@ export function EffectsList({ effects }: { effects: WoValidationEffects }) {
   );
 }
 
+/** Checklist kelengkapan: setiap butir memakai glyph + teks, tidak hanya warna. */
 function ChecklistView({ wo }: { wo: WoDetail }) {
   const done = wo.checklist.filter((c) => c.done).length;
+  const complete = done === wo.checklist.length;
   return (
-    <div>
-      <p className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Kelengkapan hasil
-        <Badge tone={done === wo.checklist.length ? "green" : "red"}>
-          {done}/{wo.checklist.length}
-        </Badge>
-      </p>
+    <section aria-labelledby="validation-checklist">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h3 id="validation-checklist" className="text-sm font-semibold text-ink">
+          Kelengkapan hasil
+        </h3>
+        <StatusTag meta={{ family: complete ? "success" : "danger", label: `${done} dari ${wo.checklist.length} lengkap` }} />
+      </div>
       <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {wo.checklist.map((c) => (
-          <li key={c.key} className="flex items-center gap-2 text-sm">
-            {c.done ? <CheckCircle2 className="size-4 shrink-0 text-green-600" /> : <XCircle className="size-4 shrink-0 text-red-500" />}
-            <span className={c.done ? "text-slate-700" : "font-medium text-red-700"}>{c.label}</span>
+          <li key={c.key} className="flex items-baseline gap-2 text-sm">
+            <StatusGlyph shape={c.done ? "dot" : "square"} className={c.done ? "text-success" : "text-danger"} />
+            <span className={c.done ? "text-ink" : "font-medium text-danger"}>
+              <span className="sr-only">{c.done ? "Lengkap: " : "Belum: "}</span>
+              {c.label}
+            </span>
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success("Teks pesan disalin");
+  } catch {
+    toast.error("Gagal menyalin; pilih teks lalu salin manual");
+  }
 }
 
 /**
@@ -175,44 +213,34 @@ function ChecklistView({ wo }: { wo: WoDetail }) {
  * (termasuk pesan yang ditahan karena kirim otomatis mati), atau keterangan diantrekan; gagal dibuat = peringatan.
  */
 export function ValidationMessageBlock({ title, message }: { title: string; message: { ok: true; mode: "auto" | "manual"; text: string; waMeLink: string | null } | { ok: false; error: string } }) {
-  async function copy(text: string) {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast.success("Teks pesan disalin");
-    } catch {
-      toast.error("Gagal menyalin; pilih teks lalu salin manual");
-    }
-  }
   return (
-    <div className="space-y-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</p>
+    <section className="space-y-2">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
       {message.ok ? (
         <>
           <WhatsAppBubble text={message.text} />
           {message.mode === "manual" ? (
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" onClick={() => void copy(message.text)}>
-                <Copy className="size-3.5" /> Salin teks
+              <Button size="sm" variant="outline" onClick={() => void copyText(message.text)}>
+                <Copy className="size-4" aria-hidden /> Salin teks
               </Button>
               {message.waMeLink && (
-                <a
-                  href={message.waMeLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  <ExternalLink className="size-3.5" /> Buka WhatsApp
+                <a href={message.waMeLink} target="_blank" rel="noopener noreferrer" className={buttonClass("outline", "sm")}>
+                  {/* ExternalLink: membuka WhatsApp di tab/aplikasi lain (tautan keluar) */}
+                  <ExternalLink className="size-4" aria-hidden /> Buka WhatsApp
                 </a>
               )}
             </div>
           ) : (
-            <p className="text-xs text-slate-500">Diantrekan untuk dikirim otomatis.</p>
+            <p className="text-xs text-ink-muted">Diantrekan untuk dikirim otomatis.</p>
           )}
         </>
       ) : (
-        <p className="text-sm text-amber-700">Pesan belum dibuat: {message.error}</p>
+        <p className="flex items-start gap-1.5 text-sm text-warning-ink">
+          <StatusGlyph shape="triangle" className="mt-1" /> Pesan belum dibuat: {message.error}
+        </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -220,14 +248,22 @@ export function ValidationMessageBlock({ title, message }: { title: string; mess
 export function ValidationResultDialog({ result, onClose }: { result: WoValidationResult; onClose: () => void }) {
   const msg = result.afterCommit.activationMessage;
   const extra = result.afterCommit.messages ?? [];
+  const network = result.afterCommit.network;
   return (
     <Dialog open onClose={onClose} title="Work order tervalidasi" description="Semua efek tersimpan dan work order ditutup otomatis." footer={<Button onClick={onClose}>Selesai</Button>}>
-      <div className="space-y-4">
+      <div className="space-y-5">
         <EffectsList effects={result.effects} />
-        {result.afterCommit.network.length > 0 && (
-          <p className="text-sm text-slate-700">
-            Aksi router diantrekan ({result.afterCommit.network[0]!.mode === "dry_run" ? "dry-run: hanya dicatat" : "live"}).
-          </p>
+        {network.length > 0 && (
+          <EffectGroup title="Aksi router diantrekan">
+            <ul className="space-y-1.5">
+              {network.map((n, i) => (
+                <li key={`${n.subscriptionId}-${n.action}-${i}`} className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                  <ModeChip mode={n.mode} device="Router" />
+                  <span>{DEVICE_MODE[n.mode].sentence("router")}</span>
+                </li>
+              ))}
+            </ul>
+          </EffectGroup>
         )}
         {msg && <ValidationMessageBlock title="Pesan aktivasi untuk pelanggan" message={msg} />}
         {extra.map((m, i) => (
@@ -239,7 +275,7 @@ export function ValidationResultDialog({ result, onClose }: { result: WoValidati
 }
 
 /** onValidated: hasil dipegang halaman induk karena halaman detail dimuat ulang (status berubah) setelah validasi. */
-export function ValidationPanel({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoValidationResult) => void }) {
+export function ValidationPanel({ wo, onValidated, id }: { wo: WoDetail; onValidated: (r: WoValidationResult) => void; id?: string }) {
   const [installDate, setInstallDate] = useState("");
   const [skipStock, setSkipStock] = useState(false);
   const [reason, setReason] = useState("");
@@ -269,40 +305,39 @@ export function ValidationPanel({ wo, onValidated }: { wo: WoDetail; onValidated
 
   const canSubmit = Boolean(data?.ready) && !run.isPending;
   return (
-    <Card>
+    <Card id={id} className="scroll-mt-20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="size-4 text-brand-700" /> Validasi {WO_TYPE_LABELS[wo.type]}
+          {/* ShieldCheck: pemeriksaan sebelum efek disimpan (validasi) */}
+          <ShieldCheck className="size-4 text-ink-soft" aria-hidden /> Validasi {WO_TYPE_LABELS[wo.type]}
         </CardTitle>
-        {data && <Badge tone={data.ready ? "green" : "red"}>{data.ready ? "Siap divalidasi" : "Belum bisa divalidasi"}</Badge>}
+        {data && <StatusTag meta={data.ready ? { family: "success", label: "Siap divalidasi" } : { family: "danger", label: "Belum bisa divalidasi" }} />}
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         <ChecklistView wo={wo} />
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          {hasDate && (
-            <Field label="Tanggal pemasangan" hint="Kosong = tanggal di hasil kerja teknisi, atau tanggal hasil kerja diterima server (bukan tanggal validasi). Tidak boleh di masa depan.">
-              {(id) => <Input id={id} type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />}
-            </Field>
-          )}
-          {hasStockLines && (
-            <div className="space-y-2 sm:col-span-2">
-              <Checkbox label="Validasi tanpa potong stok (stok belum dimigrasi)" checked={skipStock} onChange={(e) => setSkipStock(e.target.checked)} />
-              {skipStock && (
-                <Field label="Alasan (wajib)">
-                  {(id) => <Textarea id={id} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}
-                </Field>
-              )}
-            </div>
-          )}
-        </div>
+        {(hasDate || hasStockLines) && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {hasDate && (
+              <Field label="Tanggal pemasangan" hint="Kosong = tanggal di hasil kerja teknisi, atau tanggal hasil kerja diterima server (bukan tanggal validasi). Tidak boleh di masa depan.">
+                {(fid, describedBy) => <Input id={fid} aria-describedby={describedBy} type="date" value={installDate} onChange={(e) => setInstallDate(e.target.value)} />}
+              </Field>
+            )}
+            {hasStockLines && (
+              <div className="space-y-2 sm:col-span-2">
+                <Checkbox label="Validasi tanpa potong stok (stok belum dimigrasi)" checked={skipStock} onChange={(e) => setSkipStock(e.target.checked)} />
+                {skipStock && <Field label="Alasan (wajib)">{(fid) => <Textarea id={fid} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>}
+              </div>
+            )}
+          </div>
+        )}
 
-        {preview.isPending && <LoadingBlock label="Menghitung pratinjau efek…" />}
-        {preview.isError && <ErrorBlock error={preview.error} onRetry={() => void preview.refetch()} />}
+        {preview.isPending && <LoadingState label="Menghitung pratinjau efek…" />}
+        {preview.isError && <ErrorState title="Pratinjau efek gagal dimuat" error={preview.error} onRetry={() => void preview.refetch()} />}
         {data && data.blockers.length > 0 && (
-          <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-            <p className="mb-1 flex items-center gap-1 font-medium">
-              <Circle className="size-3 fill-red-500 text-red-500" /> Yang menghalangi validasi
+          <div className="rounded-control bg-danger-tint p-3 text-sm text-danger-strong">
+            <p className="mb-1 flex items-center gap-1.5 font-semibold">
+              <StatusGlyph shape="square" /> Yang menghalangi validasi
             </p>
             <ul className="list-disc space-y-0.5 pl-5">
               {data.blockers.map((b) => (
@@ -313,17 +348,19 @@ export function ValidationPanel({ wo, onValidated }: { wo: WoDetail; onValidated
           </div>
         )}
         {data?.effects && (
-          <div className="rounded-lg border border-slate-200 p-3">
-            <p className="mb-2 text-sm font-medium text-slate-900">Yang akan terjadi saat divalidasi</p>
+          <section aria-labelledby="validation-effects" className="border-t border-outline pt-4">
+            <h3 id="validation-effects" className="mb-3 text-base font-semibold text-ink">
+              Yang akan terjadi saat divalidasi
+            </h3>
             <EffectsList effects={data.effects} />
-          </div>
+          </section>
         )}
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 border-t border-outline pt-4">
           <Button disabled={!canSubmit || (skipStock && !reason.trim())} onClick={() => setConfirm(true)}>
-            <ShieldCheck className="size-4" /> Validasi
+            <ShieldCheck className="size-4" aria-hidden /> Validasi
           </Button>
-          <p className="text-xs text-slate-500">Semua efek disimpan sekaligus; bila ada yang gagal, tidak ada yang berubah. Setelah berhasil WO ditutup otomatis.</p>
+          <p className="min-w-0 flex-1 text-xs text-ink-muted">Semua efek disimpan sekaligus; bila ada yang gagal, tidak ada yang berubah. Setelah berhasil WO ditutup otomatis.</p>
         </div>
       </CardContent>
 
@@ -343,7 +380,7 @@ export function ValidationPanel({ wo, onValidated }: { wo: WoDetail; onValidated
           </>
         }
       >
-        {data?.effects ? <EffectsList effects={data.effects} /> : <p className="text-sm text-slate-600">Work order akan divalidasi dan ditutup.</p>}
+        {data?.effects ? <EffectsList effects={data.effects} /> : <p className="text-sm text-ink">Work order akan divalidasi dan ditutup.</p>}
       </Dialog>
     </Card>
   );

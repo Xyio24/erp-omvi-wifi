@@ -1,7 +1,8 @@
 /** Isian form lead: dipakai dialog tambah lead, halaman detail, dan form cepat sales. */
 import { LEAD_SOURCE_LABELS, selectableLeadSources, type LeadScope, type LeadSource } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { Field, Input, Select, Textarea } from "../../components/ui";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Field, Input, QuerySelect, Select, Textarea } from "../../components/ui";
 import { packagesQuery, staffQuery } from "../../lib/queries";
 import type { Lead, LeadSaved } from "../../lib/types";
 import { cn, formatNumber } from "../../lib/utils";
@@ -181,11 +182,14 @@ export function LeadDetailFields({
 
   const sources = selectableLeadSources(scope);
   const sourceOptions = sources.includes(form.source) ? sources : [form.source, ...sources];
-  const packageOptions = (pkgs.data ?? []).filter((p) => p.active || p.id === form.packageId);
+  // Pilihan dari query tetap membawa keadaan memuat/galat (QuerySelect menampilkan "Coba lagi", bukan daftar kosong diam-diam)
+  const packageOptions = mapQuery(pkgs, (rows) => rows.filter((p) => p.active || p.id === form.packageId));
   // Sales di urutan atas; pegawai nonaktif tetap tampil bila sudah tercatat di lead ini
-  const staffOptions = (staffList.data ?? [])
-    .filter((s) => s.active !== false || s.id === form.closingByStaffId)
-    .sort((a, b) => Number(b.roles.includes("sales")) - Number(a.roles.includes("sales")) || a.name.localeCompare(b.name));
+  const staffOptions = mapQuery(staffList, (rows) =>
+    rows
+      .filter((s) => s.active !== false || s.id === form.closingByStaffId)
+      .sort((a, b) => Number(b.roles.includes("sales")) - Number(a.roles.includes("sales")) || a.name.localeCompare(b.name)),
+  );
 
   return (
     <div className={cn(gridClass(columns), className)}>
@@ -193,15 +197,19 @@ export function LeadDetailFields({
         {(id) => <Textarea id={id} rows={2} value={form.address} disabled={disabled} onChange={set("address")} placeholder="Jalan, RT/RW, patokan" />}
       </Field>
       <Field label="Paket">
-        {(id) => (
-          <Select id={id} value={form.packageId} disabled={disabled} onChange={set("packageId")}>
-            <option value="">Belum memilih</option>
-            {packageOptions.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} · Rp {formatNumber(p.price)}
-              </option>
-            ))}
-          </Select>
+        {(id, describedBy) => (
+          <QuerySelect
+            id={id}
+            aria-describedby={describedBy}
+            query={packageOptions}
+            placeholder="Belum memilih paket"
+            emptyLabel="Belum ada paket aktif"
+            optionValue={(p) => p.id}
+            optionLabel={(p) => `${p.name} · Rp ${formatNumber(p.price)}`}
+            value={form.packageId}
+            disabled={disabled}
+            onChange={set("packageId")}
+          />
         )}
       </Field>
       <Field label="Minat paket (catatan)" hint="Bila paket belum pasti">
@@ -227,16 +235,19 @@ export function LeadDetailFields({
       {scope === "all" && (
         <>
           <Field label="Sales / closing" hint="Sales yang tercatat bisa melihat & mengubah lead ini selama masih Baru">
-            {(id) => (
-              <Select id={id} value={form.closingByStaffId} disabled={disabled} onChange={set("closingByStaffId")}>
-                <option value="">Tanpa sales</option>
-                {staffOptions.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                    {s.roles.includes("sales") ? "" : " (bukan sales)"}
-                  </option>
-                ))}
-              </Select>
+            {(id, describedBy) => (
+              <QuerySelect
+                id={id}
+                aria-describedby={describedBy}
+                query={staffOptions}
+                placeholder="Tanpa sales"
+                emptyLabel="Belum ada pegawai"
+                optionValue={(s) => s.id}
+                optionLabel={(s) => `${s.name}${s.roles.includes("sales") ? "" : " (bukan sales)"}`}
+                value={form.closingByStaffId}
+                disabled={disabled}
+                onChange={set("closingByStaffId")}
+              />
             )}
           </Field>
           <Field label="Label closing (opsional)" hint='Mis. "AE 1" bila closing oleh mitra tanpa akun'>

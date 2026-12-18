@@ -6,11 +6,13 @@ import { GANGGUAN_SOURCE_LABELS, GANGGUAN_SOURCES, RK_PORT_COUNT, type GangguanS
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useState } from "react";
-import { Badge, Field, Input, Select, Spinner, Textarea } from "../../components/ui";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Button, ErrorState, Field, Input, LoadingState, QuerySelect, Select, StatusTag, Textarea, type QueryLike } from "../../components/ui";
+import { cn } from "../../lib/cn";
 import { areasQuery, areaTreeQuery, customersQuery } from "../../lib/queries";
+import { SERVICE_STATUS } from "../../lib/status";
 import type { SubscriptionStatus } from "../../lib/types";
 import { useDebounced } from "../../lib/use-debounced";
-import { cn } from "../../lib/utils";
 import { emptyPortSelection, OdpPortPicker, type PortSelection } from "../customers/odp-port-picker";
 import { STATUS_LABELS } from "../customers/shared";
 import { LocationInput, type LocationValue } from "../topology/location-input";
@@ -166,57 +168,62 @@ export function SubscriptionPicker({
 
   if (value) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm">
-        <div>
-          <p className="font-medium text-slate-900">
-            {value.customerCode} · {value.customerName}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-primary bg-primary-subtle px-3 py-2 text-sm">
+        <div className="min-w-0">
+          <p className="font-medium text-ink">
+            <span className="font-mono">{value.customerCode}</span> · {value.customerName}
           </p>
-          <p className="text-xs text-slate-600">
+          {/* ink-soft: teks kedua di atas tint biru (ink-muted gagal 4,5:1 di tint) */}
+          <p className="text-xs text-ink-soft">
             {STATUS_LABELS[value.status]}
             {value.odpCode ? ` · ${value.odpCode} port ${value.odpPortNo}` : ""}
           </p>
         </div>
-        <button type="button" className="text-xs font-medium text-brand-700 hover:underline" onClick={() => onChange(null)}>
-          Ganti
-        </button>
+        <Button size="sm" variant="outline" onClick={() => onChange(null)}>
+          Ganti pelanggan
+        </Button>
       </div>
     );
   }
   return (
     <div className="space-y-2">
       <div className="relative">
-        <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-8" aria-label="Cari pelanggan" />
+        {/* Search: kotak pencarian pelanggan */}
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-9" aria-label="Cari pelanggan" />
       </div>
-      {result.isFetching && <Spinner className="size-4" />}
+      {debounced.length >= 2 && result.isPending && <LoadingState label="Mencari pelanggan…" className="py-2" />}
+      {result.isError && <ErrorState title="Pencarian pelanggan gagal" error={result.error} onRetry={() => void result.refetch()} />}
       {debounced.length >= 2 && result.isSuccess && rows.length === 0 && (
-        <p className="text-xs text-slate-500">{pendingOnly ? "Tidak ada pelanggan berstatus Menunggu pasang yang cocok." : "Tidak ada pelanggan aktif yang cocok."}</p>
+        <p className="text-sm text-ink-muted">{pendingOnly ? "Tidak ada pelanggan berstatus Menunggu pasang yang cocok." : "Tidak ada pelanggan aktif yang cocok."}</p>
       )}
-      <ul className="space-y-1">
-        {rows.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              onClick={() =>
-                onChange({
-                  id: c.main!.id,
-                  customerCode: c.code,
-                  customerName: c.name,
-                  status: c.main!.status,
-                  odpCode: c.main!.odpCode,
-                  odpPortNo: c.main!.odpPortNo,
-                })
-              }
-              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-left text-sm hover:border-brand-400"
-            >
-              <span>
-                <span className="font-mono text-xs font-semibold">{c.code}</span> · {c.name}
-              </span>
-              <Badge tone="slate">{STATUS_LABELS[c.main!.status]}</Badge>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {rows.length > 0 && (
+        <ul aria-label="Hasil pencarian pelanggan" className={cn("space-y-1", result.isFetching && "opacity-60")}>
+          {rows.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                onClick={() =>
+                  onChange({
+                    id: c.main!.id,
+                    customerCode: c.code,
+                    customerName: c.name,
+                    status: c.main!.status,
+                    odpCode: c.main!.odpCode,
+                    odpPortNo: c.main!.odpPortNo,
+                  })
+                }
+                className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-control border border-outline bg-surface px-3 py-2 text-left text-sm text-ink hover:border-outline-strong hover:bg-surface-raised active:bg-surface-sunken"
+              >
+                <span className="min-w-0">
+                  <span className="font-mono text-xs font-semibold">{c.code}</span> · {c.name}
+                </span>
+                <StatusTag map={SERVICE_STATUS} value={c.main!.status} label={STATUS_LABELS[c.main!.status]} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -245,44 +252,50 @@ function AreaSelect({ value, onChange, onlyWithPon }: { value: string; onChange:
   return (
     <Field label="Area">
       {(id) => (
-        <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Pilih area</option>
-          {(areas.data ?? [])
-            .filter((a) => !onlyWithPon || a.ponPortId)
-            .map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name} ({a.portCode ?? a.shortCode})
-              </option>
-            ))}
-        </Select>
+        <QuerySelect
+          id={id}
+          query={mapQuery(areas, (list) => list.filter((a) => !onlyWithPon || a.ponPortId))}
+          placeholder="Pilih area"
+          emptyLabel={onlyWithPon ? "Belum ada area yang punya PON" : "Belum ada area"}
+          optionValue={(a) => a.id}
+          optionLabel={(a) => `${a.name} (${a.portCode ?? a.shortCode})`}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
       )}
     </Field>
   );
 }
 
+/** Belum ada area dipilih: pilihan turunan (RK, ODP induk) menunggu, tanpa memanggil API. */
+const IDLE_QUERY = { data: undefined, error: null, isPending: false, isError: false, refetch: () => undefined };
+
 function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDraft>) => void }) {
   const tree = useQuery({ ...areaTreeQuery(draft.areaId), enabled: Boolean(draft.areaId) });
   const rk = tree.data?.rks.find((r) => r.id === draft.rkId);
-  const allOdps = (tree.data?.rks ?? []).flatMap((r) => r.ports.flatMap((p) => (p.odp ? [p.odp] : [])));
+  const treeQuery: QueryLike<NonNullable<typeof tree.data>> = draft.areaId ? tree : IDLE_QUERY;
   return (
     <>
       <AreaSelect value={draft.areaId} onChange={(areaId) => set({ areaId, rkId: "", rkPort: "", parentOdpId: "" })} />
-      <Field label="RK" hint={draft.areaId && tree.isSuccess && tree.data.rks.length === 0 ? "Area ini belum punya RK" : undefined}>
+      <Field label="RK">
         {(id) => (
-          <Select id={id} value={draft.rkId} disabled={!draft.areaId} onChange={(e) => set({ rkId: e.target.value, rkPort: "" })}>
-            <option value="">{tree.isFetching ? "Memuat…" : "Pilih RK"}</option>
-            {(tree.data?.rks ?? []).map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.code}
-              </option>
-            ))}
-          </Select>
+          <QuerySelect
+            id={id}
+            query={mapQuery(treeQuery, (t) => t.rks)}
+            placeholder="Pilih RK"
+            emptyLabel={draft.areaId ? "Area ini belum punya RK" : "Pilih area dulu"}
+            optionValue={(r) => r.id}
+            optionLabel={(r) => r.code}
+            value={draft.rkId}
+            disabled={!draft.areaId}
+            onChange={(e) => set({ rkId: e.target.value, rkPort: "" })}
+          />
         )}
       </Field>
       <Field label="Port RK (yang masih kosong)">
         {(id) => (
           <Select id={id} value={draft.rkPort} disabled={!rk} onChange={(e) => set({ rkPort: e.target.value })}>
-            <option value="">Pilih port</option>
+            <option value="">{rk ? "Pilih port RK" : "Pilih RK dulu"}</option>
             {(rk?.ports ?? []).map((p) => (
               <option key={p.id} value={p.portNo} disabled={Boolean(p.odp)}>
                 Port {p.portNo} {p.odp ? `· dipakai ${p.odp.code}` : "· kosong"}
@@ -292,15 +305,19 @@ function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDra
         )}
       </Field>
       <Field label="ODP induk (untuk ODP terusan)" hint="Kosongkan bila ODP ini langsung dari RK">
-        {(id) => (
-          <Select id={id} value={draft.parentOdpId} disabled={!draft.areaId} onChange={(e) => set({ parentOdpId: e.target.value })}>
-            <option value="">Bukan ODP terusan</option>
-            {allOdps.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.code}
-              </option>
-            ))}
-          </Select>
+        {(id, describedBy) => (
+          <QuerySelect
+            id={id}
+            aria-describedby={describedBy}
+            query={mapQuery(treeQuery, (t) => t.rks.flatMap((r) => r.ports.flatMap((p) => (p.odp ? [p.odp] : []))))}
+            placeholder="Bukan ODP terusan"
+            emptyLabel={draft.areaId ? "Belum ada ODP di area ini" : "Pilih area dulu"}
+            optionValue={(o) => o.id}
+            optionLabel={(o) => o.code}
+            value={draft.parentOdpId}
+            disabled={!draft.areaId}
+            onChange={(e) => set({ parentOdpId: e.target.value })}
+          />
         )}
       </Field>
       <NodeFields draft={draft} set={set} locationLabel="Titik ODP yang direncanakan" />
@@ -311,10 +328,10 @@ function BuildOdpFields({ draft, set }: { draft: WoDraft; set: (p: Partial<WoDra
 export function PayloadFields({ type, draft, setDraft }: { type: WoType; draft: WoDraft; setDraft: (d: WoDraft) => void }) {
   const set = (p: Partial<WoDraft>) => setDraft({ ...draft, ...p });
   const subscription = (pendingOnly = false) => (
-    <div className="space-y-1.5 sm:col-span-2">
-      <p className="text-sm font-medium text-slate-700">Pelanggan / layanan</p>
+    <fieldset className="min-w-0 space-y-1.5 sm:col-span-2">
+      <legend className="text-sm font-medium text-ink">Pelanggan / layanan</legend>
       <SubscriptionPicker value={draft.subscription} onChange={(subscription) => set({ subscription })} pendingOnly={pendingOnly} />
-    </div>
+    </fieldset>
   );
 
   switch (type) {
@@ -394,10 +411,10 @@ export function PayloadFields({ type, draft, setDraft }: { type: WoType; draft: 
           <Field label="Alamat baru" className="sm:col-span-2">
             {(id) => <Textarea id={id} rows={2} maxLength={500} value={draft.newAddress} onChange={(e) => set({ newAddress: e.target.value })} />}
           </Field>
-          <div className={cn("space-y-1.5 sm:col-span-2")}>
-            <p className="text-sm font-medium text-slate-700">Port ODP baru</p>
+          <fieldset className="min-w-0 space-y-1.5 sm:col-span-2">
+            <legend className="text-sm font-medium text-ink">Port ODP baru</legend>
             <OdpPortPicker value={draft.newPort} onChange={(newPort) => set({ newPort })} location={draft.location.point} />
-          </div>
+          </fieldset>
         </>
       );
     case "device_swap":
@@ -405,7 +422,10 @@ export function PayloadFields({ type, draft, setDraft }: { type: WoType; draft: 
         <>
           {subscription()}
           <Field label="SN ONT lama (opsional)" hint="Kosongkan bila ingin memakai SN yang tercatat">
-            {(id) => <Input id={id} value={draft.oldOnuSn} maxLength={12} onChange={(e) => set({ oldOnuSn: e.target.value })} placeholder="ZTEG00000001" className="font-mono uppercase" />}
+            {(id, describedBy) => (
+              // uppercase dipertahankan: nomor seri ONT ditulis kapital seperti di label perangkat (7.5)
+              <Input id={id} aria-describedby={describedBy} value={draft.oldOnuSn} maxLength={12} onChange={(e) => set({ oldOnuSn: e.target.value })} placeholder="ZTEG00000001" className="font-mono uppercase" />
+            )}
           </Field>
           <Field label="Alasan ganti">{(id) => <Input id={id} value={draft.reason} maxLength={500} onChange={(e) => set({ reason: e.target.value })} />}</Field>
         </>

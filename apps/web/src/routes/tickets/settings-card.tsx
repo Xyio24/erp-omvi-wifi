@@ -22,7 +22,7 @@ export function HelpdeskSettingsCard({ value, canEdit }: { value: { slaHours?: P
       <CardHeader>
         <div>
           <CardTitle>Helpdesk (SLA tiket)</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-ink-muted">
             Target penyelesaian tiket sejak dibuat, dihitung 24 jam sehari (zona Asia/Jakarta). Urutannya harus makin longgar: mendesak ≤ tinggi ≤ normal ≤ rendah.
             Perubahan hanya berlaku untuk tiket baru atau yang prioritasnya diubah.
           </p>
@@ -39,7 +39,7 @@ export function HelpdeskSettingsCard({ value, canEdit }: { value: { slaHours?: P
         {canEdit && (
           <div className="flex justify-end sm:col-span-2">
             <Button size="sm" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-              <Save className="size-3.5" /> Simpan
+              <Save className="size-4" aria-hidden /> Simpan SLA
             </Button>
           </div>
         )}

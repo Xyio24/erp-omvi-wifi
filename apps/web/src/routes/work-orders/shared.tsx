@@ -12,41 +12,47 @@ import {
   type WoType,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import type { ComponentProps } from "react";
-import { Badge } from "../../components/ui";
+import { PriorityTag } from "../../components/board/priority-tag";
+import { StatusTag, type FiberHop } from "../../components/ui";
 import { meQuery } from "../../lib/queries";
-import type { WoAssignee } from "../../lib/types";
+import { WO_STATUS, type StatusMeta } from "../../lib/status";
+import type { WoAssignee, WoDetail } from "../../lib/types";
 
-type BadgeTone = NonNullable<ComponentProps<typeof Badge>["tone"]>;
-
-export const WO_STATUS_TONE: Record<WoStatus, BadgeTone> = {
-  draft: "slate",
-  assigned: "blue",
-  in_progress: "amber",
-  submitted: "purple",
-  validated: "green",
-  closed: "green",
-  cancelled: "red",
-};
-
-const WO_PRIORITY_TONE: Record<WoPriority, BadgeTone> = { low: "slate", normal: "slate", high: "amber", urgent: "red" };
-
-export function WoStatusBadge({ status }: { status: WoStatus }) {
-  return <Badge tone={WO_STATUS_TONE[status]}>{WO_STATUS_LABELS[status]}</Badge>;
+/** Status WO sebagai StatusMeta (keluarga dari lib/status, label dari @omvi/core). */
+export function woStatusMeta(status: WoStatus): StatusMeta {
+  return { ...WO_STATUS[status]!, label: WO_STATUS_LABELS[status] };
 }
 
+export function WoStatusBadge({ status, size }: { status: WoStatus; size?: "sm" | "md" }) {
+  return <StatusTag meta={woStatusMeta(status)} size={size} />;
+}
+
+/**
+ * Jenis pekerjaan adalah kategori, bukan status (R-09: tag hanya untuk status nyata), jadi tampil sebagai
+ * teks biasa di samping tag status. Nama komponen dipertahankan karena dipakai PWA teknisi.
+ */
 export function WoTypeBadge({ type }: { type: WoType }) {
-  return (
-    <Badge tone="brand" className="font-normal">
-      {WO_TYPE_LABELS[type]}
-    </Badge>
-  );
+  return <span className="text-xs font-medium text-ink-soft">{WO_TYPE_LABELS[type]}</span>;
 }
 
-/** Prioritas normal tidak ditampilkan supaya kartu tetap bersih. */
-export function WoPriorityBadge({ priority }: { priority: WoPriority }) {
-  if (priority === "normal") return null;
-  return <Badge tone={WO_PRIORITY_TONE[priority]}>{WO_PRIORITY_LABELS[priority]}</Badge>;
+/** Prioritas normal tidak ditampilkan supaya kartu tetap bersih (kecuali `always`, di halaman detail). */
+export function WoPriorityBadge({ priority, always, size }: { priority: WoPriority; always?: boolean; size?: "sm" | "md" }) {
+  return <PriorityTag priority={priority} label={WO_PRIORITY_LABELS[priority]} always={always} size={size} />;
+}
+
+/**
+ * Jalur serat dari topologi WO dan layanan (data nyata saja; null bila tidak ada hop). PON belum dikirim API
+ * detail WO, jadi rantai dimulai dari RK.
+ */
+export function woFiberHops(wo: Pick<WoDetail, "topology" | "subscription">): FiberHop[] | null {
+  const hops: FiberHop[] = [];
+  if (wo.topology.rkCode) hops.push({ label: "RK 1:8", value: wo.topology.rkCode });
+  const odp = wo.topology.odpCode ?? wo.subscription?.odpCode ?? null;
+  if (odp) {
+    hops.push({ label: "ODP 1:8", value: odp });
+    if (wo.subscription?.portNo) hops.push({ label: "Port", value: String(wo.subscription.portNo) });
+  }
+  return hops.length ? hops : null;
 }
 
 export function assigneeNames(assignees: readonly WoAssignee[]): string {

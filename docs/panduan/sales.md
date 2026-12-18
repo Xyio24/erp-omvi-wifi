@@ -22,7 +22,7 @@ Sales tidak punya Laporan dan tidak bisa menjadwalkan, memasang, atau membatalka
 3. Isi **Alamat** dan **Titik rumah (koordinat)**. Paling mudah dengan tombol **Ambil lokasi saya (GPS)**: berdirilah di depan rumah calon pelanggan di tempat terbuka. Bila akurasi rendah (lebih dari ±30 m), muncul peringatan; coba lagi. Alternatif: tempel koordinat atau Plus Code dari Google Maps, atau **Pilih di peta** lalu klik lokasi rumah.
 4. Pilih **Paket** (atau tulis di **Minat paket (catatan)** bila belum pasti) dan **Rencana tanggal pasang**.
 5. Isi **Catatan** bila perlu, termasuk **Info cashback** bila ada program.
-6. Simpan. Layar **Lead tersimpan** menampilkan hasil **Cek coverage**. Tekan **Input lead lagi** untuk lead berikutnya.
+6. Tekan **Simpan lead** di bilah bawah yang selalu terlihat. Layar **Lead tersimpan** menampilkan hasil **Cek coverage**. Tekan **Input lead lagi** untuk lead berikutnya.
 
 Sumber lead otomatis **Form sales** atau **Form AE**, dan nama Anda tercatat sebagai **Sales / closing**.
 
@@ -45,7 +45,7 @@ Hasil ini perkiraan; keputusan pemasangan tetap lewat survei dan work order.
 
 ## Memantau lead
 
-Daftar **Lead & Sales** hanya menampilkan lead milik Anda. Filter: **Cari lead**, status, **Sumber lead**, jenis dan rentang tanggal, dan titik rumah sudah atau belum diisi. Pilih tampilan **Papan** atau **Tabel**.
+Daftar **Lead & Sales** hanya menampilkan lead milik Anda. Filter: **Cari lead**, tombol status (jumlah per status tertulis di tombolnya), **Sumber**, jenis dan rentang tanggal, dan titik rumah sudah atau belum diisi. Di HP filter dibuka lewat tombol **Filter**. Pilih tampilan **Papan** (satu lajur per status) atau **Daftar**; di HP bawaannya **Daftar**. Lajur papan yang berisi lebih banyak lead daripada yang muat menampilkan tombol **Lihat n lainnya di daftar**.
 
 | Status | Artinya |
 |---|---|
@@ -59,8 +59,8 @@ Buka lead untuk melihat **Data lead**, **Foto rumah & KTP**, **Work order**, dan
 
 ### Mengubah atau membatalkan
 
-- Selama status **Baru** Anda dapat mengubah data dan menekan **Simpan**. Setelah diproses admin, halaman menjadi **Hanya baca**.
-- Anda dapat membatalkan lead **Baru** milik sendiri. Lead yang sudah dijadwalkan atau tertaut ke work order tidak bisa dihapus dan hanya admin yang membatalkan atau menolaknya.
+- Selama status **Baru** Anda dapat mengubah data dan menekan **Simpan perubahan**. Setelah diproses admin, halaman diberi tanda **Hanya baca**.
+- Anda dapat membatalkan lead **Baru** milik sendiri lewat menu **Aksi lain** > **Batalkan lead**. Lead yang sudah dijadwalkan atau tertaut ke work order tidak bisa dihapus dan hanya admin yang membatalkan atau menolaknya.
 
 ## Apa yang terjadi setelah lead masuk
 

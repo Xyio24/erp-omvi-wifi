@@ -26,9 +26,11 @@ export interface DialogProps {
   bodyClassName?: string;
   /** Klik di luar kotak menutup dialog. Hanya untuk konfirmasi dan dialog baca saja. */
   dismissOnBackdrop?: boolean;
+  /** "pwa": tombol Tutup 48px di layar sentuh, sesuai target sentuh aplikasi teknisi (bawaan 44px). */
+  touchTarget?: "standard" | "pwa";
 }
 
-export function Dialog({ open, onClose, title, description, children, footer, wide, size, bodyClassName, dismissOnBackdrop }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, wide, size, bodyClassName, dismissOnBackdrop, touchTarget }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
@@ -88,7 +90,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
                 </p>
               )}
             </div>
-            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup" className="size-11 shrink-0 text-ink-soft pointer-coarse:size-11">
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="Tutup" className={cn("size-11 shrink-0 text-ink-soft", touchTarget === "pwa" ? "pointer-coarse:size-12" : "pointer-coarse:size-11")}>
               <X className="size-5" aria-hidden />
             </Button>
           </div>

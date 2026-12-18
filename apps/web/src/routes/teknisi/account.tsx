@@ -153,6 +153,7 @@ export function AccountPage() {
       <Dialog
         open={confirming}
         onClose={() => !busy && setConfirming(false)}
+        touchTarget="pwa"
         title="Keluar dan hapus data di HP?"
         footer={
           <>

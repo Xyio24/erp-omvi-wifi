@@ -379,8 +379,10 @@ export function AppShell() {
           id={MAIN_ID}
           tabIndex={-1}
           // scroll-padding: fokus keyboard dan gulir otomatis tidak pernah berhenti di bawah bilah atas (aturan kaca 6).
+          // scroll-pb-24: ruang untuk bilah aksi lengket bawah (StickyActionBar, bilah simpan) supaya isian yang
+          // difokus tidak tertutup; halaman dengan bilah lebih tinggi menimpanya sendiri.
           // Tanpa cincin fokus: <main> hanya tujuan tautan lewati, bukan kontrol.
-          className="min-h-0 flex-1 overflow-y-auto pt-14 scroll-pt-16 focus-visible:shadow-none focus-visible:outline-none"
+          className="min-h-0 flex-1 overflow-y-auto pt-14 scroll-pt-16 scroll-pb-24 focus-visible:shadow-none focus-visible:outline-none"
         >
           <Outlet />
         </main>

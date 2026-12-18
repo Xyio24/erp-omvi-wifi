@@ -38,7 +38,7 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     const html = renderToStaticMarkup(<ReceiptA5 p={payment(full)} />);
     expect(html).toContain("Jl. Perusahaan Contoh No. 9");
     expect(html).toContain('src="/api/company/logo?v=1"');
-    expect(html).toContain("max-h-16");
+    expect(html).toContain("h-16 w-auto");
     expect(html).not.toContain("grayscale");
   });
 

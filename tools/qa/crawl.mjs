@@ -409,6 +409,39 @@ async function loginPortal(browser, ownerCred, vpName) {
   }
 }
 
+/**
+ * Satu sesi portal per run: tautan masuk dibuat dan dibuka SEKALI, lalu cookie pelanggan dipakai ulang oleh semua
+ * pekerjaan portal. Sebelumnya tiap pekerjaan membuat tautan sendiri (balapan batas 20 tautan per 15 menit) dan
+ * menutup halaman 800ms setelah load, sebelum /api/portal/link/consume selesai bila API lambat.
+ * @type {Promise<import("playwright").Cookie[] | null> | null}
+ */
+let portalCookies = null;
+async function portalSession(context, vpName) {
+  if (!portalCookies) {
+    portalCookies = (async () => {
+      const link = await loginPortal(context.browser(), seed.credentials.owner, vpName);
+      if (!link) return null;
+      const p = await context.newPage();
+      try {
+        await p.goto(link, { waitUntil: "load", timeout: 30_000 }).catch(() => {});
+        // Masuk selesai bila sudah di /portal (bukan halaman masuk) dan navigasi "Menu portal" tampil
+        await p.waitForURL((u) => u.pathname.startsWith("/portal") && !u.pathname.startsWith("/portal/masuk"), { timeout: 30_000 });
+        await p.getByRole("navigation", { name: "Menu portal" }).first().waitFor({ timeout: 30_000 });
+      } catch {
+        return null;
+      } finally {
+        await p.close();
+      }
+      const cookies = (await context.cookies()).filter((c) => c.name.endsWith("omvi_portal"));
+      return cookies.length ? cookies : null;
+    })();
+    return portalCookies;
+  }
+  const cookies = await portalCookies;
+  if (cookies) await context.addCookies(cookies);
+  return cookies;
+}
+
 // ---------------------------------------------------------------------------
 async function main() {
   const browser = await chromium.launch();
@@ -433,17 +466,10 @@ async function main() {
       let made;
       try {
         made = await newContext(browser, { base: BASE, viewportName: job.vp, flags, csp, stubs, cred: job.cred });
-        if (job.portal) {
-          const link = await loginPortal(browser, seed.credentials.owner, job.vp);
-          if (!link) {
-            console.warn("portal: tautan masuk tidak bisa dibuat (portal belum aktif?), dilewati");
-            await made.context.close();
-            continue;
-          }
-          const p = await made.context.newPage();
-          await p.goto(link, { waitUntil: "load", timeout: 30_000 }).catch(() => {});
-          await p.waitForTimeout(800);
-          await p.close();
+        if (job.portal && !(await portalSession(made.context, job.vp))) {
+          console.warn("portal: sesi pelanggan tidak bisa dibuat (portal belum aktif?), dilewati");
+          await made.context.close();
+          continue;
         }
         for (const path of job.list) {
           const group = job.group === "staff" && isTechnicianPath(path) ? "teknisi" : job.group;

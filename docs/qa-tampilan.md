@@ -32,7 +32,9 @@ pakai hanya port yang ditugaskan. Alat hanya mau menghubungi `localhost` atau `1
 # 1. Database QA dan data (sekali; --reset mengosongkan database QA itu; seed menolak database omvi dan omvi_test)
 docker exec omvi-postgres-1 createdb -U omvi omvi_<nama>_qa
 # .env: DATABASE_URL=.../omvi_<nama>_qa, lalu: corepack pnpm db:migrate
-corepack pnpm --filter @omvi/api exec tsx src/scripts/seed-qa.ts --out <folder-di-luar-repo>/creds.json --reset
+# STORAGE_DIR (folder di luar repo) juga untuk seed: seed menulis logo fiktif ke sana. Tanpa itu logo masuk ./storage
+# dan API yang memakai STORAGE_DIR lain menjawab 404 untuk /api/public/company/logo.
+STORAGE_DIR=<folder-di-luar-repo> corepack pnpm --filter @omvi/api exec tsx src/scripts/seed-qa.ts --out <folder-di-luar-repo>/creds.json --reset
 
 # 2. API di port Anda, dengan prefix antrean sendiri (Valkey dipakai bersama)
 #    env: API_PORT, BETTER_AUTH_URL, WEB_ORIGIN (asal web uji), WORKER_QUEUE_PREFIX, NOC_KEY_PREFIX, STORAGE_DIR di luar repo

@@ -198,7 +198,7 @@ export function QuerySelect<T>({ query, placeholder, optionValue, optionLabel, e
         ))}
       </Select>
       {failed && (
-        <p className="flex flex-wrap items-center gap-2 text-xs text-danger">
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
           <StatusGlyph shape="square" /> {errorMessage(query.error)}
           <button
             type="button"

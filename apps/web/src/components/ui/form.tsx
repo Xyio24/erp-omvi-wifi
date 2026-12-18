@@ -10,7 +10,7 @@ import { StatusGlyph } from "./status-tag";
 export type ControlSize = "sm" | "md";
 
 export const controlClass =
-  "w-full rounded-control border border-outline-strong bg-surface px-3 text-sm text-ink transition-colors placeholder:text-ink-muted hover:border-ink-muted focus:border-primary-strong disabled:bg-surface-sunken disabled:text-ink-muted disabled:hover:border-outline-strong aria-invalid:border-danger pointer-coarse:text-base";
+  "w-full rounded-control border border-outline-strong bg-surface px-3 text-sm text-ink transition-[border-color] placeholder:text-ink-muted hover:border-ink-muted focus:border-primary-strong disabled:bg-surface-sunken disabled:text-ink-muted disabled:hover:border-outline-strong aria-invalid:border-danger pointer-coarse:text-base";
 
 const CONTROL_HEIGHT: Record<ControlSize, string> = {
   md: "h-11",

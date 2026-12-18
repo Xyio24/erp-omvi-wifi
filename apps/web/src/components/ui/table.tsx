@@ -135,7 +135,7 @@ export function DataTable<T>({
           {rows.map((row) => (
             <li
               key={rowKey(row)}
-              className={cn("relative px-4 py-3", interactiveRows && "hover:bg-surface-raised", isSelected?.(row) && "bg-primary-subtle", rowClassName?.(row))}
+              className={cn("relative px-4 py-3", interactiveRows && "hover:bg-surface-raised", isSelected?.(row) && "bg-primary-subtle [&_.text-ink-muted]:text-ink-soft", rowClassName?.(row))}
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm font-medium text-ink">
                 {title.map((c) => (

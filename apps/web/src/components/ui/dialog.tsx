@@ -32,12 +32,27 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  const openerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      d.showModal();
+    }
     if (!open && d.open) d.close();
   }, [open]);
+  // Induk yang me-render {open && <Dialog open />} melepas dialog tanpa close(), jadi browser tidak
+  // mengembalikan fokus ke pembuka dan fokus jatuh ke <body>. Kembalikan sendiri, hanya bila fokus memang hilang.
+  useEffect(
+    () => () => {
+      const opener = openerRef.current;
+      const active = document.activeElement;
+      const lost = !active || active === document.body || !active.isConnected;
+      if (lost && opener?.isConnected) opener.focus();
+    },
+    [],
+  );
 
   return (
     <GlassSurface

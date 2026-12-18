@@ -49,5 +49,7 @@ describe("mode router voucher hotspot", () => {
     }
     expect(VOUCHER_STATUS_META.synced.family).toBe("info");
     expect(VOUCHER_STATUS_META.disabled.glyph).toBe("lock");
+    // "Sedang dipakai" dulu ungu (VOUCHER_STATUS_TONE): voucher yang berjalan normal adalah sukses
+    expect(VOUCHER_STATUS_META.active.family).toBe("success");
   });
 });

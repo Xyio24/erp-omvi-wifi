@@ -208,22 +208,5 @@ export function newIdempotencyKey(): string {
   return `jual-${crypto.randomUUID()}`;
 }
 
-export const RUN_STATUS_TONE: Record<HotspotRunStatus, "slate" | "green" | "amber" | "red" | "blue"> = {
-  queued: "slate",
-  running: "blue",
-  ok: "green",
-  partial: "amber",
-  failed: "red",
-  skipped: "slate",
-  dry_run: "amber",
-};
-
-export const VOUCHER_STATUS_TONE: Record<VoucherStatus, "slate" | "green" | "amber" | "red" | "blue" | "purple"> = {
-  generated: "slate",
-  synced: "blue",
-  sold: "green",
-  active: "purple",
-  used: "slate",
-  expired: "amber",
-  disabled: "red",
-};
+// Status run dan voucher tampil lewat StatusTag: DEVICE_RUN_STATUS (lib/status.ts) dan VOUCHER_STATUS_META
+// (routes/hotspot/modes.ts). Peta nada Badge lama (RUN_STATUS_TONE, VOUCHER_STATUS_TONE) dihapus di 7b Finalize.

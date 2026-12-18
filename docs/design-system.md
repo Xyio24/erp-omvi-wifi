@@ -204,6 +204,15 @@ menjadi #6B7280, `slate-600` #4B5563, `slate-700..900` ink #111827, `brand-500/6
 #0066CC, radius `sm` 8 / `md..xl` 12 / `2xl` 18 / `3xl` 22, bayangan kecil menjadi `raised` dan besar menjadi
 `floating`. Kode baru hanya memakai token semantik; kelas `slate-*` dan `brand-*` tidak ditambah lagi.
 
+Nada `Badge` (7b Finalize): `purple` dan `brand` dihapus, tersisa `slate`, `green`, `red`, `amber`, `blue`. `Badge`
+hanya untuk label non-status (Bawaan, Internal, Opsional); status selalu `StatusTag`. Pemetaan yang tidak jelas
+dengan sendirinya:
+
+- Voucher "Sedang dipakai" (dulu ungu di `VOUCHER_STATUS_TONE`) menjadi success lewat `VOUCHER_STATUS_META`:
+  voucher yang sedang dipakai berarti penjualan berjalan normal, bukan keadaan yang perlu ditindak.
+- `RUN_STATUS_TONE` dan `VOUCHER_STATUS_TONE` di `lib/hotspot.ts` sudah tidak dipakai sejak 7b dan dihapus;
+  penggantinya `DEVICE_RUN_STATUS` dan `VOUCHER_STATUS_META`.
+
 ## 7. Kerangka, judul, dan kepala dokumen
 
 - **Satu navigasi.** `nav-model.ts` memegang urutan menu dan predikat `visible` per peran (diuji per peran). Di

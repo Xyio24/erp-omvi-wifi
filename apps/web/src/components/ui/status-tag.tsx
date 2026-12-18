@@ -101,18 +101,17 @@ export function StatusText({ meta, className }: { meta: StatusMeta; className?: 
 }
 
 /**
- * Badge lama (nada bebas). Dipetakan ke keluarga status selama 7b: slate = netral, green = sukses,
- * red = bahaya, amber = peringatan, blue/brand = info (label non-status). purple dan brand dihapus di 7b Finalize.
+ * Label pendek tanpa glyph untuk hal yang bukan status (Bawaan, Internal, Opsional). Status selalu lewat StatusTag
+ * (glyph + teks + warna). Nada lama dipetakan ke keluarga: slate = netral, green = sukses, red = bahaya,
+ * amber = peringatan, blue = info. Nada purple dan brand dihapus di 7b Finalize (ungu dan biru bukan status).
  */
-export type BadgeTone = "slate" | "green" | "red" | "amber" | "blue" | "brand" | "purple";
+export type BadgeTone = "slate" | "green" | "red" | "amber" | "blue";
 const BADGE_FAMILY: Record<BadgeTone, StatusFamily> = {
   slate: "neutral",
   green: "success",
   red: "danger",
   amber: "warning",
   blue: "info",
-  brand: "info",
-  purple: "neutral",
 };
 
 export function Badge({ tone = "slate", className, ...props }: HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }) {

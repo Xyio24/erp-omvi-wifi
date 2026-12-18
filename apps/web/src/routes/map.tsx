@@ -812,9 +812,13 @@ export function MapPage() {
             {legendOpen ? <ChevronUp className="size-4 text-ink-soft" aria-hidden /> : <ChevronDown className="size-4 text-ink-soft" aria-hidden />}
           </button>
         </GlassSurface>
+        {/* Wilayah gulir yang bisa difokus: legenda panjang tetap bisa digulir dengan papan ketik (axe scrollable-region-focusable) */}
         <div
           id={ids.legend}
           hidden={!legendOpen}
+          role="region"
+          aria-label="Keterangan peta"
+          tabIndex={0}
           className="max-h-[calc(100dvh-14rem)] w-64 overflow-y-auto rounded-control bg-surface p-3 shadow-floating max-sm:max-h-[40dvh]"
         >
           <MapLegend showAlarms={showAlarms} />

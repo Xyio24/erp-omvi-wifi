@@ -16,7 +16,10 @@ export function snapNodesFromFeatures(fc: FeatureCollection | undefined): SnapNo
   return out;
 }
 
-/** "RK TSTM 1.1.1.1" (label sudah berisi kode; OLT memakai nama). */
+/** Ujung kabel yang tidak menempel ke OLT/RK/ODP. */
+export const LOOSE_END = "ujung lepas";
+
+/** "RK TSTM 1.1.1.1" (label sudah berisi kode; OLT memakai nama); ujung tanpa titik = "ujung lepas". */
 export function nodeText(n: { type: CableNodeType; label: string } | null | undefined): string {
-  return n ? `${NODE_TYPE_LABEL[n.type]} ${n.label}` : "–";
+  return n ? `${NODE_TYPE_LABEL[n.type]} ${n.label}` : LOOSE_END;
 }

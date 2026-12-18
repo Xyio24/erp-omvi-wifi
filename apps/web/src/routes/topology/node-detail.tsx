@@ -8,19 +8,21 @@ import { Button, Dialog } from "../../components/ui";
 import { meQuery } from "../../lib/queries";
 import type { NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
 import { formatDbm, formatNumber } from "../../lib/utils";
+import { canEditTopology } from "./access";
 
 const STATUS_LABELS: Record<NodeStatus, string> = { active: "Aktif", planned: "Rencana", inactive: "Nonaktif" };
-const EDIT_ROLES = ["owner", "super_admin", "admin", "noc"];
+const EMPTY = "Belum diisi";
 
-const meters = (v: number | null) => (v === null ? "–" : `${formatNumber(v)} m`);
-const text = (v: string | null | undefined) => (v ? v : "–");
+const meters = (v: number | null) => (v === null ? EMPTY : `${formatNumber(v)} m`);
+const text = (v: string | null | undefined) => (v ? v : EMPTY);
 
 export type NodeDetailTarget = { type: "rk"; node: TreeRk } | { type: "odp"; node: TreeOdp };
 
 export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDetailTarget; onClose: () => void; onEdit: () => void }) {
   const me = useQuery(meQuery);
-  const canEdit = (me.data?.roles ?? []).some((r) => EDIT_ROLES.includes(r));
+  const canEdit = canEditTopology(me.data?.roles ?? []);
   const { type, node } = target;
+  const typeLabel = type === "rk" ? "RK" : "ODP";
 
   const rows: [string, ReactNode][] = [
     ["Status", STATUS_LABELS[node.status] ?? node.status],
@@ -31,16 +33,17 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
           href={googleMapsLink(node.location)}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 font-mono text-brand-700 hover:underline"
+          className="inline-flex items-center gap-1 font-mono text-primary-ink underline underline-offset-2 hover:no-underline"
         >
-          {formatCoordinate(node.location, 6)} <ExternalLink className="size-3" />
+          {formatCoordinate(node.location, 6)} <ExternalLink className="size-3" aria-hidden />
+          <span className="sr-only">(buka Google Maps di tab baru)</span>
         </a>
       ) : (
         text(node.locationRaw)
       ),
     ],
     ["Penempatan", text(node.placement)],
-    ["Redaman input", formatDbm(node.inputPowerDbm)],
+    ["Redaman input", node.inputPowerDbm === null ? EMPTY : formatDbm(node.inputPowerDbm)],
     ["Tanggal bangun", node.builtAt && isLocalDate(node.builtAt) ? formatDateId(node.builtAt) : text(node.builtAt)],
     ["Tipe kabel", text(node.cableType)],
     ["Kabel terpakai", meters(node.cableUsedM)],
@@ -55,7 +58,7 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
       onClose={onClose}
       title={
         <>
-          {type === "rk" ? "RK" : "ODP"} <span className="ml-1 font-mono text-brand-700">{node.code}</span>
+          {typeLabel} <span className="ml-1 font-mono">{node.code}</span>
         </>
       }
       footer={
@@ -65,7 +68,7 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
           </Button>
           {canEdit && (
             <Button onClick={onEdit}>
-              <Pencil className="size-4" /> Ubah data
+              <Pencil className="size-4" aria-hidden /> Ubah {typeLabel}
             </Button>
           )}
         </>
@@ -74,15 +77,17 @@ export function NodeDetailDialog({ target, onClose, onEdit }: { target: NodeDeta
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-3">
         {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
-            <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="mt-0.5 break-words text-slate-800">{value}</dd>
+            <dt className="text-xs text-ink-muted">{label}</dt>
+            <dd className="mt-0.5 break-words text-ink">{value}</dd>
           </div>
         ))}
       </dl>
-      {node.notes && <p className="mt-3 whitespace-pre-line rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">{node.notes}</p>}
+      {node.notes && <p className="mt-3 whitespace-pre-line rounded-control bg-surface-raised px-3 py-2 text-sm text-ink">{node.notes}</p>}
 
-      <section className="mt-5 border-t border-slate-100 pt-4">
-        <h3 className="mb-3 text-sm font-semibold text-slate-900">Foto</h3>
+      <section aria-labelledby={`foto-${node.id}`} className="mt-5 border-t border-outline pt-4">
+        <h3 id={`foto-${node.id}`} className="mb-3 text-sm font-semibold text-ink">
+          Foto {typeLabel}
+        </h3>
         <AttachmentGallery ownerType={type} ownerId={node.id} editable emptyText="Belum ada foto untuk titik ini." />
       </section>
     </Dialog>

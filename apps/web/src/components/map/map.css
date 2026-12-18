@@ -1,0 +1,124 @@
+/*
+ * Penyesuaian kontrol dan popup MapLibre ke sistem desain (rencana 2.5 dan 5). Hanya memakai variabel token dari
+ * styles.css (@theme), tidak ada warna lepas. Dimuat bersama MapLibre (potongan peta yang dimuat malas).
+ */
+
+/* Tombol zoom: 44px (R-03; peta paling sering dipakai di HP), ikon tetap di tengah. */
+.maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+.maplibregl-ctrl-group {
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-floating);
+  background: var(--color-surface);
+}
+.maplibregl-ctrl-group button:first-child {
+  border-top-left-radius: var(--radius-control);
+  border-top-right-radius: var(--radius-control);
+}
+.maplibregl-ctrl-group button:last-child {
+  border-bottom-left-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-control);
+}
+.maplibregl-ctrl-group button + button {
+  border-top-color: var(--color-outline);
+}
+.maplibregl-ctrl-group button:not(:disabled):hover {
+  background-color: var(--color-surface-sunken);
+}
+
+/* Tombol atribusi ringkas ("i") 44px di layar sentuh; tautan atribusi tetap terbaca (ink di putih padat). */
+.maplibregl-ctrl-attrib.maplibregl-compact {
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-primary-ink);
+  text-decoration: underline;
+}
+@media (pointer: coarse) {
+  .maplibregl-ctrl-attrib-button {
+    width: 44px;
+    height: 44px;
+    background-position: center;
+    background-repeat: no-repeat;
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    min-height: 44px;
+  }
+  /* Tautan sumber peta (OpenStreetMap) 44px tinggi di layar sentuh: atribusi ringkas terbuka saat peta dimuat */
+  .maplibregl-ctrl-attrib a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+}
+
+/* Skala: putih padat dengan tinta (teks di atas peta tidak boleh bergantung pada warna tile). */
+.maplibregl-ctrl-scale {
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  border-color: var(--color-ink);
+  font-size: 12px;
+}
+
+/* Peta penuh di bawah bilah atas kaca 56px: kontrol pojok atas turun di bawah bilah. */
+.omvi-map .maplibregl-ctrl-top-right,
+.omvi-map .maplibregl-ctrl-top-left {
+  top: 56px;
+}
+
+/* HP: panel kontrol menjadi lembar bawah; skala dan atribusi naik di atas lembar (tinggi diisi map.tsx). */
+@media (max-width: 639.98px) {
+  .omvi-map .maplibregl-ctrl-bottom-left,
+  .omvi-map .maplibregl-ctrl-bottom-right {
+    bottom: var(--map-sheet-h, 0px);
+  }
+}
+
+/*
+ * Popup di atas panel kontrol dan legenda (z-10) tetapi di bawah pemberitahuan galat (z-20): wadah peta tidak membuat
+ * stacking context, jadi z-index popup bersaing langsung dengan lapisan di atas peta.
+ */
+.omvi-map .maplibregl-popup {
+  z-index: 15;
+}
+
+/* Popup: putih, radius 12px, bayangan melayang, tombol tutup 44px (rencana 2.5). */
+.maplibregl-popup-content {
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-floating);
+  padding: 12px 14px;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.maplibregl-popup-close-button {
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--color-ink);
+  border-radius: 0 var(--radius-control) 0 var(--radius-control);
+}
+.maplibregl-popup-close-button:hover {
+  background-color: var(--color-surface-sunken);
+}
+.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--color-surface);
+}
+.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--color-surface);
+}
+
+/* Fokus kanvas peta (panah papan ketik menggeser peta): cincin aksen yang sama dengan kontrol lain. */
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -4px;
+}

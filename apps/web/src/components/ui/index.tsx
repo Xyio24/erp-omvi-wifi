@@ -32,6 +32,7 @@ export { PageHeader, type PageHeaderProps } from "./page-header";
 export { Menu, type MenuEntry, type MenuProps } from "./menu";
 export { FiberPath, fiberPathHtml, PortStrip, portStripText, type FiberHop, type FiberPathProps, type PortStripData } from "./fiber-path";
 export { ModeChip, ModeStrip, type DeviceModeEntry } from "./mode-chip";
+export { CommandBlock, DeviceNotice, SectionLabel, TAP_LINK, type NoticeTone } from "./notice";
 export { FilterBar, StickyActionBar, type FilterBarProps, type FilterChip } from "./bars";
 export { type Fact, FactList, KeyFigure, Pagination, paginationRange, Stat, StatRow } from "./data-display";
 export { DataTable, STRETCHED_LINK, Table, TableScroll, Td, Th, THead, Tr, type Column, type DataTableProps } from "./table";

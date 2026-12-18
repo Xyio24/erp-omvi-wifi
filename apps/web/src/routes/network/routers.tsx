@@ -11,7 +11,6 @@ import { Link } from "@tanstack/react-router";
 import { Activity, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { DeviceNotice, TAP_LINK } from "../../components/olt/device-notice";
 import { deviceLabel } from "../../components/olt/modes";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -20,6 +19,7 @@ import {
   Card,
   CardContent,
   Checkbox,
+  DeviceNotice,
   Dialog,
   EmptyState,
   ErrorBlock,
@@ -35,6 +35,7 @@ import {
   Select,
   StatusTag,
   StatusText,
+  TAP_LINK,
   Textarea,
 } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";

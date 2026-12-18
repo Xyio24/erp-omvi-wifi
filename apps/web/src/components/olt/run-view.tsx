@@ -7,11 +7,10 @@ import { isFinalOltRunStatus, type OltRunStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { FlaskConical } from "lucide-react";
 import { useEffect } from "react";
-import { Button, Dialog, ErrorBlock, LoadingState, ModeChip, Spinner, StatusGlyph, StatusTag } from "../ui";
+import { Button, CommandBlock, DeviceNotice, Dialog, ErrorBlock, LoadingState, ModeChip, SectionLabel, Spinner, StatusGlyph, StatusTag } from "../ui";
 import { oltRunQuery, type OltRun } from "../../lib/olt";
 import { DEVICE_RUN_STATUS } from "../../lib/status";
 import { formatDateTime } from "../../lib/utils";
-import { CommandBlock, DeviceNotice, SectionLabel } from "./device-notice";
 
 export function RunStatusBadge({ status }: { status: OltRunStatus }) {
   return <StatusTag map={DEVICE_RUN_STATUS} value={status} />;

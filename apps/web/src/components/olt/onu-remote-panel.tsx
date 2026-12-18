@@ -12,7 +12,7 @@ import { PPPOE_ROTATION_STATUS_LABELS, rotationRetryStep, type PppoeRotationStat
 import { useQuery } from "@tanstack/react-query";
 import { Gauge, KeyRound, PlugZap, Power, RefreshCw, Trash2, Wifi } from "lucide-react";
 import { useState } from "react";
-import { Button, Dialog, ErrorBlock, Field, Input, LoadingState, ModeChip, ModeStrip, Select, StatusTag } from "../ui";
+import { Button, DeviceNotice, Dialog, ErrorBlock, Field, Input, LoadingState, ModeChip, ModeStrip, SectionLabel, Select, StatusTag } from "../ui";
 import { routerMode } from "../../routes/customers/topology-hops";
 import { api } from "../../lib/api";
 import { useDeviceModes } from "../../lib/device-modes";
@@ -21,7 +21,6 @@ import { usePppoeMode } from "../../lib/pppoe";
 import { meQuery, useApiMutation } from "../../lib/queries";
 import type { DeviceMode, StatusMeta } from "../../lib/status";
 import { formatDateTime } from "../../lib/utils";
-import { DeviceNotice, SectionLabel } from "./device-notice";
 import { deviceLabel, modeEntry, oltModeEntry, rotationChainMode, writeActionLabel, writeActionVariant } from "./modes";
 import { ModeBanner, ProvisionFlow } from "./provision-flow";
 import { ModeBadge, RunDialog, RunStatusBadge } from "./run-view";

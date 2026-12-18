@@ -243,3 +243,31 @@ dengan sendirinya:
 - **Em dash** tidak dipakai di teks UI maupun komentar; `apps/web/tools/emdash-guard.test.ts` memindai
   `apps/web/src` (kecuali `src/vendor`), `index.html`, `public`, `apps/api/src`, `apps/worker/src`,
   `packages/*/src`, `docs/`, `README.md`, dan `ROADMAP.md`.
+
+## 8. Daftar kit (`apps/web/src/components/ui`)
+
+Satu pintu impor: `components/ui/index.tsx`. Berkas kit tidak mengimpor router, query client, atau `@omvi/core`
+penuh (halaman publik ikut memakainya).
+
+| Berkas | Ekspor | Catatan |
+|---|---|---|
+| `button.tsx` | `Button`, `buttonClass`, `Spinner` | Pil untuk terisi, outline, tonal; persegi 8px untuk ghost dan ikon |
+| `form.tsx` | `Field`, `Input`, `Select`, `Textarea`, `Checkbox`, `Radio`, `controlClass` | Label dan petunjuk terhubung lewat `Field` |
+| `segmented.tsx` | `SegmentedControl` | Tombol dengan `aria-pressed`, bukan radio |
+| `card.tsx` | `Card`, `CardHeader`, `CardTitle`, `CardContent`, `Panel` | Lapisan isi, padat |
+| `status-tag.tsx` | `StatusTag`, `StatusText`, `StatusGlyph`, `Badge`, `CountBadge` | Status selalu glyph + teks + warna; `Badge` hanya label non-status |
+| `tabs.tsx` | `Tabs`, `TabPanel`, `tabIds` | Roving tabindex, panah, Home/End |
+| `dialog.tsx` | `Dialog`, `focusReturnTarget` | Fokus kembali ke pembuka saat ditutup dan saat dilepas; `returnFocus` memberi target cadangan bila pembuka hilang atau dialog dibuka dari URL |
+| `confirm-dialog.tsx` | `ConfirmProvider`, `useConfirm` | Pengganti kotak bawaan browser; konfirmasi merusak memfokuskan "Batal" |
+| `states.tsx` | `EmptyState`, `FilteredEmptyState`, `LoadingState`, `ErrorState`, `ForbiddenState`, `QueryState`, `QuerySelect` | R-27 |
+| `page-header.tsx` | `PageHeader` | Satu h1, judul tab, aksi lain di menu |
+| `menu.tsx` | `Menu` | Pola ARIA menu button; memilih item memindah fokus ke pemicu |
+| `fiber-path.tsx` | `FiberPath`, `PortStrip`, `fiberPathHtml`, `portStripText` | Motif jalur serat |
+| `mode-chip.tsx` | `ModeChip`, `ModeStrip` | Bahasa mode perangkat (Simulasi, LIVE, tidak diketahui) |
+| `notice.tsx` | `DeviceNotice`, `CommandBlock`, `SectionLabel`, `TAP_LINK` | Dipindah dari `components/olt/device-notice.tsx` di 7b Finalize; catatan bertanda glyph, blok perintah mono, judul bagian kecil, tautan teks 44px di layar sentuh |
+| `bars.tsx` | `FilterBar`, `StickyActionBar` | Bilah kaca lengket |
+| `data-display.tsx` | `Stat`, `StatRow`, `KeyFigure`, `FactList`, `Pagination` | Angka dan fakta dari data nyata |
+| `table.tsx` | `DataTable`, `Table`, `TableScroll`, `THead`, `Th`, `Tr`, `Td`, `STRETCHED_LINK` | Navigasi baris lewat tautan atau tombol yang direntangkan |
+| `glass.tsx` | `GlassSurface` | Satu-satunya jalan ke kaca |
+| `toaster.tsx` | `AppToaster` | Tidak diekspor dari `index.tsx` (sonner menyisipkan CSS) |
+| `icons.ts` | ikon menu | Setiap ikon punya alasan relevansi |

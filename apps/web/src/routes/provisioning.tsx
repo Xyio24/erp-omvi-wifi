@@ -12,7 +12,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { KeyRound, PlugZap, Power, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { DeviceNotice, TAP_LINK } from "../components/olt/device-notice";
 import { deviceLabel, oltModeEntry } from "../components/olt/modes";
 import { OnuRemotePanel, RotationBadge } from "../components/olt/onu-remote-panel";
 import { ProvisionFlow } from "../components/olt/provision-flow";
@@ -24,6 +23,7 @@ import {
   Card,
   CardContent,
   DataTable,
+  DeviceNotice,
   Dialog,
   EmptyState,
   ErrorBlock,
@@ -39,6 +39,7 @@ import {
   StatusTag,
   TabPanel,
   Tabs,
+  TAP_LINK,
   type Column,
   type TabItem,
 } from "../components/ui";

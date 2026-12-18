@@ -11,7 +11,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw, Wrench } from "lucide-react";
 import { useState } from "react";
-import { DeviceNotice, TAP_LINK } from "../../components/olt/device-notice";
 import { deviceLabel, modeEntry } from "../../components/olt/modes";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -20,6 +19,7 @@ import {
   Card,
   type Column,
   DataTable,
+  DeviceNotice,
   EmptyState,
   ErrorBlock,
   Field,
@@ -33,6 +33,7 @@ import {
   Stat,
   StatRow,
   StatusTag,
+  TAP_LINK,
 } from "../../components/ui";
 import { networkStatusQuery, reconciliationQuery, routersQuery } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";

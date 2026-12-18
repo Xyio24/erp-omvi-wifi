@@ -13,12 +13,12 @@ import { Link2, RefreshCw, Router as RouterIcon, Unlink } from "lucide-react";
 import { useState } from "react";
 import { AcsRunDialog } from "../components/acs/run-view";
 import { acsModeEntry } from "../components/acs/modes";
-import { DeviceNotice, TAP_LINK } from "../components/olt/device-notice";
 import { Page } from "../components/layout/app-shell";
 import {
   Button,
   type Column,
   DataTable,
+  DeviceNotice,
   Dialog,
   EmptyState,
   ErrorBlock,
@@ -33,6 +33,7 @@ import {
   StatusTag,
   TabPanel,
   Tabs,
+  TAP_LINK,
   type TabItem,
 } from "../components/ui";
 import { useConfirm } from "../components/ui/confirm-dialog";

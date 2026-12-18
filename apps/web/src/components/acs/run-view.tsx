@@ -6,11 +6,10 @@
 import { isFinalAcsRunStatus, type AcsRunStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { FlaskConical } from "lucide-react";
-import { Button, Dialog, ErrorBlock, LoadingState, ModeChip, Spinner, StatusGlyph, StatusTag } from "../ui";
+import { Button, DeviceNotice, Dialog, ErrorBlock, LoadingState, ModeChip, Spinner, StatusGlyph, StatusTag } from "../ui";
 import { acsRunQuery, type AcsRun } from "../../lib/acs";
 import { DEVICE_RUN_STATUS } from "../../lib/status";
 import { formatDateTime } from "../../lib/utils";
-import { DeviceNotice } from "../olt/device-notice";
 
 export function AcsRunStatusBadge({ status }: { status: AcsRunStatus }) {
   return <StatusTag map={DEVICE_RUN_STATUS} value={status} />;

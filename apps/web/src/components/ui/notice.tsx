@@ -1,13 +1,14 @@
 /**
- * Potongan tampilan bersama halaman perangkat (provisioning, ACS, router MikroTik, rekonsiliasi):
- * catatan bertanda glyph (tint keluarga status + teks gelap, tidak pernah warna saja), blok perintah
- * (huruf mono di permukaan naik, bukan "jendela terminal"), dan kelas tautan kecil 44px di layar sentuh.
- * Kandidat dipindah ke kit (components/ui) setelah gelombang 7b; sampai itu dipakai dari sini.
+ * Catatan, blok perintah, judul bagian kecil, dan kelas tautan kecil. Lahir di halaman perangkat (provisioning,
+ * ACS, router MikroTik, rekonsiliasi, voucher hotspot) lalu dipindah ke kit di 7b Finalize.
+ * - DeviceNotice: catatan bertanda glyph (tint keluarga status + teks gelap, tidak pernah warna saja).
+ * - CommandBlock: huruf mono di permukaan naik, bukan "jendela terminal".
+ * - TAP_LINK: tautan atau tombol teks kecil yang mencapai 44px di layar sentuh.
  */
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { FAMILY_CLASSES } from "../../lib/status";
-import { StatusGlyph } from "../ui";
+import { StatusGlyph } from "./status-tag";
 
 export type NoticeTone = "warning" | "danger" | "info" | "neutral" | "success";
 

@@ -16,7 +16,6 @@ import { formatRupiah, hotspotPermissions, VOUCHER_STATUSES, VOUCHER_STATUS_LABE
 import { useQuery } from "@tanstack/react-query";
 import { Ban, Download, Plus, Printer, RefreshCw } from "lucide-react";
 import { useMemo, useState } from "react";
-import { CommandBlock, DeviceNotice } from "../../components/olt/device-notice";
 import { writeActionLabel, writeActionVariant } from "../../components/olt/modes";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -24,7 +23,9 @@ import {
   buttonClass,
   Card,
   Checkbox,
+  CommandBlock,
   DataTable,
+  DeviceNotice,
   Dialog,
   EmptyState,
   ErrorBlock,

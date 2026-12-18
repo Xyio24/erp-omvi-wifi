@@ -10,12 +10,11 @@ import { isFinalOltRunStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Radar, ScanSearch } from "lucide-react";
 import { useState } from "react";
-import { Button, Checkbox, ErrorBlock, Field, Input, LoadingState, ModeStrip, StatusTag } from "../ui";
+import { Button, Checkbox, CommandBlock, DeviceNotice, ErrorBlock, Field, Input, LoadingState, ModeStrip, StatusTag } from "../ui";
 import { useConfirm } from "../ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { OLT_KEYS, oltRunQuery, type OltEffective, type OltRun, type ProvisionPreview, type ScanResult } from "../../lib/olt";
 import { useApiMutation } from "../../lib/queries";
-import { CommandBlock, DeviceNotice } from "./device-notice";
 import { deviceLabel, oltModeEntry, writeActionLabel, writeActionVariant } from "./modes";
 import { RunDetails } from "./run-view";
 

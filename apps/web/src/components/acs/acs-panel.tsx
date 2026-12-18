@@ -8,12 +8,11 @@ import { activeWifiClients, acsWifiBands, type AcsWifiBandChoice } from "@omvi/c
 import { useQuery } from "@tanstack/react-query";
 import { RefreshCw, Power, Router as RouterIcon, Wifi } from "lucide-react";
 import { useState } from "react";
-import { Button, Dialog, ErrorBlock, FactList, Field, Input, LoadingState, ModeChip, ModeStrip, Select, StatusTag } from "../ui";
+import { Button, DeviceNotice, Dialog, ErrorBlock, FactList, Field, Input, LoadingState, ModeChip, ModeStrip, SectionLabel, Select, StatusTag, TAP_LINK } from "../ui";
 import { api } from "../../lib/api";
 import { ACS_KEYS, acsSubscriptionQuery, formatUptime, type AcsRun } from "../../lib/acs";
 import { useApiMutation } from "../../lib/queries";
 import { formatDateTime } from "../../lib/utils";
-import { DeviceNotice, SectionLabel, TAP_LINK } from "../olt/device-notice";
 import { writeActionLabel, writeActionVariant } from "../olt/modes";
 import { acsMode, acsModeEntry } from "./modes";
 import { AcsModeBadge, AcsRunDialog, AcsRunStatusBadge } from "./run-view";

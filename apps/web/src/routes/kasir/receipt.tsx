@@ -30,8 +30,14 @@ const RECEIPT_ROLES = new Set(["owner", "super_admin", "admin", "kasir"]);
 
 const goBack = () => (window.history.length > 1 ? window.history.back() : window.close());
 
+/** Keadaan sebelum kuitansi tampil (memuat, galat, tanpa akses): tetap punya h1 halaman. */
 function StatePage({ children }: { children: ReactNode }) {
-  return <main className="mx-auto max-w-lg space-y-3 p-6">{children}</main>;
+  return (
+    <main className="mx-auto max-w-lg space-y-3 p-6">
+      <h1 className="text-2xl font-semibold text-ink">Kuitansi</h1>
+      {children}
+    </main>
+  );
 }
 
 export function ReceiptPage() {

@@ -2,7 +2,7 @@
  * Dokumen kuitansi bersama (kasir /kuitansi/:id dan portal /portal/kuitansi/:id). Murni presentasi: tanpa router,
  * query client, atau @omvi/core penuh, supaya paket portal yang kecil juga bisa memakainya.
  *
- * Aturan cetak (rencana 2.6, R-31): label #374151 (mark-neutral) dan isi hampir hitam di A5; struk thermal 58 mm
+ * Aturan cetak (rencana 2.6, R-31): label abu tua (token mark-neutral) dan isi hampir hitam di A5; struk thermal 58 mm
  * seluruhnya hitam karena printer 1-bit membuat abu-abu muda menjadi bintik. Hanya garis dan teks, tanpa isian
  * latar: Chrome tidak mencetak warna latar kecuali "Grafik latar" dicentang, jadi tidak ada informasi yang boleh
  * bergantung pada latar. Stempel "Kuitansi" dan "Dibatalkan" tetap huruf kapital (fungsi stempel dokumen).

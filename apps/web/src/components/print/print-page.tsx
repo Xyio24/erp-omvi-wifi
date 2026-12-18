@@ -1,6 +1,6 @@
 /**
  * Kerangka halaman cetak (kuitansi kasir, kuitansi portal, lembar voucher): bilah kontrol yang hilang saat dicetak,
- * aturan @page, dan "kertas" putih di atas latar #F8F9FA. Tidak ada kaca di sini: cetak selalu padat.
+ * aturan @page, dan "kertas" putih di atas latar surface-raised. Tidak ada kaca di sini: cetak selalu padat.
  * Bayangan kertas (shadow-raised) menandai lembar yang akan keluar dari printer; hilang saat dicetak.
  */
 import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";

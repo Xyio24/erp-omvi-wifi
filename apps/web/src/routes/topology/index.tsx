@@ -369,7 +369,7 @@ export function TopologyPage() {
       mobile: "title",
       cell: (a) => (
         <span className="inline-flex flex-wrap items-baseline gap-x-2">
-          <Link to="/topology/areas/$areaId" params={{ areaId: a.id }} className={cn("font-semibold text-primary-ink hover:underline", STRETCHED_LINK)}>
+          <Link to="/topology/areas/$areaId" params={{ areaId: a.id }} className={cn("font-semibold text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center", STRETCHED_LINK)}>
             {a.name}
           </Link>
           <span className="font-mono text-xs text-ink-muted">{a.shortCode}</span>

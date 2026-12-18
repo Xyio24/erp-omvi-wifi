@@ -819,7 +819,8 @@ export function MapPage() {
           role="region"
           aria-label="Keterangan peta"
           tabIndex={0}
-          className="max-h-[calc(100dvh-14rem)] w-64 overflow-y-auto rounded-control bg-surface p-3 shadow-floating max-sm:max-h-[40dvh]"
+          // Tinggi maksimum: berhenti di bawah tombol zoom (bilah 56px + 10px + 2 x 44px) supaya tidak menutupinya
+          className="max-h-[calc(100dvh-17.5rem)] w-64 overflow-y-auto rounded-control bg-surface p-3 shadow-floating max-sm:max-h-[40dvh]"
         >
           <MapLegend showAlarms={showAlarms} />
         </div>

@@ -46,6 +46,12 @@
   .maplibregl-ctrl-attrib.maplibregl-compact {
     min-height: 44px;
   }
+  /* Tautan sumber peta (OpenStreetMap) 44px tinggi di layar sentuh: atribusi ringkas terbuka saat peta dimuat */
+  .maplibregl-ctrl-attrib a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
 }
 
 /* Skala: putih padat dengan tinta (teks di atas peta tidak boleh bergantung pada warna tile). */

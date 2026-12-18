@@ -97,7 +97,7 @@ export function LocationInput({
         const pickerButton = (wide: boolean) => (
           <Button
             variant="outline"
-            className={wide ? "h-11 w-full justify-center" : "h-9 shrink-0 px-2.5 sm:px-3"}
+            className={wide ? "h-11 w-full justify-center" : "h-9 shrink-0 px-2.5 sm:px-3 pointer-coarse:h-11 pointer-coarse:min-w-11"}
             onClick={() => setPicking(true)}
             onPointerEnter={() => void loadMapPicker()}
             title="Pilih titik langsung di peta"

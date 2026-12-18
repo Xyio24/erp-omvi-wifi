@@ -77,6 +77,14 @@
   }
 }
 
+/*
+ * Popup di atas panel kontrol dan legenda (z-10) tetapi di bawah pemberitahuan galat (z-20): wadah peta tidak membuat
+ * stacking context, jadi z-index popup bersaing langsung dengan lapisan di atas peta.
+ */
+.omvi-map .maplibregl-popup {
+  z-index: 15;
+}
+
 /* Popup: putih, radius 12px, bayangan melayang, tombol tutup 44px (rencana 2.5). */
 .maplibregl-popup-content {
   border-radius: var(--radius-control);

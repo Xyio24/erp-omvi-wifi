@@ -76,7 +76,7 @@ export function popupHtml(p: Record<string, unknown>): string {
       return `${popupTitle(`ODP ${p.code}`, true)}${tagRow(statusTagHtml(odpCapacityStatus(free)))}<div class="mt-2 space-y-0.5">${popupRow("Port terpakai", typeof p.usedCount === "number" && typeof p.totalPorts === "number" ? `${p.usedCount} dari ${p.totalPorts}` : null)}${alarmPopupRow(p)}</div>${fiberBlock(hopsFromCode(p.code), p)}`;
     }
     case "rk":
-      return `${popupTitle(`RK ${p.code}`, true)}<div class="mt-2 space-y-0.5">${popupRow("ODP terpasang", `${p.odpCount ?? 0}/8`)}${alarmPopupRow(p)}</div>${fiberBlock(hopsFromCode(p.code), p)}`;
+      return `${popupTitle(`RK ${p.code}`, true)}<div class="mt-2 space-y-0.5">${popupRow("ODP terpasang", `${p.odpCount ?? 0} dari 8`)}${alarmPopupRow(p)}</div>${fiberBlock(hopsFromCode(p.code), p)}`;
     case "olt":
       return `${popupTitle(`OLT ${p.name}`)}<div class="mt-2 space-y-0.5">${popupRow("Model", p.model)}${alarmPopupRow(p)}</div>`;
     default:

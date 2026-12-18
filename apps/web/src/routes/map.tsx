@@ -49,7 +49,7 @@ const MAP_LOCALE = {
   "NavigationControl.ResetBearing": "Arahkan ke utara",
   "AttributionControl.ToggleAttribution": "Tampilkan sumber peta",
   "AttributionControl.MapFeedback": "Masukan peta",
-  "Popup.Close": "Tutup keterangan titik",
+  "Popup.Close": "Tutup info titik",
   "ScaleControl.Meters": "m",
   "ScaleControl.Kilometers": "km",
 };

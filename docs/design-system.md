@@ -204,6 +204,10 @@ menjadi #6B7280, `slate-600` #4B5563, `slate-700..900` ink #111827, `brand-500/6
 #0066CC, radius `sm` 8 / `md..xl` 12 / `2xl` 18 / `3xl` 22, bayangan kecil menjadi `raised` dan besar menjadi
 `floating`. Kode baru hanya memakai token semantik; kelas `slate-*` dan `brand-*` tidak ditambah lagi.
 
+Keadaan akhir 7b (19 Dec 2026): `text-slate-*` 0 dan kelas shim lain (bg, border, divide, ring, dan seterusnya) juga
+0 di `apps/web/src`. Shim tetap ada atas keputusan rencana 7.2. `apps/web/tools/legacy-class-ratchet.test.ts`
+gagal bila `text-slate-*` muncul lagi atau hitungan per keluarga awalan naik melewati angka yang dibekukan.
+
 Nada `Badge` (7b Finalize): `purple` dan `brand` dihapus, tersisa `slate`, `green`, `red`, `amber`, `blue`. `Badge`
 hanya untuk label non-status (Bawaan, Internal, Opsional); status selalu `StatusTag`. Pemetaan yang tidak jelas
 dengan sendirinya:

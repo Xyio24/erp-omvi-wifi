@@ -32,25 +32,6 @@ export const STATUS_MARK = {
   neutral: PALETTE.inkMuted,
 } as const;
 
-/**
- * ADAPTER LAMA (sementara sampai dashboard.tsx dan noc-charts.tsx pindah ke seriesStyle/thresholdBand di 7b).
- * Nama lama dipetakan ke palet baru: biru = S1, jingga/aqua = S2, ungu/magenta = S3, hijau = sukses.
- */
-export const CHART_COLORS = {
-  blue: PALETTE.chart1,
-  orange: PALETTE.chart2,
-  aqua: PALETTE.chart2,
-  violet: PALETTE.chart3,
-  magenta: PALETTE.chart3,
-  green: PALETTE.success,
-  grid: PALETTE.outline,
-  axis: PALETTE.chartAxis,
-  text: PALETTE.ink,
-  textSecondary: PALETTE.inkMuted,
-  warning: PALETTE.warning,
-  critical: PALETTE.danger,
-} as const;
-
 /** Urutan seri: S1 #0071E3, S2 #0D9488, S3 #A21CAF. */
 export const SERIES_ORDER: readonly string[] = CHART_SERIES;
 

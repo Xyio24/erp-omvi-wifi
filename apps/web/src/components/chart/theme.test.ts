@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CHART_BANDS, CHART_SERIES, PALETTE } from "../../lib/palette";
-import { BASE_OPTION, CHART_COLORS, escapeHtml, seriesStyle, summarizeSeries, thresholdBand, thresholdLine, totalLineStyle } from "./theme";
+import { BASE_OPTION, escapeHtml, seriesStyle, summarizeSeries, thresholdBand, thresholdLine, totalLineStyle } from "./theme";
 
 describe("escapeHtml", () => {
   it("menetralkan tag dan atribut berbahaya di nama paket/area", () => {
@@ -71,9 +71,5 @@ describe("opsi dasar dan adaptor lama", () => {
     expect(BASE_OPTION.animation).toBe(false);
     expect(BASE_OPTION.legend).toMatchObject({ selectedMode: false });
     expect(BASE_OPTION.color).toEqual([...CHART_SERIES]);
-  });
-  it("CHART_COLORS lama hanya menunjuk nilai palet", () => {
-    const allowed = new Set<string>(Object.values(PALETTE));
-    for (const [k, v] of Object.entries(CHART_COLORS)) expect(allowed.has(v), k).toBe(true);
   });
 });

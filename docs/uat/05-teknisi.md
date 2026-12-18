@@ -15,9 +15,11 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | A1 | Buka alamat ERP di browser HP lalu masuk | Masuk berhasil; menu **Tugas Saya** dan **Aplikasi Teknisi (HP)** ada | [ ] Lulus [ ] Gagal | |
-| A2 | Buka **Aplikasi Teknisi (HP)**; pasang ke layar utama (Tambah ke layar utama / Instal) | Ikon aplikasi muncul; dibuka tanpa bilah alamat | [ ] Lulus [ ] Gagal | |
-| A3 | Buka tab **Tugas Saya** | Hanya WO yang ditugaskan ke akun ini tampil; WO teknisi lain tidak terlihat | [ ] Lulus [ ] Gagal | |
+| A2 | Buka **Aplikasi Teknisi (HP)**; pasang ke layar utama (Tambah ke layar utama / Instal) | Ikon **OMVI Teknisi** (ubin gelap, garis serat putih, bulatan biru di ujung) muncul; dibuka tanpa bilah alamat; header putih dengan logo dan tulisan **Teknisi** | [ ] Lulus [ ] Gagal | |
+| A3 | Buka tab **Tugas** (judul **Tugas Saya**) | Hanya WO yang ditugaskan ke akun ini tampil; WO teknisi lain tidak terlihat; tab aktif tebal dengan garis biru tipis | [ ] Lulus [ ] Gagal | |
 | A4 | Coba buka menu **Kasir**, **Penagihan**, **Pengaturan** | Tidak ada di menu / ditolak | [ ] Lulus [ ] Gagal | |
+| A5 | Tab **Akun** > **Efek kaca**: pilih **Mati**, lalu **Ringan** | Bilah tab bawah berubah menjadi putih polos, lalu kembali buram; pilihan tetap setelah aplikasi dibuka ulang | [ ] Lulus [ ] Gagal | |
+| A6 | Setelah admin memasang versi baru: buka aplikasi saat ada sinyal | Bilah biru muda **Versi baru tersedia.**; tekan **Perbarui**: aplikasi memuat ulang dengan tampilan baru, draf dan antrean tetap ada | [ ] Lulus [ ] Gagal | |
 
 ## B. Mengerjakan WO PSB
 
@@ -25,14 +27,14 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 |---|---|---|---|---|
 | B1 | Ketuk WO PSB uji | Detail tampil: pelanggan, **Lokasi**, **Layanan & jaringan** (ODP/port, paket) | [ ] Lulus [ ] Gagal | |
 | B2 | Ketuk **Lokasi** | Peta/koordinat terbuka; tautan navigasi bekerja | [ ] Lulus [ ] Gagal | |
-| B3 | Ketuk **Mulai dikerjakan** | Status berubah **Dikerjakan**; waktu mulai tercatat | [ ] Lulus [ ] Gagal | |
-| B4 | Ketuk **Isi hasil kerja**; isi langkah demi langkah (**Lanjut**) | Isian wajib ditandai; tidak bisa lanjut dengan isian salah ("Perbaiki isian yang salah.") | [ ] Lulus [ ] Gagal | |
-| B5 | Isi **SN ONT**; coba pindai dengan kamera (bila ada) atau ketik manual | SN valid diterima (contoh bentuk ZTEG00000001); SN salah format ditolak | [ ] Lulus [ ] Gagal | |
-| B6 | Isi **Redaman RX ONU (dBm)** dan **Redaman port ODP (dBm)** | Nilai di luar kisaran ditolak; format desimal koma/titik diterima | [ ] Lulus [ ] Gagal | |
+| B3 | Ketuk **Mulai kerjakan** di bilah bawah | Status berubah **Dikerjakan**; waktu mulai tercatat; tombol bawah berganti **Isi hasil kerja** | [ ] Lulus [ ] Gagal | |
+| B4 | Ketuk **Isi hasil kerja**; isi langkah demi langkah (**Lanjut**) | Tab bawah hilang selama mengisi; judul "Langkah 1 dari 5: Registrasi ONT"; langkah lengkap berlatar hijau bercentang; isian salah ditandai ("Perbaiki isian yang salah.") | [ ] Lulus [ ] Gagal | |
+| B5 | Isi **SN ONT**; coba **Pindai** dengan kamera (bila ada) atau ketik manual | SN valid diterima (contoh bentuk ZTEG00000001); SN salah format ditolak. Layar pemindai tertutup lewat tombol silang, **Ketik manual**, dan tombol Kembali; bila izin kamera ditolak muncul "Izin kamera ditolak. Ketik SN secara manual." | [ ] Lulus [ ] Gagal | |
+| B6 | Isi **Redaman RX ONU (dBm)** dan **Redaman port ODP (dBm)**; pakai tombol **±** untuk tanda minus | Tombol ± mengganti tanda; satuan dBm tertulis di kotak; nilai di luar kisaran ditolak; format desimal koma/titik diterima | [ ] Lulus [ ] Gagal | |
 | B7 | Isi **Panjang kabel drop (m)**, **Material yang dipakai** | Material diambil dari daftar inventaris; jumlah tersimpan. Stok tidak pernah menjadi negatif: bila stok kurang, validasi menolak dengan pesan jelas (dicek admin di [02-super-admin.md](02-super-admin.md)) | [ ] Lulus [ ] Gagal | |
-| B8 | Ambil foto: **Foto rumah**, **Foto modem / ONT**, **Foto speedtest** | Foto ter-unggah (atau menunggu terkirim); pratinjau tampil | [ ] Lulus [ ] Gagal | |
+| B8 | Ambil foto: **Foto rumah**, **Foto modem / ONT**, **Foto speedtest**; hapus satu foto lewat tombol silang | Pratinjau tampil dengan pita **Menunggu sinyal** atau **Terkirim**; hapus meminta konfirmasi **Hapus foto**; tombol **Ambil foto** dan **Galeri** tidak tertutup bilah bawah | [ ] Lulus [ ] Gagal | |
 | B9 | Ketuk **Simpan ke server** di tengah pengisian | "Disimpan ke server"; buka ulang: isian tetap ada | [ ] Lulus [ ] Gagal | |
-| B10 | Ketuk **Periksa & kirim** lalu **Kirim hasil** | "Hasil kerja dikirim"; status WO **Menunggu validasi** | [ ] Lulus [ ] Gagal | |
+| B10 | Ketuk **Periksa & kirim**, lalu **Kirim hasil kerja** di bilah bawah dan **Ya, kirim** | "Hasil kerja dikirim"; status WO **Menunggu validasi** | [ ] Lulus [ ] Gagal | |
 | B11 | Coba kirim ulang WO yang sama | Tidak ada hasil ganda; pesan jelas bahwa WO tidak bisa dikirim saat ini | [ ] Lulus [ ] Gagal | |
 
 ## C. Tanpa sinyal (uji offline)
@@ -61,8 +63,8 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | E1 | Kerjakan WO gangguan uji: isi **Penyebab gangguan**, **Tindakan perbaikan**, **Redaman setelah perbaikan (dBm)**, **Foto perbaikan** | Terkirim; tiket terkait (bila ada) ikut berubah setelah validasi | [ ] Lulus [ ] Gagal | |
-| E2 | WO **Bangun RK** / **Bangun ODP** (bila ada): isi **Titik lokasi terpasang** | Koordinat tersimpan; formulir sesuai jenis WO | [ ] Lulus [ ] Gagal | |
-| E3 | WO **Cabut layanan**: isi **ONT dikembalikan**, **SN ONT yang dikembalikan**, **Foto pencabutan** | Terkirim; ONU berstatus kembali ke stok setelah validasi | [ ] Lulus [ ] Gagal | |
+| E2 | WO **Bangun RK** / **Bangun ODP** (bila ada): tekan **Ambil lokasi GPS** untuk **Titik lokasi terpasang** | Akurasi tampil dan membaik selama membaca; **Pakai titik sekarang** menghentikan lebih awal; koordinat tersimpan; formulir sesuai jenis WO | [ ] Lulus [ ] Gagal | |
+| E3 | WO **Cabut layanan**: ketuk baris **ONT dikembalikan**, isi **SN ONT yang dikembalikan**, **Foto pencabutan** | Seluruh baris bisa diketuk untuk mencentang; terkirim; ONU berstatus kembali ke stok setelah validasi | [ ] Lulus [ ] Gagal | |
 
 ## Hasil
 

@@ -1,11 +1,16 @@
 /**
  * Pemindai barcode/QR SN ONT lewat kamera belakang. Chrome Android memakai BarcodeDetector bawaan; iPhone Safari
  * (tanpa BarcodeDetector) memuat dekoder JS (pwa/scan-decoder.ts, chunk terpisah) yang membaca Code 128, QR, dan DataMatrix.
+ *
+ * Aksesibilitas: <dialog> bawaan lewat showModal (latar inert, fokus terkunci di dalam), Esc menutup, fokus awal
+ * ke tombol tutup dan kembali ke tombol "Pindai" saat ditutup. Jarak aman layar (notch, bilah gestur) dihormati.
  */
 import { ScanLine, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { StatusGlyph } from "../../components/ui";
 import { extractGponSn, scanBackend } from "../../pwa/scan";
 import { fitWithin, loadFrameDecoder, type FrameDecoder } from "../../pwa/scan-decoder";
+import { cameraErrorText, ScannerError } from "./field-model";
 import { BIG_OUTLINE } from "./ui";
 
 interface Detector {
@@ -46,10 +51,27 @@ function decoderReader(decoder: FrameDecoder): FrameReader {
 }
 
 export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) => void; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const titleId = useId();
+  const statusId = useId();
   const [error, setError] = useState<string | null>(null);
   const [lastText, setLastText] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Buka sebagai modal; saat dilepas kembalikan fokus ke pembuka (tombol "Pindai") bila fokus hilang
+  useEffect(() => {
+    const d = dialogRef.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (d && !d.open) d.showModal();
+    closeRef.current?.focus();
+    return () => {
+      if (d?.open) d.close();
+      const active = document.activeElement;
+      if ((!active || active === document.body || !active.isConnected || d?.contains(active)) && opener?.isConnected) opener.focus();
+    };
+  }, []);
 
   useEffect(() => {
     let stopped = false;
@@ -59,7 +81,7 @@ export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) =
     async function start() {
       try {
         const backend = scanBackend();
-        if (!backend) throw new Error("Pemindai tidak didukung browser ini");
+        if (!backend) throw new ScannerError("Pemindai tidak didukung browser ini");
         let read = backend === "native" ? nativeReader() : null;
         let interval = NATIVE_INTERVAL_MS;
         if (!read) {
@@ -102,7 +124,7 @@ export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) =
         void tick();
       } catch (e) {
         setLoading(false);
-        setError(e instanceof Error ? e.message : "Kamera tidak bisa dibuka");
+        if (!stopped) setError(cameraErrorText(e));
       }
     }
     void start();
@@ -116,32 +138,56 @@ export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) =
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black" role="dialog" aria-label="Pindai barcode SN ONT">
-      <div className="flex items-center justify-between p-4 text-white">
-        <p className="flex items-center gap-2 font-semibold">
-          <ScanLine className="size-5" aria-hidden /> Arahkan ke barcode SN
-        </p>
-        <button type="button" onClick={onClose} aria-label="Tutup pemindai" className="rounded-full bg-white/15 p-3">
-          <X className="size-5" />
-        </button>
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={statusId}
+      onCancel={(e) => {
+        // Esc: induk yang menutup (state React tetap satu sumber kebenaran)
+        e.preventDefault();
+        onClose();
+      }}
+      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-ink p-0 text-on-primary backdrop:bg-ink"
+    >
+      <div className="flex h-full flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2">
+          <h2 id={titleId} className="flex items-center gap-2 text-base font-semibold">
+            <ScanLine className="size-5" aria-hidden /> Pindai barcode SN ONT
+          </h2>
+          <button
+            ref={closeRef}
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup pemindai"
+            className="inline-flex size-12 shrink-0 items-center justify-center rounded-pill bg-on-primary/15 text-on-primary transition-colors hover:bg-on-primary/25 active:bg-on-primary/35"
+          >
+            <X className="size-6" aria-hidden />
+          </button>
+        </div>
+        <div className="relative min-h-0 flex-1">
+          <video ref={videoRef} playsInline muted className="size-full object-cover" />
+          {/* Bingkai bidik: hanya penanda di atas video */}
+          <div aria-hidden className="pointer-events-none absolute inset-x-8 top-1/3 h-1/4 rounded-control border-2 border-on-primary/80" />
+        </div>
+        {/* Panel bawah putih padat: teks ink terbaca di terik matahari (kontras 17,7:1), di atas bilah gestur */}
+        <div className="shrink-0 space-y-3 rounded-t-sheet-top bg-surface px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-base text-ink">
+          <div id={statusId} aria-live="polite" className="space-y-1">
+            {error ? (
+              <p className="flex items-start gap-2 font-medium text-danger">
+                <StatusGlyph shape="square" className="mt-[7px]" /> {error}. Ketik SN secara manual.
+              </p>
+            ) : loading ? (
+              <p>Menyiapkan pemindai…</p>
+            ) : (
+              <p>Arahkan kamera ke barcode SN. Terbaca otomatis; SN berisi 4 huruf + 8 karakter (mis. ZTEG00000001).</p>
+            )}
+            {lastText && !error && <p className="text-sm [overflow-wrap:anywhere] text-ink-soft">Terbaca tapi bukan SN: {lastText}</p>}
+          </div>
+          <button type="button" onClick={onClose} className={`${BIG_OUTLINE} w-full`}>
+            Ketik manual
+          </button>
+        </div>
       </div>
-      <div className="relative flex-1">
-        <video ref={videoRef} playsInline muted className="size-full object-cover" />
-        <div className="pointer-events-none absolute inset-x-8 top-1/3 h-1/4 rounded-xl border-2 border-white/80" />
-      </div>
-      <div className="space-y-2 p-4 text-center text-sm text-white">
-        {error ? (
-          <p className="text-red-300">{error}. Ketik SN secara manual.</p>
-        ) : loading ? (
-          <p>Menyiapkan pemindai…</p>
-        ) : (
-          <p>Barcode terbaca otomatis. SN: 4 huruf + 8 karakter (mis. ZTEG00000001).</p>
-        )}
-        {lastText && !error && <p className="text-xs text-on-primary/85">Terbaca tapi bukan SN: {lastText}</p>}
-        <button type="button" onClick={onClose} className={`${BIG_OUTLINE} w-full`}>
-          Ketik manual
-        </button>
-      </div>
-    </div>
+    </dialog>
   );
 }

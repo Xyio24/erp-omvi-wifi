@@ -1,15 +1,22 @@
 /**
  * Form hasil kerja teknisi, bertahap per jenis WO (langkah dari pwa/steps.ts, isian dari SPECS di submission-form).
  * Draf disimpan terus-menerus ke IndexedDB; "Simpan ke server" dan "Kirim hasil" masuk antrean (jalan juga tanpa sinyal).
+ *
+ * Tata letak (rencana 6, "Technician task flow"): mode fokus tanpa bilah tab, satu kolom, penunjuk langkah
+ * "Langkah 2 dari 5: Redaman ONU", dan bilah bawah buram yang SELALU memegang satu aksi berikutnya di tempat
+ * yang sama (Lanjut, Periksa, lalu Kirim hasil kerja). Ruang gulir bawah di <main> (layout) lebih tinggi dari
+ * bilah ini, jadi kontrol yang difokus (mis. "Ambil foto", "Galeri") tidak pernah tertutup.
  */
 import { isOltProvisioned, WO_OLT_PROVISIONED_KEYS, WO_SUBMISSION_SCHEMAS, woChecklist } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, CircleDashed, Save, Send, Play, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, Check, CircleDashed, Lock, Save, Send, Play } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { toast } from "sonner";
-import { Checkbox, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import { Field, Input, LoadingState, Select, StatusGlyph, Textarea } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
+import { errorMessage } from "../../lib/api";
+import { usePageTitle } from "../../lib/page-title";
 import { cn } from "../../lib/utils";
 import type { WoDetail } from "../../lib/types";
 import { isDraftDirty, pickDraftSource } from "../../pwa/drafts";
@@ -30,9 +37,11 @@ import {
 } from "../work-orders/submission-form";
 import type { LocationValue } from "../topology/location-input";
 import { DbmInput } from "./dbm-input";
-import { GpsField, MaterialsEditor, PhotoCaptureField, SnField } from "./fields";
+import { sendBlockReason } from "./field-model";
+import { GpsField, MaterialsEditor, PhotoCaptureField, SnField, type OptionsState } from "./fields";
 import { tekOptionsQuery, tekWoQuery } from "./queries";
-import { BIG_INPUT, BIG_OUTLINE, BIG_PRIMARY, Notice, Section } from "./ui";
+import { TEK_APP } from "./shell-model";
+import { BIG_INPUT, BIG_OUTLINE, BIG_PRIMARY, Notice, PwaError, Section } from "./ui";
 
 /** ID sementara agar foto lokal lolos validasi UUID saat memeriksa isian di layar. */
 const PLACEHOLDER_UUID = "00000000-0000-4000-8000-000000000000";
@@ -40,23 +49,45 @@ const PLACEHOLDER_UUID = "00000000-0000-4000-8000-000000000000";
 /** Isian tahap 1 yang diisi provisioning OLT (hanya tampil, server juga menolak penimpaannya). */
 const PROVISIONED_PATHS: readonly string[] = WO_OLT_PROVISIONED_KEYS.map((k) => `stage1.${k}`);
 
+/** Label isian 16px tebal (Q1a): label adalah jangkar mata saat menggulir form panjang di lapangan. */
+const FIELD_LABEL = "text-base font-semibold text-ink";
+
 export function WoFormPage({ woId }: { woId: string }) {
   const q = useQuery(tekWoQuery(woId));
+  const online = useOnline();
   const [record, setRecord] = useState<DraftRecord | null | undefined>(undefined);
+  usePageTitle(q.data ? `Isi hasil kerja ${q.data.code}` : null, TEK_APP);
   useEffect(() => {
     void draftStore.get(woId).then((d) => setRecord(d ?? null));
   }, [woId]);
-  if (q.isPending || record === undefined) return <LoadingBlock />;
-  if (q.isError || !q.data) {
+  if (q.isPending || (q.data && record === undefined)) {
     return (
-      <div className="p-4">
-        <Notice tone="danger" title="Work order tidak bisa dibuka">
-          {q.error?.message ?? "Gagal memuat"}
-        </Notice>
+      <div className="mx-auto max-w-2xl px-4 py-3">
+        <LoadingState label="Memuat form hasil kerja…" rows={4} />
       </div>
     );
   }
-  return <WoForm wo={q.data} record={record} />;
+  if (!q.data) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-3 px-4 py-3">
+        <BackToDetail woId={woId} />
+        <PwaError title={online ? "Work order tidak bisa dibuka" : "Belum ada data tersimpan"} onRetry={() => void q.refetch()} retrying={q.isFetching}>
+          {online ? errorMessage(q.error) : "Tidak ada sinyal dan work order ini belum pernah dibuka di HP ini."}
+        </PwaError>
+      </div>
+    );
+  }
+  return <WoForm wo={q.data} record={record ?? null} />;
+}
+
+function BackToDetail({ woId, code }: { woId: string; code?: string }) {
+  return (
+    <Link to="/teknisi/wo/$woId" params={{ woId }} className="-ml-1 inline-flex min-h-12 items-center gap-2 rounded-chip px-1 text-base font-medium text-primary-ink hover:text-primary-active">
+      <ArrowLeft className="size-5" aria-hidden />
+      <span className="sr-only">Kembali ke detail </span>
+      <span className={cn(code && "font-mono")}>{code ?? "Detail work order"}</span>
+    </Link>
+  );
 }
 
 function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
@@ -64,7 +95,9 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   const { confirm } = useConfirm();
   const online = useOnline();
   const options = useQuery(tekOptionsQuery);
+  const optionsState: OptionsState = options.data ? "ready" : options.isError ? "error" : "loading";
   const { items: outboxItems } = useOutboxItems(wo.id);
+  const sendReasonId = useId();
 
   const specs = SPECS[wo.type];
   const steps = useMemo(
@@ -120,6 +153,22 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Pindah langkah: kembali ke atas form, geser penunjuk langkah supaya langkah aktif terlihat, dan pindahkan
+  // fokus ke judul langkah (pengguna papan ketik dan pembaca layar mulai dari isian pertama, bukan dari bilah bawah)
+  const topRef = useRef<HTMLDivElement>(null);
+  const currentStepRef = useRef<HTMLButtonElement>(null);
+  const stepHeadingRef = useRef<HTMLSpanElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    currentStepRef.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    stepHeadingRef.current?.focus({ preventScroll: true });
+    topRef.current?.scrollIntoView({ block: "start" });
+  }, [step]);
+
   const set = (path: string, v: DraftValue) => setDraft((d) => ({ ...d, [path]: v }));
 
   // --- Validasi langsung dari skema core ---
@@ -141,6 +190,7 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
   const blocked = status === "assigned" ? null : status === "in_progress" ? null : workBlockedReason(status);
   const needsStart = wo.status === "assigned" && !pendingStart;
   const canSend = !blocked && !needsStart && missing.length === 0 && issues.length === 0;
+  const percent = checklist.length ? Math.round(((checklist.length - missing.length) / checklist.length) * 100) : 100;
 
   async function startWork() {
     await enqueueAndFlush({ woId: wo.id, woCode: wo.code, op: { type: "start" } });
@@ -175,144 +225,154 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
     const err = errorFor(s.path);
     if (provisioned && PROVISIONED_PATHS.includes(s.path)) {
       return (
-        <div key={s.path} className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-          <div className="text-sm font-semibold text-slate-800">{s.label}</div>
-          <div className="mt-0.5 font-mono text-base text-slate-900">{typeof v === "string" && v ? v : "–"}</div>
-          <p className="mt-1 text-xs text-emerald-800">Diisi otomatis dari provisioning OLT; tidak bisa diubah di sini.</p>
+        <div key={s.path} className="rounded-control bg-success-tint p-3">
+          <p className={FIELD_LABEL}>{s.label}</p>
+          <p className="mt-1 font-mono text-base text-ink">{typeof v === "string" && v ? v : "–"}</p>
+          <p className="mt-1 flex items-start gap-1.5 text-sm text-ink-soft">
+            <Lock className="mt-0.5 size-4 shrink-0" aria-hidden /> Diisi otomatis dari provisioning OLT; tidak bisa diubah di sini.
+          </p>
         </div>
       );
     }
     if (s.kind === "bool") {
+      // Seluruh baris adalah label: target sentuh selebar layar, keadaan terpilih ditandai centang + tint + tepi biru
       return (
-        <div key={s.path} className="rounded-xl border border-slate-200 p-3">
-          <Checkbox label={<span className="text-base font-medium">{s.label}</span>} checked={v === "true"} onChange={(e) => set(s.path, e.target.checked ? "true" : "false")} />
-        </div>
+        <label
+          key={s.path}
+          className="flex min-h-12 items-center gap-3 rounded-control border border-outline-strong bg-surface px-4 py-3 text-base font-medium text-ink transition-colors hover:bg-surface-raised has-checked:border-primary-strong has-checked:bg-primary-subtle"
+        >
+          <input type="checkbox" className="size-6 shrink-0 rounded-chip accent-primary-strong" checked={v === "true"} onChange={(e) => set(s.path, e.target.checked ? "true" : "false")} />
+          <span className="min-w-0">{s.label}</span>
+        </label>
+      );
+    }
+    // Isian berkelompok (beberapa kontrol): label jadi judul grup, bukan <label for> tanpa kontrol
+    if (s.kind === "photos" || s.kind === "location" || s.kind === "powerArray" || s.kind === "materials") {
+      return (
+        <FieldGroup key={s.path} label={s.label} hint={s.hint} error={s.kind === "powerArray" ? undefined : err}>
+          {s.kind === "photos" ? (
+            <PhotoCaptureField woId={wo.id} woCode={wo.code} kind={s.photoKind!} value={v as string[]} onChange={(next) => set(s.path, next)} />
+          ) : s.kind === "location" ? (
+            <GpsField value={v as LocationValue} onChange={(loc) => set(s.path, loc)} />
+          ) : s.kind === "powerArray" ? (
+            <PowerArrayField value={v as string[]} errorAt={(idx) => errorFor(`${s.path}.${idx}`)} onChange={(next) => set(s.path, next)} />
+          ) : (
+            <MaterialsEditor value={v as MaterialDraft[]} onChange={(m) => set(s.path, m)} options={options.data} optionsState={optionsState} />
+          )}
+        </FieldGroup>
       );
     }
     return (
-      <Field key={s.path} label={<span className="text-base font-semibold text-slate-800">{s.label}</span>} hint={s.hint} error={err}>
-        {(id) => {
+      <Field key={s.path} label={<span className={FIELD_LABEL}>{s.label}</span>} hint={s.hint} error={err}>
+        {(id, describedBy) => {
           switch (s.kind) {
             case "textarea":
-              return <Textarea id={id} rows={4} maxLength={2000} value={v as string} onChange={(e) => set(s.path, e.target.value)} className="text-base" />;
+              return <Textarea id={id} rows={4} maxLength={2000} value={v as string} onChange={(e) => set(s.path, e.target.value)} aria-describedby={describedBy} className="text-base" />;
             case "select": {
               const opts = selectOptions(s.options!, options.data);
               return (
                 <>
-                  <Select id={id} className={BIG_INPUT} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
-                    <option value="">Pilih</option>
+                  <Select id={id} className={BIG_INPUT} value={v as string} onChange={(e) => set(s.path, e.target.value)} aria-describedby={describedBy} aria-invalid={Boolean(err) || undefined}>
+                    <option value="">{optionsState === "loading" && opts.length === 0 ? "Memuat pilihan…" : "Pilih"}</option>
                     {opts.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
                     ))}
                   </Select>
-                  {opts.length === 0 && <p className="text-xs text-amber-700">Pilihan belum termuat (butuh sinyal sekali).</p>}
+                  {optionsState !== "loading" && opts.length === 0 && (
+                    <p className="text-sm text-ink-muted">{optionsState === "error" ? "Pilihan belum termuat (butuh sinyal sekali). Tekan Coba lagi di atas." : "Belum ada pilihan. Minta admin melengkapinya."}</p>
+                  )}
                 </>
               );
             }
-            case "photos":
-              return <PhotoCaptureField woId={wo.id} woCode={wo.code} kind={s.photoKind!} value={v as string[]} onChange={(next) => set(s.path, next)} />;
-            case "location":
-              return <GpsField value={v as LocationValue} onChange={(loc) => set(s.path, loc)} />;
-            case "powerArray":
-              return (
-                <div className="grid grid-cols-2 gap-2">
-                  {(v as string[]).map((x, idx) => (
-                    <label key={idx} className="block text-xs font-medium text-slate-600">
-                      Port {idx + 1}
-                      <DbmInput
-                        compact
-                        label={`output port ${idx + 1}`}
-                        value={x}
-                        error={Boolean(errorFor(`${s.path}.${idx}`))}
-                        onChange={(nv) => set(s.path, (v as string[]).map((y, j) => (j === idx ? nv : y)))}
-                      />
-                    </label>
-                  ))}
-                </div>
-              );
-            case "materials":
-              return <MaterialsEditor value={v as MaterialDraft[]} onChange={(m) => set(s.path, m)} options={options.data} />;
             case "sn":
-              return <SnField id={id} value={v as string} onChange={(nv) => set(s.path, nv)} error={err} />;
+              return <SnField id={id} value={v as string} onChange={(nv) => set(s.path, nv)} error={err} describedBy={describedBy} />;
             case "dbm":
-              return <DbmInput id={id} value={v as string} onChange={(nv) => set(s.path, nv)} error={Boolean(err)} />;
-            case "number":
+              return <DbmInput id={id} value={v as string} onChange={(nv) => set(s.path, nv)} error={Boolean(err)} describedBy={describedBy} />;
             case "int":
-              return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} className={BIG_INPUT} aria-invalid={Boolean(err)} />;
+              // Bilangan bulat (nomor ONU, port, rupiah): papan angka tanpa koma
+              return <Input id={id} inputMode="numeric" value={v as string} onChange={(e) => set(s.path, e.target.value)} className={cn(BIG_INPUT, "tabular-nums")} aria-describedby={describedBy} aria-invalid={Boolean(err) || undefined} />;
+            case "number":
+              // Panjang kabel bisa berkoma (mis. 12.5 m)
+              return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} className={cn(BIG_INPUT, "tabular-nums")} aria-describedby={describedBy} aria-invalid={Boolean(err) || undefined} />;
             case "ponCode":
-              return <Input id={id} inputMode="text" value={v as string} onChange={(e) => set(s.path, e.target.value)} placeholder="1.1.1" className={BIG_INPUT} aria-invalid={Boolean(err)} />;
+              // Papan teks: papan desimal berbahasa Indonesia hanya punya koma, padahal kode PON memakai titik
+              return <Input id={id} inputMode="text" value={v as string} onChange={(e) => set(s.path, e.target.value)} placeholder="1.1.1" className={cn(BIG_INPUT, "font-mono")} aria-describedby={describedBy} aria-invalid={Boolean(err) || undefined} />;
             default:
-              return <Input id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)} className={BIG_INPUT} />;
+              return <Input id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)} className={BIG_INPUT} aria-describedby={describedBy} />;
           }
         }}
       </Field>
     );
   }
 
+  const nextLabel = step === steps.length - 1 ? "Periksa" : "Lanjut";
+  const sendReason = sendBlockReason({ blocked: Boolean(blocked), needsStart, issueCount: issues.length, missingCount: missing.length });
+
   return (
     <div className="mx-auto flex min-h-full max-w-2xl flex-col">
-      <div className="space-y-3 p-4 pb-2">
-        <button type="button" onClick={() => void navigate({ to: "/teknisi/wo/$woId", params: { woId: wo.id } })} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-brand-700">
-          <ArrowLeft className="size-4" aria-hidden /> {wo.code}
-        </button>
-        <h1 className="text-lg font-bold text-slate-900">{wo.title}</h1>
-        <div className="space-y-1" role="status" aria-live="polite">
-          <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-            <div className="h-full rounded-full bg-brand-600 transition-[width]" style={{ width: `${checklist.length ? Math.round(((checklist.length - missing.length) / checklist.length) * 100) : 100}%` }} />
+      <div ref={topRef} className="scroll-mt-4 space-y-3 px-4 pt-3 pb-2">
+        <BackToDetail woId={wo.id} code={wo.code} />
+        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.01em] text-ink">{wo.title}</h1>
+        <div className="space-y-1.5">
+          <div
+            role="progressbar"
+            aria-label="Isian wajib terisi"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={percent}
+            className="h-2 overflow-hidden rounded-pill bg-surface-sunken"
+          >
+            <div className="h-full rounded-pill bg-primary-strong" style={{ width: `${percent}%` }} />
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-sm text-ink-soft" role="status" aria-live="polite">
             {missing.length === 0 ? "Semua isian wajib sudah terisi" : `${missing.length} isian wajib belum terisi`} · draf tersimpan otomatis di HP
           </p>
         </div>
 
-        {/* Penunjuk langkah */}
-        <ol className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Langkah">
-          {steps.map((s, i) => {
-            const p = stepProgress(s, checklist);
-            return (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  onClick={() => setStep(i)}
-                  aria-current={i === step ? "step" : undefined}
-                  className={cn(
-                    "flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium",
-                    i === step ? "border-brand-700 bg-brand-700 text-white" : p.complete && p.total > 0 ? "border-green-300 bg-green-50 text-green-800" : "border-slate-300 bg-white text-slate-700",
-                  )}
-                >
-                  {p.complete && p.total > 0 && i !== step ? <Check className="size-4" aria-hidden /> : <span className="font-mono text-xs">{i + 1}</span>}
-                  {s.title}
-                </button>
-              </li>
-            );
-          })}
-          <li>
-            <button
-              type="button"
-              onClick={() => setStep(reviewIndex)}
-              aria-current={inReview ? "step" : undefined}
-              className={cn("flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-sm font-medium", inReview ? "border-brand-700 bg-brand-700 text-white" : "border-slate-300 bg-white text-slate-700")}
-            >
-              <Send className="size-4" aria-hidden /> Periksa & kirim
-            </button>
-          </li>
-        </ol>
+        {/* Penunjuk langkah: langkah aktif = tebal + garis aksen 2px (gestur "yang ini"), selesai = centang hijau */}
+        <nav aria-label="Langkah">
+          <ol className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-2">
+            {steps.map((s, i) => {
+              const p = stepProgress(s, checklist);
+              const done = p.complete && p.total > 0;
+              return (
+                <li key={s.id} className="shrink-0">
+                  <StepPill ref={i === step ? currentStepRef : undefined} current={i === step} done={done} onClick={() => setStep(i)} marker={done && i !== step ? <Check className="size-5 text-success" aria-hidden /> : <span className="font-mono text-sm tabular-nums">{i + 1}</span>}>
+                    {s.title}
+                    {done && i !== step && <span className="sr-only"> (lengkap)</span>}
+                  </StepPill>
+                </li>
+              );
+            })}
+            <li className="shrink-0">
+              <StepPill ref={inReview ? currentStepRef : undefined} current={inReview} done={false} onClick={() => setStep(reviewIndex)} marker={<Send className="size-5" aria-hidden />}>
+                Periksa & kirim
+              </StepPill>
+            </li>
+          </ol>
+        </nav>
 
+        {optionsState === "error" && (
+          <PwaError title="Pilihan isian belum termuat" onRetry={() => void options.refetch()} retrying={options.isFetching}>
+            Daftar model ONT, barang, dan akun kas perlu sinyal sekali. Isian lain tetap bisa diisi.
+          </PwaError>
+        )}
         {serverChanged && (
           <Notice tone="warn" title="Data work order berubah di server">
             Draf di HP tetap dipakai. Bila admin mengubah hasil kerja (mis. mengembalikan untuk revisi), pakai data server.
-            <button type="button" onClick={useServerData} className="mt-2 block min-h-11 rounded-lg border border-amber-400 bg-white px-3 font-semibold">
+            <button type="button" onClick={useServerData} className={cn(BIG_OUTLINE, "mt-2 w-full")}>
               Pakai data server
             </button>
           </Notice>
         )}
         {blocked && <Notice tone={wo.status === "cancelled" ? "danger" : "info"}>{blocked}</Notice>}
         {needsStart && !blocked && (
+          // Pil putih, bukan biru: aksi terisi satu-satunya tetap di bilah bawah (RHYTHM 1); kotak kuning ini yang menonjol
           <Notice tone="warn" title="Belum dimulai">
             Tekan Mulai kerjakan agar hasil bisa dikirim. Isian di bawah tetap tersimpan sebagai draf.
-            <button type="button" onClick={() => void startWork()} className={`${BIG_PRIMARY} mt-2 w-full`}>
+            <button type="button" onClick={() => void startWork()} className={cn(BIG_OUTLINE, "mt-2 w-full")}>
               <Play className="size-5" aria-hidden /> Mulai kerjakan
             </button>
           </Notice>
@@ -321,59 +381,145 @@ function WoForm({ wo, record }: { wo: WoDetail; record: DraftRecord | null }) {
 
       <div className="flex-1 space-y-4 px-4 pb-4">
         {!inReview && current && (
-          <Section title={`Langkah ${step + 1} dari ${steps.length} · ${current.title}`}>
-            <div className="space-y-5">{current.paths.map((path) => renderField(specs.find((s) => s.path === path)!))}</div>
+          <Section
+            title={
+              <span ref={stepHeadingRef} tabIndex={-1}>
+                Langkah {step + 1} dari {steps.length}: {current.title}
+              </span>
+            }
+          >
+            <div className="space-y-6">{current.paths.map((path) => renderField(specs.find((s) => s.path === path)!))}</div>
           </Section>
         )}
 
         {inReview && (
-          <Section title="Periksa & kirim">
-            <ReviewList
-              checklist={checklist}
-              steps={steps}
-              onJump={(i) => setStep(i)}
-              issues={issues}
-            />
-            <div className="mt-4 space-y-2">
-              <button type="button" onClick={() => void saveToServer()} className={`${BIG_OUTLINE} w-full`}>
+          <Section
+            title={
+              <span ref={stepHeadingRef} tabIndex={-1}>
+                Periksa & kirim
+              </span>
+            }
+          >
+            <ReviewList checklist={checklist} steps={steps} onJump={(i) => setStep(i)} issues={issues} />
+            <div className="mt-4 space-y-3">
+              {missing.length > 0 && (
+                <button type="button" onClick={() => setStep(Math.max(0, firstIncompleteStep(steps, checklist)))} className={cn(BIG_OUTLINE, "w-full")}>
+                  <CircleDashed className="size-5" aria-hidden /> Ke isian kosong pertama
+                </button>
+              )}
+              <button type="button" onClick={() => void saveToServer()} className={cn(BIG_OUTLINE, "w-full")}>
                 <Save className="size-5" aria-hidden /> Simpan ke server (belum dikirim)
               </button>
-              <button type="button" onClick={() => void sendResult()} disabled={!canSend} className={`${BIG_PRIMARY} w-full`}>
-                <Send className="size-5" aria-hidden /> Kirim hasil kerja
-              </button>
-              {!canSend && (
-                <p className="text-center text-sm text-slate-500">
-                  {blocked
-                    ? "Work order ini tidak bisa dikirim saat ini."
-                    : needsStart
-                      ? "Mulai kerjakan dulu."
-                      : issues.length > 0
-                        ? "Perbaiki isian yang salah."
-                        : `${missing.length} isian wajib belum terisi.`}
+              {sendReason && (
+                <p id={sendReasonId} className="text-center text-base text-ink">
+                  {sendReason}
                 </p>
               )}
-              {!online && canSend && <p className="text-center text-sm text-slate-500">Offline: hasil masuk antrean dan terkirim otomatis saat ada sinyal.</p>}
+              {!online && canSend && <p className="text-center text-base text-ink-muted">Offline: hasil masuk antrean dan terkirim otomatis saat ada sinyal.</p>}
             </div>
           </Section>
         )}
       </div>
 
-      {/* Navigasi langkah */}
-      <div className="sticky bottom-0 grid grid-cols-[1fr_1fr] gap-2 border-t border-slate-200 bg-white p-3">
-        <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))} className={BIG_OUTLINE}>
-          <ArrowLeft className="size-5" aria-hidden /> Sebelumnya
+      {/* Bilah langkah: buram (bukan kaca) karena form adalah lapisan isi; jarak aman bawah karena bilah tab disembunyikan */}
+      <div className="sticky bottom-0 z-10 grid grid-cols-[auto_1fr] gap-2 border-t border-outline bg-surface px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <button type="button" disabled={step === 0} onClick={() => setStep((s) => Math.max(0, s - 1))} className={cn(BIG_OUTLINE, "px-4")}>
+          <ArrowLeft className="size-5" aria-hidden />
+          {/* Di layar 360px hanya ikon (nama tetap "Sebelumnya") agar aksi utama di kanan muat satu baris */}
+          <span className="max-[23rem]:sr-only">Sebelumnya</span>
         </button>
         {inReview ? (
-          <button type="button" onClick={() => setStep(Math.max(0, firstIncompleteStep(steps, checklist)))} disabled={missing.length === 0} className={BIG_PRIMARY}>
-            Isian kosong
+          <button type="button" onClick={() => void sendResult()} disabled={!canSend} aria-describedby={sendReason ? sendReasonId : undefined} className={BIG_PRIMARY}>
+            <Send className="size-5" aria-hidden /> Kirim hasil kerja
           </button>
         ) : (
           <button type="button" onClick={() => setStep((s) => Math.min(reviewIndex, s + 1))} className={BIG_PRIMARY}>
-            {step === steps.length - 1 ? "Periksa" : "Lanjut"} <ArrowRight className="size-5" aria-hidden />
+            {nextLabel} <ArrowRight className="size-5" aria-hidden />
           </button>
         )}
       </div>
     </div>
+  );
+}
+
+const StepPill = ({
+  ref,
+  current,
+  done,
+  marker,
+  onClick,
+  children,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+  current: boolean;
+  done: boolean;
+  marker: ReactNode;
+  onClick: () => void;
+  children: ReactNode;
+}) => (
+  <button
+    ref={ref}
+    type="button"
+    onClick={onClick}
+    aria-current={current ? "step" : undefined}
+    className={cn(
+      "relative inline-flex min-h-12 items-center gap-2 rounded-pill px-4 text-base whitespace-nowrap transition-colors",
+      current
+        ? "bg-surface font-semibold text-ink shadow-raised ring-1 ring-outline-strong"
+        : done
+          ? "bg-success-tint font-medium text-ink hover:bg-surface"
+          : "bg-surface font-medium text-ink-soft ring-1 ring-outline hover:text-ink",
+    )}
+  >
+    {current && <span aria-hidden className="absolute inset-x-4 bottom-0 h-0.5 rounded-t-chip bg-primary" />}
+    {marker}
+    {children}
+  </button>
+);
+
+/** Grup isian dengan beberapa kontrol (foto, GPS, port, material): judul grup terhubung lewat aria-labelledby. */
+function FieldGroup({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={`${id}-label`} aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined} className="space-y-2">
+      <p id={`${id}-label`} className={FIELD_LABEL}>
+        {label}
+      </p>
+      {children}
+      {error ? (
+        <p id={`${id}-error`} className="flex items-start gap-1.5 text-sm text-danger">
+          <StatusGlyph shape="square" className="mt-[5px]" /> <span>{error}</span>
+        </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-sm text-ink-muted">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Redaman output per port (RK 1:8): satu baris per port dengan label terlihat, kontrol 48px. */
+function PowerArrayField({ value, errorAt, onChange }: { value: string[]; errorAt: (idx: number) => string | undefined; onChange: (next: string[]) => void }) {
+  const base = useId();
+  return (
+    <ul className="space-y-2">
+      {value.map((x, idx) => {
+        const id = `${base}-p${idx}`;
+        const err = errorAt(idx);
+        return (
+          <li key={idx} className="grid grid-cols-[4.5rem_1fr] items-center gap-2">
+            <label htmlFor={id} className="text-base font-medium text-ink">
+              Port {idx + 1}
+            </label>
+            <div className="min-w-0">
+              <DbmInput id={id} label={`port ${idx + 1}`} value={x} error={Boolean(err)} onChange={(nv) => onChange(value.map((y, j) => (j === idx ? nv : y)))} />
+              {err && <p className="mt-1 text-sm text-danger">{err}</p>}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -395,24 +541,24 @@ function ReviewList({
   };
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">
+      <p className="text-base text-ink-muted">
         {done} dari {checklist.length} isian wajib terisi.
       </p>
-      <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+      <ul className="divide-y divide-outline rounded-control border border-outline">
         {checklist.map((c) => (
           <li key={c.key}>
-            <button type="button" onClick={() => jump(c.key)} className="flex min-h-12 w-full items-center gap-3 px-3 text-left">
-              {c.done ? <Check className="size-5 shrink-0 text-green-600" aria-hidden /> : <CircleDashed className="size-5 shrink-0 text-amber-600" aria-hidden />}
-              <span className={cn("flex-1 text-sm", c.done ? "text-slate-700" : "font-semibold text-slate-900")}>{c.label}</span>
-              {!c.done && <span className="text-xs font-medium text-amber-700">Isi</span>}
+            <button type="button" onClick={() => jump(c.key)} className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-surface-raised">
+              {c.done ? <Check className="size-5 shrink-0 text-success" aria-hidden /> : <CircleDashed className="size-5 shrink-0 text-warning-ink" aria-hidden />}
+              <span className={cn("min-w-0 flex-1 text-base", c.done ? "text-ink-soft" : "font-semibold text-ink")}>{c.label}</span>
+              <span className={cn("shrink-0 text-sm font-medium", c.done ? "text-ink-muted" : "text-primary-ink")}>{c.done ? "Terisi" : "Isi"}</span>
             </button>
           </li>
         ))}
       </ul>
       {issues.length > 0 && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          <p className="mb-1 flex items-center gap-1.5 font-semibold">
-            <TriangleAlert className="size-4" aria-hidden /> Isian yang salah
+        <div className="rounded-control bg-danger-tint p-3 text-base text-ink">
+          <p className="mb-1 flex items-center gap-2 font-semibold text-danger-strong">
+            <StatusGlyph shape="square" /> Isian yang salah
           </p>
           <ul className="list-disc space-y-0.5 pl-5">
             {issues.map((i, n) => (

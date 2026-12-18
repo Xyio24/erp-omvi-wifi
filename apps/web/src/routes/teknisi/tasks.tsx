@@ -1,12 +1,15 @@
-/** "Tugas Saya" PWA: WO yang ditugaskan, dikelompokkan per hari, dengan tombol Navigasi & Telepon. */
+/**
+ * "Tugas Saya" PWA: WO yang ditugaskan, dikelompokkan per hari, dengan tombol Navigasi & Telepon.
+ * Satu kolom, setiap kartu bentuknya sama (RHYTHM 1) supaya teknisi hafal letak isinya.
+ */
 import { isWoStatus, todayLocal } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CalendarDays, ClipboardCheck, MapPin, Navigation, Phone, RefreshCw } from "lucide-react";
+import { CalendarDays, MapPin, Navigation, Phone, RefreshCw } from "lucide-react";
 import { useMemo } from "react";
-import { EmptyState, LoadingBlock } from "../../components/ui";
+import { CountBadge, EmptyState, LoadingState } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
-import { formatDate } from "../../lib/utils";
+import { cn, formatDate } from "../../lib/utils";
 import type { WoListItem } from "../../lib/types";
 import { useOnline, useOutboxItems } from "../../pwa/hooks";
 import { mapsNavigationUrl, telUrl } from "../../pwa/navigation";
@@ -14,48 +17,45 @@ import { effectiveStatus } from "../../pwa/outbox";
 import { groupTasks } from "../../pwa/tasks";
 import { WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "../work-orders/shared";
 import { tekTasksQuery } from "./queries";
-import { BIG_OUTLINE, Notice } from "./ui";
+import { BIG_OUTLINE, Notice, PwaError, PwaTitle } from "./ui";
 
 function TaskCard({ wo, status }: { wo: WoListItem; status: string }) {
   const shown = isWoStatus(status) ? status : wo.status;
   const nav = wo.targetLocation ? mapsNavigationUrl(wo.targetLocation) : null;
   const tel = telUrl(wo.customerPhone);
+  const place = wo.customerName ?? wo.areaName;
   return (
-    <li className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-      <Link to="/teknisi/wo/$woId" params={{ woId: wo.id }} className="block p-4 active:bg-slate-50">
-        <div className="mb-2 flex flex-wrap items-center gap-1.5">
+    <li className="overflow-hidden rounded-sheet border border-outline bg-surface">
+      <Link to="/teknisi/wo/$woId" params={{ woId: wo.id }} className="block p-4 transition-colors hover:bg-surface-raised active:bg-surface-sunken">
+        <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <WoStatusBadge status={shown} />
-          <WoTypeBadge type={wo.type} />
           <WoPriorityBadge priority={wo.priority} />
-          <span className="ml-auto font-mono text-xs text-slate-500">{wo.code}</span>
+          <WoTypeBadge type={wo.type} />
+          <span className="ml-auto font-mono text-sm text-ink-muted">{wo.code}</span>
         </div>
-        <p className="text-base font-semibold text-slate-900">{wo.title}</p>
-        <div className="mt-2 space-y-1 text-sm text-slate-600">
-          <p className="flex items-center gap-1.5">
-            <CalendarDays className="size-4 text-slate-400" aria-hidden /> {wo.scheduledDate ? formatDate(wo.scheduledDate) : "Belum dijadwalkan"}
+        <p className="text-lg leading-snug font-semibold text-ink">{wo.title}</p>
+        <div className="mt-2 space-y-1 text-base text-ink-soft">
+          <p className="flex items-center gap-2">
+            <CalendarDays className="size-5 shrink-0 text-ink-muted" aria-hidden /> {wo.scheduledDate ? formatDate(wo.scheduledDate) : "Belum dijadwalkan"}
           </p>
-          {(wo.customerName || wo.areaName) && (
-            <p className="flex items-center gap-1.5">
-              <MapPin className="size-4 text-slate-400" aria-hidden /> {wo.customerName ?? wo.areaName}
+          {place && (
+            <p className="flex items-center gap-2">
+              <MapPin className="size-5 shrink-0 text-ink-muted" aria-hidden /> <span className="min-w-0 [overflow-wrap:anywhere]">{place}</span>
             </p>
           )}
         </div>
       </Link>
       {(nav || tel) && (
-        <div className="grid grid-cols-2 gap-2 border-t border-slate-100 p-2">
-          {nav ? (
+        <div className={cn("grid gap-2 border-t border-outline p-3", nav && tel ? "grid-cols-2" : "grid-cols-1")}>
+          {nav && (
             <a href={nav} target="_blank" rel="noreferrer" className={BIG_OUTLINE}>
               <Navigation className="size-5" aria-hidden /> Navigasi
             </a>
-          ) : (
-            <span />
           )}
-          {tel ? (
+          {tel && (
             <a href={tel} className={BIG_OUTLINE}>
               <Phone className="size-5" aria-hidden /> Telepon
             </a>
-          ) : (
-            <span />
           )}
         </div>
       )}
@@ -76,50 +76,58 @@ export function TasksPage() {
   }, [outboxItems]);
 
   const groups = useMemo(() => groupTasks(list.data?.items ?? [], today, statusOf), [list.data, today, statusOf]);
+  const retry = () => void list.refetch();
 
   return (
-    <div className="mx-auto max-w-2xl space-y-4 p-4">
+    <div className="mx-auto max-w-2xl space-y-4 px-4 py-5">
       <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Tugas Saya</h1>
-          <p className="text-sm text-slate-500">Ketuk tugas untuk membuka dan mengisi hasil kerja.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void list.refetch()}
-          disabled={list.isFetching}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 disabled:opacity-50"
-        >
-          <RefreshCw className={list.isFetching ? "size-4 animate-spin" : "size-4"} aria-hidden /> Segarkan
+        <PwaTitle description="Ketuk tugas untuk membuka dan mengisi hasil kerja.">Tugas Saya</PwaTitle>
+        <button type="button" onClick={retry} disabled={list.isFetching} className={cn(BIG_OUTLINE, "shrink-0 px-4")}>
+          <RefreshCw className={cn("size-5", list.isFetching && "animate-spin")} aria-hidden /> Segarkan
         </button>
       </div>
 
       {!online && list.data && <Notice tone="offline">Menampilkan data terakhir yang tersimpan di HP.</Notice>}
 
       {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <Notice tone="danger" title={online ? "Gagal memuat tugas" : "Belum ada data tersimpan"}>
-          {online ? errorMessage(list.error) : "Tidak ada sinyal dan daftar tugas belum pernah dimuat di HP ini. Hubungkan ke internet sekali untuk memuatnya."}
-        </Notice>
-      ) : groups.length === 0 ? (
-        <EmptyState icon={<ClipboardCheck className="size-8" />} title="Tidak ada tugas">
-          Belum ada work order yang menunggu Anda.
-        </EmptyState>
+        <LoadingState label="Memuat tugas…" rows={3} />
+      ) : !list.data ? (
+        online ? (
+          <PwaError title="Gagal memuat tugas" onRetry={retry} retrying={list.isFetching}>
+            {errorMessage(list.error)}
+          </PwaError>
+        ) : (
+          <PwaError title="Belum ada data tersimpan" onRetry={retry} retrying={list.isFetching}>
+            Tidak ada sinyal dan daftar tugas belum pernah dimuat di HP ini. Hubungkan ke internet sekali untuk memuatnya.
+          </PwaError>
+        )
       ) : (
-        groups.map((g) => (
-          <section key={g.key} className="space-y-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {g.label}
-              <span className="rounded-full bg-slate-200 px-2 text-xs text-slate-700">{g.items.length}</span>
-            </h2>
-            <ul className="space-y-3">
-              {g.items.map((wo) => (
-                <TaskCard key={wo.id} wo={wo} status={statusOf(wo)} />
-              ))}
-            </ul>
-          </section>
-        ))
+        <>
+          {/* Penyegaran gagal: daftar terakhir tetap tampil, galat di atasnya dengan "Coba lagi" */}
+          {list.isError && online && (
+            <PwaError title="Daftar tugas gagal disegarkan" onRetry={retry} retrying={list.isFetching}>
+              Yang tampil di bawah adalah data terakhir. {errorMessage(list.error)}
+            </PwaError>
+          )}
+          {groups.length === 0 ? (
+            <EmptyState title="Tidak ada tugas">Belum ada work order yang menunggu Anda. Tekan Segarkan untuk memeriksa lagi.</EmptyState>
+          ) : (
+            groups.map((g) => (
+              <section key={g.key} className="space-y-2" aria-labelledby={`grup-${g.key}`}>
+                <h2 id={`grup-${g.key}`} className="flex items-center gap-2 text-base font-semibold text-ink">
+                  {g.label}
+                  <CountBadge count={g.items.length} />
+                  <span className="sr-only">tugas</span>
+                </h2>
+                <ul className="space-y-3">
+                  {g.items.map((wo) => (
+                    <TaskCard key={wo.id} wo={wo} status={statusOf(wo)} />
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </>
       )}
     </div>
   );

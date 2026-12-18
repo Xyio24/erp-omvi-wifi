@@ -202,3 +202,21 @@ export const DEVICE_MODE: Record<DeviceMode, ModeMeta> = {
   live: { label: "LIVE", sentence: (device) => (device ? `LIVE: ${device} diubah sungguhan` : "LIVE: perangkat diubah sungguhan") },
   unknown: { label: "Mode tidak diketahui", sentence: () => "Mode tidak diketahui" },
 };
+
+// ---------------------------------------------------------------------------
+// Hasil aksi router (riwayat isolir dan audit network.*). Ditambahkan w7b-customers (dipindah dari profil pelanggan).
+// ---------------------------------------------------------------------------
+
+/**
+ * Hasil isolir / buka isolir di router. Simulasi netral (bukan kuning: tidak ada yang salah), "Router tidak diubah"
+ * netral, gagal bahaya.
+ */
+export const ISOLATION_RESULT: Record<string, StatusMeta> = {
+  ok: { label: "Berhasil", family: "success" },
+  failed: { label: "Gagal", family: "danger" },
+  skipped: { label: "Router tidak diubah", family: "neutral" },
+  dry_run: { label: "Simulasi", family: "neutral" },
+};
+
+/** Hasil aksi jaringan lain di audit (putus sesi, sinkron, nonaktifkan, adopsi secret): bahasa yang sama dengan isolir. */
+export const NETWORK_RESULT: Record<string, StatusMeta> = ISOLATION_RESULT;

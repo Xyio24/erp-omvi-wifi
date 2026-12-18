@@ -5,6 +5,7 @@
  * satu tombol langkah berikutnya, aksi lain di menu "Aksi lain", isi 2/3 dan rail fakta tonal 1/3.
  */
 import {
+  canUseTickets,
   canUseWorkOrders,
   OUTBOX_STATUS_LABELS,
   TICKET_CATEGORIES,
@@ -43,6 +44,7 @@ import {
   FactList,
   FiberPath,
   Field,
+  ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
@@ -64,7 +66,7 @@ import { formatDateTime, formatPhone } from "../../lib/utils";
 import { TechnicianPicker } from "../work-orders/new";
 import { useWoPermissions } from "../work-orders/shared";
 import { toastNotify } from "./new-dialog";
-import { SlaBadge, TicketPriorityBadge, TicketStatusBadge, ticketStatusMeta } from "./shared";
+import { SlaBadge, TicketPriorityBadge, TicketStatusBadge, ticketStatusMeta, useTicketPermissions } from "./shared";
 
 /** Tautan teks kecil: 44px di layar sentuh tanpa mengubah kepadatan desktop. */
 const TEXT_LINK = "inline-flex items-center gap-1.5 font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11";
@@ -625,8 +627,18 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
 }
 
 export function TicketDetailPage({ ticketId }: { ticketId: string }) {
-  const ticket = useQuery(ticketDetailQuery(ticketId));
-  if (ticket.isPending) {
+  // Role tanpa menu Tiket (sales) melihat ForbiddenState tanpa permintaan 403, sama dengan daftar tiket
+  const { perms } = useTicketPermissions();
+  const canView = perms ? canUseTickets(perms) : false;
+  const ticket = useQuery({ ...ticketDetailQuery(ticketId), enabled: canView });
+  if (perms && !canView) {
+    return (
+      <Page>
+        <ForbiddenState message="Menu Tiket hanya untuk admin, kasir, NOC, teknisi (tiket work order miliknya), super admin, dan owner." />
+      </Page>
+    );
+  }
+  if (!perms || ticket.isPending) {
     return (
       <Page>
         <LoadingState label="Memuat tiket…" />

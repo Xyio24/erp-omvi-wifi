@@ -5,7 +5,7 @@
  * Tata letak "List" (rencana 6): h1 ringkas, satu tombol terisi, FilterBar kaca, lalu papan atau DataTable.
  * Di HP tampilan bawaan adalah daftar.
  */
-import { WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_STATUSES, WO_TYPE_LABELS, WO_TYPES } from "@omvi/core";
+import { canUseWorkOrders, WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_STATUSES, WO_TYPE_LABELS, WO_TYPES } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { CalendarDays, Plus, UserRound } from "lucide-react";
@@ -23,6 +23,7 @@ import {
   Field,
   FilterBar,
   FilteredEmptyState,
+  ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
@@ -141,14 +142,24 @@ export function WorkOrdersPage({ search }: { search: WoSearch }) {
     // hanya saat teks pencarian (yang sudah ditunda) berubah
   }, [debouncedQ]);
 
-  const board = useQuery({ ...woBoardQuery(baseFilters(search)), enabled: Boolean(perms) && view === "board" });
-  const list = useQuery({ ...woListQuery({ ...baseFilters(search), status: search.status, page, pageSize: PAGE_SIZE }), enabled: Boolean(perms) && view === "table" });
+  // Kasir tidak punya menu Work Order (hanya "buat WO dari tiket"): ForbiddenState tanpa permintaan 403
+  const canUse = perms ? canUseWorkOrders(perms) : false;
+  const board = useQuery({ ...woBoardQuery(baseFilters(search)), enabled: canUse && view === "board" });
+  const list = useQuery({ ...woListQuery({ ...baseFilters(search), status: search.status, page, pageSize: PAGE_SIZE }), enabled: canUse && view === "table" });
   const options = useQuery({ ...woOptionsQuery, enabled: Boolean(perms?.viewAll) });
 
   if (!perms) {
     return (
       <Page>
         <LoadingState label="Memuat akses…" />
+      </Page>
+    );
+  }
+  if (!canUse) {
+    return (
+      <Page>
+        <PageHeader title="Work Order" />
+        <ForbiddenState message="Menu Work Order hanya untuk admin, NOC, teknisi, sales (WO dari lead miliknya), super admin, dan owner." />
       </Page>
     );
   }

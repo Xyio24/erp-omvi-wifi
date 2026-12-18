@@ -3,22 +3,28 @@
  * Kartu besar yang seluruhnya satu tautan, mudah disentuh di HP; PWA teknisi memakai komponen status yang sama.
  * Kartu (bukan tabel) karena halaman ini dipakai satu tangan di lapangan: satu WO per baris sentuh.
  */
+import { canUseWorkOrders } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, MapPin } from "lucide-react";
 import { Page } from "../../components/layout/app-shell";
-import { EmptyState, ErrorBlock, LoadingState, PageHeader } from "../../components/ui";
+import { EmptyState, ErrorBlock, ForbiddenState, LoadingState, PageHeader } from "../../components/ui";
 import { woListQuery } from "../../lib/queries";
 import { formatDate } from "../../lib/utils";
-import { WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
+import { useWoPermissions, WoPriorityBadge, WoStatusBadge, WoTypeBadge } from "./shared";
 
 export function MyTasksPage() {
-  const list = useQuery({ ...woListQuery({ mine: "1", status: "assigned,in_progress,submitted", pageSize: 50 }), refetchInterval: 60_000 });
+  // Role tanpa menu Work Order (kasir) melihat ForbiddenState tanpa permintaan 403
+  const { perms } = useWoPermissions();
+  const canUse = perms ? canUseWorkOrders(perms) : false;
+  const list = useQuery({ ...woListQuery({ mine: "1", status: "assigned,in_progress,submitted", pageSize: 50 }), refetchInterval: 60_000, enabled: canUse });
 
   return (
     <Page className="max-w-read">
       <PageHeader title="Tugas Saya" description="Work order yang ditugaskan kepada Anda. Ketuk untuk membuka, mulai kerja, dan mengisi hasil." />
-      {list.isPending ? (
+      {perms && !canUse ? (
+        <ForbiddenState message="Tugas Saya berisi work order yang ditugaskan kepada Anda; role Anda tidak punya menu Work Order." />
+      ) : !perms || list.isPending ? (
         <LoadingState label="Memuat tugas…" rows={3} />
       ) : list.isError ? (
         <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />

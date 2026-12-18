@@ -11,13 +11,13 @@ import { useState } from "react";
 import { mapQuery } from "../../components/board/query-helpers";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
-import { DataTable, EmptyState, Field, FilterBar, PageHeader, QuerySelect, Select, StatusTag, STRETCHED_LINK, type Column } from "../../components/ui";
+import { DataTable, EmptyState, Field, FilterBar, ForbiddenState, LoadingState, PageHeader, QuerySelect, Select, StatusTag, STRETCHED_LINK, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
 import { cn } from "../../lib/cn";
 import { areasQuery, woOptionsQuery } from "../../lib/queries";
 import type { WoPendingValidationItem } from "../../lib/types";
 import { formatDateTime } from "../../lib/utils";
-import { WoPriorityBadge } from "./shared";
+import { useWoPermissions, WoPriorityBadge } from "./shared";
 
 interface Filters {
   type: WoType | "";
@@ -103,11 +103,31 @@ const COLUMNS: readonly Column<WoPendingValidationItem>[] = [
 
 export function ValidationQueuePage() {
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const list = useQuery(pendingValidationQuery(filters));
-  const areas = useQuery(areasQuery);
+  // Antrean hanya untuk owner, super admin dan admin (API: workAll atau validator, keduanya bagian dari workAll):
+  // role lain melihat ForbiddenState tanpa permintaan 403
+  const { perms } = useWoPermissions();
+  const allowed = perms?.workAll === true;
+  const list = useQuery({ ...pendingValidationQuery(filters), enabled: allowed });
+  const areas = useQuery({ ...areasQuery, enabled: allowed });
   // Ulang seperti daftar (403 tidak diulang): galat pilihan teknisi tidak muncul lebih dulu dari galat daftar
-  const options = useQuery(woOptionsQuery);
+  const options = useQuery({ ...woOptionsQuery, enabled: allowed });
   const activeCount = [filters.type, filters.areaId, filters.technicianId].filter(Boolean).length;
+
+  if (!perms) {
+    return (
+      <Page>
+        <LoadingState label="Memuat…" />
+      </Page>
+    );
+  }
+  if (!allowed) {
+    return (
+      <Page>
+        <PageHeader title="Menunggu validasi" />
+        <ForbiddenState message="Antrean validasi hanya untuk admin, super admin, dan owner." />
+      </Page>
+    );
+  }
 
   return (
     <Page>

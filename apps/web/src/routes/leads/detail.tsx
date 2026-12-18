@@ -359,23 +359,29 @@ function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope })
 }
 
 export function LeadDetailPage({ leadId }: { leadId: string }) {
-  const lead = useQuery(leadQuery(leadId));
   const { scope } = useLeadScope();
+  // Role tanpa menu Lead (kasir, NOC, teknisi) melihat ForbiddenState tanpa permintaan 403
+  const lead = useQuery({ ...leadQuery(leadId), enabled: Boolean(scope) });
 
-  if (lead.isPending || scope === undefined) {
+  if (scope === null) {
+    return (
+      <Page>
+        <ForbiddenState message="Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner." />
+      </Page>
+    );
+  }
+  if (scope === undefined || lead.isPending) {
     return (
       <Page>
         <LoadingState label="Memuat lead…" />
       </Page>
     );
   }
-  if (lead.isError || scope === null) {
-    const notFound = lead.isError && lead.error instanceof ApiError && lead.error.status === 404;
+  if (lead.isError) {
+    const notFound = lead.error instanceof ApiError && lead.error.status === 404;
     return (
       <Page>
-        {scope === null ? (
-          <ForbiddenState message="Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner." />
-        ) : notFound ? (
+        {notFound ? (
           <EmptyState
             title="Lead tidak ditemukan"
             action={

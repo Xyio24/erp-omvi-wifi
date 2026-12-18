@@ -7,7 +7,7 @@
  * isi 2/3 dan rail fakta tonal 1/3. Rail tidak dibuat lengket karena memuat checklist kelengkapan yang
  * bisa lebih tinggi dari layar (bagian bawahnya tidak akan terjangkau).
  */
-import { GANGGUAN_SOURCE_LABELS, OUTBOX_STATUS_LABELS, WO_PRIORITIES, WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_TYPE_LABELS, type GangguanSource, type WoPriority } from "@omvi/core";
+import { canUseWorkOrders, GANGGUAN_SOURCE_LABELS, OUTBOX_STATUS_LABELS, WO_PRIORITIES, WO_PRIORITY_LABELS, WO_STATUS_LABELS, WO_TYPE_LABELS, type GangguanSource, type WoPriority } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Copy, ExternalLink, Play, ShieldCheck, UserPlus } from "lucide-react";
@@ -30,6 +30,7 @@ import {
   FactList,
   FiberPath,
   Field,
+  ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
@@ -556,10 +557,20 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
 }
 
 export function WorkOrderDetailPage({ woId }: { woId: string }) {
-  const wo = useQuery(woDetailQuery(woId));
+  // Role tanpa menu Work Order (kasir) melihat ForbiddenState tanpa permintaan 403
+  const { perms } = useWoPermissions();
+  const canUse = perms ? canUseWorkOrders(perms) : false;
+  const wo = useQuery({ ...woDetailQuery(woId), enabled: canUse });
   // Hasil validasi dipegang di sini: WoDetailView dipasang ulang (key) saat status berubah
   const [validation, setValidation] = useState<WoValidationResult | null>(null);
-  if (wo.isPending) {
+  if (perms && !canUse) {
+    return (
+      <Page>
+        <ForbiddenState message="Menu Work Order hanya untuk admin, NOC, teknisi, sales (WO dari lead miliknya), super admin, dan owner." />
+      </Page>
+    );
+  }
+  if (!perms || wo.isPending) {
     return (
       <Page>
         <LoadingState label="Memuat work order…" />

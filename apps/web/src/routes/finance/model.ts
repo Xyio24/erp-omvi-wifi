@@ -1,19 +1,11 @@
 /**
  * Peta status dan logika murni halaman Keuangan (diuji di model.test.ts).
- * Peta status lokal diketik dengan StatusMeta dari lib/status.ts (lib dibekukan selama 7b; permintaan pindah ke
- * lib/status.ts dicatat untuk integrator). Uang masuk/keluar BUKAN status: tidak ada di sini.
+ * Peta status komisi dan kasbon tetap di sini karena labelnya dari @omvi/core, sedangkan lib/status.ts sengaja
+ * bebas @omvi/core (bundel publik). LEDGER_FLAG ada di lib/status.ts. Uang masuk/keluar BUKAN status.
  */
 import { ADVANCE_STATUS_LABELS, COMMISSION_STATUS_LABELS, type AdvanceStatus, type CommissionStatus } from "@omvi/core";
 import type { StatusMeta } from "../../lib/status";
 import type { LedgerFilters, LedgerList } from "./types";
-
-/** Tanda baris Buku Kas. "Perlu dicek" peringatan; koreksi adalah label netral, bukan gangguan. */
-export const LEDGER_FLAG = {
-  review: { label: "Perlu dicek", family: "warning" },
-  correction: { label: "Koreksi", family: "neutral" },
-  corrected: { label: "Sudah dikoreksi", family: "neutral" },
-  inactive: { label: "Nonaktif", family: "neutral" },
-} as const satisfies Record<string, StatusMeta>;
 
 export const COMMISSION_STATUS: Record<CommissionStatus, StatusMeta> = {
   accrued: { label: COMMISSION_STATUS_LABELS.accrued, family: "warning" },

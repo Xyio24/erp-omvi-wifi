@@ -31,7 +31,7 @@ import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import { FAMILY_CLASSES, FAMILY_GLYPH } from "../../lib/status";
 import { cn } from "../../lib/utils";
-import { LEDGER_FLAG } from "./model";
+import { LEDGER_FLAG } from "../../lib/status";
 import { useDialogState } from "./return-focus";
 import { AmountInput, FINANCE_KEYS, Money, summaryQuery, useFinanceRole } from "./shared";
 import type { CashAccount } from "./types";

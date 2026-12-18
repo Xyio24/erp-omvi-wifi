@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { activeLedgerFilterCount, ADVANCE_STATUS, COMMISSION_STATUS, isNarrowed, ledgerBalance, LEDGER_FLAG } from "./model";
+import { LEDGER_FLAG } from "../../lib/status";
+import { activeLedgerFilterCount, ADVANCE_STATUS, COMMISSION_STATUS, isNarrowed, ledgerBalance } from "./model";
 import { signedRupiah } from "./shared";
 
 describe("ledgerBalance", () => {

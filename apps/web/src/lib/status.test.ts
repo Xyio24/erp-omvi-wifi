@@ -6,7 +6,10 @@ import {
   FAMILY_CLASSES,
   FAMILY_GLYPH,
   glyphOf,
+  ISOLATION_RESULT,
+  LEDGER_FLAG,
   LEAD_STATUS,
+  NETWORK_RESULT,
   ONU_PHASE,
   OPTICAL_LEVEL,
   odpCapacityStatus,
@@ -31,6 +34,9 @@ const MAPS: Record<string, Record<string, StatusMeta>> = {
   LEAD_STATUS,
   PAYMENT_STATUS,
   OUTBOX_STATUS,
+  ISOLATION_RESULT,
+  NETWORK_RESULT,
+  LEDGER_FLAG,
 };
 
 describe("keluarga status", () => {

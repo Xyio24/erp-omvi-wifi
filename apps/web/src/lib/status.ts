@@ -220,3 +220,26 @@ export const ISOLATION_RESULT: Record<string, StatusMeta> = {
 
 /** Hasil aksi jaringan lain di audit (putus sesi, sinkron, nonaktifkan, adopsi secret): bahasa yang sama dengan isolir. */
 export const NETWORK_RESULT: Record<string, StatusMeta> = ISOLATION_RESULT;
+
+// ---------------------------------------------------------------------------
+// Prioritas WO/tiket dan tanda Buku Kas (dipindah dari components/board/priority-tag.tsx dan
+// routes/finance/model.ts saat integrasi 7b-1). Label prioritas tetap dari @omvi/core di pemanggil.
+// ---------------------------------------------------------------------------
+
+export type Priority = "low" | "normal" | "high" | "urgent";
+
+/** Prioritas adalah urgensi nyata: mendesak = bahaya, tinggi = peringatan, rendah/normal = netral. */
+export const PRIORITY_FAMILY: Record<Priority, StatusFamily> = {
+  low: "neutral",
+  normal: "neutral",
+  high: "warning",
+  urgent: "danger",
+};
+
+/** Tanda baris Buku Kas. "Perlu dicek" peringatan; koreksi adalah label netral, bukan gangguan. */
+export const LEDGER_FLAG = {
+  review: { label: "Perlu dicek", family: "warning" },
+  correction: { label: "Koreksi", family: "neutral" },
+  corrected: { label: "Sudah dikoreksi", family: "neutral" },
+  inactive: { label: "Nonaktif", family: "neutral" },
+} as const satisfies Record<string, StatusMeta>;

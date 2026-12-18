@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Button, DataTable, Dialog, EmptyState, Field, Input, Pagination, StatusTag, Textarea, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
-import { LEDGER_FLAG } from "./model";
+import { LEDGER_FLAG } from "../../lib/status";
 import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, FINANCE_KEYS, Money, ReasonDialog, transfersQuery, useFinanceRole } from "./shared";
 import type { TransferRow } from "./types";

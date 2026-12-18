@@ -25,7 +25,7 @@ import {
   type Column,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { LEDGER_FLAG } from "./model";
+import { LEDGER_FLAG } from "../../lib/status";
 import { AccountSelect, Money, qs, useFinanceRole } from "./shared";
 import type { CashFlowReport, CashierDepositReport, LedgerRow, PnlLine, ProfitLossReport, StatementReport } from "./types";
 

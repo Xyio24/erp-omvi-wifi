@@ -8,7 +8,7 @@ import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
-import { LEDGER_FLAG } from "./model";
+import { LEDGER_FLAG } from "../../lib/status";
 import { useDialogState } from "./return-focus";
 import { categoriesQuery, FINANCE_KEYS, useFinanceRole } from "./shared";
 import type { CashCategory } from "./types";

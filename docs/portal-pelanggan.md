@@ -105,7 +105,35 @@ Pelanggan ─HTTPS─► Cloudflare ─► IP publik ─► NPM ─► server ER
 
 Semuanya 404 saat portal dinonaktifkan. Selebihnya (`/api/portal/*`) wajib sesi pelanggan.
 
-## 6. Pengujian
+## 6. Tampilan portal
+
+- **Menu portal** (Beranda, Bayar, Riwayat, Gangguan, WiFi, Akun) adalah satu menu yang sama di semua ukuran
+  layar: di HP menempel di **bawah layar** (ikon dengan label di bawahnya), mulai lebar 640 px menempel di
+  **atas halaman** tepat di bawah kepala berlogo. Halaman yang sedang dibuka ditandai huruf tebal, garis tipis,
+  dan latar putih (bukan warna saja); pembaca layar mendengar "halaman saat ini".
+- Setiap halaman punya judul besar sendiri dan judul tab "<halaman> · <nama perusahaan>": Beranda, Bayar
+  tagihan, Riwayat pembayaran, Lapor gangguan, Ganti WiFi, Akun saya. Tombol **Keluar** dan **Keluar dari
+  semua perangkat** ada di **Akun**.
+- Beranda: angka tagihan besar per layanan dengan status di bawahnya, tombol **Bayar Rp ...** bila ada
+  tagihan, dan **Hubungi admin lewat WhatsApp**. ID pelanggan bisa disalin dengan tombol **Salin**.
+- Bayar online (QRIS): sesudah **Buat pembayaran**, gambar QR tampil (digambar di browser, tidak ada layanan
+  luar) beserta tombol **Salin kode QRIS** untuk aplikasi yang tidak bisa memindai layar sendiri.
+- Semua tombol dan isian 48 px dengan teks 16 px (pelanggan membuka di HP, sering di luar ruangan). Saat data
+  gagal dimuat, kotak galat selalu punya tombol **Coba lagi**.
+
+### Kuitansi
+
+Kuitansi portal (`/portal/kuitansi/:id`, ukuran A5) memakai dokumen yang sama dengan kuitansi kasir
+(`apps/web/src/components/print/receipt-document.tsx`): logo perusahaan dari Pengaturan, atau tanda logo
+bawaan bila belum ada logo; label abu tua dan isi hitam; tanpa warna latar (Chrome tidak mencetak latar
+kecuali "Grafik latar" dicentang). Terbilang hanya ada di kuitansi kasir.
+
+Struk thermal 58 mm (kuitansi kasir, pilihan **Thermal 58 mm**): `@page { size: 58mm auto }` tidak sah
+menurut CSS dan Chrome lalu memakai A4/Letter, jadi printer thermal bisa mengeluarkan kertas sepanjang A4.
+Tinggi kertas kini dihitung dari tinggi isi struk (ditambah margin 2 mm dan sisa 6 mm), lihat
+`apps/web/src/components/print/page-css.ts`.
+
+## 7. Pengujian
 
 `apps/api/test/portal.test.ts` (alur OTP, tautan sekali pakai, sesi + IDOR, tiket, WiFi dry-run, kuitansi,
 portal nonaktif) dan `packages/core/test/portal.test.ts` (aturan murni).

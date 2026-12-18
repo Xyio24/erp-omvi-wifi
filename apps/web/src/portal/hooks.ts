@@ -1,5 +1,5 @@
 /** Pembantu kecil portal: navigasi berbasis History API dan pemuat data (tanpa router/query client). */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { PortalApiError } from "./client";
 
 export const LOGIN_PATH = "/portal/masuk";
@@ -62,7 +62,12 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: { r
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
 
-  const reload = useCallback(() => setTick((t) => t + 1), []);
+  // "Coba lagi" sesudah galat: galat hilang dan status memuat tampil lagi. Muat ulang biasa (sesudah kirim
+  // formulir, penyegaran berkala) membiarkan isi lama tetap tampil supaya tidak berkedip.
+  const reload = useCallback(() => {
+    setState((s) => (s.error ? { data: s.data, error: null, loading: true } : s));
+    setTick((t) => t + 1);
+  }, []);
   return { ...state, reload };
 }
 
@@ -70,7 +75,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[] = [], opts: { r
 export function linkProps(path: string) {
   return {
     href: path,
-    onClick: (e: React.MouseEvent) => {
+    onClick: (e: MouseEvent) => {
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       navigate(path);

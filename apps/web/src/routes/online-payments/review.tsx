@@ -10,7 +10,6 @@ import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
 import { formatDateTime } from "../../lib/utils";
 import { ReasonDialog } from "../finance/shared";
-import { ReturnFocus } from "../kasir/return-focus";
 import { channelText } from "./charge-view";
 import { GATEWAY_KEYS, reviewQuery } from "./queries";
 import type { OnlineCharge, UnknownEvent } from "./types";
@@ -148,36 +147,30 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
         </section>
       )}
       {closing && (
-        <>
-          <ReturnFocus />
-          <ReasonDialog
-            title="Tutup tagihan tanpa posting"
-            description="Uang tidak dicatat sebagai pembayaran. Catat bagaimana dana ditangani (mis. dikembalikan ke pelanggan)."
-            confirmLabel="Tutup tagihan"
-            loading={dismiss.isPending}
-            onClose={() => setClosing(null)}
-            onConfirm={(note) => dismiss.mutate({ id: closing.id, note })}
-          >
-            <p className="text-sm text-ink-soft">
-              {closing.customerName}, {formatRupiah(closing.amount)}
-            </p>
-          </ReasonDialog>
-        </>
+        <ReasonDialog
+          title="Tutup tagihan tanpa posting"
+          description="Uang tidak dicatat sebagai pembayaran. Catat bagaimana dana ditangani (mis. dikembalikan ke pelanggan)."
+          confirmLabel="Tutup tagihan"
+          loading={dismiss.isPending}
+          onClose={() => setClosing(null)}
+          onConfirm={(note) => dismiss.mutate({ id: closing.id, note })}
+        >
+          <p className="text-sm text-ink-soft">
+            {closing.customerName}, {formatRupiah(closing.amount)}
+          </p>
+        </ReasonDialog>
       )}
       {resolving && (
-        <>
-          <ReturnFocus />
-          <ReasonDialog
-            title="Tandai notifikasi selesai"
-            description="Tuliskan tindak lanjutnya (mis. referensi milik sistem lain atau dana sudah dikembalikan)."
-            confirmLabel="Tandai selesai"
-            loading={resolveEvent.isPending}
-            onClose={() => setResolving(null)}
-            onConfirm={(note) => resolveEvent.mutate({ id: resolving.id, note })}
-          >
-            <p className="font-mono text-xs text-ink-soft">{resolving.externalId}</p>
-          </ReasonDialog>
-        </>
+        <ReasonDialog
+          title="Tandai notifikasi selesai"
+          description="Tuliskan tindak lanjutnya (mis. referensi milik sistem lain atau dana sudah dikembalikan)."
+          confirmLabel="Tandai selesai"
+          loading={resolveEvent.isPending}
+          onClose={() => setResolving(null)}
+          onConfirm={(note) => resolveEvent.mutate({ id: resolving.id, note })}
+        >
+          <p className="font-mono text-xs text-ink-soft">{resolving.externalId}</p>
+        </ReasonDialog>
       )}
     </div>
   );

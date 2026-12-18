@@ -17,7 +17,6 @@ import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, FilterBar, Inpu
 import { api } from "../../lib/api";
 import { settingsQuery, useApiMutation } from "../../lib/queries";
 import { COMMISSION_STATUS } from "./model";
-import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, commissionsDueQuery, commissionsQuery, CustomerPicker, FINANCE_KEYS, Money, ReasonDialog, StaffSelect } from "./shared";
 import type { CommissionPayResult, CommissionRow } from "./types";
 
@@ -176,9 +175,12 @@ export function CommissionsTab() {
   const due = useQuery(commissionsDueQuery);
   const settings = useQuery(settingsQuery);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [adding, setAdding, closeAdding] = useDialogState<true>();
-  const [paying, setPaying, closePaying] = useDialogState<true>();
-  const [cancelling, setCancelling, closeCancelling] = useDialogState<CommissionRow>();
+  const [adding, setAdding] = useState(false);
+  const closeAdding = () => setAdding(false);
+  const [paying, setPaying] = useState(false);
+  const closePaying = () => setPaying(false);
+  const [cancelling, setCancelling] = useState<CommissionRow | null>(null);
+  const closeCancelling = () => setCancelling(null);
   const [voiding, setVoiding] = useState<CommissionRow | null>(null);
 
   const cfg = (settings.data?.commissions ?? {}) as { psbFeePerInstall?: number; aeFeePerClosing?: number; defaultCashback?: number };

@@ -36,8 +36,7 @@ import { cn } from "../../lib/utils";
 import { LinkRepaymentDialog, MakeAdvanceDialog } from "./ledger-links";
 import { LEDGER_FLAG } from "../../lib/status";
 import { activeLedgerFilterCount, isNarrowed, ledgerBalance } from "./model";
-import { useDialogState } from "./return-focus";
-import { AccountSelect, AmountInput, categoriesQuery, CustomerPicker, FINANCE_KEYS, ledgerDetailQuery, ledgerQuery, Money, ReasonDialog, StaffSelect, useFinanceRole, useReturnFocus } from "./shared";
+import { AccountSelect, AmountInput, categoriesQuery, CustomerPicker, FINANCE_KEYS, ledgerDetailQuery, ledgerQuery, Money, ReasonDialog, StaffSelect, useFinanceRole } from "./shared";
 import type { LedgerFilters, LedgerList, LedgerRow } from "./types";
 
 const DIRECTION_OPTIONS = [
@@ -168,7 +167,8 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(ledgerDetailQuery(id));
   const { isManager, canEnter } = useFinanceRole();
   const categories = useQuery(categoriesQuery);
-  const [reversing, setReversing, closeReversing] = useDialogState<true>();
+  const [reversing, setReversing] = useState(false);
+  const closeReversing = () => setReversing(false);
   const [editing, setEditing] = useState<{ description: string; counterparty: string; categoryId: string; staffId: string } | null>(null);
   const [linking, setLinking] = useState<"advance" | "repayment" | null>(null);
 
@@ -455,9 +455,9 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
   const effective = { ...filters, q: q || undefined };
   const list = useQuery(ledgerQuery(effective));
   const categories = useQuery(categoriesQuery);
-  const [entryOpen, setEntryOpen, closeEntryOpen] = useDialogState<true>();
+  const [entryOpen, setEntryOpen] = useState(false);
+  const closeEntryOpen = () => setEntryOpen(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const focus = useReturnFocus();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const set = (patch: Partial<LedgerFilters>) => setFilters((f) => ({ ...f, ...patch, page: 1 }));
@@ -504,12 +504,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
       className: "min-w-56",
       cell: (r) => (
         <div className="min-w-0">
-          <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}
-            onClick={() => {
-              focus.remember();
-              setDetailId(r.id);
-            }}
-          >
+          <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)} onClick={() => setDetailId(r.id)}>
             <span className={r.reversedById ? "line-through" : undefined}>{r.description}</span>
             {r.attachmentCount > 0 && (
               <>
@@ -683,15 +678,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
           }}
         />
       )}
-      {detailId && (
-        <DetailDialog
-          id={detailId}
-          onClose={() => {
-            setDetailId(null);
-            focus.restore();
-          }}
-        />
-      )}
+      {detailId && <DetailDialog id={detailId} onClose={() => setDetailId(null)} />}
     </div>
   );
 }

@@ -26,8 +26,7 @@ import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
 import { cn } from "../../lib/utils";
 import { ADVANCE_STATUS } from "./model";
-import { useDialogState } from "./return-focus";
-import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect, useReturnFocus } from "./shared";
+import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect } from "./shared";
 import type { AdvanceRow } from "./types";
 
 const RUPIAH = new Intl.NumberFormat("id-ID");
@@ -110,8 +109,10 @@ function RepayDialog({ advanceId, outstanding, onClose }: { advanceId: string; o
 
 function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(advanceDetailQuery(id));
-  const [repaying, setRepaying, closeRepaying] = useDialogState<true>();
-  const [cancelling, setCancelling, closeCancelling] = useDialogState<true>();
+  const [repaying, setRepaying] = useState(false);
+  const closeRepaying = () => setRepaying(false);
+  const [cancelling, setCancelling] = useState(false);
+  const closeCancelling = () => setCancelling(false);
   const [voiding, setVoiding] = useState<string | null>(null);
   const cancel = useApiMutation({
     fn: (reason: string) => api(`/finance/advances/${id}/cancel`, { method: "POST", body: { reason } }),
@@ -238,9 +239,9 @@ export function AdvancesTab() {
   const [filters, setFilters] = useState<{ staffId?: string; status?: AdvanceStatus; page: number }>({ page: 1 });
   const list = useQuery(advancesQuery({ ...filters, pageSize: 50 }));
   const outstanding = useQuery(advancesOutstandingQuery);
-  const [adding, setAdding, closeAdding] = useDialogState<true>();
+  const [adding, setAdding] = useState(false);
+  const closeAdding = () => setAdding(false);
   const [detailId, setDetailId] = useState<string | null>(null);
-  const focus = useReturnFocus();
   const activeCount = [filters.staffId, filters.status].filter(Boolean).length;
 
   const columns: Column<AdvanceRow>[] = [
@@ -251,12 +252,7 @@ export function AdvancesTab() {
       mobile: "title",
       cell: (a) => (
         // Seluruh baris bisa diklik lewat tombol yang direntangkan (bisa juga lewat Tab + Enter)
-        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}
-          onClick={() => {
-            focus.remember();
-            setDetailId(a.id);
-          }}
-        >
+        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)} onClick={() => setDetailId(a.id)}>
           {a.staffName}
           <span className="sr-only">, buka detail kasbon</span>
         </button>
@@ -362,15 +358,7 @@ export function AdvancesTab() {
         }
       />
       {adding && <AdvanceDialog onClose={() => closeAdding()} />}
-      {detailId && (
-        <AdvanceDetailDialog
-          id={detailId}
-          onClose={() => {
-            setDetailId(null);
-            focus.restore();
-          }}
-        />
-      )}
+      {detailId && <AdvanceDetailDialog id={detailId} onClose={() => setDetailId(null)} />}
     </div>
   );
 }

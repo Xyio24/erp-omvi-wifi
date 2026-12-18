@@ -84,9 +84,6 @@ export function useFinanceRole() {
   return { isManager, canEnter, isOwner, ready: me.isSuccess };
 }
 
-/** Dialog detail dari baris tabel: lihat return-focus.ts (dipakai juga oleh Inventaris). */
-export { useReturnFocus } from "./return-focus";
-
 /** Rupiah dengan tanda arah: "+Rp 120.000" (masuk) dan "−Rp 50.000" (keluar). Murni (diuji). */
 export function signedRupiah(amount: number, direction: "in" | "out"): string {
   return `${direction === "in" ? "+" : "−"}${formatRupiah(Math.abs(amount))}`;

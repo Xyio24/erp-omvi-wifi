@@ -7,7 +7,6 @@ import { Button, DataTable, Dialog, EmptyState, Field, Input, Pagination, Status
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import { LEDGER_FLAG } from "../../lib/status";
-import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, FINANCE_KEYS, Money, ReasonDialog, transfersQuery, useFinanceRole } from "./shared";
 import type { TransferRow } from "./types";
 
@@ -56,8 +55,10 @@ export function TransfersTab() {
   const { isManager, canEnter } = useFinanceRole();
   const [page, setPage] = useState(1);
   const list = useQuery(transfersQuery({ page }));
-  const [open, setOpen, closeTransfer] = useDialogState<true>();
-  const [reversing, setReversing, closeReversing] = useDialogState<TransferRow>();
+  const [open, setOpen] = useState(false);
+  const closeTransfer = () => setOpen(false);
+  const [reversing, setReversing] = useState<TransferRow | null>(null);
+  const closeReversing = () => setReversing(null);
   const reverse = useApiMutation({
     fn: (v: { id: string; reason: string }) => api(`/finance/transactions/${v.id}/reverse`, { method: "POST", body: { reason: v.reason } }),
     invalidate: FINANCE_KEYS,

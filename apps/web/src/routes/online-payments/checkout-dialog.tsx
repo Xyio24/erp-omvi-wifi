@@ -5,7 +5,6 @@ import { useState } from "react";
 import { Button, Dialog, ErrorBlock, Field, LoadingState, Select } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
-import { useReturnFocus } from "../kasir/return-focus";
 import { ChargePayload, GatewayOffNotice } from "./charge-view";
 import { GATEWAY_KEYS, publicSettingsQuery } from "./queries";
 import type { CheckoutResponse, OnlineCharge } from "./types";
@@ -23,7 +22,6 @@ export function CheckoutDialog({
   unitPrice?: number;
   onClose: () => void;
 }) {
-  useReturnFocus();
   const settings = useQuery(publicSettingsQuery);
   const [periods, setPeriods] = useState(1);
   const [channel, setChannel] = useState<"qris" | "va">("qris");

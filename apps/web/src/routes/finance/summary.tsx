@@ -32,7 +32,6 @@ import { useApiMutation } from "../../lib/queries";
 import { FAMILY_CLASSES, FAMILY_GLYPH } from "../../lib/status";
 import { cn } from "../../lib/utils";
 import { LEDGER_FLAG } from "../../lib/status";
-import { useDialogState } from "./return-focus";
 import { AmountInput, FINANCE_KEYS, Money, summaryQuery, useFinanceRole } from "./shared";
 import type { CashAccount } from "./types";
 
@@ -129,7 +128,8 @@ export function SummaryTab({ onOpenLedger }: { onOpenLedger: (accountId?: string
   const summary = useQuery(summaryQuery);
   const { isManager } = useFinanceRole();
   const { confirm } = useConfirm();
-  const [dialog, setDialog, closeDialog] = useDialogState<{ account: CashAccount | null }>();
+  const [dialog, setDialog] = useState<{ account: CashAccount | null } | null>(null);
+  const closeDialog = () => setDialog(null);
   const del = useApiMutation({
     fn: (id: string) => api(`/finance/accounts/${id}`, { method: "DELETE" }),
     invalidate: FINANCE_KEYS,

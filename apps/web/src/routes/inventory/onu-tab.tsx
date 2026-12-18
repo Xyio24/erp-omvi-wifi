@@ -47,7 +47,7 @@ import {
 import { CUSTOMER_KEYS, useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate, formatDateTime } from "../../lib/utils";
-import { focusWhenLost, useDialogState } from "../finance/return-focus";
+import { detailRowLinkSelector } from "./model";
 import { CELL_LINK, DANGER_GHOST, HistoryList, OnuStatusBadge, StaffSelect, TablePagination, todayLocal, useInventoryPermissions } from "./shared";
 
 const PAGE_SIZE = 25;
@@ -103,19 +103,15 @@ export function OnuTab({ openId }: { openId?: string }) {
   const [page, setPage] = useState(1);
   const list = useQuery(onuDevicesQuery({ ...filters, q: debouncedQ || undefined, page, pageSize: PAGE_SIZE }));
   const models = useQuery(ontModelsQuery);
-  // Fokus kembali ke pembuka bila dialog ditutup lewat Batal atau Tutup
-  const [dialog, setDialog, closeDialog] = useDialogState<"register" | "bulk">();
+  // Kit Dialog mengembalikan fokus ke pembuka saat dialog ditutup atau dilepas
+  const [dialog, setDialog] = useState<"register" | "bulk" | null>(null);
+  const closeDialog = () => setDialog(null);
   const set = (patch: Partial<OnuFilters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   };
   const open = (id: string) => void navigate({ to: "/inventory", search: { tab: "aset", onu: id } });
-  const closeDetail = () => {
-    const id = openId;
-    void navigate({ to: "/inventory", search: { tab: "aset" }, replace: true });
-    // Detail dibuka lewat tautan baris: setelah ditutup, fokus kembali ke tautan baris itu
-    if (id) focusWhenLost(() => document.querySelector<HTMLElement>(`a[href*="onu=${CSS.escape(id)}"]`));
-  };
+  const closeDetail = () => void navigate({ to: "/inventory", search: { tab: "aset" }, replace: true });
   const activeCount = [debouncedQ, filters.status, filters.modelId].filter(Boolean).length;
   const clear = () => {
     setQ("");
@@ -376,7 +372,8 @@ type DetailAction = "qc" | "status" | "edit" | "reveal" | null;
 function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const perms = useInventoryPermissions();
   const detail = useQuery(onuDeviceQuery(id));
-  const [action, setAction, closeAction] = useDialogState<NonNullable<DetailAction>>();
+  const [action, setAction] = useState<DetailAction>(null);
+  const closeAction = () => setAction(null);
   const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/onu-devices/${id}`, { method: "DELETE" }),
@@ -392,6 +389,8 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
       open
       wide
       onClose={onClose}
+      // Detail yang dibuka langsung dari URL tidak punya pembuka: fokus ke tautan baris ONT ini
+      returnFocus={() => document.querySelector<HTMLElement>(detailRowLinkSelector("onu", id))}
       title={d ? `${d.assetCode} · ${d.modelName}` : "Detail ONT"}
       description={d ? <span className="font-mono">{d.gponSn}</span> : undefined}
       footer={

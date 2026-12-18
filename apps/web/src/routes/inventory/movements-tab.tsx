@@ -7,7 +7,6 @@ import { useState } from "react";
 import { Button, DataTable, EmptyState, Field, FilterBar, FilteredEmptyState, Input, QuerySelect, Select, type Column } from "../../components/ui";
 import { itemsQuery, movementsQuery, type MovementFilters, type StockMovement } from "../../lib/inventory";
 import { formatDateTime } from "../../lib/utils";
-import { useDialogState } from "../finance/return-focus";
 import { MovementDialog } from "./movement-dialog";
 import { CELL_LINK, formatQty, MovementTypeText, SignedQty, StaffSelect, TablePagination } from "./shared";
 
@@ -58,8 +57,9 @@ export function MovementsTab() {
   const [page, setPage] = useState(1);
   const list = useQuery(movementsQuery({ ...filters, page, pageSize: PAGE_SIZE }));
   const items = useQuery(itemsQuery({ active: "all" }));
-  // Fokus kembali ke "Catat mutasi" bila dialog ditutup lewat Batal atau Tutup
-  const [adding, openAdding, closeAdding] = useDialogState<true>();
+  // Kit Dialog mengembalikan fokus ke "Catat mutasi" saat dialog ditutup
+  const [adding, openAdding] = useState(false);
+  const closeAdding = () => openAdding(false);
   const set = (patch: Partial<MovementFilters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);

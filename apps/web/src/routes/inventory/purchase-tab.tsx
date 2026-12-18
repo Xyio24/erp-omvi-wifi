@@ -43,8 +43,7 @@ import {
 import { useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate } from "../../lib/utils";
-import { focusWhenLost, useDialogState } from "../finance/return-focus";
-import { approvalNotice } from "./model";
+import { approvalNotice, detailRowLinkSelector } from "./model";
 import { CELL_LINK, DANGER_GHOST, DANGER_TEXT, formatQty, HistoryList, parseNumberInput, PurchaseStatusBadge } from "./shared";
 
 const COLUMNS: Column<PurchaseRequestSummary>[] = [
@@ -96,15 +95,11 @@ export function PurchaseTab({ openId }: { openId?: string }) {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q.trim(), 300);
   const list = useQuery(purchaseRequestsQuery({ status: status || undefined, q: debouncedQ || undefined }));
-  // Fokus kembali ke pembuka bila dialog ditutup lewat Batal atau Tutup
-  const [editing, setEditing, closeEditing] = useDialogState<{ id: string | null }>();
+  // Kit Dialog mengembalikan fokus ke pembuka saat dialog ditutup atau dilepas
+  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  const closeEditing = () => setEditing(null);
   const open = (id: string) => void navigate({ to: "/inventory", search: { tab: "rab", rab: id } });
-  const closeDetail = () => {
-    const id = openId;
-    void navigate({ to: "/inventory", search: { tab: "rab" }, replace: true });
-    // Detail dibuka lewat tautan baris: setelah ditutup, fokus kembali ke tautan baris itu
-    if (id) focusWhenLost(() => document.querySelector<HTMLElement>(`a[href*="rab=${CSS.escape(id)}"]`));
-  };
+  const closeDetail = () => void navigate({ to: "/inventory", search: { tab: "rab" }, replace: true });
   const activeCount = [debouncedQ, status].filter(Boolean).length;
   const clear = () => {
     setQ("");
@@ -426,7 +421,8 @@ const LINE_COLUMNS: Column<PurchaseLine>[] = [
 
 function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void; onEdit: () => void }) {
   const detail = useQuery(purchaseRequestQuery(id));
-  const [receiving, setReceiving, closeReceiving] = useDialogState<true>();
+  const [receiving, setReceiving] = useState(false);
+  const closeReceiving = () => setReceiving(false);
 
   const changeStatus = useApiMutation({
     fn: (input: { status: PurchaseRequestStatus; reason?: string }) => api(`/inventory/purchase-requests/${id}/status`, { method: "POST", body: input }),
@@ -458,6 +454,8 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
         open
         wide
         onClose={onClose}
+        // Detail yang dibuka langsung dari URL tidak punya pembuka: fokus ke tautan baris RAB ini
+        returnFocus={() => document.querySelector<HTMLElement>(detailRowLinkSelector("rab", id))}
         title={pr ? `${pr.code} · ${pr.title}` : "Detail RAB"}
         footer={
           pr && (

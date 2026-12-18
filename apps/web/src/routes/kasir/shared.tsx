@@ -11,7 +11,6 @@ import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
 import { cn } from "../../lib/cn";
 import { meQuery, PAYMENT_KEYS, useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
-import { useReturnFocus } from "./return-focus";
 import type { PaymentConfirmation, PaymentDetail, PaymentMethod, PaymentSource, PaymentVoided, StaffRole } from "../../lib/types";
 
 /** Hak akses di sisi UI (server tetap memeriksa ulang). Sama dengan apps/api/src/routes/payments.ts. */
@@ -199,7 +198,6 @@ export function confirmationFromDetail(p: PaymentDetail): ConfirmationState {
 // Batalkan pembayaran (admin)
 // ---------------------------------------------------------------------------
 export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail; onClose: () => void }) {
-  useReturnFocus();
   const [reason, setReason] = useState("");
   const save = useApiMutation({
     fn: () => api<PaymentVoided>(`/payments/${payment.id}/void`, { method: "POST", body: { reason } }),

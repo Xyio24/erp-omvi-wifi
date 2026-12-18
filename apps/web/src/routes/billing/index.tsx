@@ -68,7 +68,6 @@ import type {
   StaffRole,
 } from "../../lib/types";
 import { formatDate, formatDateTime } from "../../lib/utils";
-import { useReturnFocus } from "../kasir/return-focus";
 import type { BillingTab } from "./search";
 import { isolatedMeta, JOB_RUN_STATUS, NO_PHONE, NOT_CREATED, overdueMeta } from "./status";
 
@@ -354,7 +353,6 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
 }
 
 function IsolateDialog({ rows, roles, onClose, onDone }: { rows: BillingIsolationRow[]; roles: readonly StaffRole[]; onClose: () => void; onDone: () => void }) {
-  useReturnFocus();
   const [progress, setProgress] = useState<{ done: number; failed: string[] } | null>(null);
   // Hanya admin yang membuka dialog ini; hook sendiri menolak peran tanpa akses mode perangkat
   const modes = useDeviceModes(roles);
@@ -427,7 +425,6 @@ function IsolateDialog({ rows, roles, onClose, onDone }: { rows: BillingIsolatio
 }
 
 function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDeferredRow; onClose: () => void }) {
-  useReturnFocus();
   const today = todayLocal();
   const existing = "deferredUntil" in row ? row : null;
   const [until, setUntil] = useState(existing?.deferredUntil ?? addDays(today, 7));
@@ -706,7 +703,6 @@ function RunsTab() {
 }
 
 function RunNowDialog({ onClose, onQueued }: { onClose: () => void; onQueued: () => void }) {
-  useReturnFocus();
   const [job, setJob] = useState<BillingJobNameKey | "all">("all");
   const run = useApiMutation({
     fn: () => api<{ queued: boolean }>("/billing/run", { method: "POST", body: { job } }),

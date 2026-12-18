@@ -29,7 +29,6 @@ import { cashierCustomerQuery, meQuery, useApiMutation } from "../../lib/queries
 import { useDebounced } from "../../lib/use-debounced";
 import { formatDateTime } from "../../lib/utils";
 import { CustomerPicker, useFinanceRole } from "../finance/shared";
-import { useReturnFocus } from "../kasir/return-focus";
 import { CheckoutDialog } from "./checkout-dialog";
 import { channelText, ChargePayload, ChargeStatusBadge, GatewayOffNotice } from "./charge-view";
 import { chargesQuery, GATEWAY_KEYS, gatewayConfigQuery, gatewaySummaryQuery, type ChargeFilters } from "./queries";
@@ -43,7 +42,6 @@ const TEXT_LINK = "inline-flex items-center text-primary-ink underline-offset-2 
 const REQUEST_SOURCE = { staff: "staf", portal: "portal pelanggan", system: "sistem" } as const;
 
 function DetailDialog({ charge, onClose }: { charge: OnlineCharge; onClose: () => void }) {
-  useReturnFocus();
   const { isManager } = useFinanceRole();
   const simulate = useApiMutation({
     fn: () => api(`/payment-gateway/charges/${charge.id}/simulate`, { method: "POST", body: {} }),
@@ -93,7 +91,6 @@ function DetailDialog({ charge, onClose }: { charge: OnlineCharge; onClose: () =
 
 /** Pilih pelanggan lalu layanan, kemudian buka dialog checkout. */
 function NewCheckout({ onClose }: { onClose: () => void }) {
-  useReturnFocus();
   const [customerId, setCustomerId] = useState("");
   const [label, setLabel] = useState("");
   const [subscriptionId, setSubscriptionId] = useState("");

@@ -5,12 +5,44 @@
  * Tanpa pegangan seret karena lembar ini memang tidak bisa diseret (R-26).
  * Klik latar hanya menutup bila dismissOnBackdrop (konfirmasi, dialog baca saja): form panjang tidak hilang
  * karena klik meleset.
+ * Fokus kembali ke pembuka saat dialog ditutup (Escape, tombol, simpan) dan saat dilepas selagi terbuka
+ * ({open && <Dialog open />}), termasuk pembuka item menu (Menu kit memindah fokus ke pemicunya lebih dulu). Bila
+ * pembuka sudah hilang atau dialog dibuka tanpa pembuka (dari URL), `returnFocus` memberi target cadangan.
  */
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
 import { GlassSurface } from "./glass";
+
+/** Cukup untuk logika pengembalian fokus; diuji tanpa DOM. */
+interface FocusNode {
+  readonly isConnected: boolean;
+}
+
+/**
+ * Murni (diuji): elemen yang menerima fokus setelah dialog ditutup atau dilepas, atau null bila fokus dibiarkan.
+ * Fokus hanya dipindah bila hilang (tidak ada, di <body>, atau di elemen yang sudah lepas), supaya fokus yang sudah
+ * dipindah pengguna atau dialog berikutnya tidak direbut. Urutan target: pembuka yang masih terpasang, lalu
+ * `fallback` (mis. tautan baris untuk detail yang dibuka dari URL, saat pembukanya <body>).
+ */
+export function focusReturnTarget<T extends FocusNode>({
+  active,
+  body,
+  opener,
+  fallback,
+}: {
+  active: FocusNode | null;
+  body: FocusNode | null;
+  opener: T | null;
+  fallback?: () => T | null | undefined;
+}): T | null {
+  const lost = !active || active === body || !active.isConnected;
+  if (!lost) return null;
+  if (opener && opener !== body && opener.isConnected) return opener;
+  const alt = fallback?.();
+  return alt && alt !== body && alt.isConnected ? alt : null;
+}
 
 export interface DialogProps {
   open: boolean;
@@ -28,13 +60,25 @@ export interface DialogProps {
   dismissOnBackdrop?: boolean;
   /** "pwa": tombol Tutup 48px di layar sentuh, sesuai target sentuh aplikasi teknisi (bawaan 44px). */
   touchTarget?: "standard" | "pwa";
+  /**
+   * Target fokus cadangan setelah ditutup, dipakai hanya bila pembuka sudah tidak ada di halaman atau dialog dibuka
+   * tanpa pembuka (mis. detail yang dibuka dari URL `?onu=<id>`: fokus ke tautan baris itu).
+   */
+  returnFocus?: () => HTMLElement | null | undefined;
 }
 
-export function Dialog({ open, onClose, title, description, children, footer, wide, size, bodyClassName, dismissOnBackdrop, touchTarget }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, wide, size, bodyClassName, dismissOnBackdrop, touchTarget, returnFocus }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
   const openerRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef(returnFocus);
+  useEffect(() => {
+    returnFocusRef.current = returnFocus;
+  });
+  const restoreFocus = () => {
+    focusReturnTarget({ active: document.activeElement, body: document.body, opener: openerRef.current, fallback: returnFocusRef.current })?.focus();
+  };
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
@@ -46,15 +90,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   }, [open]);
   // Induk yang me-render {open && <Dialog open />} melepas dialog tanpa close(), jadi browser tidak
   // mengembalikan fokus ke pembuka dan fokus jatuh ke <body>. Kembalikan sendiri, hanya bila fokus memang hilang.
-  useEffect(
-    () => () => {
-      const opener = openerRef.current;
-      const active = document.activeElement;
-      const lost = !active || active === document.body || !active.isConnected;
-      if (lost && opener?.isConnected) opener.focus();
-    },
-    [],
-  );
+  useEffect(() => restoreFocus, []);
 
   return (
     <GlassSurface
@@ -66,7 +102,10 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
       onClose={(e) => {
         // Event "close" milik <dialog> lain di dalamnya (mis. pemilih peta di dalam form) ikut diteruskan
         // React ke handler dialog induk: hanya tanggapi close milik dialog ini sendiri.
-        if (e.target === ref.current) onClose();
+        if (e.target !== ref.current) return;
+        // Browser sudah mengembalikan fokus ke pembuka; bila pembuka itu hilang, pakai target cadangan
+        restoreFocus();
+        onClose();
       }}
       onClick={(e) => {
         if (dismissOnBackdrop && e.target === ref.current) onClose();

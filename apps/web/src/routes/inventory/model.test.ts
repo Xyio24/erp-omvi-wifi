@@ -1,7 +1,7 @@
 import { ONU_STATUSES, PURCHASE_REQUEST_STATUSES } from "@omvi/core";
 import { describe, expect, it } from "vitest";
 import { parseInventorySearch } from "./search";
-import { approvalNotice, ONU_ASSET_STATUS, PURCHASE_STATUS, signedMovementQty, signPrefix, STOCK_LEVEL } from "./model";
+import { approvalNotice, detailRowLinkSelector, ONU_ASSET_STATUS, PURCHASE_STATUS, signedMovementQty, signPrefix, STOCK_LEVEL } from "./model";
 
 describe("peta status inventaris", () => {
   it("setiap status ONT dan RAB punya label dan keluarga; biru (info) tidak dipakai sebagai status", () => {
@@ -44,6 +44,19 @@ describe("approvalNotice", () => {
   it("memakai alasan dari server, atau kalimat bawaan", () => {
     expect(approvalNotice({ canApprove: false, denyReason: "Melebihi batas Rp 5.000.000 untuk admin." })).toBe("Melebihi batas Rp 5.000.000 untuk admin.");
     expect(approvalNotice({ canApprove: false, denyReason: null })).toMatch(/owner atau super admin/);
+  });
+});
+
+describe("target fokus cadangan detail dari URL", () => {
+  const ID = "33333333-3333-4333-8333-333333333333";
+
+  it("menunjuk tautan baris ?onu=<id> dan ?rab=<id> yang membuka detail", () => {
+    expect(detailRowLinkSelector("onu", ID)).toBe(`a[href*="onu=${ID}"]`);
+    expect(detailRowLinkSelector("rab", ID)).toBe(`a[href*="rab=${ID}"]`);
+  });
+
+  it("nilai dikodekan seperti parameter URL, tanda kutip tidak memecah selektor", () => {
+    expect(detailRowLinkSelector("onu", 'a"b c')).toBe('a[href*="onu=a%22b+c"]');
   });
 });
 

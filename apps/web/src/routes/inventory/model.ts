@@ -57,3 +57,13 @@ export function approvalNotice(approval: { canApprove: boolean; denyReason?: str
   if (approval.canApprove) return null;
   return approval.denyReason?.trim() || "Hanya owner atau super admin yang boleh menyetujui RAB ini.";
 }
+
+/**
+ * Selektor tautan baris yang membuka detail lewat URL (`?onu=<id>`, `?rab=<id>`). Dipakai sebagai target fokus
+ * cadangan Dialog (`returnFocus`) saat detail ditutup: detail yang dibuka langsung dari URL tidak punya pembuka,
+ * jadi fokus pindah ke tautan baris itu, bukan hilang ke <body>. Nilai dikodekan seperti parameter URL, sehingga
+ * tanda kutip tidak bisa memecah selektor.
+ */
+export function detailRowLinkSelector(param: "onu" | "rab", id: string): string {
+  return `a[href*="${new URLSearchParams({ [param]: id }).toString()}"]`;
+}

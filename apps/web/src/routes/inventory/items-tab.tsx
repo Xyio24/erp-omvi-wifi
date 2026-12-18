@@ -24,7 +24,6 @@ import { useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDateTime } from "../../lib/utils";
 import { ITEM_INACTIVE } from "./model";
-import { useDialogState } from "../finance/return-focus";
 import { MovementDialog } from "./movement-dialog";
 import { DANGER_GHOST, derived, formatQty, MovementTypeText, parseNumberInput, SignedQty, StockLevelBadge, TablePagination, useInventoryPermissions } from "./shared";
 
@@ -46,8 +45,9 @@ export function ItemsTab() {
   );
   const all = useQuery(itemsQuery({ active: "all" }));
   const categories = all.data ? [...new Set(all.data.map((i) => i.category))].sort() : undefined;
-  // Fokus kembali ke tombol pembuka bila dialog ditutup lewat Batal atau Tutup (temuan klik aman: Ubah barang)
-  const [dialog, setDialog, close] = useDialogState<NonNullable<DialogState>>();
+  // Kit Dialog mengembalikan fokus ke tombol pembuka saat dialog ditutup (temuan klik aman: Ubah barang)
+  const [dialog, setDialog] = useState<DialogState>(null);
+  const close = () => setDialog(null);
   const activeCount = [debouncedQ, category, lowOnly, showInactive].filter(Boolean).length;
   const clear = () => {
     setQ("");

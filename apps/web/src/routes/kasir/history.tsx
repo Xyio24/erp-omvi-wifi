@@ -33,7 +33,6 @@ import {
   type Column,
 } from "../../components/ui";
 import { cn } from "../../lib/cn";
-import { useReturnFocus } from "./return-focus";
 import { cashAccountsQuery, paymentQuery, paymentsQuery, staffQuery } from "../../lib/queries";
 import type { CashAccountOption, PaymentFilters, PaymentListItem, PaymentMethod, StaffMember } from "../../lib/types";
 import { formatDate, formatDateTime, formatNumber } from "../../lib/utils";
@@ -330,7 +329,6 @@ export function PaymentHistoryPage() {
  * yang sama tampil dengan keadaan memuat atau galat + "Coba lagi" (dulu tidak tampil apa-apa).
  */
 function VoidLoader({ id, onClose }: { id: string; onClose: () => void }) {
-  useReturnFocus();
   const detail = useQuery(paymentQuery(id));
   const blocked = detail.data?.voidBlockedReason ?? null;
   useEffect(() => {

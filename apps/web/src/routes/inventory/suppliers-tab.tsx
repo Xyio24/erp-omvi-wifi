@@ -8,6 +8,7 @@ import { api } from "../../lib/api";
 import { INVENTORY_KEYS, suppliersQuery, type Supplier } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
 import { cn } from "../../lib/utils";
+import { useDialogState } from "../finance/return-focus";
 import { CELL_LINK, DANGER_GHOST } from "./shared";
 
 const supplierColumns = (onEdit: (s: Supplier) => void): Column<Supplier>[] => [
@@ -55,7 +56,8 @@ const supplierColumns = (onEdit: (s: Supplier) => void): Column<Supplier>[] => [
 
 export function SuppliersTab() {
   const list = useQuery(suppliersQuery);
-  const [dialog, setDialog] = useState<{ supplier: Supplier | null } | null>(null);
+  // Fokus kembali ke tombol pembuka bila dialog ditutup lewat Batal atau Tutup
+  const [dialog, setDialog, closeDialog] = useDialogState<{ supplier: Supplier | null }>();
   const add = () => setDialog({ supplier: null });
 
   return (
@@ -86,7 +88,7 @@ export function SuppliersTab() {
           </EmptyState>
         }
       />
-      {dialog && <SupplierDialog supplier={dialog.supplier} onClose={() => setDialog(null)} />}
+      {dialog && <SupplierDialog supplier={dialog.supplier} onClose={closeDialog} />}
     </>
   );
 }

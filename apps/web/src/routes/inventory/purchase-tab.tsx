@@ -43,6 +43,7 @@ import {
 import { useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate } from "../../lib/utils";
+import { focusWhenLost, useDialogState } from "../finance/return-focus";
 import { approvalNotice } from "./model";
 import { CELL_LINK, DANGER_GHOST, DANGER_TEXT, formatQty, HistoryList, parseNumberInput, PurchaseStatusBadge } from "./shared";
 
@@ -95,9 +96,15 @@ export function PurchaseTab({ openId }: { openId?: string }) {
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q.trim(), 300);
   const list = useQuery(purchaseRequestsQuery({ status: status || undefined, q: debouncedQ || undefined }));
-  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+  // Fokus kembali ke pembuka bila dialog ditutup lewat Batal atau Tutup
+  const [editing, setEditing, closeEditing] = useDialogState<{ id: string | null }>();
   const open = (id: string) => void navigate({ to: "/inventory", search: { tab: "rab", rab: id } });
-  const closeDetail = () => void navigate({ to: "/inventory", search: { tab: "rab" }, replace: true });
+  const closeDetail = () => {
+    const id = openId;
+    void navigate({ to: "/inventory", search: { tab: "rab" }, replace: true });
+    // Detail dibuka lewat tautan baris: setelah ditutup, fokus kembali ke tautan baris itu
+    if (id) focusWhenLost(() => document.querySelector<HTMLElement>(`a[href*="rab=${CSS.escape(id)}"]`));
+  };
   const activeCount = [debouncedQ, status].filter(Boolean).length;
   const clear = () => {
     setQ("");
@@ -163,9 +170,9 @@ export function PurchaseTab({ openId }: { openId?: string }) {
       {editing && (
         <EditDialog
           id={editing.id}
-          onClose={() => setEditing(null)}
+          onClose={closeEditing}
           onSaved={(id) => {
-            setEditing(null);
+            closeEditing();
             open(id);
           }}
         />
@@ -419,7 +426,7 @@ const LINE_COLUMNS: Column<PurchaseLine>[] = [
 
 function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void; onEdit: () => void }) {
   const detail = useQuery(purchaseRequestQuery(id));
-  const [receiving, setReceiving] = useState(false);
+  const [receiving, setReceiving, closeReceiving] = useDialogState<true>();
 
   const changeStatus = useApiMutation({
     fn: (input: { status: PurchaseRequestStatus; reason?: string }) => api(`/inventory/purchase-requests/${id}/status`, { method: "POST", body: input }),
@@ -558,7 +565,7 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
           </div>
         )}
       </Dialog>
-      {receiving && pr && <ReceiveDialog pr={pr} onClose={() => setReceiving(false)} />}
+      {receiving && pr && <ReceiveDialog pr={pr} onClose={closeReceiving} />}
     </>
   );
 }

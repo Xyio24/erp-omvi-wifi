@@ -35,6 +35,7 @@ import { useDebounced } from "../../lib/use-debounced";
 import { cn } from "../../lib/utils";
 import { LinkRepaymentDialog, MakeAdvanceDialog } from "./ledger-links";
 import { activeLedgerFilterCount, isNarrowed, LEDGER_FLAG, ledgerBalance } from "./model";
+import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, categoriesQuery, CustomerPicker, FINANCE_KEYS, ledgerDetailQuery, ledgerQuery, Money, ReasonDialog, StaffSelect, useFinanceRole, useReturnFocus } from "./shared";
 import type { LedgerFilters, LedgerList, LedgerRow } from "./types";
 
@@ -166,7 +167,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(ledgerDetailQuery(id));
   const { isManager, canEnter } = useFinanceRole();
   const categories = useQuery(categoriesQuery);
-  const [reversing, setReversing] = useState(false);
+  const [reversing, setReversing, closeReversing] = useDialogState<true>();
   const [editing, setEditing] = useState<{ description: string; counterparty: string; categoryId: string; staffId: string } | null>(null);
   const [linking, setLinking] = useState<"advance" | "repayment" | null>(null);
 
@@ -181,7 +182,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
     invalidate: FINANCE_KEYS,
     success: "Koreksi dicatat",
     onSuccess: () => {
-      setReversing(false);
+      closeReversing();
       onClose();
     },
   });
@@ -344,7 +345,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
           description="Dibuat baris pembalik; baris asli tidak dihapus dan saldo kembali benar."
           confirmLabel="Buat koreksi"
           loading={reverse.isPending}
-          onClose={() => setReversing(false)}
+          onClose={() => closeReversing()}
           onConfirm={(reason) => reverse.mutate(reason)}
         >
           <p className="text-sm text-ink">
@@ -453,7 +454,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
   const effective = { ...filters, q: q || undefined };
   const list = useQuery(ledgerQuery(effective));
   const categories = useQuery(categoriesQuery);
-  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryOpen, setEntryOpen, closeEntryOpen] = useDialogState<true>();
   const [detailId, setDetailId] = useState<string | null>(null);
   const focus = useReturnFocus();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -674,9 +675,9 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
       {entryOpen && (
         <EntryDialog
           defaultAccountId={filters.accountId}
-          onClose={() => setEntryOpen(false)}
+          onClose={() => closeEntryOpen()}
           onCreated={(rid) => {
-            setEntryOpen(false);
+            closeEntryOpen();
             setDetailId(rid);
           }}
         />

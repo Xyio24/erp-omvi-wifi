@@ -26,6 +26,7 @@ import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
 import { cn } from "../../lib/utils";
 import { ADVANCE_STATUS } from "./model";
+import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect, useReturnFocus } from "./shared";
 import type { AdvanceRow } from "./types";
 
@@ -109,14 +110,14 @@ function RepayDialog({ advanceId, outstanding, onClose }: { advanceId: string; o
 
 function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(advanceDetailQuery(id));
-  const [repaying, setRepaying] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [repaying, setRepaying, closeRepaying] = useDialogState<true>();
+  const [cancelling, setCancelling, closeCancelling] = useDialogState<true>();
   const [voiding, setVoiding] = useState<string | null>(null);
   const cancel = useApiMutation({
     fn: (reason: string) => api(`/finance/advances/${id}/cancel`, { method: "POST", body: { reason } }),
     invalidate: FINANCE_KEYS,
     success: "Kasbon dibatalkan",
-    onSuccess: () => setCancelling(false),
+    onSuccess: () => closeCancelling(),
   });
   const voidRepayment = useApiMutation({
     fn: (v: { repaymentId: string; reason: string }) => api(`/finance/advances/repayments/${v.repaymentId}/void`, { method: "POST", body: { reason: v.reason } }),
@@ -208,14 +209,14 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
           </div>
         )
       )}
-      {repaying && a && <RepayDialog advanceId={id} outstanding={a.outstanding} onClose={() => setRepaying(false)} />}
+      {repaying && a && <RepayDialog advanceId={id} outstanding={a.outstanding} onClose={() => closeRepaying()} />}
       {cancelling && (
         <ReasonDialog
           title="Batalkan kasbon"
           description="Uang kas yang keluar dibalik. Hanya bisa bila belum ada pengembalian."
           confirmLabel="Batalkan kasbon"
           loading={cancel.isPending}
-          onClose={() => setCancelling(false)}
+          onClose={() => closeCancelling()}
           onConfirm={(reason) => cancel.mutate(reason)}
         />
       )}
@@ -237,7 +238,7 @@ export function AdvancesTab() {
   const [filters, setFilters] = useState<{ staffId?: string; status?: AdvanceStatus; page: number }>({ page: 1 });
   const list = useQuery(advancesQuery({ ...filters, pageSize: 50 }));
   const outstanding = useQuery(advancesOutstandingQuery);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding, closeAdding] = useDialogState<true>();
   const [detailId, setDetailId] = useState<string | null>(null);
   const focus = useReturnFocus();
   const activeCount = [filters.staffId, filters.status].filter(Boolean).length;
@@ -360,7 +361,7 @@ export function AdvancesTab() {
           ) : undefined
         }
       />
-      {adding && <AdvanceDialog onClose={() => setAdding(false)} />}
+      {adding && <AdvanceDialog onClose={() => closeAdding()} />}
       {detailId && (
         <AdvanceDetailDialog
           id={detailId}

@@ -47,6 +47,7 @@ import {
 import { CUSTOMER_KEYS, useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate, formatDateTime } from "../../lib/utils";
+import { focusWhenLost, useDialogState } from "../finance/return-focus";
 import { CELL_LINK, DANGER_GHOST, HistoryList, OnuStatusBadge, StaffSelect, TablePagination, todayLocal, useInventoryPermissions } from "./shared";
 
 const PAGE_SIZE = 25;
@@ -102,13 +103,19 @@ export function OnuTab({ openId }: { openId?: string }) {
   const [page, setPage] = useState(1);
   const list = useQuery(onuDevicesQuery({ ...filters, q: debouncedQ || undefined, page, pageSize: PAGE_SIZE }));
   const models = useQuery(ontModelsQuery);
-  const [dialog, setDialog] = useState<"register" | "bulk" | null>(null);
+  // Fokus kembali ke pembuka bila dialog ditutup lewat Batal atau Tutup
+  const [dialog, setDialog, closeDialog] = useDialogState<"register" | "bulk">();
   const set = (patch: Partial<OnuFilters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   };
   const open = (id: string) => void navigate({ to: "/inventory", search: { tab: "aset", onu: id } });
-  const closeDetail = () => void navigate({ to: "/inventory", search: { tab: "aset" }, replace: true });
+  const closeDetail = () => {
+    const id = openId;
+    void navigate({ to: "/inventory", search: { tab: "aset" }, replace: true });
+    // Detail dibuka lewat tautan baris: setelah ditutup, fokus kembali ke tautan baris itu
+    if (id) focusWhenLost(() => document.querySelector<HTMLElement>(`a[href*="onu=${CSS.escape(id)}"]`));
+  };
   const activeCount = [debouncedQ, filters.status, filters.modelId].filter(Boolean).length;
   const clear = () => {
     setQ("");
@@ -189,14 +196,14 @@ export function OnuTab({ openId }: { openId?: string }) {
 
       {dialog === "register" && (
         <RegisterDialog
-          onClose={() => setDialog(null)}
+          onClose={closeDialog}
           onCreated={(id) => {
-            setDialog(null);
+            closeDialog();
             open(id);
           }}
         />
       )}
-      {dialog === "bulk" && <BulkDialog onClose={() => setDialog(null)} />}
+      {dialog === "bulk" && <BulkDialog onClose={closeDialog} />}
       {openId && <OnuDetailDialog key={openId} id={openId} onClose={closeDetail} />}
     </>
   );
@@ -369,7 +376,7 @@ type DetailAction = "qc" | "status" | "edit" | "reveal" | null;
 function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const perms = useInventoryPermissions();
   const detail = useQuery(onuDeviceQuery(id));
-  const [action, setAction] = useState<DetailAction>(null);
+  const [action, setAction, closeAction] = useDialogState<NonNullable<DetailAction>>();
   const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/onu-devices/${id}`, { method: "DELETE" }),
@@ -463,10 +470,10 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
           </section>
         </div>
       )}
-      {d && action === "qc" && <QcDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "status" && <StatusDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "edit" && <EditOnuDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "reveal" && <RevealDialog device={d} onClose={() => setAction(null)} />}
+      {d && action === "qc" && <QcDialog device={d} onClose={closeAction} />}
+      {d && action === "status" && <StatusDialog device={d} onClose={closeAction} />}
+      {d && action === "edit" && <EditOnuDialog device={d} onClose={closeAction} />}
+      {d && action === "reveal" && <RevealDialog device={d} onClose={closeAction} />}
     </Dialog>
   );
 }

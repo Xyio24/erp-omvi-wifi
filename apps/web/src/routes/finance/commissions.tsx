@@ -17,6 +17,7 @@ import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, FilterBar, Inpu
 import { api } from "../../lib/api";
 import { settingsQuery, useApiMutation } from "../../lib/queries";
 import { COMMISSION_STATUS } from "./model";
+import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, commissionsDueQuery, commissionsQuery, CustomerPicker, FINANCE_KEYS, Money, ReasonDialog, StaffSelect } from "./shared";
 import type { CommissionPayResult, CommissionRow } from "./types";
 
@@ -175,9 +176,9 @@ export function CommissionsTab() {
   const due = useQuery(commissionsDueQuery);
   const settings = useQuery(settingsQuery);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [adding, setAdding] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const [cancelling, setCancelling] = useState<CommissionRow | null>(null);
+  const [adding, setAdding, closeAdding] = useDialogState<true>();
+  const [paying, setPaying, closePaying] = useDialogState<true>();
+  const [cancelling, setCancelling, closeCancelling] = useDialogState<CommissionRow>();
   const [voiding, setVoiding] = useState<CommissionRow | null>(null);
 
   const cfg = (settings.data?.commissions ?? {}) as { psbFeePerInstall?: number; aeFeePerClosing?: number; defaultCashback?: number };
@@ -185,7 +186,7 @@ export function CommissionsTab() {
     fn: (v: { id: string; reason: string }) => api(`/finance/commissions/${v.id}/cancel`, { method: "POST", body: { reason: v.reason } }),
     invalidate: FINANCE_KEYS,
     success: "Fee dibatalkan",
-    onSuccess: () => setCancelling(null),
+    onSuccess: () => closeCancelling(),
   });
   const voidPayout = useApiMutation({
     fn: (v: { payoutId: string; reason: string }) => api(`/finance/commissions/payouts/${v.payoutId}/void`, { method: "POST", body: { reason: v.reason } }),
@@ -398,13 +399,13 @@ export function CommissionsTab() {
         }
       />
 
-      {adding && <CommissionDialog onClose={() => setAdding(false)} defaults={{ psb: cfg.psbFeePerInstall ?? 0, ae: cfg.aeFeePerClosing ?? 0, cashback: cfg.defaultCashback ?? 0 }} />}
+      {adding && <CommissionDialog onClose={() => closeAdding()} defaults={{ psb: cfg.psbFeePerInstall ?? 0, ae: cfg.aeFeePerClosing ?? 0, cashback: cfg.defaultCashback ?? 0 }} />}
       {paying && selectedRows.length > 0 && (
         <PayDialog
           rows={selectedRows}
           advanceOutstanding={advanceOutstanding}
           onClose={() => {
-            setPaying(false);
+            closePaying();
             setSelected(new Set());
           }}
         />
@@ -414,7 +415,7 @@ export function CommissionsTab() {
           title="Batalkan fee"
           confirmLabel="Batalkan fee"
           loading={cancel.isPending}
-          onClose={() => setCancelling(null)}
+          onClose={() => closeCancelling()}
           onConfirm={(reason) => cancel.mutate({ id: cancelling.id, reason })}
         >
           <p className="text-sm text-ink">

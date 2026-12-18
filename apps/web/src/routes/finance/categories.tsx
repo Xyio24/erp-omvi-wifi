@@ -9,6 +9,7 @@ import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
 import { LEDGER_FLAG } from "./model";
+import { useDialogState } from "./return-focus";
 import { categoriesQuery, FINANCE_KEYS, useFinanceRole } from "./shared";
 import type { CashCategory } from "./types";
 
@@ -73,7 +74,7 @@ export function CategoriesTab() {
   const { isManager } = useFinanceRole();
   const { confirm } = useConfirm();
   const list = useQuery(categoriesQuery);
-  const [dialog, setDialog] = useState<{ category: CashCategory | null } | null>(null);
+  const [dialog, setDialog, closeDialog] = useDialogState<{ category: CashCategory | null }>();
   const del = useApiMutation({
     fn: (c: CashCategory) => api(`/finance/categories/${c.id}`, { method: "DELETE" }),
     invalidate: FINANCE_KEYS,
@@ -173,7 +174,7 @@ export function CategoriesTab() {
           </EmptyState>
         }
       />
-      {dialog && <CategoryDialog category={dialog.category} onClose={() => setDialog(null)} />}
+      {dialog && <CategoryDialog category={dialog.category} onClose={() => closeDialog()} />}
     </div>
   );
 }

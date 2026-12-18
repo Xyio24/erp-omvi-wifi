@@ -1,7 +1,7 @@
 /** Query, helper & komponen kecil bersama untuk halaman Keuangan. */
 import { formatRupiah } from "@omvi/core";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Dialog, Field, Input, Pagination, QuerySelect, Spinner, Textarea, type QueryLike } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { meQuery, staffQuery } from "../../lib/queries";
@@ -84,25 +84,8 @@ export function useFinanceRole() {
   return { isManager, canEnter, isOwner, ready: me.isSuccess };
 }
 
-/**
- * Dialog detail yang dibuka dari baris tabel lalu dilepas (unmount) saat ditutup lewat tombol "Tutup": <dialog> asli
- * tidak sempat close(), jadi browser tidak mengembalikan fokus. Hook ini mengingat pembukanya dan memfokuskannya lagi.
- */
-export function useReturnFocus() {
-  const opener = useRef<HTMLElement | null>(null);
-  return {
-    remember: () => {
-      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    },
-    restore: () => {
-      const el = opener.current;
-      opener.current = null;
-      requestAnimationFrame(() => {
-        if (el?.isConnected && document.activeElement === document.body) el.focus();
-      });
-    },
-  };
-}
+/** Dialog detail dari baris tabel: lihat return-focus.ts (dipakai juga oleh Inventaris). */
+export { useReturnFocus } from "./return-focus";
 
 /** Rupiah dengan tanda arah: "+Rp 120.000" (masuk) dan "−Rp 50.000" (keluar). Murni (diuji). */
 export function signedRupiah(amount: number, direction: "in" | "out"): string {

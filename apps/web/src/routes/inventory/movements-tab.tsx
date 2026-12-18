@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button, DataTable, EmptyState, Field, FilterBar, FilteredEmptyState, Input, QuerySelect, Select, type Column } from "../../components/ui";
 import { itemsQuery, movementsQuery, type MovementFilters, type StockMovement } from "../../lib/inventory";
 import { formatDateTime } from "../../lib/utils";
+import { useDialogState } from "../finance/return-focus";
 import { MovementDialog } from "./movement-dialog";
 import { CELL_LINK, formatQty, MovementTypeText, SignedQty, StaffSelect, TablePagination } from "./shared";
 
@@ -57,7 +58,8 @@ export function MovementsTab() {
   const [page, setPage] = useState(1);
   const list = useQuery(movementsQuery({ ...filters, page, pageSize: PAGE_SIZE }));
   const items = useQuery(itemsQuery({ active: "all" }));
-  const [adding, setAdding] = useState(false);
+  // Fokus kembali ke "Catat mutasi" bila dialog ditutup lewat Batal atau Tutup
+  const [adding, openAdding, closeAdding] = useDialogState<true>();
   const set = (patch: Partial<MovementFilters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
@@ -68,7 +70,7 @@ export function MovementsTab() {
   return (
     <>
       <div className="mb-4 flex justify-end">
-        <Button onClick={() => setAdding(true)}>
+        <Button onClick={() => openAdding(true)}>
           <Plus className="size-4" aria-hidden /> Catat mutasi
         </Button>
       </div>
@@ -129,7 +131,7 @@ export function MovementsTab() {
         pagination={list.data && <TablePagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />}
       />
 
-      {adding && <MovementDialog onClose={() => setAdding(false)} />}
+      {adding && <MovementDialog onClose={closeAdding} />}
     </>
   );
 }

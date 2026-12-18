@@ -8,6 +8,7 @@ import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { INVENTORY_KEYS, ontModelsQuery, type OntModel } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
+import { useDialogState } from "../finance/return-focus";
 import { DANGER_GHOST, useInventoryPermissions } from "./shared";
 
 /** Kode aset berikutnya untuk ditampilkan (aman bila prefix belum valid). */
@@ -22,7 +23,8 @@ function nextCode(prefix: string, lastNumber: number): string {
 export function OntModelsTab() {
   const perms = useInventoryPermissions();
   const list = useQuery(ontModelsQuery);
-  const [dialog, setDialog] = useState<{ model: OntModel | null } | null>(null);
+  // Fokus kembali ke tombol pembuka bila dialog ditutup lewat Batal atau Tutup
+  const [dialog, setDialog, closeDialog] = useDialogState<{ model: OntModel | null }>();
   const add = () => setDialog({ model: null });
 
   const columns: Column<OntModel>[] = [
@@ -93,7 +95,7 @@ export function OntModelsTab() {
           </EmptyState>
         }
       />
-      {dialog && <OntModelDialog model={dialog.model} onClose={() => setDialog(null)} />}
+      {dialog && <OntModelDialog model={dialog.model} onClose={closeDialog} />}
     </>
   );
 }

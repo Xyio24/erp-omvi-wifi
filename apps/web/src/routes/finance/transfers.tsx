@@ -7,6 +7,7 @@ import { Button, DataTable, Dialog, EmptyState, Field, Input, Pagination, Status
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import { LEDGER_FLAG } from "./model";
+import { useDialogState } from "./return-focus";
 import { AccountSelect, AmountInput, FINANCE_KEYS, Money, ReasonDialog, transfersQuery, useFinanceRole } from "./shared";
 import type { TransferRow } from "./types";
 
@@ -55,13 +56,13 @@ export function TransfersTab() {
   const { isManager, canEnter } = useFinanceRole();
   const [page, setPage] = useState(1);
   const list = useQuery(transfersQuery({ page }));
-  const [open, setOpen] = useState(false);
-  const [reversing, setReversing] = useState<TransferRow | null>(null);
+  const [open, setOpen, closeTransfer] = useDialogState<true>();
+  const [reversing, setReversing, closeReversing] = useDialogState<TransferRow>();
   const reverse = useApiMutation({
     fn: (v: { id: string; reason: string }) => api(`/finance/transactions/${v.id}/reverse`, { method: "POST", body: { reason: v.reason } }),
     invalidate: FINANCE_KEYS,
     success: "Transfer dikoreksi (kedua sisi dibalik)",
-    onSuccess: () => setReversing(null),
+    onSuccess: () => closeReversing(),
   });
 
   const columns: Column<TransferRow>[] = [
@@ -145,14 +146,14 @@ export function TransfersTab() {
           list.data && list.data.total > list.data.pageSize ? <Pagination page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} onPageChange={setPage} /> : undefined
         }
       />
-      {open && <TransferDialog onClose={() => setOpen(false)} />}
+      {open && <TransferDialog onClose={() => closeTransfer()} />}
       {reversing && (
         <ReasonDialog
           title="Koreksi transfer"
           description="Kedua sisi transfer dibalik dengan baris pembalik; baris asli tetap tercatat."
           confirmLabel="Buat koreksi"
           loading={reverse.isPending}
-          onClose={() => setReversing(null)}
+          onClose={() => closeReversing()}
           onConfirm={(reason) => reverse.mutate({ id: reversing.outId, reason })}
         >
           <p className="text-sm text-ink">

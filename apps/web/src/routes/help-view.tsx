@@ -44,9 +44,16 @@ export function HelpView({ roles, slug, section, onOpen, guides = GUIDES, initia
   const current = findGuide(visible, slug) ?? findGuide(visible, DEFAULT_GUIDE) ?? visible[0];
   const hits = useMemo(() => searchGuides(visible, query), [visible, query]);
   const articleRef = useRef<HTMLElement>(null);
+  const lastTarget = useRef<string | null>(null);
 
-  // Pindah panduan/bagian: gulir ke bagian yang dituju, atau ke awal panduan.
+  // Pindah panduan/bagian: gulir ke bagian yang dituju, atau ke awal panduan. Saat halaman baru dibuka tanpa
+  // bagian, halaman tidak digulir: judul "Bantuan" dan tautan kembali untuk teknisi tetap terlihat di atas.
   useEffect(() => {
+    const target = `${current?.slug ?? ""}#${section ?? ""}`;
+    const previous = lastTarget.current;
+    lastTarget.current = target;
+    if (previous === target) return;
+    const initial = previous === null;
     if (section) {
       const el = document.getElementById(headingDomId(section));
       if (el) {
@@ -54,7 +61,7 @@ export function HelpView({ roles, slug, section, onOpen, guides = GUIDES, initia
         return;
       }
     }
-    articleRef.current?.scrollIntoView({ block: "start" });
+    if (!initial) articleRef.current?.scrollIntoView({ block: "start" });
   }, [current?.slug, section]);
 
   const open = useCallback(
@@ -210,7 +217,7 @@ export function HelpView({ roles, slug, section, onOpen, guides = GUIDES, initia
             </nav>
           )}
 
-          <article ref={articleRef} className="min-w-0 scroll-mt-20">
+          <article ref={articleRef} className="min-w-0 scroll-mt-4">
             {blocked && (
               <p role="status" className="mb-4 flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-warning-strong">
                 <StatusGlyph shape="triangle" className="mt-1" />

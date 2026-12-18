@@ -123,7 +123,8 @@ const HEADING_TAG = { 1: "h2", 2: "h3", 3: "h4", 4: "h5" } as const;
 
 /**
  * Judul panduan 24px, bagian 20px dengan garis pemisah (batas bagian harus lebih kuat dari paragraf), sub-bagian
- * 18px, tingkat 4 16px. scroll-mt-20: judul yang dituju tidak tertutup bilah atas kaca 56px.
+ * 18px, tingkat 4 16px. Wadah gulir (main) sudah memberi scroll-padding setinggi bilah atas kaca, jadi scroll-mt-4
+ * hanya menambah jarak napas 16px di atas judul yang dituju (tidak dihitung dua kali).
  */
 const HEADING_CLASS = {
   1: "mb-4 text-2xl font-semibold text-ink",
@@ -142,7 +143,7 @@ function Blocks({ blocks, ctx, tight = false }: { blocks: readonly Block[]; ctx:
           case "heading": {
             const Tag = HEADING_TAG[b.level];
             return (
-              <Tag key={i} id={headingDomId(b.id)} className={cn(HEADING_CLASS[b.level], "scroll-mt-20")}>
+              <Tag key={i} id={headingDomId(b.id)} className={cn(HEADING_CLASS[b.level], "scroll-mt-4")}>
                 <Inlines nodes={b.c} ctx={ctx} />
               </Tag>
             );

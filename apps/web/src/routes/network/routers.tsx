@@ -364,14 +364,16 @@ function RouterRow({ router, isDefault, canManage, status, onEdit }: { router: R
   );
 }
 
-/** Fakta aksi jaringan: router aksi, profil isolir, batas tulis. Tetap tampil saat memuat dan saat galat (dengan ulang). */
-function ActionFacts({ isSuper }: { isSuper: boolean }) {
-  const status = useQuery(networkStatusQuery);
+/**
+ * Fakta aksi jaringan: router aksi, profil isolir, batas tulis. Tetap tampil saat galat (dengan ulang).
+ * Status datang dari halaman (sudah termuat sebelum kartu dirender, supaya tata letak tidak bergeser); batas
+ * tulis dimuat terpisah dan selalu satu baris ("Memuat…" lalu angka), catatan antreannya di baris tetap di bawah.
+ */
+function ActionFacts({ isSuper, status }: { isSuper: boolean; status: { data: NetworkStatus | undefined; error: unknown; isError: boolean; refetch: () => unknown } }) {
   // GET /settings boleh dibaca owner/super admin/admin/NOC, sama dengan peran halaman ini
   const settings = useQuery(settingsQuery);
   const limit = (settings.data?.mikrotik as Partial<MikrotikSettings> | undefined)?.writeRateLimitPerMinute;
-  if (status.isPending) return <LoadingState label="Memuat status aksi jaringan…" className="py-4" />;
-  if (status.isError) return <ErrorState title="Status aksi jaringan gagal dimuat" error={status.error} onRetry={() => void status.refetch()} />;
+  if (status.isError || !status.data) return <ErrorState title="Status aksi jaringan gagal dimuat" error={status.error} onRetry={() => void status.refetch()} />;
   const s = status.data;
   return (
     <Card>
@@ -394,14 +396,15 @@ function ActionFacts({ isSuper }: { isSuper: boolean }) {
               ) : limit === undefined ? (
                 settings.isPending ? "Memuat…" : "–"
               ) : (
-                <span className="inline-flex flex-wrap items-center justify-end gap-2">
-                  <span className="tabular-nums">{formatNumber(limit)} perintah per menit</span>
-                  <StatusTag meta={DEVICE_RUN_STATUS.queued!} label="Di atas batas: diantrekan" />
-                </span>
+                <span className="tabular-nums">{formatNumber(limit)} perintah per menit</span>
               ),
             },
           ]}
         />
+        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+          <StatusTag meta={DEVICE_RUN_STATUS.queued!} label="Di atas batas: diantrekan" />
+          <span>perintah menunggu giliran, bukan gagal.</span>
+        </p>
         {s.mode === "dry_run" && s.modeReason && <p className="text-sm text-ink-muted">Simulasi karena {s.modeReason}.</p>}
         {isSuper && (
           <p className="text-sm text-ink-muted">
@@ -463,25 +466,27 @@ export function RoutersPage() {
     );
   }
 
+  // Strip mode, kartu aksi, dan daftar dirender sekaligus setelah router dan status termuat: tinggi strip (bisa
+  // beberapa baris di HP) dan kartu tidak lagi mendorong isi yang sudah tampil (CLS lab 0,36 di 360px sebelumnya)
+  if (routers.isPending || status.isPending)
+    return (
+      <Page className="max-w-5xl">
+        {header}
+        <LoadingState label="Memuat router dan mode…" rows={3} />
+      </Page>
+    );
+
   return (
     <Page className="max-w-5xl">
       {header}
       <div className="-mt-4 mb-5">
-        {status.isError ? (
-          <ModeStrip devices={undefined} />
-        ) : routers.isPending || status.isPending ? (
-          <LoadingState label="Memuat mode router…" className="py-2" />
-        ) : (
-          <ModeStrip devices={routerModeEntries(routers.data, status.data)} />
-        )}
+        <ModeStrip devices={status.isError || routers.isError ? undefined : routerModeEntries(routers.data, status.data)} />
       </div>
 
       <div className="space-y-5">
-        <ActionFacts isSuper={perms.isSuper} />
+        <ActionFacts isSuper={perms.isSuper} status={status} />
 
-        {routers.isPending ? (
-          <LoadingState label="Memuat daftar router…" rows={2} />
-        ) : routers.isError ? (
+        {routers.isError ? (
           <ErrorBlock error={routers.error} onRetry={() => void routers.refetch()} />
         ) : routers.data.length === 0 ? (
           <EmptyState title="Belum ada router" action={<Button onClick={() => setDialog({ router: null })}>Tambah router</Button>}>

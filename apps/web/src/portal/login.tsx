@@ -1,7 +1,9 @@
-import { MessageCircle, KeyRound, Send } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, Field, Input, Spinner } from "../components/ui";
-import { PublicLayout } from "../public/components";
+/** Masuk ke portal pelanggan: tautan sekali pakai dari admin (#t=...) atau kode OTP lewat WhatsApp. */
+import { KeyRound, MessageCircle, Send } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Button, buttonClass, ErrorState, Field, Input, LoadingState } from "../components/ui";
+import { cn } from "../lib/cn";
+import { FormAlert, Notice, Panel, PublicLayout, TOUCH, TOUCH_WRAP } from "../public/components";
 import { portalApi, type PortalConfig } from "./client";
 import { errorText, navigate } from "./hooks";
 
@@ -19,6 +21,14 @@ export function LoginPage() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const [linkBusy, setLinkBusy] = useState(false);
 
+  const loadConfig = useCallback(() => {
+    setFatal(null);
+    portalApi
+      .config()
+      .then(setConfig)
+      .catch((e: unknown) => setFatal(errorText(e)));
+  }, []);
+
   useEffect(() => {
     const token = readLinkToken();
     if (token) {
@@ -34,41 +44,34 @@ export function LoginPage() {
         });
       void linkAttempt.finally(() => setLinkBusy(false));
     }
-    portalApi.config().then(setConfig).catch((e: unknown) => setFatal(errorText(e)));
-  }, []);
-
-  const company = config?.company.name ?? "Portal Pelanggan";
+    loadConfig();
+  }, [loadConfig]);
 
   return (
-    <PublicLayout companyName={company} title="Masuk ke portal pelanggan">
+    <PublicLayout
+      companyName={config?.company.name ?? null}
+      title="Masuk ke portal pelanggan"
+      heading="Masuk ke portal"
+      intro="Lihat tagihan, bayar online, dan lapor gangguan dari HP Anda."
+    >
       {linkBusy ? (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-          <Spinner /> Memeriksa tautan login…
-        </div>
+        <LoadingState label="Memeriksa tautan login…" />
       ) : fatal ? (
-        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-          {fatal}
-        </p>
+        <ErrorState title="Halaman masuk tidak dapat dimuat" message={fatal} onRetry={loadConfig} />
       ) : !config ? (
-        <div className="flex justify-center py-8">
-          <Spinner />
-        </div>
+        <LoadingState label="Memuat halaman masuk…" />
       ) : (
         <>
-          {linkError && (
-            <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-              {linkError}
-            </p>
-          )}
+          {linkError && <FormAlert>{linkError}</FormAlert>}
           {config.otpAvailable ? <OtpForm /> : <LinkInfo whatsappUrl={config.whatsappUrl} />}
           {config.otpAvailable && (
-            <p className="px-1 text-center text-xs text-slate-500">
+            <p className="px-1 text-center text-sm text-ink-muted">
               Tidak menerima kode? Minta tautan login kepada admin
               {config.whatsappUrl && (
                 <>
                   {" "}
                   lewat{" "}
-                  <a className="font-medium text-brand-700 underline" href={config.whatsappUrl} rel="noopener noreferrer">
+                  <a className="inline-flex min-h-12 items-center font-medium text-primary-ink underline" href={config.whatsappUrl} rel="noopener noreferrer">
                     WhatsApp
                   </a>
                 </>
@@ -84,23 +87,22 @@ export function LoginPage() {
 
 function LinkInfo({ whatsappUrl }: { whatsappUrl: string | null }) {
   return (
-    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-        <KeyRound className="size-4 text-brand-700" aria-hidden /> Masuk dengan tautan dari admin
-      </h2>
-      <p className="text-sm text-slate-600">
+    <Panel
+      title={
+        <span className="flex items-center gap-2">
+          <KeyRound className="size-5 text-primary" aria-hidden /> Masuk dengan tautan dari admin
+        </span>
+      }
+    >
+      <p className="text-base text-ink">
         Untuk masuk, minta <b>tautan login</b> kepada admin kami. Tautan dikirim lewat WhatsApp ke nomor yang terdaftar, berlaku 24 jam, dan hanya bisa dipakai satu kali.
       </p>
       {whatsappUrl && (
-        <a
-          href={whatsappUrl}
-          rel="noopener noreferrer"
-          className="flex h-11 items-center justify-center gap-2 rounded-lg bg-green-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-green-700"
-        >
-          <MessageCircle className="size-5" aria-hidden /> Minta tautan lewat WhatsApp
+        <a href={whatsappUrl} rel="noopener noreferrer" className={buttonClass("outline", "md", cn("mt-4 w-full", TOUCH_WRAP))}>
+          <MessageCircle className="size-5 shrink-0" aria-hidden /> Minta tautan lewat WhatsApp
         </a>
       )}
-    </section>
+    </Panel>
   );
 }
 
@@ -141,61 +143,72 @@ function OtpForm() {
   }
 
   return (
-    <form onSubmit={step === "id" ? request : verify} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-      <Field label="ID pelanggan" hint="Tertera di kuitansi atau pesan dari admin.">
-        {(id) => (
-          <Input id={id} required maxLength={40} autoComplete="username" autoCapitalize="characters" disabled={step === "code"} value={code} onChange={(e) => setCode(e.target.value)} />
-        )}
-      </Field>
-      {step === "code" && (
-        <>
-          {info && <p className="rounded-md bg-brand-50 px-3 py-2 text-sm text-brand-900">{info}</p>}
-          <Field label="Kode 6 angka dari WhatsApp">
-            {(id) => (
-              <Input
-                id={id}
-                required
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="\d{6}"
-                maxLength={6}
-                placeholder="000000"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-              />
-            )}
-          </Field>
-        </>
-      )}
-      {error && (
-        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {step === "id" ? (
-          <Button type="submit" className="w-full" loading={busy} disabled={!code.trim()}>
-            <Send className="size-4" aria-hidden /> Kirim kode ke WhatsApp
-          </Button>
-        ) : (
+    <Panel>
+      <form onSubmit={step === "id" ? request : verify} className="space-y-4">
+        <Field label="ID pelanggan" hint="Tertera di kuitansi atau pesan dari admin.">
+          {(id, describedBy) => (
+            <Input
+              id={id}
+              aria-describedby={describedBy}
+              className={cn("font-mono", TOUCH)}
+              required
+              maxLength={40}
+              autoComplete="username"
+              autoCapitalize="characters"
+              disabled={step === "code"}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
+          )}
+        </Field>
+        {step === "code" && (
           <>
-            <Button type="submit" className="flex-1" loading={busy} disabled={otp.length !== 6}>
-              Masuk
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setStep("id");
-                setOtp("");
-                setError(null);
-              }}
-            >
-              Ganti ID
-            </Button>
+            {info && <Notice tone="info">{info}</Notice>}
+            <Field label="Kode 6 angka dari WhatsApp">
+              {(id) => (
+                <Input
+                  id={id}
+                  className={cn("font-mono tracking-widest", TOUCH)}
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                />
+              )}
+            </Field>
           </>
         )}
-      </div>
-    </form>
+        {error && <FormAlert>{error}</FormAlert>}
+        <div className="flex flex-wrap gap-3">
+          {step === "id" ? (
+            <Button type="submit" className={cn("w-full", TOUCH_WRAP)} loading={busy} disabled={!code.trim()}>
+              <Send className="size-5" aria-hidden /> Kirim kode ke WhatsApp
+            </Button>
+          ) : (
+            <>
+              <Button type="submit" className={cn("flex-1", TOUCH)} loading={busy} disabled={otp.length !== 6}>
+                Masuk
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className={TOUCH}
+                onClick={() => {
+                  setStep("id");
+                  setOtp("");
+                  setError(null);
+                }}
+              >
+                Ganti ID
+              </Button>
+            </>
+          )}
+        </div>
+      </form>
+    </Panel>
   );
 }

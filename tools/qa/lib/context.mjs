@@ -41,6 +41,37 @@ export function emptyify(value, depth = 0) {
 const INJECT_EXEMPT = /^\/api\/(auth\/|me($|\?)|public\/brand|public\/company\/logo|system\/device-modes)/;
 
 /**
+ * Kueri milik kerangka (lencana nav, chip reboot), bukan tampilan data halaman. Tetap disuntik, tetapi tidak dihitung
+ * sebagai data halaman: kerangka sengaja diam saat galat (tanpa role=alert di tingkat kerangka, rencana 5). Kecuali
+ * halaman itu sendiri memakai kueri yang sama sebagai datanya (awalan path di kolom kedua).
+ */
+const SHELL_QUERIES = [
+  [/^\/api\/tickets\/summary/, "/tickets"],
+  [/^\/api\/inbox\/unread-count/, "/inbox"],
+  [/^\/api\/alarms\/count/, "/alarms"],
+  [/^\/api\/work-orders\/pending-validation\/count/, "/work-orders/validation"],
+  [/^\/api\/system\/status/, "/system"],
+];
+
+/** Apakah kueri yang disuntik termasuk data halaman `pagePath` (bukan hanya kueri kerangka). */
+export function isPageQuery(apiPath, pagePath) {
+  const hit = SHELL_QUERIES.find(([re]) => re.test(apiPath));
+  return !hit || pagePath === hit[1] || pagePath.startsWith(`${hit[1]}/`) || pagePath.startsWith(`${hit[1]}?`);
+}
+
+/** POST yang hanya membaca (pratinjau teks template): boleh lewat di mode klik supaya efeknya teramati. */
+const READ_ONLY_POST = /^\/api\/(message-templates|messages)\/preview$/;
+
+/** Halaman asal permintaan (null untuk service worker): penghitung suntikan per halaman, bukan per konteks. */
+function pageOf(req) {
+  try {
+    return req.frame().page();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Pasang satu penangan route untuk seluruh konteks. Urutan: host luar, tile peta, blokir non-GET, stub, injeksi, CSP.
  * `state` dipakai ulang oleh crawler untuk mencatat permintaan yang diblokir dan mengaktifkan mode klik.
  */
@@ -66,7 +97,7 @@ export async function installRoutes(context, { base, flags, csp, stubs, state })
     const isApi = url.pathname.startsWith("/api/");
     if (isApi) {
       // Mode klik: tidak ada penulisan ke server (kecuali masuk lewat context.request, yang tidak melewati route)
-      if (state.blockWrites && !["GET", "HEAD", "OPTIONS"].includes(req.method())) {
+      if (state.blockWrites && !["GET", "HEAD", "OPTIONS"].includes(req.method()) && !(req.method() === "POST" && READ_ONLY_POST.test(url.pathname))) {
         state.blockedWrites.push(`${req.method()} ${url.pathname}`);
         return route.abort("blockedbyclient");
       }
@@ -76,7 +107,7 @@ export async function installRoutes(context, { base, flags, csp, stubs, state })
       }
       if (flags.inject && req.method() === "GET" && !INJECT_EXEMPT.test(url.pathname + url.search)) {
         if (flags.inject === "error") {
-          state.injected.push(`500 ${url.pathname}`);
+          state.injected.push({ text: `500 ${url.pathname}`, api: url.pathname, page: pageOf(req) });
           return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "Galat uji (crawler)" }) });
         }
         if (flags.inject === "empty") {
@@ -85,7 +116,7 @@ export async function installRoutes(context, { base, flags, csp, stubs, state })
           if (res.status() === 200 && ct.includes("json")) {
             try {
               const json = await res.json();
-              state.injected.push(`empty ${url.pathname}`);
+              state.injected.push({ text: `empty ${url.pathname}`, api: url.pathname, page: pageOf(req) });
               return route.fulfill({ response: res, body: JSON.stringify(emptyify(json)) });
             } catch {
               return route.fulfill({ response: res });

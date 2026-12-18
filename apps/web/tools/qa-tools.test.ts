@@ -145,3 +145,14 @@ describe("tools/qa/inventory.mjs penutupan R-35", () => {
     expect(map.get("tambah pelanggan")).toBe("t.spec.ts:2");
   });
 });
+
+describe("tools/qa/lib/context.mjs isPageQuery", () => {
+  it("kueri lencana kerangka tidak dihitung sebagai data halaman, kecuali di halamannya sendiri", async () => {
+    const { isPageQuery } = await load("lib/context.mjs");
+    expect(isPageQuery("/api/tickets/summary", "/bantuan")).toBe(false);
+    expect(isPageQuery("/api/system/status", "/settings")).toBe(false);
+    expect(isPageQuery("/api/system/status", "/system")).toBe(true);
+    expect(isPageQuery("/api/tickets/summary", "/tickets/abc")).toBe(true);
+    expect(isPageQuery("/api/customers", "/customers")).toBe(true);
+  });
+});

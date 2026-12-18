@@ -85,7 +85,9 @@ export function basicChecks({ mobile, landmarks }) {
   for (const el of document.querySelectorAll("button, a, th, td, h1, h2, h3, label")) {
     if (!visible(el)) continue;
     const s = getComputedStyle(el);
-    if ((s.overflow === "hidden" || s.overflowX === "hidden") && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 2 && s.whiteSpace === "nowrap") {
+    // Teks tersembunyi visual (sr-only: 1px, clip/clip-path) memang terpotong dan tetap terbaca pembaca layar
+    const srOnly = el.getBoundingClientRect().width <= 1 || /inset\(50%\)/.test(s.clipPath) || (s.clip && s.clip !== "auto");
+    if (!srOnly && (s.overflow === "hidden" || s.overflowX === "hidden") && s.textOverflow !== "ellipsis" && el.scrollWidth > el.clientWidth + 2 && s.whiteSpace === "nowrap") {
       add("teks-terpotong", (el.innerText || "").trim().slice(0, 50), "warn");
     }
   }
@@ -369,8 +371,10 @@ export function focusStop() {
     role: el.getAttribute("role") || "",
     name,
     href: el.getAttribute("href") || "",
-    x: Math.round(r.left + window.scrollX),
-    y: Math.round(r.top + window.scrollY),
+    id: el.id || "",
+    // <main> adalah wadah gulir aplikasi (bukan window): tambahkan scrollTop-nya supaya posisi tetap unik
+    x: Math.round(r.left + window.scrollX + (document.querySelector("main")?.scrollLeft ?? 0)),
+    y: Math.round(r.top + window.scrollY + (document.querySelector("main")?.scrollTop ?? 0)),
     ringWidth: ring ? ring.width : 0,
     ringContrast: ring ? Math.round(ring.contrast * 100) / 100 : 0,
     viaAncestor,

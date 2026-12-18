@@ -249,6 +249,18 @@ async function restore(ctx) {
       await page.waitForTimeout(250);
     }
   }
+  // Menu dan laci yang masih terbuka (menu akun, "Aksi lain") menutupi kontrol berikutnya: tutup dengan Escape
+  for (let i = 0; i < 2; i++) {
+    const menuOpen = await page.evaluate(() =>
+      [...document.querySelectorAll("[role=menu], [aria-haspopup][aria-expanded=true]")].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && (el.getAttribute("role") === "menu" || el.getAttribute("aria-expanded") === "true");
+      }),
+    );
+    if (!menuOpen) break;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+  }
   const cur = await page.evaluate(() => location.pathname + location.search);
   if (ctx.needRestore || cur !== new URL(origUrl, base).pathname + new URL(origUrl, base).search) {
     await page.goto(new URL(origUrl, base).href, { waitUntil: "load", timeout: 30_000 }).catch(() => {});

@@ -20,7 +20,7 @@ import { chromium } from "playwright";
 import { basicChecks, cursorCheck, fullHeight, focusStop, glassCheck, motionCheck, pageFacts, scrollPaddingCheck, tapCheck } from "./lib/checks.mjs";
 import { clickSafe } from "./lib/click.mjs";
 import { ALL_ROLES, ALL_VIEWPORTS, VIEWPORTS, assertAllowedBase, csv, fail, readArgs, readCreds, slug } from "./lib/config.mjs";
-import { newContext, prepareClient, readProductionCsp } from "./lib/context.mjs";
+import { isPageQuery, newContext, prepareClient, readProductionCsp } from "./lib/context.mjs";
 import { buildPages, isTechnicianPath, pagesForRole } from "./lib/pages.mjs";
 import { writeEvidence, writeSummary } from "./lib/report.mjs";
 
@@ -182,7 +182,7 @@ async function runFocus(page, { appShell }) {
     // Input tanggal/jam bawaan punya beberapa segmen (jam, menit, tombol pemilih) yang masing-masing menerima Tab
     // pada elemen yang sama: itu bukan jebakan
     const segmented = /^(date|time|datetime-local|month|week)$/.test(stops[i].type ?? "");
-    const same = !segmented && stops[i].tag === stops[i - 1].tag && stops[i].name === stops[i - 1].name && stops[i].href === stops[i - 1].href && stops[i].x === stops[i - 1].x && stops[i].y === stops[i - 1].y;
+    const same = !segmented && stops[i].tag === stops[i - 1].tag && stops[i].id === stops[i - 1].id && stops[i].name === stops[i - 1].name && stops[i].href === stops[i - 1].href && stops[i].x === stops[i - 1].x && stops[i].y === stops[i - 1].y;
     repeat = stops[i].tag !== "body" && same ? repeat + 1 : 1;
     if (repeat >= 4) {
       issues.push({ kind: "fokus-terjebak", detail: `fokus berhenti di ${stops[i].tag} "${stops[i].name}"`, severity: "fail" });
@@ -198,7 +198,10 @@ async function runFocus(page, { appShell }) {
 }
 
 async function injectCheck(page, mode, injectedCount) {
-  if (injectedCount === 0) return [{ kind: `inject-${mode}`, detail: "halaman tidak membuat kueri data yang dapat disuntik", severity: "info" }];
+  // Peran tanpa akses melihat ForbiddenState dan halaman tidak membuat kueri data: itu keadaan yang benar
+  const forbidden = await page.evaluate(() => /Anda tidak punya akses ke halaman ini/.test(document.querySelector("main")?.innerText || "")).catch(() => false);
+  if (forbidden) return [{ kind: `inject-${mode}`, detail: "ForbiddenState (peran tanpa akses), tidak ada data halaman", severity: "info" }];
+  if (injectedCount === 0) return [{ kind: `inject-${mode}`, detail: "halaman tidak membuat kueri data yang dapat disuntik (kueri kerangka tidak dihitung)", severity: "info" }];
   // TanStack Query mengulang galat 5xx dengan jeda; tunggu sampai tombol "Coba lagi" muncul (maksimal 9 detik)
   if (mode === "error") await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => /coba lagi/i.test(b.innerText || "")), null, { timeout: 9000 }).catch(() => {});
   const r = await page.evaluate(() => {
@@ -321,7 +324,11 @@ async function visit(context, state, { role, vpName, path, group }) {
     if (flags.tap && touch && !isPrint) add(await page.evaluate(tapCheck, { min: isTechnicianPath(path) ? 48 : 44 }));
     if (flags.cursor) add(await page.evaluate(cursorCheck));
     if (flags.axe) add(await runAxe(page));
-    if (flags.inject) add(await injectCheck(page, flags.inject, state.injected.length - injectedBefore));
+    if (flags.inject) {
+      // Hanya suntikan dari halaman ini (konkurensi > 1 berbagi state) dan bukan kueri kerangka
+      const own = state.injected.slice(injectedBefore).filter((i) => (i.page === page || i.page === null) && isPageQuery(i.api, path));
+      add(await injectCheck(page, flags.inject, own.length));
+    }
 
     if (flags.cls || flags.cpuThrottle > 1) {
       const m = await page.evaluate(() => ({ cls: window.__qa?.cls ?? 0, shifts: window.__qa?.shifts ?? [], longTasks: window.__qa?.longTasks ?? [], csp: window.__qa?.csp ?? [] }));

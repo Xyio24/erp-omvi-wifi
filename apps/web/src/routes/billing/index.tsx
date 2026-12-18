@@ -7,40 +7,45 @@ import {
   addDays,
   BILLING_JOB_LABELS,
   BILLING_JOB_NAMES,
-  BILLING_JOB_STATUS_LABELS,
   formatRupiah,
   ISOLATION_AGE_LABELS,
   ISOLATION_MODE_LABELS,
   MAX_ISOLATION_DEFERRAL_DAYS,
-  OUTBOX_STATUS_LABELS,
   todayLocal,
   validateIsolationDeferral,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlarmClockOff, CalendarClock, CheckCheck, Copy, ExternalLink, HardHat, Play, ShieldAlert } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { AlarmClockOff, CalendarClock, CheckCheck, Copy, HardHat, MessageCircle, Play, ShieldAlert } from "lucide-react";
+import { useState } from "react";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import {
-  Badge,
   Button,
-  Card,
-  CardContent,
+  Checkbox,
+  DataTable,
   Dialog,
   EmptyState,
   ErrorBlock,
   Field,
+  ForbiddenState,
   Input,
-  LoadingBlock,
+  LoadingState,
+  ModeStrip,
   PageHeader,
   Select,
+  Stat,
+  StatRow,
+  StatusTag,
+  TabPanel,
   Tabs,
   Textarea,
+  type Column,
   type TabItem,
 } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
+import { deviceModeEntries, useDeviceModes } from "../../lib/device-modes";
 import {
   BILLING_KEYS,
   billingDismantleQuery,
@@ -51,32 +56,24 @@ import {
   meQuery,
   useApiMutation,
 } from "../../lib/queries";
+import { OUTBOX_STATUS } from "../../lib/status";
 import type {
   BillingDeferredRow,
+  BillingDismantleRow,
   BillingIsolationRow,
   BillingJobNameKey,
   BillingJobRun,
   BillingOverview,
   BillingReminderRow,
-  OutboxStatus,
   StaffRole,
 } from "../../lib/types";
-import { cn, formatDate, formatDateTime } from "../../lib/utils";
+import { formatDate, formatDateTime } from "../../lib/utils";
+import { useReturnFocus } from "../kasir/return-focus";
 import type { BillingTab } from "./search";
+import { isolatedMeta, JOB_RUN_STATUS, NO_PHONE, NOT_CREATED, overdueMeta } from "./status";
 
 /** Owner & super admin selalu boleh (sama dengan requireRole di API). */
 const hasAny = (roles: readonly StaffRole[], allowed: StaffRole[]) => roles.some((r) => r === "owner" || r === "super_admin" || allowed.includes(r));
-
-const REMINDER_TONE: Record<OutboxStatus, "slate" | "green" | "red" | "amber" | "blue" | "purple"> = {
-  queued: "blue",
-  held: "amber",
-  sending: "blue",
-  sent: "green",
-  failed: "red",
-  manual_pending: "purple",
-  manual_done: "green",
-  cancelled: "slate",
-};
 
 const COUNT_LABELS: Record<string, string> = {
   candidates: "kandidat",
@@ -97,15 +94,36 @@ const COUNT_LABELS: Record<string, string> = {
   outstanding: "tertunggak (Rp)",
 };
 
+const NOTE = "max-w-read text-sm text-ink-muted";
+const CELL_LINK = "inline-flex items-baseline gap-1.5 font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center";
+
 export function BillingPage() {
   const search = useSearch({ from: "/app/penagihan" });
   const navigate = useNavigate({ from: "/penagihan" });
-  const { data: me } = useQuery(meQuery);
-  const roles = me?.roles ?? [];
-  const overview = useQuery(billingOverviewQuery);
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles ?? [];
+  // Sama dengan canView di API (admin, kasir; owner dan super admin selalu): peran lain tidak memicu permintaan 403
+  const canView = hasAny(roles, ["admin", "kasir"]);
+  const overview = useQuery({ ...billingOverviewQuery, enabled: canView });
   const [runOpen, setRunOpen] = useState(false);
   const canRun = hasAny(roles, ["admin"]);
   const c = overview.data?.counts;
+
+  if (me.isPending) return <LoadingState label="Memuat…" />;
+  if (me.isError)
+    return (
+      <Page>
+        <PageHeader title="Penagihan" />
+        <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />
+      </Page>
+    );
+  if (!canView)
+    return (
+      <Page>
+        <PageHeader title="Penagihan" />
+        <ForbiddenState message="Penagihan hanya untuk kasir, admin, super admin, dan owner." />
+      </Page>
+    );
 
   const tabs: TabItem<BillingTab>[] = [
     { key: "isolasi", label: "Kandidat isolir", badge: c?.isolationCandidates },
@@ -124,21 +142,28 @@ export function BillingPage() {
             <HelpLink target={canRun ? "penagihanAdmin" : "penagihanKasir"} />
             {canRun && (
               <Button onClick={() => setRunOpen(true)}>
-                <Play className="size-4" /> Jalankan sekarang
+                <Play className="size-4" aria-hidden /> Jalankan sekarang
               </Button>
             )}
           </>
         }
       />
-      {overview.isError && <ErrorBlock error={overview.error} onRetry={() => overview.refetch()} />}
-      {overview.data && <OverviewStrip data={overview.data} />}
-      <Tabs items={tabs} value={search.tab} onChange={(tab) => void navigate({ search: { tab } })} className="mt-6" />
-      <div className="mt-4">
+      <section aria-label="Ringkasan penagihan">
+        {overview.isError ? (
+          <ErrorBlock error={overview.error} onRetry={() => void overview.refetch()} />
+        ) : overview.data ? (
+          <OverviewStrip data={overview.data} />
+        ) : (
+          <LoadingState label="Memuat ringkasan penagihan…" />
+        )}
+      </section>
+      <Tabs idBase="penagihan" label="Daftar penagihan" items={tabs} value={search.tab} onChange={(tab) => void navigate({ search: { tab } })} className="mt-8" />
+      <TabPanel idBase="penagihan" tabKey={search.tab} className="mt-4">
         {search.tab === "isolasi" && <IsolationTab roles={roles} />}
         {search.tab === "reminder" && <RemindersTab />}
         {search.tab === "cabut" && <DismantleTab roles={roles} />}
         {search.tab === "riwayat" && <RunsTab />}
-      </div>
+      </TabPanel>
       {runOpen && <RunNowDialog onClose={() => setRunOpen(false)} onQueued={() => void navigate({ search: { tab: "riwayat" } })} />}
     </Page>
   );
@@ -146,16 +171,16 @@ export function BillingPage() {
 
 function OverviewStrip({ data }: { data: BillingOverview }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <StatRow>
       <Stat
         label="Mode isolir"
-        value={<Badge tone={data.isolation.mode === "auto" ? "amber" : "brand"}>{ISOLATION_MODE_LABELS[data.isolation.mode]}</Badge>}
+        value={ISOLATION_MODE_LABELS[data.isolation.mode]}
         hint={data.isolation.mode === "auto" ? `Job mengisolir otomatis pukul ${data.schedule.isolationRunAt}` : "Isolir hanya lewat tombol di ERP"}
       />
       <Stat
         label="Jadwal job harian"
-        value={data.schedule.enabled ? <Badge tone="green">Aktif</Badge> : <Badge tone="slate">Dimatikan</Badge>}
-        hint={`Isolir ${data.schedule.isolationRunAt} · reminder ${data.schedule.remindersAt} WIB`}
+        value={data.schedule.enabled ? "Aktif" : "Dimatikan"}
+        hint={`Isolir ${data.schedule.isolationRunAt}, reminder ${data.schedule.remindersAt} WIB`}
       />
       <Stat
         label="Reminder hari ini"
@@ -167,46 +192,15 @@ function OverviewStrip({ data }: { data: BillingOverview }) {
         value={String(data.counts.isolatedTotal)}
         hint={`${data.counts.dismantleCandidates} melewati batas ${data.schedule.dismantleCandidateMonths} bulan`}
       />
-    </div>
-  );
-}
-
-function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
-  return (
-    <Card>
-      <CardContent className="py-3">
-        <p className="text-xs font-medium text-slate-500">{label}</p>
-        <div className="mt-1 text-lg font-semibold text-slate-900">{value}</div>
-        {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-      </CardContent>
-    </Card>
+    </StatRow>
   );
 }
 
 function CustomerCell({ code, name, customerId }: { code: string; name: string; customerId: string }) {
   return (
-    <Link to="/customers/$customerId" params={{ customerId }} className="font-medium text-brand-800 hover:underline">
-      {name} <span className="font-normal text-slate-500">({code})</span>
+    <Link to="/customers/$customerId" params={{ customerId }} className={CELL_LINK}>
+      {name} <span className="font-mono text-xs font-normal text-ink-muted">{code}</span>
     </Link>
-  );
-}
-
-function TableShell({ head, children }: { head: string[]; children: ReactNode }) {
-  return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
-      <table className="w-full min-w-[40rem] text-sm">
-        <thead className="border-b border-slate-100 bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
-          <tr>
-            {head.map((h, i) => (
-              <th key={`${h}-${i}`} className="px-3 py-2">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100">{children}</tbody>
-      </table>
-    </div>
   );
 }
 
@@ -221,8 +215,8 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
   const canIsolate = hasAny(roles, ["admin"]);
   const canDefer = hasAny(roles, ["admin", "kasir"]);
 
-  if (isLoading) return <LoadingBlock />;
-  if (isError || !data) return <ErrorBlock error={error} onRetry={() => refetch()} />;
+  if (isLoading) return <LoadingState label="Memuat kandidat isolir…" rows={4} />;
+  if (isError || !data) return <ErrorBlock error={error} onRetry={() => void refetch()} />;
   const rows = data.candidates;
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.subscriptionId));
   const chosen = rows.filter((r) => selected.has(r.subscriptionId));
@@ -233,9 +227,73 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
       return next;
     });
 
+  const columns: Column<BillingIsolationRow>[] = [
+    ...(canIsolate
+      ? [
+          {
+            key: "pilih",
+            header: <span className="sr-only">Pilih</span>,
+            // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+            headerClassName: "relative",
+            mobile: "title" as const,
+            className: "w-10",
+            cell: (r: BillingIsolationRow) => (
+              // Label relatif berukuran 44px di layar sentuh: seluruh area bisa diketuk dan teks sr-only tetap di dalamnya
+              <label className="relative inline-flex min-h-6 min-w-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+                <input
+                  type="checkbox"
+                  className="size-5 shrink-0 rounded-chip accent-primary-strong"
+                  checked={selected.has(r.subscriptionId)}
+                  onChange={() => toggle(r.subscriptionId)}
+                />
+                <span className="sr-only">Pilih {r.customerName}</span>
+              </label>
+            ),
+          },
+        ]
+      : []),
+    { key: "pelanggan", header: "Pelanggan", mobile: "title", cell: (r) => <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} /> },
+    { key: "paket", header: "Paket", cell: (r) => `${r.packageName}, ${formatRupiah(r.price)}` },
+    { key: "jatuh-tempo", header: "Jatuh tempo", cell: (r) => formatDate(r.nextDueDate) },
+    { key: "lewat", header: "Lewat", mobile: "title", cell: (r) => <StatusTag meta={overdueMeta(r.daysOverdue)} /> },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (r) =>
+        canDefer ? (
+          <Button size="sm" variant="outline" onClick={() => setDefer(r)} aria-label={`Tunda isolir ${r.customerName}`}>
+            <AlarmClockOff className="size-3.5" aria-hidden /> Tunda
+          </Button>
+        ) : null,
+    },
+  ];
+
+  const deferredColumns: Column<BillingDeferredRow>[] = [
+    { key: "pelanggan", header: "Pelanggan", mobile: "title", cell: (r) => <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} /> },
+    { key: "jatuh-tempo", header: "Jatuh tempo", cell: (r) => formatDate(r.nextDueDate) },
+    { key: "sampai", header: "Ditunda sampai", mobile: "title", cell: (r) => formatDate(r.deferredUntil) },
+    { key: "alasan", header: "Alasan", cell: (r) => r.deferReason ?? "–" },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (r) =>
+        canDefer ? (
+          <Button size="sm" variant="ghost" onClick={() => setDefer(r)} aria-label={`Ubah tunda isolir ${r.customerName}`}>
+            Ubah
+          </Button>
+        ) : null,
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">
+      <p className={NOTE}>
         Layanan aktif (bukan fasum) yang sudah lewat jatuh tempo{data.graceDays > 0 ? ` + ${data.graceDays} hari toleransi` : ""} dan tidak sedang ditunda.{" "}
         {data.mode === "auto"
           ? "Mode otomatis: job harian mengisolir daftar ini; admin juga bisa mengisolir sekarang."
@@ -248,87 +306,41 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
       ) : (
         <>
           {canIsolate && (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button variant="danger" disabled={chosen.length === 0} onClick={() => setConfirm(true)}>
-                <ShieldAlert className="size-4" /> Isolir terpilih ({chosen.length})
+                <ShieldAlert className="size-4" aria-hidden /> Isolir terpilih ({chosen.length})
               </Button>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  className="size-4 rounded border-slate-300"
-                  checked={allSelected}
-                  onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.subscriptionId)))}
-                />
-                Pilih semua
-              </label>
-              <span className="text-xs text-slate-500">Setiap layanan memakai alur isolir manual yang sama dengan profil pelanggan (riwayat isolir & audit).</span>
+              <Checkbox
+                label="Pilih semua"
+                checked={allSelected}
+                onChange={() => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.subscriptionId)))}
+              />
+              <span className="text-xs text-ink-muted">Setiap layanan memakai alur isolir manual yang sama dengan profil pelanggan (riwayat isolir dan audit).</span>
             </div>
           )}
-          <TableShell head={[...(canIsolate ? [""] : []), "Pelanggan", "Paket", "Jatuh tempo", "Lewat", ""]}>
-            {rows.map((r) => (
-              <tr key={r.subscriptionId}>
-                {canIsolate && (
-                  <td className="w-8 px-3 py-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`Pilih ${r.customerName}`}
-                      checked={selected.has(r.subscriptionId)}
-                      onChange={() => toggle(r.subscriptionId)}
-                      className="size-4 rounded border-slate-300"
-                    />
-                  </td>
-                )}
-                <td className="px-3 py-2">
-                  <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} />
-                </td>
-                <td className="px-3 py-2 text-slate-600">
-                  {r.packageName} · {formatRupiah(r.price)}
-                </td>
-                <td className="px-3 py-2 text-slate-600">{formatDate(r.nextDueDate)}</td>
-                <td className="px-3 py-2">
-                  <Badge tone={r.daysOverdue >= 7 ? "red" : "amber"}>{r.daysOverdue} hari</Badge>
-                </td>
-                <td className="px-3 py-2 text-right">
-                  {canDefer && (
-                    <Button size="sm" variant="outline" onClick={() => setDefer(r)}>
-                      <AlarmClockOff className="size-3.5" /> Tunda
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </TableShell>
+          <DataTable
+            label="Kandidat isolir"
+            columns={columns}
+            rows={rows}
+            rowKey={(r) => r.subscriptionId}
+            isSelected={(r) => selected.has(r.subscriptionId)}
+          />
         </>
       )}
 
       {data.deferred.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-slate-800">Ditunda isolirnya ({data.deferred.length})</h3>
-          <TableShell head={["Pelanggan", "Jatuh tempo", "Ditunda sampai", "Alasan", ""]}>
-            {data.deferred.map((r) => (
-              <tr key={r.subscriptionId}>
-                <td className="px-3 py-2">
-                  <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} />
-                </td>
-                <td className="px-3 py-2 text-slate-600">{formatDate(r.nextDueDate)}</td>
-                <td className="px-3 py-2 text-slate-600">{formatDate(r.deferredUntil)}</td>
-                <td className="px-3 py-2 text-slate-600">{r.deferReason ?? "–"}</td>
-                <td className="px-3 py-2 text-right">
-                  {canDefer && (
-                    <Button size="sm" variant="ghost" onClick={() => setDefer(r)}>
-                      Ubah
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </TableShell>
-        </div>
+        <section aria-labelledby="penagihan-ditunda" className="space-y-2 pt-4">
+          <h2 id="penagihan-ditunda" className="text-base font-semibold text-ink">
+            Ditunda isolirnya ({data.deferred.length})
+          </h2>
+          <DataTable label="Layanan yang ditunda isolirnya" columns={deferredColumns} rows={data.deferred} rowKey={(r) => r.subscriptionId} />
+        </section>
       )}
 
       {confirm && (
         <IsolateDialog
           rows={chosen}
+          roles={roles}
           onClose={() => setConfirm(false)}
           onDone={() => {
             setConfirm(false);
@@ -341,8 +353,12 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
   );
 }
 
-function IsolateDialog({ rows, onClose, onDone }: { rows: BillingIsolationRow[]; onClose: () => void; onDone: () => void }) {
+function IsolateDialog({ rows, roles, onClose, onDone }: { rows: BillingIsolationRow[]; roles: readonly StaffRole[]; onClose: () => void; onDone: () => void }) {
+  useReturnFocus();
   const [progress, setProgress] = useState<{ done: number; failed: string[] } | null>(null);
+  // Hanya admin yang membuka dialog ini; hook sendiri menolak peran tanpa akses mode perangkat
+  const modes = useDeviceModes(roles);
+  const routers = modes ? deviceModeEntries(modes).filter((d) => d.kind === "Router") : undefined;
   const run = useApiMutation({
     fn: async () => {
       const failed: string[] = [];
@@ -372,7 +388,7 @@ function IsolateDialog({ rows, onClose, onDone }: { rows: BillingIsolationRow[];
       open
       onClose={onClose}
       title={`Isolir ${rows.length} layanan?`}
-      description="Status layanan menjadi Isolir dan perintah ke MikroTik diantrekan (dry-run bila mode live belum dinyalakan)."
+      description="Status layanan menjadi Isolir dan perintah ke router diantrekan. Selama mode router masih dry-run, perintah hanya dicatat."
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={run.isPending}>
@@ -386,20 +402,21 @@ function IsolateDialog({ rows, onClose, onDone }: { rows: BillingIsolationRow[];
         </>
       }
     >
-      <ul className="max-h-60 space-y-1 overflow-y-auto text-sm text-slate-700">
+      <ModeStrip devices={routers} className="mb-3" />
+      <ul className="max-h-60 divide-y divide-outline overflow-y-auto text-sm text-ink">
         {rows.map((r) => (
-          <li key={r.subscriptionId}>
-            {r.customerName} <span className="text-slate-500">({r.customerCode}) · lewat {r.daysOverdue} hari</span>
+          <li key={r.subscriptionId} className="py-1.5">
+            {r.customerName} <span className="text-ink-soft">({r.customerCode}), lewat {r.daysOverdue} hari</span>
           </li>
         ))}
       </ul>
       {progress && (
-        <div className="mt-3 text-sm">
-          <p className="text-slate-700">
+        <div role="status" className="mt-3 space-y-1 text-sm">
+          <p className="text-ink">
             Berhasil {progress.done} dari {rows.length}.
           </p>
           {progress.failed.map((f) => (
-            <p key={f} className="text-red-700">
+            <p key={f} className="text-danger">
               {f}
             </p>
           ))}
@@ -410,6 +427,7 @@ function IsolateDialog({ rows, onClose, onDone }: { rows: BillingIsolationRow[];
 }
 
 function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDeferredRow; onClose: () => void }) {
+  useReturnFocus();
   const today = todayLocal();
   const existing = "deferredUntil" in row ? row : null;
   const [until, setUntil] = useState(existing?.deferredUntil ?? addDays(today, 7));
@@ -436,7 +454,7 @@ function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDefer
       footer={
         <>
           {existing && (
-            <Button variant="ghost" className="mr-auto text-red-700" loading={clear.isPending} onClick={() => clear.mutate(undefined)}>
+            <Button variant="outline" className="sm:mr-auto" loading={clear.isPending} onClick={() => clear.mutate(undefined)}>
               Batalkan tunda
             </Button>
           )}
@@ -451,10 +469,23 @@ function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDefer
     >
       <div className="space-y-4">
         <Field label="Tunda sampai tanggal" hint={`Maksimal ${MAX_ISOLATION_DEFERRAL_DAYS} hari dari hari ini`} error={problem ?? undefined}>
-          {(id) => <Input id={id} type="date" min={today} max={addDays(today, MAX_ISOLATION_DEFERRAL_DAYS)} value={until} onChange={(e) => setUntil(e.target.value)} />}
+          {(id, describedBy) => (
+            <Input
+              id={id}
+              type="date"
+              aria-describedby={describedBy}
+              aria-invalid={problem ? true : undefined}
+              min={today}
+              max={addDays(today, MAX_ISOLATION_DEFERRAL_DAYS)}
+              value={until}
+              onChange={(e) => setUntil(e.target.value)}
+            />
+          )}
         </Field>
-        <Field label="Alasan (wajib)">
-          {(id) => <Textarea id={id} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. pelanggan minta bayar setelah gajian" />}
+        <Field label="Alasan (wajib)" hint="Minimal 3 huruf">
+          {(id, describedBy) => (
+            <Textarea id={id} rows={2} aria-describedby={describedBy} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Mis. pelanggan minta bayar setelah gajian" />
+          )}
         </Field>
       </div>
     </Dialog>
@@ -471,68 +502,82 @@ function RemindersTab() {
     invalidate: BILLING_KEYS,
     success: "Ditandai terkirim",
   });
-  if (isLoading) return <LoadingBlock />;
-  if (isError || !data) return <ErrorBlock error={error} onRetry={() => refetch()} />;
+  if (isLoading) return <LoadingState label="Memuat reminder hari ini…" rows={4} />;
+  if (isError || !data) return <ErrorBlock error={error} onRetry={() => void refetch()} />;
+
+  const columns: Column<BillingReminderRow>[] = [
+    { key: "pelanggan", header: "Pelanggan", mobile: "title", cell: (r) => <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} /> },
+    { key: "jatuh-tempo", header: "Jatuh tempo", cell: (r) => formatDate(r.nextDueDate) },
+    { key: "reminder", header: "Reminder", cell: (r) => `H-${r.offsetDays}` },
+    {
+      key: "status",
+      header: "Status pesan",
+      mobile: "title",
+      cell: (r) => {
+        const m = r.message;
+        if (!m) return <StatusTag meta={r.hasPhone ? NOT_CREATED : NO_PHONE} />;
+        return (
+          <div className="flex flex-col items-start gap-0.5">
+            <StatusTag map={OUTBOX_STATUS} value={m.status} />
+            {m.holdReason && <span className="text-xs text-ink-muted">{m.holdReason}</span>}
+            {m.lastError && <span className="text-xs text-danger">{m.lastError}</span>}
+            {m.sentAt && <span className="text-xs text-ink-muted">{formatDateTime(m.sentAt)}</span>}
+          </div>
+        );
+      },
+    },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (r) => {
+        const m = r.message;
+        const actionable = m && (m.status === "manual_pending" || m.status === "held" || m.status === "queued" || m.status === "failed");
+        if (!m || !actionable) return null;
+        return (
+          <div className="flex flex-wrap justify-end gap-1.5">
+            {m.waMeLink && (
+              <Button size="sm" variant="outline" onClick={() => openWhatsApp(m.waMeLink!)} aria-label={`Buka WhatsApp ${r.customerName}`}>
+                <MessageCircle className="size-3.5" aria-hidden /> WhatsApp
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => void copyWithToast(m.body)} aria-label={`Salin pesan ${r.customerName}`}>
+              <Copy className="size-3.5" aria-hidden /> Salin
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              loading={markSent.isPending && markSent.variables === m.id}
+              onClick={() => markSent.mutate(m.id)}
+              aria-label={`Tandai terkirim ${r.customerName}`}
+            >
+              <CheckCheck className="size-3.5" aria-hidden /> Terkirim
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
   return (
     <div className="space-y-4">
-      <p className="text-sm text-slate-600">
+      <p className={NOTE}>
         Layanan yang jatuh tempo H-{data.offsetsDays.join(" / H-")} dari hari ini. Pesan dibuat job harian pukul {data.sendAt} WIB (atau lewat Jalankan sekarang) dan tidak pernah dibuat dua kali.{" "}
-        {data.whatsappAutoEnabled ? "Kirim otomatis WhatsApp aktif." : "Kirim otomatis WhatsApp mati: kirim manual lewat tombol di bawah."}
+        {data.whatsappAutoEnabled ? "Kirim otomatis WhatsApp aktif." : "Kirim otomatis WhatsApp mati: kirim manual dengan tombol WhatsApp atau Salin di setiap baris."}
       </p>
-      {data.items.length === 0 ? (
-        <EmptyState icon={<CalendarClock className="size-8" />} title="Tidak ada reminder hari ini">
-          Tidak ada layanan aktif yang jatuh tempo pada H-{data.offsetsDays.join(" atau H-")}.
-        </EmptyState>
-      ) : (
-        <TableShell head={["Pelanggan", "Jatuh tempo", "Reminder", "Status pesan", ""]}>
-          {data.items.map((r: BillingReminderRow) => {
-            const m = r.message;
-            const actionable = m && (m.status === "manual_pending" || m.status === "held" || m.status === "queued" || m.status === "failed");
-            return (
-              <tr key={`${r.subscriptionId}-${r.offsetDays}`}>
-                <td className="px-3 py-2">
-                  <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} />
-                </td>
-                <td className="px-3 py-2 text-slate-600">{formatDate(r.nextDueDate)}</td>
-                <td className="px-3 py-2 text-slate-600">H-{r.offsetDays}</td>
-                <td className="px-3 py-2">
-                  {m ? (
-                    <div className="flex flex-col gap-0.5">
-                      <Badge tone={REMINDER_TONE[m.status]} className="w-fit">
-                        {OUTBOX_STATUS_LABELS[m.status]}
-                      </Badge>
-                      {m.holdReason && <span className="text-xs text-slate-500">{m.holdReason}</span>}
-                      {m.lastError && <span className="text-xs text-red-700">{m.lastError}</span>}
-                      {m.sentAt && <span className="text-xs text-slate-500">{formatDateTime(m.sentAt)}</span>}
-                    </div>
-                  ) : !r.hasPhone ? (
-                    <Badge tone="red">Tanpa nomor WA</Badge>
-                  ) : (
-                    <Badge tone="slate">Belum dibuat</Badge>
-                  )}
-                </td>
-                <td className="px-3 py-2">
-                  {m && actionable && (
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      {m.waMeLink && (
-                        <Button size="sm" variant="outline" onClick={() => openWhatsApp(m.waMeLink!)}>
-                          <ExternalLink className="size-3.5" /> WhatsApp
-                        </Button>
-                      )}
-                      <Button size="sm" variant="outline" onClick={() => void copyWithToast(m.body)}>
-                        <Copy className="size-3.5" /> Salin
-                      </Button>
-                      <Button size="sm" variant="ghost" loading={markSent.isPending && markSent.variables === m.id} onClick={() => markSent.mutate(m.id)}>
-                        <CheckCheck className="size-3.5" /> Terkirim
-                      </Button>
-                    </div>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </TableShell>
-      )}
+      <DataTable
+        label="Reminder hari ini"
+        columns={columns}
+        rows={data.items}
+        rowKey={(r) => `${r.subscriptionId}-${r.offsetDays}`}
+        empty={
+          <EmptyState icon={<CalendarClock className="size-8" />} title="Tidak ada reminder hari ini">
+            Tidak ada layanan aktif yang jatuh tempo pada H-{data.offsetsDays.join(" atau H-")}.
+          </EmptyState>
+        }
+      />
     </div>
   );
 }
@@ -557,60 +602,62 @@ function DismantleTab({ roles }: { roles: readonly StaffRole[] }) {
     success: "WO Dismantle dibuat",
     onSuccess: (wo) => void navigate({ to: "/work-orders/$woId", params: { woId: wo.id } }),
   });
-  if (isLoading) return <LoadingBlock />;
-  if (isError || !data) return <ErrorBlock error={error} onRetry={() => refetch()} />;
+  if (isLoading) return <LoadingState label="Memuat kandidat cabut…" rows={4} />;
+  if (isError || !data) return <ErrorBlock error={error} onRetry={() => void refetch()} />;
+
+  const columns: Column<BillingDismantleRow>[] = [
+    { key: "pelanggan", header: "Pelanggan", mobile: "title", cell: (r) => <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} /> },
+    { key: "paket", header: "Paket", cell: (r) => `${r.packageName}, ${formatRupiah(r.price)}` },
+    { key: "sejak", header: "Isolir sejak", cell: (r) => formatDate(r.isolatedSince) },
+    { key: "batas", header: "Batas", cell: (r) => formatDate(r.deadline) },
+    { key: "lama", header: "Lama", mobile: "title", cell: (r) => <StatusTag meta={isolatedMeta(r.monthsIsolated)} /> },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (r) =>
+        r.dismantleWo ? (
+          <Link to="/work-orders/$woId" params={{ woId: r.dismantleWo.id }} className={`${CELL_LINK} font-mono text-sm`}>
+            {r.dismantleWo.code}
+          </Link>
+        ) : canCreate ? (
+          <Button
+            size="sm"
+            variant="outline"
+            loading={create.isPending && create.variables?.subscriptionId === r.subscriptionId}
+            onClick={() => create.mutate(r)}
+            aria-label={`Buat WO Dismantle ${r.customerName}`}
+          >
+            <HardHat className="size-3.5" aria-hidden /> Buat WO Dismantle
+          </Button>
+        ) : null,
+    },
+  ];
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
+    <div className="space-y-6">
+      <StatRow>
         {data.aging.groups.map((g) => (
           <Stat key={g.group} label={ISOLATION_AGE_LABELS[g.group]} value={`${g.count} layanan`} hint={`Perkiraan tagihan ${formatRupiah(g.outstanding)}`} />
         ))}
         <Stat label="Total layanan isolir" value={`${data.aging.total.count} layanan`} hint={`Perkiraan tagihan ${formatRupiah(data.aging.total.outstanding)} (1 periode per layanan)`} />
-      </div>
-      <p className="text-sm text-slate-600">
+      </StatRow>
+      <p className={NOTE}>
         Layanan yang diisolir lebih dari {data.months} bulan. WO Dismantle tidak pernah dibuat otomatis: admin memutuskan per layanan setelah pelanggan dihubungi.
       </p>
-      {data.candidates.length === 0 ? (
-        <EmptyState icon={<HardHat className="size-8" />} title="Belum ada kandidat cabut">
-          Tidak ada layanan isolir yang melewati batas {data.months} bulan.
-        </EmptyState>
-      ) : (
-        <TableShell head={["Pelanggan", "Paket", "Isolir sejak", "Batas", "Lama", ""]}>
-          {data.candidates.map((r) => (
-            <tr key={r.subscriptionId}>
-              <td className="px-3 py-2">
-                <CustomerCell code={r.customerCode} name={r.customerName} customerId={r.customerId} />
-              </td>
-              <td className="px-3 py-2 text-slate-600">
-                {r.packageName} · {formatRupiah(r.price)}
-              </td>
-              <td className="px-3 py-2 text-slate-600">{formatDate(r.isolatedSince)}</td>
-              <td className="px-3 py-2 text-slate-600">{formatDate(r.deadline)}</td>
-              <td className="px-3 py-2">
-                <Badge tone={r.monthsIsolated >= 6 ? "red" : "amber"}>{r.monthsIsolated} bulan</Badge>
-              </td>
-              <td className="px-3 py-2 text-right">
-                {r.dismantleWo ? (
-                  <Link to="/work-orders/$woId" params={{ woId: r.dismantleWo.id }} className="text-sm font-medium text-brand-800 hover:underline">
-                    {r.dismantleWo.code}
-                  </Link>
-                ) : (
-                  canCreate && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      loading={create.isPending && create.variables?.subscriptionId === r.subscriptionId}
-                      onClick={() => create.mutate(r)}
-                    >
-                      <HardHat className="size-3.5" /> Buat WO Dismantle
-                    </Button>
-                  )
-                )}
-              </td>
-            </tr>
-          ))}
-        </TableShell>
-      )}
+      <DataTable
+        label="Kandidat cabut"
+        columns={columns}
+        rows={data.candidates}
+        rowKey={(r) => r.subscriptionId}
+        empty={
+          <EmptyState icon={<HardHat className="size-8" />} title="Belum ada kandidat cabut">
+            Tidak ada layanan isolir yang melewati batas {data.months} bulan.
+          </EmptyState>
+        }
+      />
     </div>
   );
 }
@@ -618,47 +665,48 @@ function DismantleTab({ roles }: { roles: readonly StaffRole[] }) {
 // ---------------------------------------------------------------------------
 // Riwayat job
 // ---------------------------------------------------------------------------
-const RUN_TONE = { running: "blue", success: "green", failed: "red" } as const;
-
 function describeCounts(counts: Record<string, number>): string {
   const parts = Object.entries(counts).map(([k, v]) => `${COUNT_LABELS[k] ?? k} ${v}`);
-  return parts.length ? parts.join(" · ") : "–";
+  return parts.length ? parts.join(", ") : "–";
 }
+
+const RUN_COLUMNS: Column<BillingJobRun>[] = [
+  { key: "mulai", header: "Mulai", cell: (r) => formatDateTime(r.startedAt) },
+  { key: "job", header: "Job", mobile: "title", cell: (r) => <span className="font-medium text-ink">{BILLING_JOB_LABELS[r.name]}</span> },
+  { key: "tanggal", header: "Tanggal", cell: (r) => formatDate(r.businessDate) },
+  { key: "pemicu", header: "Pemicu", cell: (r) => (r.trigger === "schedule" ? "Jadwal" : `Manual${r.requestedByName ? `, ${r.requestedByName}` : ""}`) },
+  { key: "status", header: "Status", mobile: "title", cell: (r) => <StatusTag meta={JOB_RUN_STATUS[r.status]} /> },
+  {
+    key: "hasil",
+    header: "Hasil",
+    cell: (r) => <span className={r.error ? "text-xs text-danger" : "text-xs text-ink-muted"}>{r.error ?? describeCounts(r.counts)}</span>,
+  },
+];
 
 function RunsTab() {
   const { data, isLoading, isError, error, refetch } = useQuery(billingJobRunsQuery);
-  if (isLoading) return <LoadingBlock />;
-  if (isError || !data) return <ErrorBlock error={error} onRetry={() => refetch()} />;
+  if (isLoading) return <LoadingState label="Memuat riwayat job…" rows={4} />;
+  if (isError || !data) return <ErrorBlock error={error} onRetry={() => void refetch()} />;
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-slate-600">
+    <div className="space-y-4">
+      <p className={NOTE}>
         {data.schedule.enabled
           ? `Terjadwal setiap hari: isolir pukul ${data.schedule.isolationRunAt}, reminder pukul ${data.schedule.remindersAt} (WIB). Satu job hanya satu kali per tanggal.`
           : "Penjadwal dimatikan di Pengaturan › Job harian penagihan; hanya Jalankan sekarang yang aktif."}
       </p>
-      {data.items.length === 0 ? (
-        <EmptyState title="Belum ada riwayat job">Job pertama akan tercatat setelah worker menjalankannya atau setelah Jalankan sekarang.</EmptyState>
-      ) : (
-        <TableShell head={["Mulai", "Job", "Tanggal", "Pemicu", "Status", "Hasil"]}>
-          {data.items.map((r: BillingJobRun) => (
-            <tr key={r.id}>
-              <td className="px-3 py-2 text-slate-600">{formatDateTime(r.startedAt)}</td>
-              <td className="px-3 py-2 font-medium text-slate-800">{BILLING_JOB_LABELS[r.name]}</td>
-              <td className="px-3 py-2 text-slate-600">{formatDate(r.businessDate)}</td>
-              <td className="px-3 py-2 text-slate-600">{r.trigger === "schedule" ? "Jadwal" : `Manual${r.requestedByName ? ` · ${r.requestedByName}` : ""}`}</td>
-              <td className="px-3 py-2">
-                <Badge tone={RUN_TONE[r.status]}>{BILLING_JOB_STATUS_LABELS[r.status]}</Badge>
-              </td>
-              <td className={cn("px-3 py-2 text-xs", r.error ? "text-red-700" : "text-slate-600")}>{r.error ?? describeCounts(r.counts)}</td>
-            </tr>
-          ))}
-        </TableShell>
-      )}
+      <DataTable
+        label="Riwayat job"
+        columns={RUN_COLUMNS}
+        rows={data.items}
+        rowKey={(r) => r.id}
+        empty={<EmptyState title="Belum ada riwayat job">Job pertama akan tercatat setelah worker menjalankannya atau setelah Jalankan sekarang.</EmptyState>}
+      />
     </div>
   );
 }
 
 function RunNowDialog({ onClose, onQueued }: { onClose: () => void; onQueued: () => void }) {
+  useReturnFocus();
   const [job, setJob] = useState<BillingJobNameKey | "all">("all");
   const run = useApiMutation({
     fn: () => api<{ queued: boolean }>("/billing/run", { method: "POST", body: { job } }),
@@ -681,7 +729,7 @@ function RunNowDialog({ onClose, onQueued }: { onClose: () => void; onQueued: ()
             Batal
           </Button>
           <Button loading={run.isPending} onClick={() => run.mutate(undefined)}>
-            <Play className="size-4" /> Jalankan
+            <Play className="size-4" aria-hidden /> Jalankan
           </Button>
         </>
       }

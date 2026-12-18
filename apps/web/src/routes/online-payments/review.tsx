@@ -2,19 +2,25 @@
 import { formatRupiah, REVIEW_REASON_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, ShieldAlert } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, EmptyState, ErrorBlock, LoadingBlock } from "../../components/ui";
+import { Button, DataTable, EmptyState, ErrorBlock, LoadingState, StatusTag, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import type { StatusMeta } from "../../lib/status";
 import { formatDateTime } from "../../lib/utils";
-import { DataTable, ReasonDialog, Td, Th } from "../finance/shared";
+import { ReasonDialog } from "../finance/shared";
+import { ReturnFocus } from "../kasir/return-focus";
 import { channelText } from "./charge-view";
 import { GATEWAY_KEYS, reviewQuery } from "./queries";
 import type { OnlineCharge, UnknownEvent } from "./types";
 
 /** Hanya alasan ini yang boleh diposting staf (sama dengan POSTABLE_REVIEW_REASONS di API). */
 const POSTABLE = new Set(["poll_paid", "period_paid", "post_failed"]);
+
+const CELL_LINK = "inline-flex flex-wrap items-baseline gap-x-1.5 text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center";
+
+const reasonMeta = (c: OnlineCharge): StatusMeta => ({ label: c.reviewReason ? REVIEW_REASON_LABELS[c.reviewReason] : "Perlu ditinjau", family: "warning" });
 
 export function ReviewPanel({ canAct }: { canAct: boolean }) {
   const q = useQuery(reviewQuery);
@@ -38,123 +44,140 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
     onSuccess: () => setResolving(null),
   });
 
-  if (q.isPending) return <LoadingBlock />;
+  if (q.isPending) return <LoadingState label="Memuat antrean tinjauan…" rows={3} />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
   const { charges, unknownEvents } = q.data;
   if (charges.length === 0 && unknownEvents.length === 0) {
-    return <EmptyState icon={<CheckCircle2 className="size-8" />} title="Tidak ada yang perlu ditinjau" />;
+    return (
+      <EmptyState icon={<CheckCircle2 className="size-8" />} title="Tidak ada yang perlu ditinjau">
+        Pembayaran online yang tidak cocok dengan tagihan akan muncul di sini.
+      </EmptyState>
+    );
   }
+
+  const chargeColumns: Column<OnlineCharge>[] = [
+    {
+      key: "pelanggan",
+      header: "Pelanggan",
+      mobile: "title",
+      cell: (c) => (
+        <>
+          <Link to="/customers/$customerId" params={{ customerId: c.customerId }} className={CELL_LINK}>
+            <span className="font-mono">{c.customerCode}</span> {c.customerName}
+          </Link>
+          <span className="block font-mono text-xs text-ink-muted">{c.externalId}</span>
+        </>
+      ),
+    },
+    { key: "cara", header: "Cara bayar", cell: (c) => channelText(c) },
+    { key: "tagihan", header: "Tagihan", numeric: true, cell: (c) => formatRupiah(c.amount) },
+    {
+      key: "alasan",
+      header: "Alasan",
+      mobile: "title",
+      cell: (c) => (
+        <>
+          <StatusTag meta={reasonMeta(c)} />
+          {c.failureReason && <span className="mt-1 block text-xs text-ink-muted">{c.failureReason}</span>}
+          {c.paidAt && <span className="block text-xs text-ink-muted">Lapor bayar {formatDateTime(c.paidAt)}</span>}
+        </>
+      ),
+    },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (c) =>
+        canAct ? (
+          <div className="flex justify-end gap-2">
+            {c.reviewReason && POSTABLE.has(c.reviewReason) && (
+              <Button size="sm" loading={post.isPending && post.variables === c.id} onClick={() => post.mutate(c.id)} aria-label={`Posting ${c.externalId}`}>
+                Posting
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={() => setClosing(c)} aria-label={`Tutup ${c.externalId}`}>
+              Tutup
+            </Button>
+          </div>
+        ) : null,
+    },
+  ];
+
+  const eventColumns: Column<UnknownEvent>[] = [
+    { key: "diterima", header: "Diterima", cell: (e) => formatDateTime(e.receivedAt) },
+    { key: "provider", header: "Provider", cell: (e) => e.provider },
+    { key: "referensi", header: "Referensi", mobile: "title", cell: (e) => <span className="font-mono text-xs">{e.externalId ?? "–"}</span> },
+    {
+      key: "ringkasan",
+      header: "Ringkasan",
+      cell: (e) => (
+        <span className="text-xs">
+          {String(e.summary.rawStatus ?? "")} {typeof e.summary.amount === "number" ? formatRupiah(e.summary.amount) : ""}
+        </span>
+      ),
+    },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      className: "text-right",
+      cell: (e) =>
+        canAct ? (
+          <Button size="sm" variant="outline" onClick={() => setResolving(e)} aria-label={`Tandai selesai ${e.externalId ?? e.eventId}`}>
+            Tandai selesai
+          </Button>
+        ) : null,
+    },
+  ];
+
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600">
-        Uang yang tidak cocok dengan tagihan TIDAK diposting otomatis. Periksa mutasi rekening provider, lalu posting (bila wajar) atau tutup dengan catatan pengembalian dana.
+      <p className="max-w-read text-sm text-ink-muted">
+        Uang yang tidak cocok dengan tagihan tidak diposting otomatis. Periksa mutasi rekening provider, lalu posting (bila wajar) atau tutup dengan catatan pengembalian dana.
       </p>
-      {charges.length > 0 && (
-        <DataTable
-          head={
-            <tr>
-              <Th>Pelanggan</Th>
-              <Th>Cara bayar</Th>
-              <Th right>Tagihan</Th>
-              <Th>Alasan</Th>
-              <Th />
-            </tr>
-          }
-        >
-          {charges.map((c) => (
-            <tr key={c.id}>
-              <Td>
-                <Link to="/customers/$customerId" params={{ customerId: c.customerId }} className="text-brand-700 hover:underline">
-                  <span className="font-mono">{c.customerCode}</span> · {c.customerName}
-                </Link>
-                <span className="block font-mono text-xs text-slate-500">{c.externalId}</span>
-              </Td>
-              <Td>{channelText(c)}</Td>
-              <Td right>{formatRupiah(c.amount)}</Td>
-              <Td>
-                <Badge tone="purple">{c.reviewReason ? REVIEW_REASON_LABELS[c.reviewReason] : "Perlu ditinjau"}</Badge>
-                {c.failureReason && <span className="mt-1 block text-xs text-slate-500">{c.failureReason}</span>}
-                {c.paidAt && <span className="block text-xs text-slate-500">Lapor bayar {formatDateTime(c.paidAt)}</span>}
-              </Td>
-              <Td right>
-                {canAct && (
-                  <div className="flex justify-end gap-2">
-                    {c.reviewReason && POSTABLE.has(c.reviewReason) && (
-                      <Button size="sm" loading={post.isPending && post.variables === c.id} onClick={() => post.mutate(c.id)}>
-                        Posting
-                      </Button>
-                    )}
-                    <Button size="sm" variant="outline" onClick={() => setClosing(c)}>
-                      Tutup
-                    </Button>
-                  </div>
-                )}
-              </Td>
-            </tr>
-          ))}
-        </DataTable>
-      )}
+      {charges.length > 0 && <DataTable label="Tagihan yang perlu ditinjau" columns={chargeColumns} rows={charges} rowKey={(c) => c.id} />}
       {unknownEvents.length > 0 && (
-        <div className="space-y-2">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
-            <ShieldAlert className="size-4 text-amber-600" /> Notifikasi untuk referensi yang tidak dikenal
-          </h3>
-          <DataTable
-            head={
-              <tr>
-                <Th>Diterima</Th>
-                <Th>Provider</Th>
-                <Th>Referensi</Th>
-                <Th>Ringkasan</Th>
-                <Th />
-              </tr>
-            }
-          >
-            {unknownEvents.map((e) => (
-              <tr key={e.id}>
-                <Td className="whitespace-nowrap">{formatDateTime(e.receivedAt)}</Td>
-                <Td>{e.provider}</Td>
-                <Td className="font-mono text-xs">{e.externalId ?? "–"}</Td>
-                <Td className="text-xs text-slate-600">
-                  {String(e.summary.rawStatus ?? "")} {typeof e.summary.amount === "number" ? formatRupiah(e.summary.amount) : ""}
-                </Td>
-                <Td right>
-                  {canAct && (
-                    <Button size="sm" variant="outline" onClick={() => setResolving(e)}>
-                      Tandai selesai
-                    </Button>
-                  )}
-                </Td>
-              </tr>
-            ))}
-          </DataTable>
-        </div>
+        <section aria-labelledby="tinjauan-tak-dikenal" className="space-y-2">
+          <h2 id="tinjauan-tak-dikenal" className="text-base font-semibold text-ink">
+            Notifikasi untuk referensi yang tidak dikenal
+          </h2>
+          <DataTable label="Notifikasi untuk referensi yang tidak dikenal" columns={eventColumns} rows={unknownEvents} rowKey={(e) => e.id} />
+        </section>
       )}
       {closing && (
-        <ReasonDialog
-          title="Tutup tagihan tanpa posting"
-          description="Uang tidak dicatat sebagai pembayaran. Catat bagaimana dana ditangani (mis. dikembalikan ke pelanggan)."
-          confirmLabel="Tutup tagihan"
-          loading={dismiss.isPending}
-          onClose={() => setClosing(null)}
-          onConfirm={(note) => dismiss.mutate({ id: closing.id, note })}
-        >
-          <p className="text-sm text-slate-600">
-            {closing.customerName} · {formatRupiah(closing.amount)}
-          </p>
-        </ReasonDialog>
+        <>
+          <ReturnFocus />
+          <ReasonDialog
+            title="Tutup tagihan tanpa posting"
+            description="Uang tidak dicatat sebagai pembayaran. Catat bagaimana dana ditangani (mis. dikembalikan ke pelanggan)."
+            confirmLabel="Tutup tagihan"
+            loading={dismiss.isPending}
+            onClose={() => setClosing(null)}
+            onConfirm={(note) => dismiss.mutate({ id: closing.id, note })}
+          >
+            <p className="text-sm text-ink-soft">
+              {closing.customerName}, {formatRupiah(closing.amount)}
+            </p>
+          </ReasonDialog>
+        </>
       )}
       {resolving && (
-        <ReasonDialog
-          title="Tandai notifikasi selesai"
-          description="Tuliskan tindak lanjutnya (mis. referensi milik sistem lain atau dana sudah dikembalikan)."
-          confirmLabel="Tandai selesai"
-          loading={resolveEvent.isPending}
-          onClose={() => setResolving(null)}
-          onConfirm={(note) => resolveEvent.mutate({ id: resolving.id, note })}
-        >
-          <p className="font-mono text-xs text-slate-600">{resolving.externalId}</p>
-        </ReasonDialog>
+        <>
+          <ReturnFocus />
+          <ReasonDialog
+            title="Tandai notifikasi selesai"
+            description="Tuliskan tindak lanjutnya (mis. referensi milik sistem lain atau dana sudah dikembalikan)."
+            confirmLabel="Tandai selesai"
+            loading={resolveEvent.isPending}
+            onClose={() => setResolving(null)}
+            onConfirm={(note) => resolveEvent.mutate({ id: resolving.id, note })}
+          >
+            <p className="font-mono text-xs text-ink-soft">{resolving.externalId}</p>
+          </ReasonDialog>
+        </>
       )}
     </div>
   );

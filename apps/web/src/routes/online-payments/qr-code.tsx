@@ -10,7 +10,7 @@ export function QrCode({ text, size = 224 }: { text: string; size?: number }) {
       return null;
     }
   }, [text]);
-  if (!matrix) return <p className="text-xs text-red-600">Kode QR terlalu panjang untuk digambar. Salin teksnya.</p>;
+  if (!matrix) return <p className="text-sm text-danger">Kode QR terlalu panjang untuk digambar. Salin teksnya.</p>;
   const n = matrix.length;
   const cells: string[] = [];
   matrix.forEach((row, y) =>
@@ -18,9 +18,10 @@ export function QrCode({ text, size = 224 }: { text: string; size?: number }) {
       if (on) cells.push(`M${x} ${y}h1v1h-1z`);
     }),
   );
+  // Modul memakai warna teks (token ink) di atas putih: kontras pemindai tetap tinggi tanpa hex di TSX
   return (
-    <svg role="img" aria-label="Kode QRIS" viewBox={`0 0 ${n} ${n}`} width={size} height={size} shapeRendering="crispEdges" className="rounded-md border border-slate-200 bg-white">
-      <path d={cells.join("")} fill="#0f172a" />
+    <svg role="img" aria-label="Kode QRIS" viewBox={`0 0 ${n} ${n}`} width={size} height={size} shapeRendering="crispEdges" className="rounded-chip border border-outline bg-surface text-ink">
+      <path d={cells.join("")} fill="currentColor" />
     </svg>
   );
 }

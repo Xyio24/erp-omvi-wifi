@@ -1,29 +1,43 @@
-/** Komponen bersama modul kasir: hak akses, tab halaman, label metode, panel WhatsApp, dialog batal. */
+/** Komponen bersama modul kasir: hak akses, navigasi halaman, label metode, panel WhatsApp, dialog batal. */
 import { PAYMENT_METHOD_LABELS, PAYMENT_SOURCE_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Copy, MessageCircle, RotateCcw } from "lucide-react";
+import { Copy, MessageCircle, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Badge, Button, Dialog, Field, Textarea } from "../../components/ui";
+import { Button, Dialog, Field, ForbiddenState, StatusGlyph, StatusTag, Textarea } from "../../components/ui";
 import { WhatsAppBubble } from "../../components/whatsapp-text";
 import { api } from "../../lib/api";
 import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
+import { cn } from "../../lib/cn";
 import { meQuery, PAYMENT_KEYS, useApiMutation } from "../../lib/queries";
+import type { StatusMeta } from "../../lib/status";
+import { useReturnFocus } from "./return-focus";
 import type { PaymentConfirmation, PaymentDetail, PaymentMethod, PaymentSource, PaymentVoided, StaffRole } from "../../lib/types";
-import { cn } from "../../lib/utils";
 
 /** Hak akses di sisi UI (server tetap memeriksa ulang). Sama dengan apps/api/src/routes/payments.ts. */
 export function useCashierPermissions() {
   const me = useQuery(meQuery);
   const roles: StaffRole[] = me.data?.roles ?? [];
   const has = (...r: StaffRole[]) => roles.some((x) => x === "owner" || x === "super_admin" || r.includes(x));
-  return { loaded: me.isSuccess, canUse: has("kasir", "admin"), canVoid: has("admin"), canOverride: has("admin") };
+  return {
+    loaded: me.isSuccess,
+    // Galat memuat profil: halaman menampilkan ErrorBlock dengan "Coba lagi", bukan memuat selamanya
+    error: me.isError ? me.error : null,
+    retry: () => void me.refetch(),
+    canUse: has("kasir", "admin"),
+    canVoid: has("admin"),
+    canOverride: has("admin"),
+  };
 }
 
 export const methodLabel = (m: PaymentMethod) => PAYMENT_METHOD_LABELS[m];
 export const sourceLabel = (s: PaymentSource) => PAYMENT_SOURCE_LABELS[s];
 
-/** Tab navigasi antar halaman kasir. */
+/**
+ * Navigasi antar halaman kasir. Ini tautan ke rute lain (bukan tab dalam satu halaman), jadi <nav> + aria-current.
+ * Halaman aktif: ink 600 dengan garis bawah 2px biru cerah (gestur aksen "di sini"); lainnya ink-muted di atas putih
+ * (4,83:1). Tinggi 40px, 44px di layar sentuh.
+ */
 export function CashierTabs({ active }: { active: "bayar" | "riwayat" | "setoran" }) {
   const tabs = [
     { key: "bayar", to: "/kasir", label: "Bayar" },
@@ -31,45 +45,57 @@ export function CashierTabs({ active }: { active: "bayar" | "riwayat" | "setoran
     { key: "setoran", to: "/kasir/setoran", label: "Setoran kasir" },
   ] as const;
   return (
-    <nav className="mb-5 flex gap-1 overflow-x-auto shadow-[inset_0_-1px_0_var(--color-slate-200)]" aria-label="Menu kasir">
-      {tabs.map((t) => (
-        <Link
-          key={t.key}
-          to={t.to}
-          className={cn(
-            "inline-flex shrink-0 items-center border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-            active === t.key ? "border-brand-700 text-brand-800" : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-800",
-          )}
-        >
-          {t.label}
-        </Link>
-      ))}
+    <nav className="scroll-fade-x mb-6 flex gap-1 overflow-x-auto border-b border-outline" aria-label="Menu kasir">
+      {tabs.map((t) => {
+        const current = active === t.key;
+        return (
+          <Link
+            key={t.key}
+            to={t.to}
+            aria-current={current ? "page" : undefined}
+            className={cn(
+              "relative inline-flex h-10 shrink-0 items-center px-3 text-sm transition-colors pointer-coarse:h-11",
+              current
+                ? "font-semibold text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-primary"
+                : "font-medium text-ink-muted hover:text-ink",
+            )}
+          >
+            {t.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
 
-export function NoCashierAccess() {
-  return (
-    <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
-      <p className="font-medium text-slate-800">Tidak punya akses</p>
-      <p className="mt-1 text-sm text-slate-500">Modul kasir hanya untuk kasir, admin, super admin & owner.</p>
-    </div>
-  );
+/** Keadaan tanpa akses modul kasir (pengganti NoCashierAccess lama; teks judul dari kit, dicari E2E spec 01). */
+export function CashierForbidden() {
+  return <ForbiddenState message="Modul kasir hanya untuk kasir, admin, super admin, dan owner." />;
 }
+
+/** Status pembayaran di riwayat: sah atau dibatalkan (dibatalkan juga dicoret di baris, bukan abu-abu saja). */
+export const PAYMENT_VALIDITY: Record<"valid" | "void", StatusMeta> = {
+  valid: { label: "Sah", family: "success" },
+  void: { label: "Dibatalkan", family: "danger" },
+};
 
 export function VoidBadge({ voidedAt, reason }: { voidedAt: string | null; reason?: string | null }) {
   if (!voidedAt) return null;
-  return (
-    <Badge tone="red" title={reason ?? undefined}>
-      Dibatalkan
-    </Badge>
-  );
+  return <StatusTag meta={PAYMENT_VALIDITY.void} title={reason ?? undefined} />;
 }
 
 // ---------------------------------------------------------------------------
 // Konfirmasi WhatsApp (KONFIRMASI_BAYAR)
 // ---------------------------------------------------------------------------
 type ConfirmationState = Exclude<PaymentConfirmation, { ok: false }> | { ok: false; error: string } | null;
+
+/** Status pesan konfirmasi di panel kasir (glyph + teks; tidak pernah warna saja). */
+const CONFIRMATION_STATUS: Record<"manual_done" | "manual_pending" | "held" | "auto", StatusMeta> = {
+  manual_done: { label: "Terkirim manual", family: "success" },
+  manual_pending: { label: "Menunggu dikirim kasir", family: "warning" },
+  held: { label: "Ditahan", family: "warning" },
+  auto: { label: "Diantrekan otomatis", family: "neutral", glyph: "clock" },
+};
 
 /**
  * Status pesan konfirmasi pembayaran. Mode manual: tombol buka WhatsApp, salin teks, dan tandai
@@ -98,14 +124,14 @@ export function WhatsappConfirmation({
     onSuccess: () => setMarked(true),
   });
 
-  if (voided) return <p className="text-sm text-slate-500">Pembayaran dibatalkan; konfirmasi tidak dikirim.</p>;
+  if (voided) return <p className="text-sm text-ink-muted">Pembayaran dibatalkan; konfirmasi tidak dikirim.</p>;
 
   if (!state) {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <p className="text-sm text-slate-500">Belum ada pesan konfirmasi untuk pembayaran ini.</p>
+        <p className="text-sm text-ink-muted">Belum ada pesan konfirmasi untuk pembayaran ini.</p>
         <Button size="sm" variant="outline" loading={create.isPending} onClick={() => create.mutate(undefined)}>
-          <MessageCircle className="size-4" /> Buat pesan konfirmasi
+          <MessageCircle className="size-4" aria-hidden /> Buat pesan konfirmasi
         </Button>
       </div>
     );
@@ -113,48 +139,40 @@ export function WhatsappConfirmation({
 
   if (!state.ok) {
     return (
-      <div className="space-y-2">
-        <p className="flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+      <div className="space-y-3">
+        <p className="flex gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-ink">
+          <StatusGlyph shape="triangle" className="mt-1 text-warning-strong" />
           <span>Pesan konfirmasi belum dibuat: {state.error}</span>
         </p>
         <Button size="sm" variant="outline" loading={create.isPending} onClick={() => create.mutate(undefined)}>
-          <RotateCcw className="size-4" /> Coba lagi
+          <RotateCcw className="size-4" aria-hidden /> Coba lagi
         </Button>
       </div>
     );
   }
 
   const manual = state.mode === "manual";
+  const status = manual ? (marked ? "manual_done" : "manual_pending") : state.status === "held" ? "held" : "auto";
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        {manual ? (
-          marked ? (
-            <Badge tone="green">
-              <CheckCircle2 className="size-3" /> Terkirim manual
-            </Badge>
-          ) : (
-            <Badge tone="amber">Menunggu dikirim kasir</Badge>
-          )
-        ) : (
-          <Badge tone={state.status === "held" ? "amber" : "blue"}>{state.status === "held" ? "Ditahan" : "Diantrekan otomatis"}</Badge>
-        )}
-        {!manual && state.holdReason && <span className="text-xs text-slate-500">{state.holdReason}</span>}
+        <StatusTag meta={CONFIRMATION_STATUS[status]} />
+        {!manual && state.holdReason && <span className="text-xs text-ink-muted">{state.holdReason}</span>}
       </div>
       <WhatsAppBubble text={state.text} className="max-h-64 overflow-y-auto" />
       <div className="flex flex-wrap gap-2">
         {manual && state.waMeLink && (
+          // MessageCircle: ikon WhatsApp yang dikenali kasir (rencana 7.4)
           <Button size="sm" onClick={() => openWhatsApp(state.waMeLink!)}>
-            <MessageCircle className="size-4" /> Buka WhatsApp
+            <MessageCircle className="size-4" aria-hidden /> Buka WhatsApp
           </Button>
         )}
         <Button size="sm" variant="outline" onClick={() => void copyWithToast(state.text)}>
-          <Copy className="size-4" /> Salin teks
+          <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
         {manual && !marked && (
           <Button size="sm" variant="outline" loading={markSent.isPending} onClick={() => markSent.mutate(state.messageId)}>
-            <CheckCircle2 className="size-4" /> Tandai terkirim
+            Tandai terkirim
           </Button>
         )}
       </div>
@@ -181,6 +199,7 @@ export function confirmationFromDetail(p: PaymentDetail): ConfirmationState {
 // Batalkan pembayaran (admin)
 // ---------------------------------------------------------------------------
 export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail; onClose: () => void }) {
+  useReturnFocus();
   const [reason, setReason] = useState("");
   const save = useApiMutation({
     fn: () => api<PaymentVoided>(`/payments/${payment.id}/void`, { method: "POST", body: { reason } }),
@@ -209,25 +228,27 @@ export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail
     >
       <div className="space-y-4">
         {payment.restoredFromIsolation && (
-          <p className="flex gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+          <p className="flex gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-ink">
+            <StatusGlyph shape="triangle" className="mt-1 text-warning-strong" />
             Pembayaran ini membuka isolir. Bila dibatalkan, layanan kembali berstatus Isolir.
           </p>
         )}
         <Field label="Alasan pembatalan" hint="Wajib, minimal 3 karakter. Tercatat di audit log.">
-          {(id) => <Textarea id={id} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />}
+          {(id, describedBy) => (
+            <Textarea id={id} aria-describedby={describedBy} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
+          )}
         </Field>
       </div>
     </Dialog>
   );
 }
 
-/** Baris ringkas label–nilai (kartu ringkasan kasir). */
+/** Baris ringkas label-nilai (ringkasan konfirmasi dan rekap). Label ink-muted di atas putih (4,83:1). */
 export function SummaryRow({ label, children, strong }: { label: ReactNode; children: ReactNode; strong?: boolean }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 py-1 text-sm">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className={cn("text-right tabular-nums text-slate-900", strong && "text-base font-semibold")}>{children}</dd>
+    <div className="flex items-baseline justify-between gap-4 py-2 text-sm">
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className={cn("text-right text-ink tabular-nums [overflow-wrap:anywhere]", strong && "text-base font-semibold")}>{children}</dd>
     </div>
   );
 }

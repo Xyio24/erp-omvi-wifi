@@ -3,8 +3,9 @@
  * durasi, dan QR tautan login (bila URL login hotspot diisi di Pengaturan). Dicetak lewat dialog cetak browser.
  * Kode voucher hanya ada di halaman ini (diaudit di server) dan tidak disimpan di cache.
  *
- * Cetak hanya teks dan garis hitam/abu tua: harga bergaris tepi (bukan isian hitam berteks putih, yang hilang bila
- * "Grafik latar" di dialog cetak tidak dicentang). Garis potong putus-putus abu.
+ * Cetak hanya teks tinta dan garis: harga bergaris tepi (bukan isian hitam berteks putih, yang hilang bila
+ * "Grafik latar" di dialog cetak tidak dicentang). Garis potong putus-putus abu. Teks kartu 8-11px semuanya tinta
+ * (bukan abu): huruf sekecil itu memudar di printer laser hemat toner; hierarki dibawa ukuran dan tebal huruf.
  */
 import { formatRupiah, hotspotPermissions } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
@@ -36,7 +37,7 @@ function Card({ card, sheet }: { card: VoucherCard; sheet: PrintSheet }) {
       </div>
       <div className="flex items-center justify-between gap-1">
         <div className="min-w-0">
-          <p className="text-[9px] text-mark-neutral">Kode voucher</p>
+          <p className="text-[9px]">Kode voucher</p>
           <p className="font-mono text-[15px] font-bold tracking-wider">{card.codeGrouped}</p>
           <p className="mt-0.5 text-[9px]">
             {card.profileName} · {card.duration}
@@ -45,7 +46,7 @@ function Card({ card, sheet }: { card: VoucherCard; sheet: PrintSheet }) {
         </div>
         {card.loginLink && <QrCode text={card.loginLink} size={58} label={`QR login voucher nomor ${card.seq}`} />}
       </div>
-      <p className="flex justify-between text-[8px] text-mark-neutral">
+      <p className="flex justify-between text-[8px]">
         <span className="truncate">{sheet.note || card.validity}</span>
         <span className="shrink-0">
           {card.batchCode} #{card.seq}

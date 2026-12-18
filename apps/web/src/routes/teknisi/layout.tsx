@@ -106,13 +106,12 @@ function TabBar({ pathname, summary }: { pathname: string; summary: OutboxSummar
                 )}
               >
                 {on && <span aria-hidden className="absolute inset-x-6 top-0 h-0.5 rounded-b-chip bg-primary" />}
-                <span className="relative">
-                  <item.icon className="size-6" aria-hidden />
-                  {item.tab === "antrean" && summary.total > 0 && (
-                    <CountBadge count={summary.total} tone={alert ? "alert" : "neutral"} className="absolute -top-1.5 left-4 ring-2 ring-surface" />
-                  )}
-                </span>
+                <item.icon className="size-6" aria-hidden />
                 {item.label}
+                {/* Setelah label di DOM supaya nama aksesibelnya "Antrean 3"; tampil di pojok ikon */}
+                {item.tab === "antrean" && summary.total > 0 && (
+                  <CountBadge count={summary.total} tone={alert ? "alert" : "neutral"} className="absolute top-1 left-1/2 ml-1 ring-2 ring-surface" />
+                )}
               </Link>
             </li>
           );

@@ -49,6 +49,13 @@ node tools/qa/crawl.mjs --base http://localhost:<port web> --creds <creds.json> 
 `creds.json` berisi password acak per akun dan ID contoh; simpan di luar repo. Di Git Bash tambahkan `MSYS_NO_PATHCONV=1` bila memakai `--only /...`.
 Jangan menjalankan `vite preview` bersamaan dengan E2E di proyek yang sama: Vite menolak dua proses preview (kunci perintah); itulah alasan
 adanya `serve-dist.mjs`. Bila disk sistem hampir penuh, arahkan `TEMP` dan `TMP` ke disk lain sebelum menjalankan Playwright.
+`serve-dist.mjs` menyajikan `.mjs` sebagai `text/javascript`: worker MapLibre (`assets/maplibre-gl-worker-*.mjs`) adalah module worker dan
+ditolak browser bila tipe kontennya lain ("Worker failed to load" di `/map`). Bila galat itu muncul lagi, periksa tipe konten berkas worker dahulu.
+
+Peta `/map` (gelombang 7b): penanda digambar di kanvas saat peta dimuat (tanpa URL gambar), jadi `--csp=prod` cukup mengizinkan `worker-src 'self' blob:`.
+Legenda ada di chip **Keterangan**; kabel satu warna dengan kelas dari tebal dan pola garis; lencana alarm persegi merah (mayor/kritis) dan
+segitiga kuning (minor/info) di layer terpisah. Penanda yang dicek crawler: panel **Kontrol peta** (lembar bawah di HP), pencarian
+**Cari kode ODP/pelanggan**, Escape menutup info titik, dan `ErrorState` "Sebagian data peta gagal dimuat" pada `--inject=error`.
 
 ## 3. Crawler: opsi dan ambang
 

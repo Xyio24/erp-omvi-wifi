@@ -49,6 +49,17 @@ Setiap grafik punya ringkasan tertulis dan tombol **Tabel** untuk menampilkan da
 
 Grafik traffic live dibatasi per pengguna, total server, dan lama per sesi (bawaan 3, 30, dan 5 menit; owner atau super admin dapat mengubahnya di Pengaturan > Poller NOC).
 
+### Peta jaringan
+
+Menu **Peta Jaringan** menggambar OLT, RK, ODP, rumah pelanggan, dan kabel. Panel **Kontrol peta** ada di kiri (di ponsel menjadi lembar di bawah layar) dan berisi:
+
+- **Cari kode ODP/pelanggan**: tekan Enter untuk terbang ke titik itu dan membuka infonya; bila tidak ada yang cocok tertulis "Tidak ada titik yang cocok.".
+- **Layer & alat**: kotak centang per layer, **Cari ODP terdekat**, **Muat ulang data peta**, dan **Ubah jalur kabel** (saat aktif tertulis **Mode ubah kabel**).
+- **Keterangan**: legenda simbol. Kabel memakai satu warna; kelas kabel terbaca dari tebal garis dan pola putus-putusnya. Pelanggan **Isolir** berwarna abu-abu dengan ikon gembok, pelanggan **Menunggu pasang** diberi cincin, dan ODP yang penuh atau hampir penuh diberi garis tepi gelap. Label ODP bertuliskan sisa port, misalnya "3 kosong".
+- **Alarm NOC** (hanya peran yang boleh melihat alarm): lencana di kanan atas titik, persegi merah untuk mayor/kritis dan segitiga kuning untuk minor/info. Lencana tidak mengganti warna dasar titik.
+
+Info titik menampilkan **Jalur serat** dari OLT ke titik itu; tekan Escape atau **Tutup info titik** untuk menutupnya. Bila sebagian data peta gagal dimuat, tertulis "Sebagian data peta gagal dimuat" dengan tombol **Coba lagi**. Di halaman **Topologi FTTH**, daftar OLT menulis mode efektif tiap OLT, misalnya "Simulasi: OLT ..." selama live mati.
+
 ### Profil pelanggan
 
 Di profil pelanggan, tab **Jaringan** menampilkan kartu **Alarm jaringan** (alarm ONU pelanggan, penyebab di atasnya, dan riwayat terakhir) serta grafik traffic, redaman, dan riwayat status. Tab **Layanan** menampilkan data ONU dan tombol jaringan (lihat di bawah).
@@ -77,11 +88,11 @@ Menu **Provisioning ONU** punya empat tab: **Antrean PSB**, **Rotasi password PP
 Syarat: teknisi sudah mengisi **Registrasi ONT** (SN, model) di work order PSB, layanan sudah punya password PPPoE (password bersama yang diisi owner/super admin di Pengaturan > Password PPPoE, atau password buatan sistem pada mode unik), dan layanan terhubung ke area yang punya port PON.
 
 1. Buka tab **Antrean PSB**. Daftar menampilkan **Work order**, **Pelanggan**, **PON / OLT**, **SN (tahap 1)**, dan **Aksi terakhir**.
-2. Tekan **Proses** pada baris pelanggan. Tombol nonaktif (tidak bisa ditekan) bila OLT atau password PPPoE belum ada; alasannya tertulis di halaman Provisioning ONU.
+2. Tekan **Proses** pada baris pelanggan. Tombol nonaktif (tidak bisa ditekan) bila OLT atau password PPPoE belum ada; alasannya tertulis tepat di bawah tombol.
 3. Di jendela **Daftarkan ONU**: tekan **Scan ONU baru** untuk membaca OLT (hanya baca) dan menampilkan ONU yang belum terdaftar di PON itu. Pilih **SN ONU** yang sesuai. Bila tidak ada, pastikan ONU menyala dan terhubung.
 4. Isi **Nomor ONU di PON (1-128)** (otomatis terisi nomor kosong berikutnya hasil scan) lalu periksa pratinjau perintah. Password PPPoE disamarkan di pratinjau.
-5. Tekan **Terapkan**. Aksi diantrekan ke worker; sistem memverifikasi SN yang terbaca di OLT sebelum menulis apa pun, lalu membaca ulang hasilnya. Pada mode live, konfigurasi OLT disimpan dengan `write` di akhir.
-6. Jendela hasil menampilkan **Keluaran OLT**, label **Dry-run** atau **MODE LIVE**, dan "Terverifikasi di OLT" bila berhasil. Tekan **Selesai**.
+5. Tekan **Simulasikan provisioning** (OLT dalam mode simulasi) atau **Jalankan ke OLT (LIVE)** (OLT live; tombol merah dan meminta konfirmasi yang menyebut mode dan nama OLT). Strip mode di atas jendela menulis mode efektif OLT. Aksi diantrekan ke worker; sistem memverifikasi SN yang terbaca di OLT sebelum menulis apa pun, lalu membaca ulang hasilnya. Pada mode live, konfigurasi OLT disimpan dengan `write` di akhir.
+6. Jendela hasil menampilkan **Keluaran OLT**, penanda mode (**Simulasi** atau **LIVE**), dan "Terverifikasi di OLT" bila berhasil. Tekan **Selesai**.
 
 Aset ONU di inventaris tertaut otomatis ke layanan saat work order PSB, pindah, atau ganti perangkat **divalidasi**. Penautan manual lewat Inventaris hanya perlu untuk provisioning tanpa work order. Redaman dari OLT mengisi **Redaman ONU** di work order hanya bila teknisi belum mengisinya.
 
@@ -94,7 +105,7 @@ Perintah yang boleh dikirim ke OLT dibatasi daftar putih; OLT tidak pernah dihap
 Pelanggan hasil migrasi masih memakai password lama yang sama sampai dirotasi. Rotasi dilakukan satu per satu, tidak ada rotasi massal otomatis.
 
 1. Tab **Rotasi password PPPoE**: pilih **Belum dirotasi** atau **Semua layanan**; cari lewat ID, nama, atau username.
-2. Tekan **Rotasi** pada baris layanan, baca peringatan di jendela **Rotasi password PPPoE?**, lalu **Mulai rotasi**.
+2. Tekan **Rotasi** pada baris layanan, baca peringatan di jendela **Rotasi password PPPoE?**, lalu **Mulai rotasi (LIVE)** atau **Simulasikan rotasi** (label mengikuti mode OLT dan router).
 3. Urutannya selalu **ONU dulu, router kemudian**: password baru dipasang dan diverifikasi di ONU, baru router MikroTik disusulkan. Bila ONU sudah berganti tetapi router belum, pelanggan bisa offline sampai langkah router selesai.
 4. Rotasi nyata hanya berjalan bila OLT dan router sama-sama live; selain itu disimulasikan.
 5. Bila hasil langkah ONU tidak terverifikasi, rotasi berstatus belum pasti dan muncul tombol **Tangani**. Periksa ONU, lalu ulangi langkah ONU (password yang sama). Rotasi ini tidak bisa dibatalkan.
@@ -102,11 +113,11 @@ Pelanggan hasil migrasi masih memakai password lama yang sama sampai dirotasi. R
 ### Riwayat aksi dan mode OLT
 
 - **Riwayat aksi OLT**: semua aksi, hasil, dan keluaran. Aksi yang macet (berjalan lebih dari 5 menit tanpa hasil atau antre lebih dari 15 menit) disapu otomatis oleh sistem dan ditandai gagal; aksi tulis tidak dikirim ulang (periksa ONU di OLT dulu), aksi baca dicoba ulang otomatis hingga 6 kali.
-- **OLT & mode**: **Tes koneksi** ke OLT, dan saklar live per OLT (**Aktifkan live** atau **Matikan live**). Saklar ini hanya bisa diubah owner atau super admin, setelah uji dengan satu ONU; tindakan tercatat di audit. Dry-run global di Pengaturan (OLT ZTE) selalu menang dan merupakan satu-satunya saklar dry-run global untuk OLT; tidak ada lagi mode uji terpisah di kartu Provisioning ONU.
+- **OLT & mode**: **Tes koneksi** ke OLT, dan saklar live per OLT (**Aktifkan live** atau **Matikan live**). **Aktifkan live** adalah tombol bahaya dan meminta konfirmasi dahulu; **Matikan live** langsung berlaku. Di bawahnya tertulis mode efektif, saklar OLT ini, dan saklar global OLT ZTE. Saklar ini hanya bisa diubah owner atau super admin, setelah uji dengan satu ONU; tindakan tercatat di audit. Dry-run global di Pengaturan (OLT ZTE) selalu menang dan merupakan satu-satunya saklar dry-run global untuk OLT; tidak ada lagi mode uji terpisah di kartu Provisioning ONU.
 
 ## Aksi ONU dari profil pelanggan
 
-Pada kartu ONU di profil pelanggan (tab **Layanan**): **Detail & redaman** (baca-saja dari OLT), **Reboot ONU** (pelanggan offline beberapa menit), **Ganti WiFi** (isi SSID baru dan password 8-63 karakter; kosongkan yang tidak diubah), dan **Hapus ONU** (hanya dari work order cabut layanan yang sedang berjalan). Semua mengikuti mode dry-run atau live OLT.
+Pada kartu ONU di profil pelanggan (tab **Layanan**): **Detail & redaman** (baca-saja dari OLT), **Reboot ONU** (pelanggan offline beberapa menit), **Ganti WiFi** (isi SSID baru dan password 8-63 karakter; kosongkan yang tidak diubah), dan **Hapus ONU** (hanya dari work order cabut layanan yang sedang berjalan). Semua mengikuti mode dry-run atau live OLT: tombol di jendela bertuliskan, misalnya, **Reboot ONU (LIVE)** saat OLT live dan **Simulasikan reboot** saat simulasi.
 
 SSID hotspot mengikuti pola `OMVI-` diikuti nomor WhatsApp admin di **Pengaturan > Perusahaan**; bila nomor kosong, SSID hanya `OMVI` dengan peringatan.
 

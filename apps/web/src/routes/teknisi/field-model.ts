@@ -22,6 +22,7 @@ export function cameraErrorText(e: unknown): string {
   if (name === "NotAllowedError" || name === "SecurityError") return "Izin kamera ditolak";
   if (name === "NotFoundError" || name === "OverconstrainedError") return "Kamera tidak ditemukan";
   if (name === "NotReadableError" || name === "AbortError") return "Kamera sedang dipakai aplikasi lain";
+  if (name === "NotSupportedError") return "Kamera tidak didukung di perangkat ini";
   return "Kamera tidak bisa dibuka";
 }
 

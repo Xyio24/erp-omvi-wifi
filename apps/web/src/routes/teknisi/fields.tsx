@@ -245,12 +245,15 @@ function startGps(onProgress: (best: GpsReading) => void): GpsSession {
       },
       (err) => {
         if (settled) return;
+        // Sinyal hilang sesaat (POSITION_UNAVAILABLE/TIMEOUT) biasa terjadi saat fix membaik: tetap menunggu sampai
+        // batas 15 dtk, lalu pakai pembacaan terbaik. Hanya izin ditolak yang menghentikan pembacaan seketika.
+        if (err.code !== err.PERMISSION_DENIED) return;
         settled = true;
         navigator.geolocation.clearWatch(watchId);
         clearTimeout(timer);
         const best = bestReading(readings);
         if (best) resolve(best);
-        else reject(new Error(err.code === err.PERMISSION_DENIED ? "Izin lokasi ditolak. Aktifkan izin lokasi untuk aplikasi ini." : `Gagal membaca GPS: ${err.message}`));
+        else reject(new Error("Izin lokasi ditolak. Aktifkan izin lokasi untuk aplikasi ini."));
       },
       { enableHighAccuracy: true, maximumAge: 0, timeout: GPS_MAX_WAIT_MS },
     );

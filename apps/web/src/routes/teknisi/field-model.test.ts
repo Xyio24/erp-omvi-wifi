@@ -22,6 +22,7 @@ describe("cameraErrorText", () => {
     expect(cameraErrorText(named("NotAllowedError"))).toBe("Izin kamera ditolak");
     expect(cameraErrorText(named("NotFoundError"))).toBe("Kamera tidak ditemukan");
     expect(cameraErrorText(named("NotReadableError"))).toBe("Kamera sedang dipakai aplikasi lain");
+    expect(cameraErrorText(named("NotSupportedError"))).toBe("Kamera tidak didukung di perangkat ini");
   });
   it("pesan buatan sendiri dipakai apa adanya; galat lain tidak membocorkan teks Inggris", () => {
     expect(cameraErrorText(new ScannerError("Pemindai tidak didukung browser ini"))).toBe("Pemindai tidak didukung browser ini");

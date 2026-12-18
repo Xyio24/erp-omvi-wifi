@@ -1,10 +1,15 @@
+/**
+ * Pohon satu area: PON, splitter 1:2, RK 1 dan RK 2 (8 port), ODP (8 port pelanggan). Port pelanggan tampil
+ * sebagai daftar yang bisa dibaca pembaca layar: nomor port, glyph + label status, kode pelanggan (tautan ke
+ * profil untuk peran yang boleh membaca pelanggan). Tambah/ubah RK & ODP hanya untuk admin/NOC.
+ */
+import { canReadCustomers } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Cable, Images, MapPin, Pencil, Plus } from "lucide-react";
+import { Cable, Images, MapPin, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Page } from "../../components/layout/app-shell";
 import {
-  Badge,
   Button,
   Card,
   CardContent,
@@ -14,19 +19,30 @@ import {
   ErrorBlock,
   Field,
   Input,
-  LoadingBlock,
+  LoadingState,
   PageHeader,
   Select,
+  StatusGlyph,
+  StatusTag,
   Textarea,
 } from "../../components/ui";
 import { api } from "../../lib/api";
-import { areaTreeQuery, cableSummaryQuery, useApiMutation } from "../../lib/queries";
-import type { AreaTree, CableTotal, NodeDetail, NodeStatus, TreeOdp, TreeRk } from "../../lib/types";
-import { cn, formatDbm, formatMeters, STATUS_META, subscriptionColor, subscriptionMark } from "../../lib/utils";
+import { areaTreeQuery, cableSummaryQuery, meQuery, useApiMutation } from "../../lib/queries";
+import { FAMILY_CLASSES, FASUM_TAG, glyphOf, odpCapacityStatus, resolveStatus, SERVICE_STATUS, type StatusMeta } from "../../lib/status";
+import type { AreaTree, CableTotal, NodeDetail, NodeStatus, TreeOdp, TreeOdpPort, TreeRk } from "../../lib/types";
+import { cn, formatDbm, formatMeters } from "../../lib/utils";
+import { canEditTopology } from "./access";
 import { LocationInput, locationFrom, type LocationValue } from "./location-input";
 import { NodeDetailDialog } from "./node-detail";
 
 const TOPOLOGY_KEYS = [["topology"]];
+
+/** Status titik RK/ODP (bukan status layanan). */
+const NODE_STATUS: Record<NodeStatus, StatusMeta> = {
+  active: { label: "Aktif", family: "success" },
+  planned: { label: "Rencana", family: "neutral", glyph: "clock" },
+  inactive: { label: "Nonaktif", family: "neutral" },
+};
 
 // ---------------------------------------------------------------------------
 // Form RK / ODP (dipakai untuk tambah & ubah)
@@ -93,7 +109,7 @@ function NodeFields({ form, setForm }: { form: NodeForm; setForm: (f: NodeForm) 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <LocationInput value={form.location} onChange={(location) => setForm({ ...form, location })} className="sm:col-span-2" />
-      <Field label="Penempatan">{(id) => <Input id={id} value={form.placement} onChange={set("placement")} placeholder="Tiang / dinding" />}</Field>
+      <Field label="Penempatan">{(id) => <Input id={id} value={form.placement} onChange={set("placement")} placeholder="Tiang atau dinding" />}</Field>
       <Field label="Status">
         {(id) => (
           <Select id={id} value={form.status} onChange={set("status")}>
@@ -107,7 +123,7 @@ function NodeFields({ form, setForm }: { form: NodeForm; setForm: (f: NodeForm) 
         {(id) => <Input id={id} inputMode="decimal" value={form.inputPowerDbm} onChange={set("inputPowerDbm")} placeholder="-18.5" />}
       </Field>
       <Field label="Tanggal bangun">{(id) => <Input id={id} type="date" value={form.builtAt} onChange={set("builtAt")} />}</Field>
-      <Field label="Tipe kabel">{(id) => <Input id={id} value={form.cableType} onChange={set("cableType")} placeholder="Drop core / ADSS 12 core" />}</Field>
+      <Field label="Tipe kabel">{(id) => <Input id={id} value={form.cableType} onChange={set("cableType")} placeholder="Drop core atau ADSS 12 core" />}</Field>
       <Field label="Kabel terpakai (m)">{(id) => <Input id={id} inputMode="decimal" value={form.cableUsedM} onChange={set("cableUsedM")} />}</Field>
       <Field label="Jarak dari induk (m)">{(id) => <Input id={id} inputMode="decimal" value={form.distanceM} onChange={set("distanceM")} />}</Field>
       <Field label="Catatan" className="sm:col-span-2">
@@ -161,6 +177,7 @@ function NodeDialog({ state, area, onClose }: { state: FormDialogState; area: Ar
   });
 
   const title = { "add-rk": "Tambah RK", "edit-rk": "Ubah RK", "add-odp": "Tambah ODP", "edit-odp": "Ubah ODP" }[state.kind];
+  const adding = state.kind === "add-rk" || state.kind === "add-odp";
 
   return (
     <Dialog
@@ -169,17 +186,17 @@ function NodeDialog({ state, area, onClose }: { state: FormDialogState; area: Ar
       onClose={onClose}
       title={
         <>
-          {title} <span className="ml-1 font-mono text-brand-700">{code}</span>
+          {title} <span className="ml-1 font-mono">{code}</span>
         </>
       }
-      description={state.kind === "add-rk" || state.kind === "add-odp" ? "Kode dibuat otomatis dan tidak bisa diubah. 8 port dibuat otomatis." : undefined}
+      description={adding ? "Kode dibuat otomatis dan tidak bisa diubah. 8 port dibuat otomatis." : undefined}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             Batal
           </Button>
           <Button loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Simpan
+            {adding ? title : "Simpan perubahan"}
           </Button>
         </>
       }
@@ -192,38 +209,65 @@ function NodeDialog({ state, area, onClose }: { state: FormDialogState; area: Ar
 // ---------------------------------------------------------------------------
 // Tampilan pohon
 // ---------------------------------------------------------------------------
-function OdpPortsGrid({ odp }: { odp: TreeOdp }) {
+
+/** Status layanan satu port; Fasum ditandai sebagai tambahan (bukan pengganti status). */
+function portStatus(p: TreeOdpPort): { meta: StatusMeta; fasum: boolean } | null {
+  const s = p.subscription;
+  if (!s) return null;
+  return { meta: resolveStatus(SERVICE_STATUS, s.status), fasum: s.isFasum && s.status !== "terminated" };
+}
+
+/**
+ * Port pelanggan ODP: daftar 8 sel (2 kolom), tiap sel minimal 44px. Teks gelap di atas tint keluarga status
+ * (bukan teks putih 10px di atas hijau/kuning), glyph + label status selalu terlihat, kode pelanggan penuh di
+ * nama aksesibel.
+ */
+function OdpPortList({ odp, linkCustomers }: { odp: TreeOdp; linkCustomers: boolean }) {
   return (
-    <div className="grid grid-cols-4 gap-1">
+    <ul aria-label={`Port pelanggan ODP ${odp.code}`} className="grid grid-cols-2 gap-1.5">
       {odp.ports.map((p) => {
+        const st = portStatus(p);
         const s = p.subscription;
-        const mark = s ? subscriptionMark(s.status, s.isFasum) : "solid";
-        const color = s ? subscriptionColor(s.status, s.isFasum) : undefined;
+        if (!s || !st) {
+          return (
+            <li key={p.id} className="flex min-h-11 items-center gap-2 rounded-chip border border-dashed border-outline-strong px-2 text-xs text-ink-muted">
+              <span className="font-semibold tabular-nums text-ink">{p.portNo}</span> Kosong
+            </li>
+          );
+        }
+        const label = `${st.meta.label}${st.fasum ? `, ${FASUM_TAG.label}` : ""}`;
+        const body = (
+          <>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="font-semibold tabular-nums">{p.portNo}</span>
+              <StatusGlyph shape={glyphOf(st.meta)} />
+              <span className="truncate">{label}</span>
+            </span>
+            <span className="block truncate font-mono text-ink">{s.customerCode}</span>
+            <span className="sr-only">{s.customerName}</span>
+          </>
+        );
+        const cls = cn("flex min-h-11 flex-col justify-center rounded-chip px-2 py-1 text-xs", FAMILY_CLASSES[st.meta.family].tag);
         return (
-          <div
-            key={p.id}
-            title={s ? `${s.customerCode} · ${s.customerName} · ${STATUS_META[s.status]?.label ?? s.status}${s.isFasum ? " · Fasum" : ""}` : `Port ${p.portNo} kosong`}
-            className={cn(
-              "flex h-9 flex-col items-center justify-center rounded border text-[10px] leading-tight",
-              !s && "border-dashed border-slate-300 text-slate-400",
-              s && mark === "solid" && "border-transparent text-white",
-              s && mark === "outline" && "border-transparent text-white ring-2 ring-ink ring-inset",
-              s && mark === "ring" && "border-2 bg-white text-ink",
+          <li key={p.id} title={`${s.customerCode}, ${s.customerName}, ${label}`}>
+            {linkCustomers ? (
+              <Link to="/customers/$customerId" params={{ customerId: s.customerId }} className={cn(cls, "underline-offset-2 hover:underline")}>
+                {body}
+              </Link>
+            ) : (
+              <div className={cls}>{body}</div>
             )}
-            style={s ? (mark === "ring" ? { borderColor: color } : { backgroundColor: color }) : undefined}
-          >
-            <span className="font-semibold">{p.portNo}</span>
-            {s && <span className="font-mono">{s.customerCode}</span>}
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }
 
 /** "1,2 km kabel (4 jalur)" dari ringkasan /api/cables/summary. */
-function CableTotalText({ total }: { total: CableTotal | undefined }) {
-  if (!total) return <span className="text-slate-400">belum ada jalur kabel di peta</span>;
+function CableTotalText({ total, failed }: { total: CableTotal | undefined; failed?: boolean }) {
+  if (failed) return <span>ringkasan kabel gagal dimuat</span>;
+  if (!total) return <span>belum ada jalur kabel di peta</span>;
   return (
     <span>
       {formatMeters(total.totalM)} kabel ({total.count} jalur)
@@ -231,164 +275,236 @@ function CableTotalText({ total }: { total: CableTotal | undefined }) {
   );
 }
 
-function RkCard({ rk, cable, onDialog }: { rk: TreeRk; cable: CableTotal | undefined; onDialog: (d: DialogState) => void }) {
+function OdpCell({ odp, rkPort, canEdit, linkCustomers, onDialog }: { odp: TreeOdp; rkPort: number; canEdit: boolean; linkCustomers: boolean; onDialog: (d: DialogState) => void }) {
+  const used = odp.ports.filter((p) => p.subscription).length;
+  const free = odp.ports.length - used;
+  return (
+    <li className="rounded-control border border-outline p-3">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs text-ink-muted">Port RK {rkPort}</p>
+          <h3 className="truncate font-mono text-sm font-semibold text-ink">{odp.code}</h3>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            <StatusTag meta={odpCapacityStatus(free)} />
+            <span>
+              {used} dari {odp.ports.length} terpakai, input {formatDbm(odp.inputPowerDbm)}
+            </span>
+          </p>
+        </div>
+        <div className="flex shrink-0">
+          <Button size="icon" variant="ghost" onClick={() => onDialog({ kind: "detail-odp", odp })} aria-label={`Detail dan foto ODP ${odp.code}`} title="Detail dan foto">
+            {/* Images = galeri foto titik */}
+            <Images className="size-4" aria-hidden />
+          </Button>
+          {canEdit && (
+            <Button size="icon" variant="ghost" onClick={() => onDialog({ kind: "edit-odp", odp })} aria-label={`Ubah ODP ${odp.code}`} title="Ubah ODP">
+              <Pencil className="size-4" aria-hidden />
+            </Button>
+          )}
+        </div>
+      </div>
+      <OdpPortList odp={odp} linkCustomers={linkCustomers} />
+    </li>
+  );
+}
+
+function RkCard({
+  rk,
+  cable,
+  cableFailed,
+  canEdit,
+  linkCustomers,
+  onDialog,
+}: {
+  rk: TreeRk;
+  cable: CableTotal | undefined;
+  cableFailed: boolean;
+  canEdit: boolean;
+  linkCustomers: boolean;
+  onDialog: (d: DialogState) => void;
+}) {
   const odpCount = rk.ports.filter((p) => p.odp).length;
   const used = rk.ports.reduce((n, p) => n + (p.odp?.ports.filter((x) => x.subscription).length ?? 0), 0);
   return (
     <Card>
-      <CardHeader>
-        <div>
-          <CardTitle className="flex items-center gap-2">
-            RK {rk.rkNo} <span className="font-mono text-sm font-normal text-brand-700">{rk.code}</span>
-            {rk.status !== "active" && <Badge tone="amber">{rk.status === "planned" ? "rencana" : "nonaktif"}</Badge>}
+      <CardHeader className="flex-wrap">
+        <div className="min-w-0">
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            RK {rk.rkNo} <span className="font-mono text-sm font-normal text-ink-soft">{rk.code}</span>
+            {rk.status !== "active" && <StatusTag meta={NODE_STATUS[rk.status]} />}
           </CardTitle>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
             <span>Input {formatDbm(rk.inputPowerDbm)}</span>
             <span>
-              {odpCount}/8 ODP · {used} pelanggan
+              {odpCount} dari 8 ODP, {used} pelanggan
             </span>
             <span className="inline-flex items-center gap-1" title="Total panjang jalur kabel yang tergambar di peta untuk RK ini">
-              <Cable className="size-3" /> <CableTotalText total={cable} />
+              {/* Cable = jalur kabel */}
+              <Cable className="size-3.5" aria-hidden /> <CableTotalText total={cable} failed={cableFailed} />
             </span>
             {rk.location ? (
-              <span className="inline-flex items-center gap-0.5">
-                <MapPin className="size-3" /> ada titik
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-3.5" aria-hidden /> Titik koordinat tercatat
               </span>
             ) : (
-              <Badge tone="amber">tanpa koordinat</Badge>
+              <StatusTag meta={{ label: "Tanpa koordinat", family: "warning" }} />
             )}
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end gap-1">
-          <Button size="sm" variant="ghost" onClick={() => onDialog({ kind: "detail-rk", rk })}>
-            <Images className="size-3.5" /> Detail & foto
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => onDialog({ kind: "detail-rk", rk })}>
+            <Images className="size-4" aria-hidden /> Detail dan foto
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => onDialog({ kind: "edit-rk", rk })}>
-            <Pencil className="size-3.5" /> Ubah
-          </Button>
+          {canEdit && (
+            <Button size="sm" variant="outline" onClick={() => onDialog({ kind: "edit-rk", rk })}>
+              <Pencil className="size-4" aria-hidden /> Ubah RK {rk.rkNo}
+            </Button>
+          )}
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {rk.ports.map((port) =>
-          port.odp ? (
-            <div key={port.id} className="rounded-lg border border-slate-200 p-2.5">
-              <div className="mb-2 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium uppercase text-slate-400">Port RK {port.portNo}</p>
-                  <button
-                    type="button"
-                    className="block max-w-full truncate font-mono text-sm font-semibold text-slate-800 hover:text-brand-700 hover:underline"
-                    onClick={() => onDialog({ kind: "detail-odp", odp: port.odp! })}
-                    title="Detail & foto"
-                  >
-                    {port.odp.code}
-                  </button>
-                  <p className="text-[11px] text-slate-500">
-                    {port.odp.ports.filter((p) => p.subscription).length}/8 terpakai · {formatDbm(port.odp.inputPowerDbm)}
-                  </p>
-                </div>
-                <div className="flex shrink-0">
-                  <button
-                    type="button"
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    onClick={() => onDialog({ kind: "detail-odp", odp: port.odp! })}
-                    aria-label={`Detail & foto ${port.odp.code}`}
-                    title="Detail & foto"
-                  >
-                    <Images className="size-3.5" />
-                  </button>
-                  <button
-                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-                    onClick={() => onDialog({ kind: "edit-odp", odp: port.odp! })}
-                    aria-label={`Ubah ${port.odp.code}`}
-                  >
-                    <Pencil className="size-3.5" />
-                  </button>
-                </div>
-              </div>
-              <OdpPortsGrid odp={port.odp} />
-            </div>
-          ) : (
-            <button
-              key={port.id}
-              onClick={() => onDialog({ kind: "add-odp", rk, rkPort: port.portNo })}
-              className="flex min-h-28 flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 text-sm text-slate-500 transition-colors hover:border-brand-500 hover:bg-brand-50 hover:text-brand-800"
-            >
-              <span className="text-[11px] font-medium uppercase text-slate-400">Port RK {port.portNo}</span>
-              <span className="inline-flex items-center gap-1">
-                <Plus className="size-3.5" /> ODP
-              </span>
-            </button>
-          ),
-        )}
+      <CardContent>
+        <ul aria-label={`Port RK ${rk.rkNo}`} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {rk.ports.map((port) =>
+            port.odp ? (
+              <OdpCell key={port.id} odp={port.odp} rkPort={port.portNo} canEdit={canEdit} linkCustomers={linkCustomers} onDialog={onDialog} />
+            ) : canEdit ? (
+              <li key={port.id}>
+                <button
+                  type="button"
+                  onClick={() => onDialog({ kind: "add-odp", rk, rkPort: port.portNo })}
+                  className="flex min-h-28 w-full flex-col items-center justify-center gap-1 rounded-control border border-dashed border-outline-strong text-sm text-ink transition-colors hover:bg-surface-raised"
+                >
+                  <span className="text-xs text-ink-muted">Port RK {port.portNo} kosong</span>
+                  <span className="inline-flex items-center gap-1 font-medium">
+                    <Plus className="size-4" aria-hidden /> Tambah ODP
+                  </span>
+                </button>
+              </li>
+            ) : (
+              <li key={port.id} className="flex min-h-28 items-center justify-center rounded-control border border-dashed border-outline-strong text-sm text-ink-muted">
+                Port RK {port.portNo} kosong
+              </li>
+            ),
+          )}
+        </ul>
       </CardContent>
     </Card>
   );
 }
 
+/** Keterangan warna port: glyph + label, sama dengan status layanan di seluruh aplikasi. */
+function PortLegend() {
+  const items: { meta: StatusMeta; text: string }[] = [
+    { meta: SERVICE_STATUS.active!, text: "Aktif" },
+    { meta: SERVICE_STATUS.pending_install!, text: "Menunggu pasang" },
+    { meta: SERVICE_STATUS.isolated!, text: "Isolir" },
+    { meta: SERVICE_STATUS.suspended!, text: "Ditangguhkan atau berhenti" },
+  ];
+  return (
+    <ul aria-label="Keterangan port pelanggan" className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm text-ink-soft">
+      {items.map((i) => (
+        <li key={i.text} className="inline-flex items-center gap-1.5">
+          <span className={cn("inline-flex size-5 items-center justify-center rounded-chip", FAMILY_CLASSES[i.meta.family].tag)}>
+            <StatusGlyph shape={glyphOf(i.meta)} />
+          </span>
+          {i.text}
+        </li>
+      ))}
+      <li className="inline-flex items-center gap-1.5">
+        <span className="size-5 rounded-chip border border-dashed border-outline-strong" aria-hidden /> Kosong
+      </li>
+      <li>Fasum ditulis di samping status.</li>
+    </ul>
+  );
+}
+
 export function AreaPage({ areaId }: { areaId: string }) {
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles ?? [];
+  const canEdit = canEditTopology(roles);
+  const linkCustomers = canReadCustomers(roles);
   const tree = useQuery(areaTreeQuery(areaId));
   const cables = useQuery(cableSummaryQuery);
   const [dialog, setDialog] = useState<DialogState>(null);
+  const breadcrumb = [
+    <Link key="topo" to="/topology" className="text-primary-ink underline-offset-2 hover:underline">
+      Topologi FTTH
+    </Link>,
+  ];
 
-  if (tree.isPending) return <Page><LoadingBlock /></Page>;
-  if (tree.isError) return <Page><ErrorBlock error={tree.error} onRetry={() => void tree.refetch()} /></Page>;
+  if (tree.isPending)
+    return (
+      <Page>
+        <PageHeader title="Area" pageTitle="Area topologi" breadcrumb={breadcrumb} />
+        <LoadingState label="Memuat pohon area…" rows={4} />
+      </Page>
+    );
+  if (tree.isError)
+    return (
+      <Page>
+        <PageHeader title="Area" pageTitle="Area topologi" breadcrumb={breadcrumb} />
+        <ErrorBlock error={tree.error} onRetry={() => void tree.refetch()} />
+      </Page>
+    );
 
   const area = tree.data;
   const missingRks = [1, 2].filter((n) => !area.rks.some((r) => r.rkNo === n));
 
   return (
     <Page>
-      <Link to="/topology" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeft className="size-4" /> Topologi
-      </Link>
       <PageHeader
+        breadcrumb={breadcrumb}
+        pageTitle={`Area ${area.name}`}
         title={
           <>
-            Area {area.name} <span className="font-mono text-base font-normal text-brand-700">{area.portCode ?? area.shortCode}</span>
+            Area {area.name} <span className="font-mono text-base font-normal text-ink-soft">{area.portCode ?? area.shortCode}</span>
           </>
         }
-        description="PON → splitter 1:2 → RK 1 & RK 2 → 8 port RK → ODP → 8 port pelanggan. Warna port = status layanan."
+        description="Urutan: PON, splitter 1:2, RK 1 dan RK 2 (8 port), ODP (8 port pelanggan). Status port ditulis dengan glyph dan label."
         actions={
+          canEdit &&
           area.portCode &&
           missingRks.map((n) => (
             <Button key={n} onClick={() => setDialog({ kind: "add-rk", rkNo: n })}>
-              <Plus className="size-4" /> Tambah RK {n}
+              <Plus className="size-4" aria-hidden /> Tambah RK {n}
             </Button>
           ))
         }
       />
 
       {!area.portCode && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Area ini belum terhubung ke PON port OLT, jadi RK belum bisa dibuat.
-        </div>
+        <p className="mb-4 flex items-start gap-2 rounded-control bg-warning-tint px-4 py-3 text-sm text-ink">
+          <StatusGlyph shape="triangle" className="mt-1 text-warning-ink" />
+          Area ini belum terhubung ke PON port OLT, jadi RK belum bisa dibuat. Hubungkan PON di halaman Topologi FTTH.
+        </p>
       )}
 
-      <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-slate-600" title="Kabel dihitung per RK lewat ujungnya (RK/ODP), atau lewat cakupan area">
-        <Cable className="size-4 text-slate-400" /> Jalur kabel area: <CableTotalText total={cables.data?.areas.find((a) => a.areaId === area.id)} />
+      <p className="mb-3 inline-flex items-center gap-1.5 text-sm text-ink-soft" title="Kabel dihitung per RK lewat ujungnya (RK/ODP), atau lewat cakupan area">
+        <Cable className="size-4" aria-hidden /> Jalur kabel area:{" "}
+        <CableTotalText total={cables.data?.areas.find((a) => a.areaId === area.id)} failed={cables.isError} />
       </p>
 
-      <div className="mb-4 flex flex-wrap gap-3 text-xs text-slate-600">
-        {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
-          <span key={k} className="inline-flex items-center gap-1.5">
-            <span
-              className={cn("size-3 rounded-sm", STATUS_META[k]!.mark === "outline" && "ring-2 ring-ink ring-inset")}
-              style={{ backgroundColor: STATUS_META[k]!.color }}
-            />
-            {STATUS_META[k]!.label}
-          </span>
-        ))}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-sm border border-dashed border-slate-400" /> Kosong
-        </span>
-      </div>
+      <PortLegend />
 
-      <div className="space-y-6">
-        {area.rks.map((rk) => (
-          <RkCard key={rk.id} rk={rk} cable={cables.data?.rks.find((r) => r.rkId === rk.id)} onDialog={setDialog} />
-        ))}
-      </div>
+      {area.rks.length === 0 ? (
+        <p className="rounded-control border border-dashed border-outline-strong bg-surface px-4 py-8 text-center text-sm text-ink-muted">
+          Belum ada RK di area ini.{canEdit && area.portCode ? " Tambahkan RK 1 lewat tombol di atas." : ""}
+        </p>
+      ) : (
+        <div className="space-y-6">
+          {area.rks.map((rk) => (
+            <RkCard
+              key={rk.id}
+              rk={rk}
+              cable={cables.data?.rks.find((r) => r.rkId === rk.id)}
+              cableFailed={cables.isError}
+              canEdit={canEdit}
+              linkCustomers={linkCustomers}
+              onDialog={setDialog}
+            />
+          ))}
+        </div>
+      )}
 
       {dialog?.kind === "detail-rk" && (
         <NodeDetailDialog
@@ -406,7 +522,7 @@ export function AreaPage({ areaId }: { areaId: string }) {
           onEdit={() => setDialog({ kind: "edit-odp", odp: dialog.odp })}
         />
       )}
-      {dialog && dialog.kind !== "detail-rk" && dialog.kind !== "detail-odp" && (
+      {canEdit && dialog && dialog.kind !== "detail-rk" && dialog.kind !== "detail-odp" && (
         <NodeDialog key={JSON.stringify(dialog.kind)} state={dialog} area={area} onClose={() => setDialog(null)} />
       )}
     </Page>

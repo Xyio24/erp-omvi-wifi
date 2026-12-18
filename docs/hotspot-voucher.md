@@ -76,7 +76,11 @@ orang yang bertanggung jawab atas router):
 
 ## 3. Pengaturan di ERP
 
-**Pengaturan > Hotspot** (hanya owner/super admin yang dapat mengubah):
+**Pengaturan > Jaringan & pengaman > Voucher hotspot** (hanya owner/super admin yang dapat mengubah). Bilah
+"Perubahan belum disimpan" muncul di bawah blok begitu ada isian yang diubah; "Simpan voucher hotspot" nonaktif
+selama isian belum valid, dengan alasannya tertulis di bilah (mis. "URL halaman login: URL harus diawali http://
+atau https://"). "Urungkan" mengembalikan nilai tersimpan. Di kanan judul blok tertulis apakah voucher boleh dijual
+sebelum ada di router.
 
 | Isian | Arti | Bawaan |
 |---|---|---|
@@ -94,6 +98,19 @@ format `62812...`). Bila nomor kosong, SSID `OMVI` dan halaman cetak menampilkan
 
 ## 4. Dry-run lalu live
 
+**Cara halaman menyebut mode.** Di bawah judul "Voucher Hotspot" ada strip **Mode perangkat**: satu chip per router
+aktif. "Simulasi: Router X" (isian abu bertepi putus-putus) berarti izin live router itu mati, jadi perintah voucher
+pasti hanya dicatat. "LIVE: Router X" (chip merah padat) berarti izin live router itu menyala; halaman ini tidak
+membaca saklar global MikroTik (kasir juga membuka halaman ini dan tidak boleh memanggil endpoint pengaturan), jadi
+anggap voucher ditulis sungguhan kecuali saklar global di Pengaturan masih simulasi. Bila daftar router belum
+termuat atau gagal, strip menulis "Mode tidak diketahui" dan worker memeriksa ulang mode saat perintah dikirim.
+
+Tombol yang menulis ke router ikut menyebut mode: "Simulasikan kirim ulang" (biru) saat simulasi, "Kirim ulang yang
+belum di router (LIVE)" (merah) saat live, dan "Buat batch (LIVE)" saat profil yang dipilih memakai router live.
+Konfirmasi "Tarik dari router" dan "Batalkan batch" menampilkan chip mode di samping tombol setuju. Riwayat aksi
+router memakai status yang sama dengan halaman Router: "Diantrekan" (jam netral, belum gagal), "Simulasi",
+"Berhasil", "Sebagian", "Gagal", "Dilewati".
+
 1. **Daftarkan router** dan isi kredensial API (Jaringan > Router). Biarkan **mode live per router: mati**.
    Pengaturan MikroTik `dryRun` tetap **aktif** (bawaan).
 2. **Buat profil** di tab "Profil & harga": pilih router, isi nama profil MikroTik, batas waktu, kuota
@@ -105,8 +122,9 @@ format `62812...`). Bila nomor kosong, SSID `OMVI` dan halaman cetak menampilkan
 4. **Periksa rencana**: nama profil benar, komentar `omvi-v:`, tidak ada user lain yang disebut.
 5. **Aktifkan live** (butuh persetujuan pemilik): matikan `dryRun` di Pengaturan > MikroTik **dan** nyalakan
    mode live pada router itu. Dua-duanya harus aktif; salah satu mati = dry-run.
-6. **Kirim ulang batch kecil** (tombol "Kirim ulang yang belum di router"). Hasil yang diharapkan: status run "ok", voucher
-   "tersinkron", dan user `omvi-v:` muncul di `/ip hotspot user print` di router.
+6. **Kirim ulang batch kecil** (detail batch > "Kirim ulang yang belum di router (LIVE)"). Hasil yang diharapkan:
+   status run "Berhasil", voucher "Siap jual (ada di router)", dan user `omvi-v:` muncul di `/ip hotspot user print`
+   di router.
 7. **Uji dari perangkat**: sambungkan ke SSID hotspot, login dengan salah satu kode, pastikan terbatas sesuai
    profil. Setelah itu baru buat batch besar dan mulai berjualan.
 
@@ -115,35 +133,41 @@ router tetap ada; ERP berhenti menulis.
 
 ## 5. Alur harian
 
-1. **Buat batch**: tab "Batch" > "Batch baru" (profil, jumlah 1-500, awalan kode opsional, panjang kode 4-12).
-   Kode diacak kriptografis, tanpa huruf/angka yang mudah tertukar (tanpa `0 O 1 I L`) dan tidak ada yang kembar.
-2. **Kirim ke router** otomatis lewat antrean. Pantau di detail batch; "Kirim ulang yang belum di router" aman dipakai berkali-kali
-   (voucher yang sudah ada tidak dikirim ganda).
+1. **Buat batch**: tab "Batch" > "Buat batch voucher" (profil, jumlah 1-500, awalan kode opsional, panjang kode 4-12).
+   Dialog menampilkan mode router profil itu. Kode diacak kriptografis, tanpa huruf/angka yang mudah tertukar (tanpa
+   `0 O 1 I L`) dan tidak ada yang kembar.
+2. **Kirim ke router** otomatis lewat antrean. Pantau di "Detail & riwayat" batch; tombol kirim ulang ("Simulasikan
+   kirim ulang" atau "Kirim ulang yang belum di router (LIVE)") aman dipakai berkali-kali (voucher yang sudah ada tidak
+   dikirim ganda).
 3. **Cetak** kartu atau ekspor CSV (bagian 6).
 4. **Jual** (bagian 7).
-5. **Tarik voucher** yang tidak jadi dipakai: pilih voucher > "Tarik dari router", atau "Batalkan batch" untuk semua yang belum
+5. **Tarik voucher** yang tidak jadi dipakai: centang voucher di tab "Voucher" (bilah "n voucher dipilih" muncul di
+   bawah layar) > "Tarik dari router", atau "Batalkan batch" di detail batch untuk semua yang belum
    terjual. Voucher langsung tidak bisa dijual; worker lalu **menghapus** voucher yang belum terjual/dipakai dari
    router, atau **menonaktifkannya** bila sudah terjual/dipakai. Voucher yang sudah terjual tidak ikut dibatalkan
    saat batch dibatalkan.
 
 ## 6. Cetak kartu dan CSV
 
-- **Cetak**: pilih batch (atau voucher terpilih / rentang nomor) > "Cetak". Halaman cetak berisi kartu di kertas
+- **Cetak**: kartu batch di tab "Batch" > "Cetak", atau voucher yang dicentang > "Cetak kartu" di bilah pilihan.
+  Halaman cetak terbuka di tab baru dan berisi kartu di kertas
   **A4, 3 kolom x 8 baris (24 kartu per halaman)**: nama perusahaan, SSID, harga, durasi/kuota, kode (dikelompokkan
   `ABCD-2345`), nomor urut, kode batch, dan QR tautan login bila URL login diisi. Tombol "Cetak" memakai dialog cetak
   browser (atur margin ke "Bawaan", skala 100%, matikan header/footer).
 - **QR** berisi `URL-login?username=<kode>&password=<kode>` sehingga pelanggan cukup memindai. QR dibuat di
   browser (tanpa layanan luar).
-- **CSV**: tombol "Ekspor CSV" (kolom No, Kode, Batch, Profil, Harga, Status). File berisi kode asli, jadi
+- **CSV**: tautan "CSV" di kartu batch (kolom No, Kode, Batch, Profil, Harga, Status). File berisi kode asli, jadi
   perlakukan seperti uang tunai; tidak di-cache dan tercatat di audit. Sel yang berawalan `=`, `+`, `-`, `@`
   dinetralkan agar aman dibuka di spreadsheet.
 - Voucher yang sudah dinonaktifkan tidak ikut dicetak.
 
 ## 7. Penjualan, kas, dan komisi
 
-- **Jual** (kasir/admin): tab "Voucher" > pilih voucher > "Jual", atau lewat **kode** (ketik/scan, huruf besar-kecil
-  dan tanda strip diabaikan), atau **rentang nomor** dalam satu batch ("nomor 1 sampai 20"). Pilih **akun kas** yang
-  menerima uang. Maksimum 200 voucher per transaksi.
+- **Jual** (kasir/admin): tab "Voucher" > "Jual voucher", atau centang voucher > "Jual" di bilah pilihan. Di dialog
+  pilih cara: **Terpilih**, **Scan / ketik kode** (huruf besar-kecil dan tanda strip diabaikan), atau **Rentang
+  nomor** dalam satu batch ("nomor 1 sampai 20"). Pilih **akun kas** yang menerima uang, lalu "Catat penjualan".
+  Menjual tidak mengubah router. Maksimum 200 voucher per transaksi. Bila daftar akun kas atau batch gagal dimuat,
+  pilihan menulis "Pilihan gagal dimuat" dengan tombol "Coba lagi".
 - **Posting kas**: sistem membuat satu baris **Kas masuk** kategori **"Voucher hotspot"** (total = jumlah harga
   voucher) di akun kas terpilih. Penjualan senilai 0 tidak membuat baris kas.
 - **Idempoten**: setiap penjualan membawa `Idempotency-Key`. Klik ganda atau kirim ulang karena jaringan putus
@@ -154,8 +178,9 @@ router tetap ada; ERP berhenti menulis.
   komisi bertipe lain dengan nilai persen x total. Bawaan 0 = tidak ada komisi.
 - **Batalkan penjualan** (admin/noc/owner): membuat baris kas koreksi (keluar) dan membatalkan komisi; voucher
   kembali "tersinkron" dan bisa dijual lagi. Tidak bisa dibatalkan bila ada voucher yang sudah dipakai.
-- **Laporan penjualan**: tab "Penjualan" menampilkan total per hari, per profil, dan per penjual, dengan
-  filter tanggal.
+- **Laporan penjualan**: tab "Penjualan" menampilkan **Pendapatan** sebagai angka utama, lalu voucher terjual,
+  transaksi, komisi reseller, total per hari, per penjual, dan per profil, dengan isian tanggal "Dari" dan "Sampai".
+  Tabel "Transaksi" menandai penjualan yang dibatalkan dengan status "Dibatalkan" dan nominal dicoret.
 - Baris kas bertipe `hotspot_sale` dikelola modul ini: koreksi dilakukan lewat pembatalan penjualan, bukan
   mengedit di menu Keuangan.
 
@@ -181,6 +206,9 @@ gagal tanpa mengubah apa pun.
 | kasir | ya | tidak | ya | ya | tidak |
 | teknisi, sales, lainnya | tidak | tidak | tidak | tidak | tidak |
 
+Teknisi dan sales yang membuka `/voucher-hotspot` langsung melihat "Anda tidak punya akses ke halaman ini" tanpa
+permintaan ke API. Kasir melihat strip mode dari daftar router voucher saja, tanpa membaca pengaturan.
+
 ## 10. Pemecahan masalah
 
 | Gejala | Penyebab / tindakan |
@@ -190,6 +218,7 @@ gagal tanpa mengubah apa pun.
 | Beberapa voucher "bentrok" | Ada user hotspot non-ERP bernama sama. ERP tidak menimpanya; buat batch baru (kode berbeda). |
 | Kirim gagal "tidak bisa dihubungi" | Router mati/akun API salah. Worker mencoba ulang otomatis (maks. 3x), lalu mencatat gagal. |
 | Voucher ditarik tapi masih "ditarik" | Worker belum memproses (cek antrean `hotspot-actions` dan log worker) atau router tidak terjangkau. |
-| QR tidak muncul | "URL halaman login" di Pengaturan > Hotspot kosong. |
+| QR tidak muncul | "URL halaman login" di Pengaturan > Jaringan & pengaman > Voucher hotspot kosong. |
+| Strip menulis "LIVE" tetapi run tercatat "Simulasi" | Izin live router menyala, tetapi saklar global MikroTik masih simulasi. Halaman voucher sengaja tidak membaca saklar global (kasir); run adalah sumber yang pasti. |
 | Peringatan SSID di halaman cetak | Nomor WhatsApp admin belum diisi (Pengaturan > Perusahaan). |
 | Ganti kunci enkripsi | `rotate-key` otomatis mengenkripsi ulang kode voucher dan menghitung ulang hash pencarian. |

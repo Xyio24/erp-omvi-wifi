@@ -530,7 +530,7 @@ export function MapPage() {
       <div ref={container} style={{ position: "absolute", inset: 0 }} />
 
       {/* Pemberitahuan di atas peta (lapisan isi: padat, bukan kaca) */}
-      <div className="pointer-events-none absolute inset-x-3 top-[7.75rem] z-20 flex flex-col items-center gap-2 sm:left-[22rem] sm:right-16 sm:top-[4.25rem]">
+      <div className="pointer-events-none absolute left-3 right-16 top-[7.75rem] z-20 flex flex-col items-center gap-2 sm:left-[22rem] sm:top-[4.25rem]">
         {features.isPending && (
           <p role="status" className="pointer-events-auto inline-flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-floating">
             <Spinner decorative className="size-4" /> Memuat data peta…

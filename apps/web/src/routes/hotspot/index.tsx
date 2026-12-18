@@ -283,7 +283,8 @@ function VoucherTab({ canSell, canPrint, canManage, options }: { canSell: boolea
             <StatusTag meta={VOUCHER_STATUS_META[v.status]} />
             {v.retireRequestedAt && v.status !== "disabled" && <StatusTag meta={{ label: "Menunggu ditarik", family: "neutral", glyph: "clock" }} />}
           </span>
-          {v.syncError && <span className="max-w-xs text-xs text-danger [overflow-wrap:anywhere]">{v.syncError}</span>}
+          {/* danger-strong: tetap 5,87:1 di baris terpilih (#EBF5FF); danger biasa hanya 4,38:1 di sana */}
+          {v.syncError && <span className="max-w-xs text-xs text-danger-strong [overflow-wrap:anywhere]">{v.syncError}</span>}
         </span>
       ),
     },

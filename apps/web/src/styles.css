@@ -225,7 +225,9 @@
     *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      /* 0s, bukan 0.01ms: transition-property bawaan "all", jadi durasi kecil membuat SETIAP elemen membuat transisi
+         sesaat (color, tab-size) tiap gaya berubah. Dengan 0s tidak ada transisi yang dibuat sama sekali. */
+      transition-duration: 0s !important;
       scroll-behavior: auto !important;
     }
     .animate-spin {

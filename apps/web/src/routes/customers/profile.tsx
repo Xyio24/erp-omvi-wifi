@@ -3,7 +3,7 @@
  * "Aksi lain"), rail fakta (layanan utama dengan jalur serat, pembayaran, kontak), dan tab. Tab aktif disimpan di URL.
  */
 import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordinate, formatRupiah, googleMapsLink, ticketPermissions, waMeLink } from "@omvi/core";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Banknote, ExternalLink, FileText, Map as MapIcon, MessageCircle, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -36,10 +36,8 @@ import { api } from "../../lib/api";
 import { customerQuery, meQuery, useApiMutation } from "../../lib/queries";
 import type { CustomerProfile, NetworkJobAction, SubscriptionDetail } from "../../lib/types";
 import { cn, formatDateTime, formatNumber, formatPhone } from "../../lib/utils";
-import { qs } from "../finance/shared";
 import { NetworkActionDialog } from "../network/action-dialog";
 import { CustomerOnlineCharges } from "../online-payments/customer-charges";
-import type { OnlineChargeList } from "../online-payments/types";
 import { CustomerTicketsTab } from "../tickets/customer-tab";
 import {
   AddSubscriptionDialog,
@@ -209,7 +207,7 @@ export function CustomerProfilePage({ customerId, tab: requestedTab }: { custome
             {tab === "tagihan" && (
               <div className="space-y-4">
                 <BillingTab data={data} canPay={perms.canPay} />
-                <OnlineChargesSection customerId={customerId} allowed={perms.canPay} />
+                {perms.canPay && <CustomerOnlineCharges customerId={customerId} />}
               </div>
             )}
             {tab === "perangkat" && <DevicesTab data={data} />}
@@ -427,23 +425,6 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
       )}
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-// Tagihan online (QRIS/VA): kueri yang sama dengan CustomerOnlineCharges (kunci sama, satu permintaan), di sini
-// hanya untuk keadaan memuat dan galat yang sebelumnya diam (R-27). Isi daftarnya tetap dari modul kasir.
-// ---------------------------------------------------------------------------
-function OnlineChargesSection({ customerId, allowed }: { customerId: string; allowed: boolean }) {
-  const q = useQuery({
-    queryKey: ["gateway", "charges", "customer", customerId],
-    queryFn: () => api<OnlineChargeList>(`/payment-gateway/charges${qs({ customerId, page: 1, pageSize: 10 })}`),
-    placeholderData: keepPreviousData,
-    enabled: allowed,
-  });
-  if (!allowed) return null;
-  if (q.isPending) return <LoadingState label="Memuat pembayaran online…" className="py-4" />;
-  if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
-  return <CustomerOnlineCharges customerId={customerId} />;
 }
 
 // ---------------------------------------------------------------------------

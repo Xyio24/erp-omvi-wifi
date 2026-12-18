@@ -2,7 +2,7 @@
 import { formatRupiah } from "@omvi/core";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, Pagination, QuerySelect, Spinner, Textarea, type QueryLike } from "../../components/ui";
+import { Button, Dialog, Field, Input, QuerySelect, Spinner, Textarea, type QueryLike } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { meQuery, staffQuery } from "../../lib/queries";
 import type { CustomerListResponse } from "../../lib/types";
@@ -105,52 +105,6 @@ export function Money({ amount, tone, signed, className }: { amount: number; ton
   const negative = tone === "auto" && amount < 0;
   const text = signed && (tone === "in" || tone === "out") ? signedRupiah(amount, tone) : formatRupiah(amount);
   return <span className={cn("whitespace-nowrap tabular-nums", negative && "text-danger-strong", className)}>{text}</span>;
-}
-
-/**
- * Kartu angka lama. Halaman Keuangan memakai Stat/KeyFigure dari kit; ini dipertahankan (bergaya token) untuk
- * pemanggil di luar Keuangan (online-payments) sampai pemiliknya pindah ke kit.
- */
-export function StatCard({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "in" | "out" }) {
-  return (
-    <div className="rounded-control border border-outline bg-surface px-4 py-3">
-      <p className="text-xs font-medium text-ink-muted">{label}</p>
-      <p className="mt-1 text-xl font-semibold text-ink tabular-nums">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>}
-    </div>
-  );
-}
-
-/**
- * Tabel lama (kepala + baris). Halaman Keuangan memakai DataTable kit; ini dipertahankan (bergaya token, kepala
- * kalimat biasa, wilayah gulir yang bisa difokus) untuk pemanggil di luar Keuangan (online-payments).
- */
-export function DataTable({ head, children, className, label = "Tabel" }: { head: ReactNode; children: ReactNode; className?: string; label?: string }) {
-  return (
-    <div role="region" aria-label={label} tabIndex={0} className={cn("scroll-fade-x overflow-x-auto rounded-control border border-outline bg-surface", className)}>
-      <table className="w-full border-collapse text-sm text-ink">
-        <thead className="bg-surface-raised text-left text-xs font-semibold text-ink-muted">{head}</thead>
-        <tbody className="divide-y divide-outline">{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-export const Th = ({ children, right, className }: { children?: ReactNode; right?: boolean; className?: string }) => (
-  <th scope="col" className={cn("h-10 border-b border-outline px-4 whitespace-nowrap", right && "text-right", className)}>
-    {children}
-  </th>
-);
-export const Td = ({ children, right, className, colSpan }: { children?: ReactNode; right?: boolean; className?: string; colSpan?: number }) => (
-  <td colSpan={colSpan} className={cn("px-4 py-2.5 align-top", right && "text-right tabular-nums", className)}>
-    {children}
-  </td>
-);
-
-/** Paginasi lama: sekarang lewat Pagination kit ("1-50 dari 312", tombol 44px). Tidak tampil bila hanya satu halaman. */
-export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
-  if (total <= pageSize) return null;
-  return <Pagination page={page} pageSize={pageSize} total={total} onPageChange={onPage} />;
 }
 
 // ---------------------------------------------------------------------------

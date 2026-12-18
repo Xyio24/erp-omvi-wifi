@@ -50,5 +50,27 @@ API tidak pernah menghubungi perangkat.
 - Pembatas: berhenti otomatis setelah 5 menit, maksimal 3 aliran bersamaan per pengguna dan 30 total (HTTP 429). Angka ini bawaan; owner/super admin mengubahnya di Pengaturan > Poller NOC (`noc.liveCharts`: perUser 1-10, total 5-100, durationMinutes 1-30) dan dibaca ulang setiap grafik baru dibuka tanpa restart,
   poller menggabungkan permintaan beruntun (minimal 1,5 detik per layanan), maksimal 2 pembacaan router bersamaan,
   dan router yang gagal dikenai backoff.
+- Klien menampilkan hitung mundur "Berhenti otomatis dalam m:dd" dari `maxDurationMs` di event `ready` (tidak ditebak
+  bila event itu belum datang). Status aliran (menyambung, berjalan, dijeda, berhenti, terputus) dan pemberitahuan dari
+  server ditulis di satu baris `role="status"`; angka yang berubah tiap detik dan hitung mundur memakai `aria-live="off"`
+  supaya pembaca layar tidak dibanjiri.
 - Reverse proxy harus meneruskan SSE tanpa buffering (header `X-Accel-Buffering: no` sudah dikirim; di Nginx Proxy Manager
   bila perlu matikan proxy buffering untuk path `/api/`).
+
+## Tampilan grafik NOC (`routes/noc-charts.tsx`, `routes/noc-model.ts`)
+
+Opsi ECharts dibangun fungsi murni di `noc-model.ts` (diuji di `noc-model.test.ts`) lewat API tema `components/chart`;
+komponen hanya mengirim data.
+
+- **Redaman**: tiga garis (RX ONU, RX OLT, TX ONU) dengan gaya garis berbeda (penuh, putus-putus, titik), jadi tidak
+  bergantung pada warna. Pita ambang bertuliskan di tempatnya: "Kritis < X dBm", "Peringatan < X dBm",
+  "Terlalu kuat > X dBm"; baseline instalasi berupa garis berlabel "Baseline instalasi X dBm".
+- **Traffic**: seri bernama **Unduh** (rx, ke pelanggan) dan **Unggah** (tx, dari pelanggan).
+- **Linimasa status ONU**: segmen berlabel nama status bila lebarnya minimal 18% dari rentang; ringkasan persentase per
+  status dan jumlah perubahan ditulis sebagai `aria-label` dan teks di bawahnya.
+- Setiap grafik mengirim `summary` (kalimat ringkasan) dan `table` ke komponen `Chart`, yang memunculkan tombol
+  **Tabel** berisi data yang sama.
+- Tidak ada animasi grafik maupun indikator berdenyut; grafik live diam saat pengguna memilih gerak dikurangi.
+- Halaman NOC (`/noc`) tidak mengganti seluruh halaman saat penyegaran ringkasan gagal: data terakhir tetap tampil dan
+  baris meta di bawah judul menulis "Pembaruan tertunda, data terakhir pukul HH:MM" dengan tombol **Perbarui sekarang**.
+  Data dianggap basi bila penyegaran gagal atau umurnya lebih dari dua kali interval (30 detik) ditambah 15 detik.

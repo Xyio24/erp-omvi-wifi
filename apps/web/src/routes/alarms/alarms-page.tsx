@@ -1,152 +1,234 @@
-/** Halaman NOC › Alarm: alarm akar dulu (anak bisa dibuka), riwayat, dan pemeliharaan terencana. Dokumentasi: docs/alarm-noc.md. */
+/**
+ * Halaman NOC › Alarm (dial E1 / R2 / M1): alarm akar dulu (anak dibuka dengan tombol panah 44px), riwayat
+ * berhalaman, dan pemeliharaan terencana. Titik fokus = daftar alarm aktif; ringkasan jumlah hanya satu baris.
+ * Tingkat tampil sebagai StatusTag (mayor tint, kritis padat). Filter memakai label terlihat.
+ * Peran tanpa akses melihat ForbiddenState tanpa memanggil API. Dokumentasi: docs/alarm-noc.md.
+ */
 import { ALARM_SCOPE_LABELS, ALARM_SCOPE_TYPES, ALARM_SEVERITIES, ALARM_SEVERITY_LABELS, ALARM_TYPE_LABELS, ALARM_TYPES, type AlarmScopeType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { BellOff, ChevronDown, ChevronRight, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { useId, useState, type ChangeEvent } from "react";
 import { Page } from "../../components/layout/app-shell";
-import { Badge, Button, Card, CardContent, EmptyState, ErrorBlock, LoadingBlock, PageHeader, Select, Tabs } from "../../components/ui";
-import { areasQuery } from "../../lib/queries";
-import { formatDateTime } from "../../lib/utils";
+import {
+  Button,
+  buttonClass,
+  Card,
+  EmptyState,
+  ErrorBlock,
+  ErrorState,
+  Field,
+  FilterBar,
+  FilteredEmptyState,
+  ForbiddenState,
+  LoadingState,
+  PageHeader,
+  Pagination,
+  QuerySelect,
+  Select,
+  StatusTag,
+  TabPanel,
+  Tabs,
+} from "../../components/ui";
+import { areasQuery, meQuery } from "../../lib/queries";
+import { ALARM_SEVERITY } from "../../lib/status";
+import { formatDateTime, formatNumber } from "../../lib/utils";
 import { AckDialog, AlarmDetailDialog, TicketLink } from "./alarm-detail";
-import { alarmCountQuery, alarmDetailQuery, alarmHistoryQuery, alarmsQuery, type AlarmFilters, type AlarmItem } from "./api";
-import { AlarmDuration, AlarmTypeBadge, SeverityBadge, useNow } from "./common";
+import { alarmCountQuery, alarmDetailQuery, alarmHistoryQuery, alarmsQuery, canViewAlarms, type AlarmFilters, type AlarmItem } from "./api";
+import { AlarmDuration, AlarmStateTag, AlarmTypeBadge, SeverityBadge, useNow } from "./common";
 import { MaintenancePanel } from "./maintenance";
 
 type TabKey = "aktif" | "riwayat" | "pemeliharaan";
+const TAB_BASE = "alarm";
+
+const activeFilterCount = (f: AlarmFilters) => Object.values(f).filter(Boolean).length;
+
+/** Lingkup tanpa jumlah pelanggan yang diketahui (router, sistem): ditulis "–", bukan angka karangan. */
+const unknownScope = (a: AlarmItem) => a.scopeType === "router" || a.scopeType === "system";
 
 function Filters({ value, onChange }: { value: AlarmFilters; onChange: (f: AlarmFilters) => void }) {
   const areas = useQuery(areasQuery);
-  const set = (k: keyof AlarmFilters) => (e: React.ChangeEvent<HTMLSelectElement>) => onChange({ ...value, [k]: e.target.value || undefined });
+  const set = (k: keyof AlarmFilters) => (e: ChangeEvent<HTMLSelectElement>) => onChange({ ...value, [k]: e.target.value || undefined });
+  const count = activeFilterCount(value);
   return (
-    <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      <Select aria-label="Lingkup" value={value.scopeType ?? ""} onChange={set("scopeType")}>
-        <option value="">Semua lingkup</option>
-        {ALARM_SCOPE_TYPES.map((s) => (
-          <option key={s} value={s}>
-            {ALARM_SCOPE_LABELS[s]}
-          </option>
-        ))}
-      </Select>
-      <Select aria-label="Tingkat" value={value.severity ?? ""} onChange={set("severity")}>
-        <option value="">Semua tingkat</option>
-        {[...ALARM_SEVERITIES].reverse().map((s) => (
-          <option key={s} value={s}>
-            {ALARM_SEVERITY_LABELS[s]}
-          </option>
-        ))}
-      </Select>
-      <Select aria-label="Jenis" value={value.type ?? ""} onChange={set("type")}>
-        <option value="">Semua jenis</option>
-        {ALARM_TYPES.map((t) => (
-          <option key={t} value={t}>
-            {ALARM_TYPE_LABELS[t]}
-          </option>
-        ))}
-      </Select>
-      <Select aria-label="Area" value={value.areaId ?? ""} onChange={set("areaId")}>
-        <option value="">Semua area</option>
-        {(areas.data ?? []).map((a) => (
-          <option key={a.id} value={a.id}>
-            {a.name}
-          </option>
-        ))}
-      </Select>
-    </div>
+    <FilterBar
+      activeCount={count}
+      onClear={() => onChange({})}
+      filters={
+        <>
+          <Field label="Lingkup" className="w-full sm:w-44">
+            {(id) => (
+              <Select id={id} value={value.scopeType ?? ""} onChange={set("scopeType")}>
+                <option value="">Semua lingkup</option>
+                {ALARM_SCOPE_TYPES.map((s) => (
+                  <option key={s} value={s}>
+                    {ALARM_SCOPE_LABELS[s]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Tingkat" className="w-full sm:w-40">
+            {(id) => (
+              <Select id={id} value={value.severity ?? ""} onChange={set("severity")}>
+                <option value="">Semua tingkat</option>
+                {[...ALARM_SEVERITIES].reverse().map((s) => (
+                  <option key={s} value={s}>
+                    {ALARM_SEVERITY_LABELS[s]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Jenis" className="w-full sm:w-52">
+            {(id) => (
+              <Select id={id} value={value.type ?? ""} onChange={set("type")}>
+                <option value="">Semua jenis</option>
+                {ALARM_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {ALARM_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label="Area" className="w-full sm:w-48">
+            {(id) => (
+              <QuerySelect
+                id={id}
+                query={areas}
+                placeholder="Semua area"
+                emptyLabel="Belum ada area"
+                optionValue={(a) => a.id}
+                optionLabel={(a) => a.name}
+                value={value.areaId ?? ""}
+                onChange={set("areaId")}
+              />
+            )}
+          </Field>
+        </>
+      }
+    />
   );
 }
 
 /** Anak alarm dimuat saat baris dibuka (satu permintaan detail). */
-function Children({ alarmId, now, onOpen }: { alarmId: string; now: number; onOpen: (id: string) => void }) {
+function Children({ id, alarmId, now, onOpen }: { id: string; alarmId: string; now: number; onOpen: (id: string) => void }) {
   const q = useQuery(alarmDetailQuery(alarmId));
-  if (q.isPending) return <p className="px-4 py-2 text-xs text-slate-500">Memuat…</p>;
-  if (q.isError) return <p className="px-4 py-2 text-xs text-red-600">Gagal memuat alarm di bawahnya.</p>;
   return (
-    <ul className="divide-y divide-slate-100 bg-slate-50/70 px-4">
-      {q.data.children.map((c) => (
-        <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-6 text-sm">
-          <SeverityBadge severity={c.severity} />
-          <button type="button" className="min-w-0 flex-1 truncate text-left font-medium text-slate-800 hover:underline" onClick={() => onOpen(c.id)}>
-            {c.title}
-          </button>
-          <span className="text-xs text-slate-500">
-            <AlarmDuration startedAt={c.startedAt} clearedAt={c.clearedAt} now={now} />
-          </span>
-        </li>
-      ))}
-      {q.data.children.length === 0 && <li className="py-2 pl-6 text-xs text-slate-500">Tidak ada alarm anak.</li>}
-    </ul>
+    <div id={id} className="border-t border-outline bg-surface-raised px-3 py-2 sm:pl-16">
+      {q.isPending ? (
+        <LoadingState label="Memuat alarm di bawahnya…" className="py-3" />
+      ) : q.isError ? (
+        <ErrorState title="Gagal memuat alarm di bawahnya" error={q.error} onRetry={() => void q.refetch()} className="my-2" />
+      ) : q.data.children.length === 0 ? (
+        <p className="py-2 text-sm text-ink-muted">Tidak ada alarm anak.</p>
+      ) : (
+        <ul className="divide-y divide-outline">
+          {q.data.children.map((c) => (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm">
+              <SeverityBadge severity={c.severity} />
+              <button
+                type="button"
+                className="min-h-9 min-w-0 flex-1 truncate text-left font-medium text-ink hover:underline pointer-coarse:min-h-11"
+                onClick={() => onOpen(c.id)}
+              >
+                {c.title}
+              </button>
+              <span className="text-xs text-ink-muted">
+                <AlarmDuration startedAt={c.startedAt} clearedAt={c.clearedAt} now={now} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
 function AlarmRow({ a, now, history, onOpen }: { a: AlarmItem; now: number; history?: boolean; onOpen: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [acking, setAcking] = useState(false);
+  const childrenId = `alarm-anak-${a.id}`;
+  const titleId = useId();
   return (
     <li>
-      <div className="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3">
-        <button
-          type="button"
-          className="mt-0.5 rounded p-0.5 text-slate-400 hover:bg-slate-100 disabled:opacity-30"
-          disabled={a.childCount === 0}
-          onClick={() => setExpanded((v) => !v)}
-          aria-label={expanded ? "Tutup alarm di bawahnya" : "Buka alarm di bawahnya"}
-          aria-expanded={expanded}
-        >
-          {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-        </button>
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-2 px-3 py-3 sm:flex-nowrap sm:px-4">
+        {a.childCount > 0 ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 text-ink-soft pointer-coarse:size-11"
+            onClick={() => setExpanded((v) => !v)}
+            aria-label={expanded ? "Tutup alarm di bawahnya" : "Buka alarm di bawahnya"}
+            aria-expanded={expanded}
+            aria-controls={expanded ? childrenId : undefined}
+          >
+            {expanded ? <ChevronDown className="size-5" aria-hidden /> : <ChevronRight className="size-5" aria-hidden />}
+          </Button>
+        ) : (
+          // Ruang yang sama supaya judul semua baris sejajar; tidak ada tombol mati untuk alarm tanpa anak
+          <span aria-hidden className="size-11 shrink-0 max-sm:hidden" />
+        )}
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <SeverityBadge severity={a.severity} />
-            <AlarmTypeBadge type={a.type} />
-            <button type="button" className="min-w-0 text-left text-sm font-semibold text-slate-900 hover:underline" onClick={() => onOpen(a.id)}>
+            <button
+              id={titleId}
+              type="button"
+              className="min-h-9 min-w-0 text-left text-sm font-semibold text-ink [overflow-wrap:anywhere] hover:underline pointer-coarse:min-h-11"
+              onClick={() => onOpen(a.id)}
+            >
               {a.title}
             </button>
-            {a.ackAt && <Badge tone="blue">Di-ack</Badge>}
-            {a.childCount > 0 && <Badge tone="slate">{a.childCount} alarm di bawahnya</Badge>}
+            {(a.ackAt || (history && a.clearedAt)) && <AlarmStateTag clearedAt={a.clearedAt} ackAt={a.ackAt} />}
           </div>
-          {a.detail && <p className="text-xs text-slate-500">{a.detail}</p>}
-          <p className="text-xs text-slate-500">
-            {ALARM_SCOPE_LABELS[a.scopeType as AlarmScopeType]}
+          <p className="text-xs text-ink-muted">
+            <AlarmTypeBadge type={a.type} className="text-ink-muted" /> · {ALARM_SCOPE_LABELS[a.scopeType as AlarmScopeType]}
             {a.scopeLabel ? ` ${a.scopeLabel}` : ""} · mulai {formatDateTime(a.startedAt)}
             {history && a.clearedAt ? ` · pulih ${formatDateTime(a.clearedAt)}` : ""}
           </p>
-          {a.ackNote && <p className="text-xs italic text-slate-500">Catatan ack: {a.ackNote}</p>}
+          {a.childCount > 0 && <p className="text-xs font-medium text-ink">{a.childCount} alarm di bawahnya</p>}
+          {a.detail && <p className="text-xs text-ink-muted">{a.detail}</p>}
+          {a.ackNote && <p className="text-xs text-ink-muted">Catatan ack: {a.ackNote}</p>}
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1 text-right text-xs text-slate-600">
-          <span>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft max-sm:basis-full max-sm:pl-0 sm:flex-col sm:items-end sm:text-right">
+          <span className="tabular-nums">
             <AlarmDuration startedAt={a.startedAt} clearedAt={a.clearedAt} now={now} />
           </span>
-          <span>{a.scopeType === "router" || a.scopeType === "system" ? "–" : `${a.affectedCount} pelanggan`}</span>
+          <span className="tabular-nums">{unknownScope(a) ? "–" : `${a.affectedCount} pelanggan`}</span>
           <TicketLink ticket={a.ticket} />
           {!history && !a.ackAt && (
-            <Button variant="outline" size="sm" onClick={() => setAcking(true)}>
+            // Nama tombol tetap "Ack"; judul alarm lewat aria-describedby (nama "Ack <judul>" akan ikut cocok dengan
+            // pencarian tombol berdasarkan judul alarm di E2E 09)
+            <Button variant="outline" size="sm" aria-describedby={titleId} onClick={() => setAcking(true)}>
               Ack
             </Button>
           )}
         </div>
       </div>
-      {expanded && <Children alarmId={a.id} now={now} onOpen={onOpen} />}
+      {expanded && <Children id={childrenId} alarmId={a.id} now={now} onOpen={onOpen} />}
       {acking && <AckDialog alarm={a} open onClose={() => setAcking(false)} />}
     </li>
   );
 }
 
-function ActiveTab({ filters, onOpen }: { filters: AlarmFilters; onOpen: (id: string) => void }) {
+function ActiveTab({ filters, onClearFilters, onOpen }: { filters: AlarmFilters; onClearFilters: () => void; onOpen: (id: string) => void }) {
   const q = useQuery(alarmsQuery(filters));
   const now = useNow();
-  if (q.isPending) return <LoadingBlock />;
+  if (q.isPending) return <LoadingState label="Memuat alarm aktif…" rows={3} />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
   if (q.data.items.length === 0) {
+    if (activeFilterCount(filters) > 0) return <FilteredEmptyState onClearFilter={onClearFilters} />;
     return (
-      <EmptyState icon={<ShieldCheck className="size-8" />} title="Tidak ada alarm aktif">
+      <EmptyState title="Tidak ada alarm aktif">
         Semua ONU, ODP, RK, PON, OLT dan router yang dipantau normal. Alarm hanya muncul bila poller NOC aktif (Pengaturan › Poller NOC).
       </EmptyState>
     );
   }
   return (
     <Card>
-      <ul className="divide-y divide-slate-100">
+      <ul aria-label="Alarm aktif" className="divide-y divide-outline">
         {q.data.items.map((a) => (
           <AlarmRow key={a.id} a={a} now={now} onOpen={onOpen} />
         ))}
@@ -157,89 +239,112 @@ function ActiveTab({ filters, onOpen }: { filters: AlarmFilters; onOpen: (id: st
 
 const PAGE = 30;
 
-function HistoryTab({ filters, onOpen }: { filters: AlarmFilters; onOpen: (id: string) => void }) {
-  const [offset, setOffset] = useState(0);
-  const q = useQuery(alarmHistoryQuery(filters, offset, PAGE));
+function HistoryTab({ filters, onClearFilters, onOpen }: { filters: AlarmFilters; onClearFilters: () => void; onOpen: (id: string) => void }) {
+  const [page, setPage] = useState(1);
+  const q = useQuery(alarmHistoryQuery(filters, (page - 1) * PAGE, PAGE));
   const now = useNow();
-  if (q.isPending) return <LoadingBlock />;
+  if (q.isPending) return <LoadingState label="Memuat riwayat alarm…" rows={3} />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
-  if (q.data.items.length === 0 && offset === 0) return <EmptyState title="Belum ada riwayat alarm">Alarm yang sudah pulih tampil di sini.</EmptyState>;
+  if (q.data.items.length === 0 && page === 1) {
+    if (activeFilterCount(filters) > 0) return <FilteredEmptyState onClearFilter={onClearFilters} />;
+    return <EmptyState title="Belum ada riwayat alarm">Alarm yang sudah pulih tampil di sini.</EmptyState>;
+  }
   return (
-    <div className="space-y-3">
+    <div>
       <Card>
-        <ul className="divide-y divide-slate-100">
+        <ul aria-label="Riwayat alarm" className="divide-y divide-outline">
           {q.data.items.map((a) => (
             <AlarmRow key={a.id} a={a} now={now} history onOpen={onOpen} />
           ))}
         </ul>
       </Card>
-      <div className="flex items-center justify-between text-sm text-slate-500">
-        <span>
-          {offset + 1}–{offset + q.data.items.length} dari {q.data.total}
-        </span>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>
-            Sebelumnya
-          </Button>
-          <Button variant="outline" size="sm" disabled={offset + PAGE >= q.data.total} onClick={() => setOffset(offset + PAGE)}>
-            Berikutnya
-          </Button>
-        </div>
-      </div>
+      <Pagination page={page} pageSize={PAGE} total={q.data.total} onPageChange={setPage} />
     </div>
   );
 }
 
-export function AlarmsPage() {
+/** Satu baris ringkasan jumlah alarm terbuka (bukan kartu angka): jumlah, per tingkat, belum di-ack. */
+function CountLine() {
+  const count = useQuery(alarmCountQuery);
+  if (count.isPending) return <LoadingState label="Memuat jumlah alarm…" className="mb-4 py-2" />;
+  if (count.isError) return <ErrorState title="Jumlah alarm gagal dimuat" error={count.error} onRetry={() => void count.refetch()} className="mb-4" />;
+  if (count.data.open === 0) return null;
+  return (
+    <p className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-ink">
+      <span>
+        <strong className="tabular-nums">{formatNumber(count.data.open)}</strong> alarm terbuka
+      </span>
+      {[...ALARM_SEVERITIES].reverse().map((s) =>
+        count.data.bySeverity[s] > 0 ? (
+          <StatusTag key={s} meta={ALARM_SEVERITY[s]!} solid={s === "critical"} label={`${ALARM_SEVERITY_LABELS[s]}: ${formatNumber(count.data.bySeverity[s])}`} />
+        ) : null,
+      )}
+      <span className="text-ink-muted">
+        Belum di-ack: <strong className="text-ink tabular-nums">{formatNumber(count.data.unacked)}</strong>
+      </span>
+    </p>
+  );
+}
+
+function AlarmsContent() {
   const [tab, setTab] = useState<TabKey>("aktif");
   const [filters, setFilters] = useState<AlarmFilters>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const count = useQuery(alarmCountQuery);
+  const clear = () => setFilters({});
+  return (
+    <>
+      <Tabs<TabKey>
+        className="mb-4"
+        label="Bagian alarm"
+        idBase={TAB_BASE}
+        value={tab}
+        onChange={setTab}
+        items={[
+          { key: "aktif", label: "Aktif", badge: count.data?.open || null },
+          { key: "riwayat", label: "Riwayat" },
+          { key: "pemeliharaan", label: "Pemeliharaan" },
+        ]}
+      />
+      <TabPanel idBase={TAB_BASE} tabKey={tab}>
+        {tab === "aktif" && <CountLine />}
+        {tab !== "pemeliharaan" && <Filters value={filters} onChange={setFilters} />}
+        {tab === "aktif" && <ActiveTab filters={filters} onClearFilters={clear} onOpen={setOpenId} />}
+        {tab === "riwayat" && <HistoryTab key={JSON.stringify(filters)} filters={filters} onClearFilters={clear} onOpen={setOpenId} />}
+        {tab === "pemeliharaan" && <MaintenancePanel />}
+      </TabPanel>
+      <AlarmDetailDialog alarmId={openId} onClose={() => setOpenId(null)} />
+    </>
+  );
+}
+
+export function AlarmsPage() {
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles;
+  // Sama dengan requireRole("noc", "admin") di API alarm (owner & super admin selalu boleh)
+  const canView = roles ? canViewAlarms(roles) : undefined;
   return (
     <Page>
       <PageHeader
         title="Alarm NOC"
         description="Gangguan jaringan hasil korelasi: satu alarm ODP/RK/PON/OLT menggantikan puluhan alarm ONU di bawahnya. Muncul setelah beberapa siklus poll berturut-turut agar tidak berisik."
         actions={
-          <Link to="/noc" className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50">
-            Ringkasan NOC
-          </Link>
+          canView && (
+            <Link to="/noc" className={buttonClass("outline", "sm")}>
+              Ringkasan NOC
+            </Link>
+          )
         }
       />
-      {count.data && count.data.open > 0 && tab === "aktif" && (
-        <Card className="mb-4">
-          <CardContent className="flex flex-wrap gap-x-6 gap-y-1 py-3 text-sm">
-            <span>
-              <strong>{count.data.open}</strong> alarm terbuka
-            </span>
-            {[...ALARM_SEVERITIES].reverse().map((s) =>
-              count.data.bySeverity[s] > 0 ? (
-                <span key={s} className="text-slate-600">
-                  {ALARM_SEVERITY_LABELS[s]}: <strong>{count.data.bySeverity[s]}</strong>
-                </span>
-              ) : null,
-            )}
-            <span className="text-slate-600">
-              Belum di-ack: <strong>{count.data.unacked}</strong>
-            </span>
-          </CardContent>
-        </Card>
+      {me.isError ? (
+        <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />
+      ) : canView === false ? (
+        <ForbiddenState />
+      ) : canView === undefined ? (
+        <LoadingState />
+      ) : (
+        <AlarmsContent />
       )}
-      <Tabs<TabKey>
-        className="mb-4"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { key: "aktif", label: "Aktif", badge: count.data?.open || null },
-          { key: "riwayat", label: "Riwayat" },
-          { key: "pemeliharaan", label: (<><BellOff className="size-3.5" /> Pemeliharaan</>) },
-        ]}
-      />
-      {tab !== "pemeliharaan" && <Filters value={filters} onChange={setFilters} />}
-      {tab === "aktif" && <ActiveTab filters={filters} onOpen={setOpenId} />}
-      {tab === "riwayat" && <HistoryTab filters={filters} onOpen={setOpenId} />}
-      {tab === "pemeliharaan" && <MaintenancePanel />}
-      <AlarmDetailDialog alarmId={openId} onClose={() => setOpenId(null)} />
     </Page>
   );
 }

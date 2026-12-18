@@ -23,29 +23,48 @@ NOC tidak mengubah Pengaturan: halamannya hanya bisa dibaca. Pengaturan seperti 
 
 ### Halaman NOC
 
-Menu **NOC** diperbarui otomatis tiap 30 detik. Kartu ringkasan: **ONU online**, **ONU bermasalah**, **PPPoE online**, **PPPoE offline**. Di bawahnya:
+Menu **NOC** diperbarui otomatis tiap 30 detik. Di bawah judul tertulis **Data pukul** (jam data terakhir) dan **Detak poller**. Bila pembaruan gagal atau data lebih tua dari dua kali jeda pembaruan, muncul tulisan **Pembaruan tertunda, data terakhir pukul ...** dengan tombol **Perbarui sekarang**; angka di halaman tetap tampil, tetapi itu angka lama.
 
-- **Status ONU**: sebaran status (LOS, dying gasp, offline, gagal otentikasi, sync MIB, bekerja).
-- **ONU bermasalah (redaman)**: ONU dengan RX di bawah ambang peringatan atau kritis, terlalu kuat, atau turun dari baseline instalasi (hanya pengukuran saat instalasi atau dari teknisi; redaman dari spreadsheet hasil migrasi tidak dipakai sebagai baseline) (ambang bawaan: peringatan di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, turun lebih dari 2 dB).
+Urutan halaman dari atas:
+
+- **Kondisi jaringan**: satu kalimat. "Normal: ... dari ... ONU online" bila tidak ada alarm mayor atau kritis aktif; bila ada, tertulis jumlah gangguan aktif dan pelanggan terdampak, dan seluruh baris itu menjadi tautan **Buka alarm** ke halaman Alarm.
+- **Angka utama**: **ONU online**, **ONU bermasalah** (LOS, dying gasp, offline, dan lainnya), **PPPoE online**, **PPPoE offline**.
+- **Status ONU**: satu batang bertumpuk dengan jumlah per status (bekerja dahulu, lalu LOS, dying gasp, offline, gagal otentikasi, sync MIB). Nama status tertulis di batang bila ruangnya cukup dan selalu tertulis di daftar di bawahnya, jadi tidak perlu membedakan warna.
+- **ONU bermasalah (redaman)**: ONU dengan RX di bawah ambang peringatan atau kritis, terlalu kuat, atau turun dari baseline instalasi (hanya pengukuran saat instalasi atau dari teknisi; redaman dari spreadsheet hasil migrasi tidak dipakai sebagai baseline) (ambang bawaan: peringatan di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, turun lebih dari 2 dB). Kolom **Status** bertuliskan Normal, Peringatan, Terlalu kuat, atau Kritis. Tombol **Grafik** di tiap baris membuka grafik pelanggan itu di bawah tabel; **Tutup grafik** menutupnya.
 - **Perangkat**: status OLT dan router (Normal, Gagal, Belum pernah di-poll, Belum dikonfigurasi).
-- **Perubahan status ONU (24 jam terakhir)**.
+- **Perubahan status ONU (24 jam terakhir)**: status lama, lalu status baru.
+
+Di layar ponsel tabel berubah menjadi kartu per baris dengan isi yang sama.
+
+### Grafik pelanggan
+
+Grafik yang sama tampil di bawah tabel ONU bermasalah dan di tab **Jaringan** profil pelanggan. Pilih **Rentang** (6 jam sampai 30 hari).
+
+- **Redaman ONU**: garis RX ONU, RX OLT, dan TX ONU. Pita ambang bertuliskan langsung di grafik ("Kritis < -27 dBm", "Peringatan < -25 dBm", "Terlalu kuat > -8 dBm"), ditambah garis putus-putus **Baseline instalasi** bila ada.
+- **Traffic**: **Unduh** (ke pelanggan) dan **Unggah** (dari pelanggan) dalam Mbps.
+- **Linimasa status ONU**: batang per status dengan nama status tertulis di dalamnya bila ruangnya cukup; ringkasan persentase tertulis di bawahnya.
+- **Traffic live**: tekan **Mulai** (tombol besar, mudah disentuh). Baris status menulis **Menyambung…**, **Berjalan**, **Dijeda**, **Berhenti**, atau **Terputus** dan dibacakan pembaca layar. Selama berjalan tampil hitung mundur **Berhenti otomatis dalam m:dd**; tekan **Jeda** untuk berhenti, **Lanjutkan** untuk membuka lagi. Grafik tidak memakai animasi.
+
+Setiap grafik punya ringkasan tertulis dan tombol **Tabel** untuk menampilkan datanya sebagai tabel.
 
 Grafik traffic live dibatasi per pengguna, total server, dan lama per sesi (bawaan 3, 30, dan 5 menit; owner atau super admin dapat mengubahnya di Pengaturan > Poller NOC).
 
 ### Profil pelanggan
 
-Di profil pelanggan, tab **Jaringan** menampilkan grafik traffic, redaman, dan riwayat status. Tab **Layanan** menampilkan data ONU dan tombol jaringan (lihat di bawah).
+Di profil pelanggan, tab **Jaringan** menampilkan kartu **Alarm jaringan** (alarm ONU pelanggan, penyebab di atasnya, dan riwayat terakhir) serta grafik traffic, redaman, dan riwayat status. Tab **Layanan** menampilkan data ONU dan tombol jaringan (lihat di bawah).
 
 ## Alarm
 
-Menu **Alarm** (tab **Aktif** dan **Riwayat**) menampilkan gangguan hasil korelasi. Satu alarm tingkat ODP, RK, PON, atau OLT menggantikan banyak alarm ONU di bawahnya. Alarm baru muncul setelah dua siklus poll berturut-turut agar tidak berisik, dan padam setelah dua siklus baik.
+Menu **Alarm** (tab **Aktif**, **Riwayat**, dan **Pemeliharaan**) menampilkan gangguan hasil korelasi. Satu alarm tingkat ODP, RK, PON, atau OLT menggantikan banyak alarm ONU di bawahnya. Alarm baru muncul setelah dua siklus poll berturut-turut agar tidak berisik, dan padam setelah dua siklus baik.
+
+Tingkat alarm selalu tertulis di label berikon: **Kritis** (label berisi penuh), **Mayor** (label berwarna muda), **Minor** dan **Info**. Di atas daftar tertulis jumlah alarm per tingkat dan berapa yang belum di-ack. Saring daftar dengan **Lingkup**, **Tingkat**, **Jenis**, dan **Area**; **Hapus filter** mengembalikan semuanya. Alarm induk punya tombol panah **Buka alarm di bawahnya** untuk melihat alarm ONU di bawahnya.
 
 Tindakan untuk alarm:
 
 1. Buka alarm untuk melihat pelanggan terdampak dan keterangannya.
-2. Tekan **Ack alarm**, isi **Catatan** (misalnya "teknisi sudah berangkat" atau "menunggu listrik PLN pulih"), lalu **Ack**. Alarm tetap terbuka sampai pulih; ack hanya menandai bahwa sudah ditangani.
+2. Tekan **Ack alarm**, isi **Catatan** (misalnya "teknisi sudah berangkat" atau "menunggu listrik PLN pulih"), lalu tekan **Ack alarm** di bawah jendela. Alarm tetap terbuka sampai pulih; ack hanya menandai bahwa sudah ditangani.
 3. Untuk gangguan yang perlu ke lokasi, buat work order **Gangguan** (**Work Order > Buat WO**) atau dari tiket (**Buat WO gangguan**).
-4. Untuk pekerjaan terencana, buka tab **Pemeliharaan** di halaman Alarm dan jadwalkan jendela pemeliharaan (maksimal 14 hari; isi **Jenis lingkup**, **Mulai**, **Selesai**, **Alasan**). Selama berlaku, alarm di lingkup itu dan di bawahnya tidak membuat tiket dan tidak diumumkan ke grup NOC.
+4. Untuk pekerjaan terencana, buka tab **Pemeliharaan** di halaman Alarm dan jadwalkan jendela pemeliharaan (maksimal 14 hari; isi **Jenis lingkup**, **Mulai**, **Selesai**, **Alasan**). Selama berlaku, alarm di lingkup itu dan di bawahnya tidak membuat tiket dan tidak diumumkan ke grup NOC. Jadwal bertanda **Terjadwal** atau **Sedang berlaku**; **Batalkan** meminta konfirmasi dahulu.
 
 Tiket otomatis dibuat untuk alarm ODP, RK, PON, dan OLT yang bertahan 5 menit (satu per gangguan). ONU tunggal tidak dibuatkan tiket otomatis, dan tiket tidak ditutup otomatis saat pulih; tutup sendiri setelah dicek. Alarm **dying gasp** umumnya listrik pelanggan padam, bukan putus kabel.
 
@@ -58,7 +77,7 @@ Menu **Provisioning ONU** punya empat tab: **Antrean PSB**, **Rotasi password PP
 Syarat: teknisi sudah mengisi **Registrasi ONT** (SN, model) di work order PSB, layanan sudah punya password PPPoE (password bersama yang diisi owner/super admin di Pengaturan > Password PPPoE, atau password buatan sistem pada mode unik), dan layanan terhubung ke area yang punya port PON.
 
 1. Buka tab **Antrean PSB**. Daftar menampilkan **Work order**, **Pelanggan**, **PON / OLT**, **SN (tahap 1)**, dan **Aksi terakhir**.
-2. Tekan **Proses** pada baris pelanggan. Tombol abu-abu bila OLT atau password PPPoE belum ada (arahkan kursor untuk melihat alasannya).
+2. Tekan **Proses** pada baris pelanggan. Tombol nonaktif (tidak bisa ditekan) bila OLT atau password PPPoE belum ada; alasannya tertulis di halaman Provisioning ONU.
 3. Di jendela **Daftarkan ONU**: tekan **Scan ONU baru** untuk membaca OLT (hanya baca) dan menampilkan ONU yang belum terdaftar di PON itu. Pilih **SN ONU** yang sesuai. Bila tidak ada, pastikan ONU menyala dan terhubung.
 4. Isi **Nomor ONU di PON (1-128)** (otomatis terisi nomor kosong berikutnya hasil scan) lalu periksa pratinjau perintah. Password PPPoE disamarkan di pratinjau.
 5. Tekan **Terapkan**. Aksi diantrekan ke worker; sistem memverifikasi SN yang terbaca di OLT sebelum menulis apa pun, lalu membaca ulang hasilnya. Pada mode live, konfigurasi OLT disimpan dengan `write` di akhir.
@@ -130,7 +149,7 @@ Jangan mengirim password lewat grup WhatsApp umum.
 
 Menu **Status Server** menampilkan backup malam ke NAS, uji restore, dan reboot setelah update kernel. Reboot kernel tidak berjalan sebelum NOC menyetujui:
 
-1. Bila ada reboot tertunda, penanda kuning muncul di bilah atas dan di Status Server ("Menunggu persetujuan NOC").
+1. Bila ada reboot tertunda, penanda **Server perlu reboot** muncul di bilah atas, dan Status Server menulis "Menunggu persetujuan NOC".
 2. NOC memeriksa waktu (jendela reboot bawaan pukul 02:30 WIB selama 150 menit, ditunda saat backup berjalan) dan menekan **Setujui reboot**.
 3. Server reboot otomatis di jendela itu. ERP, peta, dan antrean WhatsApp berhenti beberapa menit; internet pelanggan tidak ikut terputus.
 4. Persetujuan bisa dibatalkan dari Status Server sebelum jendela reboot dimulai.
@@ -140,7 +159,8 @@ Menu **Status Server** menampilkan backup malam ke NAS, uji restore, dan reboot 
 | Gejala | Tindakan |
 |---|---|
 | Halaman NOC kosong | Poller mati (bawaan) atau data basi. Minta owner mengaktifkan Poller NOC setelah verifikasi SNMP. |
-| Tombol **Proses** di Antrean PSB abu-abu | OLT belum diisi untuk area, atau layanan belum punya password PPPoE (password bersama belum diisi di Pengaturan > Password PPPoE). |
+| Tertulis "Pembaruan tertunda" di bawah judul NOC | Angka di halaman sudah lama. Tekan **Perbarui sekarang**; bila tetap tertunda, periksa koneksi ke server dan **Detak poller**. |
+| Tombol **Proses** di Antrean PSB nonaktif | OLT belum diisi untuk area, atau layanan belum punya password PPPoE (password bersama belum diisi di Pengaturan > Password PPPoE). |
 | Scan ONU baru tidak menemukan apa-apa | ONU belum menyala atau belum terhubung ke PON yang benar; cek kabel dan redaman. |
 | Aksi OLT tetap "dry-run" | Normal sampai owner menyalakan live (pengaturan global dan saklar per OLT). |
 | Pelanggan sudah bayar tetapi masih isolir | Router dry-run atau perintah gagal; lihat **Riwayat isolir** di profil, lalu **Buka isolir** atau **Sinkron secret**. |

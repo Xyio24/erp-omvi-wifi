@@ -1,4 +1,561 @@
 {
   "rules": [],
-  "entries": {}
+  "entries": {
+    "apps/web/src/components/markdown.tsx:38": {
+      "via": "crawler",
+      "ref": "owner /bantuan?p=mulai-cepat: tautan luar dirender <a target=_blank rel=noopener noreferrer> (help-view.test 'tautan http(s)'); panduan saat ini tanpa tautan luar"
+    },
+    "apps/web/src/components/markdown.tsx:44": {
+      "via": "crawler",
+      "ref": "owner /bantuan: tautan jangkar '#bantuan-<id>' memanggil onJump (sama dengan daftar isi, klik terarah: ?p=teknisi&b=memasang-aplikasi-ke-hp, judul di 80px)"
+    },
+    "apps/web/src/components/markdown.tsx:64": {
+      "via": "crawler",
+      "ref": "owner/mobile /bantuan: link 'istilah' -> /bantuan?p=istilah, 'FAQ' -> ?p=faq (c-klik)"
+    },
+    "apps/web/src/components/markdown.tsx:77": {
+      "via": "crawler",
+      "ref": "tautan jalur aplikasi: <a href> biasa; owner /bantuan panduan admin-cs/kasir (c-klik navigasi tanpa 404)"
+    },
+    "apps/web/src/components/markdown.tsx:111": {
+      "via": "crawler",
+      "ref": "komponen Link internal yang dirender baris 38-77 (lihat entri itu)"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:83": {
+      "via": "crawler",
+      "ref": "owner /settings: Field Alamat NBI (focus=all, axe tanpa pelanggaran)"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:93": {
+      "via": "crawler",
+      "ref": "owner /settings: 'Pakai saran server' hanya tampil bila alamat NBI berbeda dari saran server; seed sudah sama, kode set(nbiUrl, defaultNbiUrl)"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:140": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: nonaktif sampai username+password diisi, lalu PUT /api/acs/credentials (diblokir)"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:145": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, hasCredentials palsu: konfirmasi 'Hapus kredensial NBI?' fokus awal Batal, Batal menutup"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:170": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, integrasi aktif palsu: POST /api/acs/test (diblokir); seed: nonaktif dengan catatan 'Simpan dengan integrasi aktif dulu.'"
+    },
+    "apps/web/src/components/settings/genieacs-card.tsx:173": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, integrasi aktif palsu: POST /api/acs/sync (diblokir)"
+    },
+    "apps/web/src/components/settings/live-switches.tsx:91": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, mikrotik.dryRun=false palsu: 'Kembali ke simulasi' tanpa konfirmasi, PUT /api/settings/mikrotik (diblokir)"
+    },
+    "apps/web/src/components/settings/live-switches.tsx:95": {
+      "via": "crawler",
+      "ref": "super_admin/mobile /settings: 'Izinkan tulis ke router/OLT', 'Nyalakan tugas tulis ACS' membuka konfirmasi LIVE (c-klik); klik terarah: tombol 'Izinkan tulis ke OLT (LIVE)', Batal menutup"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:97": {
+      "via": "crawler",
+      "ref": "super_admin/mobile /settings: 'Ubah paket 7 Mbps' ... '100 Mbps' membuka dialog bernama, Escape, fokus kembali (c-klik)"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:100": {
+      "via": "crawler",
+      "ref": "super_admin/mobile /settings: 'Nonaktifkan paket <nama>' membuka konfirmasi lalu Tutup (c-klik)"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:117": {
+      "via": "crawler",
+      "ref": "blok Daftar paket di /settings#bagian-paket (owner, super_admin, admin; semua viewport)"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:173": {
+      "via": "crawler",
+      "ref": "'Tambah paket' -> dialog 'Tambah paket' (c-klik); klik terarah: Simpan nonaktif pada form kosong, Batal menutup"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:179": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: Batal menutup dialog paket"
+    },
+    "apps/web/src/components/settings/packages-card.tsx:182": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: 'Ubah paket 7 Mbps' -> Simpan -> PATCH /api/packages/<id> (diblokir)"
+    },
+    "apps/web/src/components/settings/payment-gateway-card.tsx:96": {
+      "via": "crawler",
+      "ref": "tampil hanya bila kunci provider tersimpan; seed provider none tanpa kunci. Kode: konfirmasi lalu DELETE kunci"
+    },
+    "apps/web/src/components/settings/payment-gateway-card.tsx:113": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, provider midtrans palsu: tombol tampil; isian kunci memakai input khusus (tidak diisi otomatis). Kode: PUT kunci"
+    },
+    "apps/web/src/components/settings/payment-instructions-card.tsx:50": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: 'Tambah bank' lalu ikon 'Hapus bank baris 1' menghapus baris"
+    },
+    "apps/web/src/components/settings/payment-instructions-card.tsx:66": {
+      "via": "crawler",
+      "ref": "super_admin/mobile /settings: 'Tambah bank', 'Tambah e-wallet' menambah baris (c-klik)"
+    },
+    "apps/web/src/components/settings/pppoe-card.tsx:115": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: isi password bersama lalu 'Simpan password' -> PUT /api/pppoe-shared/password (diblokir)"
+    },
+    "apps/web/src/components/settings/settings-layout.tsx:157": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: ubah isian blok Tagihan -> bilah simpan muncul; Urungkan mengembalikan 30 dan bilah hilang"
+    },
+    "apps/web/src/components/settings/settings-layout.tsx:160": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: 'Simpan' blok Tagihan -> PUT /api/settings/billing (diblokir), notifikasi galat jaringan"
+    },
+    "apps/web/src/components/settings/settings-layout.tsx:219": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings: daftar isi 'Paket layanan' -> fokus ke #bagian-paket-judul, aria-current=location"
+    },
+    "apps/web/src/components/whatsapp-status-card.tsx:49": {
+      "via": "crawler",
+      "ref": "klik terarah owner /settings, GET /api/whatsapp/status 500: role=alert 'Status WAHA gagal dimuat', Coba lagi memuat ulang dan alert hilang; c-mati-err /messages 'ErrorState ok: Status WAHA gagal dimuat.'"
+    },
+    "apps/web/src/components/whatsapp-status-card.tsx:90": {
+      "via": "crawler",
+      "ref": "blok Status WhatsApp (WAHA) di /settings#bagian-whatsapp (owner, super_admin, admin, noc)"
+    },
+    "apps/web/src/components/whatsapp-status-card.tsx:95": {
+      "via": "crawler",
+      "ref": "super_admin/mobile /settings: 'Cek ulang' memuat ulang status (c-klik)"
+    },
+    "apps/web/src/routes/dashboard.tsx:69": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner, admin, noc desktop /: Perlu tindakan \"2 tiket lewat SLA\" -> navigasi ke /tickets?breached=true"
+    },
+    "apps/web/src/routes/dashboard.tsx:70": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner, admin, noc desktop /: Perlu tindakan \"1 kandidat isolir hari ini\" -> navigasi ke /penagihan?tab=isolasi"
+    },
+    "apps/web/src/routes/dashboard.tsx:71": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner, admin, noc desktop /: Perlu tindakan \"2 alarm kritis aktif\" -> navigasi ke /noc/alarms"
+    },
+    "apps/web/src/routes/dashboard.tsx:176": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner, admin, noc desktop /: Kondisi jaringan \"3 gangguan aktif · minimal 9 pelanggan terdampak\" -> navigasi ke /noc/alarms"
+    },
+    "apps/web/src/routes/dashboard.tsx:504": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /: Link \"Topologi FTTH\" -> navigasi ke /topology"
+    },
+    "apps/web/src/routes/finance/advances.tsx:45": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kasbon: Dialog \"Kasbon baru\" -> dialog \"Kasbon baru\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/advances.tsx:338": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kasbon: Button \"Kasbon baru\" -> dialog \"Kasbon baru\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/commissions.tsx:50": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=fee: Dialog \"Catat fee atau cashback\" -> dialog \"Catat fee atau cashback\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/commissions.tsx:302": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=fee: Link \"Pengaturan, bagian Fee & cashback\" -> navigasi ke /settings"
+    },
+    "apps/web/src/routes/finance/ledger.tsx:90": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Dialog \"Catat transaksi kas\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/ledger.tsx:199": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Dialog \"Detail transaksi kas\" -> dialog \"Detail transaksi kas\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/ledger.tsx:558": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/ledger.tsx:659": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/transfers.tsx:24": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Dialog \"Transfer antar akun\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/transfers.tsx:116": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Button \"Transfer baru\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/finance/transfers.tsx:136": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=transfer: Button \"Transfer baru\" -> dialog \"Transfer antar akun\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/go-live.tsx:28": {
+      "via": "crawler",
+      "ref": "owner/mobile /go-live: 23 tautan cek berpindah tanpa 404 (c-klik); klik terarah: 'Pengaturan > Password PPPoE' -> /settings#blok-pppoe"
+    },
+    "apps/web/src/routes/go-live.tsx:67": {
+      "via": "crawler",
+      "ref": "klik terarah owner /go-live: 'Periksa ulang' -> GET /api/go-live"
+    },
+    "apps/web/src/routes/help-view.tsx:126": {
+      "via": "crawler",
+      "ref": "klik terarah owner /bantuan: cari 'isolir', hasil 'Kapan pelanggan diisolir' -> ?p=faq&b=kapan-pelanggan-diisolir"
+    },
+    "apps/web/src/routes/help-view.tsx:145": {
+      "via": "crawler",
+      "ref": "owner/mobile /bantuan: 'Pilih panduan lain' aria-expanded false->true (c-klik)"
+    },
+    "apps/web/src/routes/help-view.tsx:158": {
+      "via": "crawler",
+      "ref": "klik terarah owner /bantuan: daftar panduan 'Kasir' -> ?p=kasir, aria-current=page"
+    },
+    "apps/web/src/routes/help-view.tsx:188": {
+      "via": "crawler",
+      "ref": "klik terarah teknisi dan owner 390px /bantuan?p=teknisi: 'Isi panduan (n bagian)' aria-expanded false->true"
+    },
+    "apps/web/src/routes/help-view.tsx:198": {
+      "via": "crawler",
+      "ref": "klik terarah 390px dan 1440px: tautan daftar isi 44px di layar sentuh -> ?p=..&b=.., judul tujuan di 80px"
+    },
+    "apps/web/src/routes/help.tsx:38": {
+      "via": "crawler",
+      "ref": "klik terarah teknisi 390px /bantuan?p=teknisi: 'Kembali ke aplikasi teknisi' 188x44 di y=80 -> /teknisi/akun; owner tidak melihat tautan"
+    },
+    "apps/web/src/routes/inbox/index.tsx:148": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:17"
+    },
+    "apps/web/src/routes/inbox/index.tsx:185": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:17 (baris percakapan); klik terarah owner desktop dan 390px -> ?c=<id>"
+    },
+    "apps/web/src/routes/inbox/index.tsx:269": {
+      "via": "crawler",
+      "ref": "owner/mobile /inbox?c=: link '111111' -> /customers/<id> (c-klik)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:281": {
+      "via": "crawler",
+      "ref": "owner/mobile /inbox?c=: 'Ganti pelanggan' -> dialog 'Tautkan ke pelanggan', Escape, fokus kembali (c-klik)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:284": {
+      "via": "crawler",
+      "ref": "owner/mobile /inbox?c=: 'Tandai selesai' -> PUT /api/inbox/conversations/<id>/status (diblokir) (c-klik)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:310": {
+      "via": "crawler",
+      "ref": "klik terarah owner /inbox?c=, GET /api/inbox/conversations* 500: 2 role=alert, Coba lagi memulihkan; c-mati-err 'ErrorState ok' di /inbox"
+    },
+    "apps/web/src/routes/inbox/index.tsx:330": {
+      "via": "crawler",
+      "ref": "sama dengan :310 (galat panel percakapan)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:384": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:33"
+    },
+    "apps/web/src/routes/inbox/index.tsx:417": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:27 (tampil setelah Balas saat kirim otomatis mati); klik memakai openWhatsApp yang sama dengan bukti /messages (wa.me)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:421": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:27 (gelembung manual); Salin memakai copyWithToast (bukti /messages 'Teks pesan disalin')"
+    },
+    "apps/web/src/routes/inbox/index.tsx:424": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:27 (gelembung manual); Tandai terkirim = POST /messages/<id>/mark-sent (bukti klik terarah /messages)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:453": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:27"
+    },
+    "apps/web/src/routes/inbox/index.tsx:457": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:26-27 (hasil balasan manual); Salin = copyWithToast"
+    },
+    "apps/web/src/routes/inbox/index.tsx:519": {
+      "via": "crawler",
+      "ref": "owner/mobile /inbox?c=: dialog 'Tautkan ke pelanggan' (c-klik); klik terarah: Simpan PUT .../customer (diblokir), Batal menutup"
+    },
+    "apps/web/src/routes/inbox/index.tsx:527": {
+      "via": "crawler",
+      "ref": "klik terarah owner /inbox?c=: 'Lepas tautan' -> PUT /api/inbox/conversations/<id>/customer (diblokir)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:531": {
+      "via": "crawler",
+      "ref": "klik terarah owner /inbox?c=: Batal menutup dialog tautkan"
+    },
+    "apps/web/src/routes/inbox/index.tsx:534": {
+      "via": "crawler",
+      "ref": "klik terarah owner /inbox?c=: Simpan -> PUT /api/inbox/conversations/<id>/customer (diblokir)"
+    },
+    "apps/web/src/routes/inbox/index.tsx:546": {
+      "via": "crawler",
+      "ref": "dialog tautkan: tombol kandidat (nama · ID) tampil saat pencarian cocok; seed percakapan sudah tertaut, kandidat kosong. Kode: setCustomerId"
+    },
+    "apps/web/src/routes/inbox/index.tsx:608": {
+      "via": "crawler",
+      "ref": "klik terarah owner /inbox?c=: dialog 'Buat tiket dari pesan' Batal menutup"
+    },
+    "apps/web/src/routes/inbox/index.tsx:611": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/10-inbox-whatsapp.spec.ts:36"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:95": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Catat mutasi\" -> dialog \"Catat mutasi stok\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:98": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Riwayat\" -> dialog \"Riwayat Adaptor SC (QA)\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:101": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:115": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Catat mutasi\" -> dialog \"Catat mutasi stok\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:118": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Tambah barang\" -> dialog \"Tambah barang\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/items-tab.tsx:166": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Tambah barang\" -> dialog \"Tambah barang\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/movement-dialog.tsx:72": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Dialog \"Catat mutasi stok\" -> dialog \"Catat mutasi stok\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/movements-tab.tsx:73": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Catat mutasi\" -> dialog \"Catat mutasi stok\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/ont-models-tab.tsx:56": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/ont-models-tab.tsx:70": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=model: Button \"Tambah model\" -> dialog \"Tambah model ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/ont-models-tab.tsx:88": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=model: Button \"Tambah model\" -> dialog \"Tambah model ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/onu-tab.tsx:133": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Button \"Daftarkan ONT\" -> dialog \"Daftarkan ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/onu-tab.tsx:241": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Dialog \"Daftarkan ONT\" -> dialog \"Daftarkan ONT massal\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/onu-tab.tsx:251": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Button \"Daftarkan\" -> dialog \"Daftarkan ONT\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/onu-tab.tsx:311": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=aset: Dialog \"Daftarkan ONT massal\" -> dialog \"Daftarkan ONT massal\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/purchase-tab.tsx:118": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=rab: Button \"Buat RAB\" -> dialog \"Buat RAB\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/purchase-tab.tsx:160": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=rab: Button \"Buat RAB\" -> dialog \"Buat RAB\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/purchase-tab.tsx:478": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/suppliers-tab.tsx:49": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory: Button \"Ubah\" -> dialog \"Ubah Adaptor SC (QA)\" dialog, konfirmasi lalu ditutup, ditutup dengan \"Tutup\", fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/suppliers-tab.tsx:66": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=supplier: Button \"Tambah supplier\" -> dialog \"Tambah supplier\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/inventory/suppliers-tab.tsx:82": {
+      "via": "crawler",
+      "ref": "klik aman 18 Des 2026 owner/desktop /inventory?tab=supplier: Button \"Tambah supplier\" -> dialog \"Tambah supplier\" dialog, ditutup dengan Escape, fokus kembali: ya"
+    },
+    "apps/web/src/routes/messages.tsx:136": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: 'WA' pada baris manual -> wa.me/6281200001001 (host luar diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:141": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages detail pesan: 'Salin' -> notifikasi 'Teks pesan disalin', papan klip 315 karakter"
+    },
+    "apps/web/src/routes/messages.tsx:146": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: 'Terkirim' -> POST /api/messages/<id>/mark-sent (diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:151": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages chip 'Gagal (1)': 'Coba ulang' -> POST /api/messages/<id>/retry (diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:156": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages chip 'Ditahan (1)' -> Detail -> 'Batalkan': konfirmasi 'Batalkan pesan ini?' fokus awal Batal, Batal menutup tanpa tulis"
+    },
+    "apps/web/src/routes/messages.tsx:176": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: dialog detail bernama penerima, Escape menutup"
+    },
+    "apps/web/src/routes/messages.tsx:320": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: tombol ringkasan baris -> dialog detail 'Pelanggan Contoh Aktif A (111111)'"
+    },
+    "apps/web/src/routes/messages.tsx:341": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: 'Detail pesan' -> dialog dengan Buka WhatsApp, Salin, Tandai terkirim, Batalkan"
+    },
+    "apps/web/src/routes/messages.tsx:389": {
+      "via": "crawler",
+      "ref": "klik terarah owner Tulis pesan: kandidat terpilih -> 'Ganti' kembali ke pencarian"
+    },
+    "apps/web/src/routes/messages.tsx:408": {
+      "via": "crawler",
+      "ref": "klik terarah owner Tulis pesan: cari 'Contoh' -> kandidat 'Pelanggan Contoh Aktif A' terpilih"
+    },
+    "apps/web/src/routes/messages.tsx:517": {
+      "via": "crawler",
+      "ref": "klik terarah owner /messages: dialog 'Tulis pesan WhatsApp' (template, tujuan, pratinjau)"
+    },
+    "apps/web/src/routes/messages.tsx:526": {
+      "via": "crawler",
+      "ref": "klik terarah (POST /api/messages dijawab palsu): 'Tulis pesan lain' kembali ke formulir"
+    },
+    "apps/web/src/routes/messages.tsx:530": {
+      "via": "crawler",
+      "ref": "klik terarah hasil: 'Tandai terkirim' -> POST /api/messages/<id>/mark-sent (diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:534": {
+      "via": "crawler",
+      "ref": "klik terarah hasil: 'Selesai' menutup dialog"
+    },
+    "apps/web/src/routes/messages.tsx:542": {
+      "via": "crawler",
+      "ref": "klik terarah Tulis pesan: 'Salin' -> POST /api/messages mode=manual (jawaban palsu) -> layar hasil, notifikasi 'Teks pesan disalin'"
+    },
+    "apps/web/src/routes/messages.tsx:545": {
+      "via": "crawler",
+      "ref": "klik terarah Tulis pesan: 'Buka WhatsApp' -> POST /api/messages (jawaban palsu) lalu wa.me (host luar diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:556": {
+      "via": "crawler",
+      "ref": "klik terarah Tulis pesan: 'Antrekan via WAHA' aktif setelah pratinjau lengkap; mutasi send('auto') sama dengan Salin (mode manual, terbukti)"
+    },
+    "apps/web/src/routes/messages.tsx:702": {
+      "via": "crawler",
+      "ref": "klik terarah hasil: 'Salin lagi' -> papan klip berisi teks pesan"
+    },
+    "apps/web/src/routes/messages.tsx:706": {
+      "via": "crawler",
+      "ref": "klik terarah hasil: 'Buka WhatsApp' -> wa.me/6281200001001 (host luar diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:744": {
+      "via": "crawler",
+      "ref": "klik terarah owner tab Grup tujuan: 'Ubah' -> dialog 'Ubah Grup NOC'"
+    },
+    "apps/web/src/routes/messages.tsx:751": {
+      "via": "crawler",
+      "ref": "klik terarah: Batal menutup dialog grup"
+    },
+    "apps/web/src/routes/messages.tsx:754": {
+      "via": "crawler",
+      "ref": "klik terarah: Simpan -> PATCH /api/wa-targets/<id> (diblokir)"
+    },
+    "apps/web/src/routes/messages.tsx:778": {
+      "via": "crawler",
+      "ref": "klik terarah: 'Pilih' memuat daftar grup WAHA (GET dijawab palsu, WAHA tidak dihubungi); tombol 'Ambil daftar grup dari WAHA' untuk memuat ulang memakai query yang sama"
+    },
+    "apps/web/src/routes/messages.tsx:794": {
+      "via": "crawler",
+      "ref": "klik terarah: memilih 'Grup Contoh NOC' mengisi chat ID 120363000000000001@g.us"
+    },
+    "apps/web/src/routes/messages.tsx:863": {
+      "via": "crawler",
+      "ref": "klik terarah owner tab Grup tujuan: 'Ubah' membuka dialog"
+    },
+    "apps/web/src/routes/messages.tsx:867": {
+      "via": "crawler",
+      "ref": "ikon 'Hapus <nama grup>' hanya untuk grup buatan sendiri; seed hanya grup bawaan. Kode: useConfirm destruktif lalu DELETE"
+    },
+    "apps/web/src/routes/messages.tsx:939": {
+      "via": "crawler",
+      "ref": "owner/mobile /messages: tab 'Log pesan' dan 'Grup tujuan' aria-selected=true (c-klik)"
+    },
+    "apps/web/src/routes/staff.tsx:91": {
+      "via": "crawler",
+      "ref": "owner, super_admin /staff: 'Ubah QA <nama>' -> dialog bernama, Escape, fokus kembali (c-klik)"
+    },
+    "apps/web/src/routes/staff.tsx:99": {
+      "via": "crawler",
+      "ref": "klik terarah owner /staff: Batal menutup dialog 'Ubah QA Kasir'"
+    },
+    "apps/web/src/routes/staff.tsx:102": {
+      "via": "crawler",
+      "ref": "klik terarah owner /staff: Simpan -> PATCH /api/staff/<id> (diblokir)"
+    },
+    "apps/web/src/routes/staff.tsx:223": {
+      "via": "crawler",
+      "ref": "owner, super_admin /staff: 'Ubah QA <nama>' (c-klik)"
+    },
+    "apps/web/src/routes/system.tsx:124": {
+      "via": "crawler",
+      "ref": "klik terarah owner /system, reboot pending palsu: dialog 'Setujui reboot malam ini?' [Batal, Setujui reboot], Escape menutup"
+    },
+    "apps/web/src/routes/system.tsx:131": {
+      "via": "crawler",
+      "ref": "klik terarah owner /system, reboot approved palsu: POST /api/system/reboot/cancel (diblokir)"
+    },
+    "apps/web/src/routes/system.tsx:245": {
+      "via": "crawler",
+      "ref": "klik terarah owner /system: 'Periksa ulang' -> GET /api/system/status dan /api/system/queues"
+    },
+    "apps/web/src/routes/templates.tsx:178": {
+      "via": "crawler",
+      "ref": "owner/mobile /templates: 'Sisipkan {{...}}' menyisipkan variabel dan memicu pratinjau (c-klik, 39 tombol)"
+    },
+    "apps/web/src/routes/templates.tsx:200": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates, ISOLIR isModified palsu: POST /api/message-templates/ISOLIR/reset (diblokir)"
+    },
+    "apps/web/src/routes/templates.tsx:204": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates: Simpan nonaktif sebelum ada perubahan; setelah ubah Nama -> PUT /api/message-templates/ISOLIR (diblokir)"
+    },
+    "apps/web/src/routes/templates.tsx:224": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates, POST preview 500: role=alert 'Pratinjau gagal dimuat', Coba lagi memulihkan"
+    },
+    "apps/web/src/routes/templates.tsx:253": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates: dialog 'Template baru', Buat nonaktif pada form kosong, Batal menutup"
+    },
+    "apps/web/src/routes/templates.tsx:260": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates: Batal menutup dialog Template baru"
+    },
+    "apps/web/src/routes/templates.tsx:263": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates: Buat nonaktif sampai kunci/nama diisi (validasi), kode POST /api/message-templates"
+    },
+    "apps/web/src/routes/templates.tsx:335": {
+      "via": "crawler",
+      "ref": "klik terarah owner /templates: 'Template baru' membuka dialog"
+    },
+    "apps/web/src/routes/templates.tsx:353": {
+      "via": "crawler",
+      "ref": "owner/mobile /templates: 'Pilih template lain (21)' aria-expanded false->true (c-klik)"
+    },
+    "apps/web/src/routes/templates.tsx:368": {
+      "via": "crawler",
+      "ref": "semua role desktop /templates: 'Pemberitahuan Isolir' aria-current=true, editor dan pratinjau berganti (c-klik; klik terarah)"
+    }
+  }
 }

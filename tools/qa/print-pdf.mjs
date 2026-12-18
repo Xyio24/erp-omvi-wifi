@@ -49,7 +49,8 @@ function inspect({ expectLogo }) {
     if (!own) continue;
     textNodes++;
     const c = parse(s.color);
-    if (c && c.a > 0.05 && sat(c) > 24) colored.push(`${el.tagName.toLowerCase()} "${(el.textContent || "").trim().slice(0, 24)}" ${s.color}`);
+    // Ambang 27: abu tua mark-neutral #374151 (selisih kanal 26) adalah warna label cetak yang sah (R-31), bukan teks berwarna
+    if (c && c.a > 0.05 && sat(c) > 27) colored.push(`${el.tagName.toLowerCase()} "${(el.textContent || "").trim().slice(0, 24)}" ${s.color}`);
   }
   if (colored.length) issues.push({ kind: "teks-berwarna-di-cetak", severity: "fail", detail: `${colored.length} dari ${textNodes}: ${colored.slice(0, 5).join("; ")}` });
   const glass = [...document.querySelectorAll("body *")].filter((e) => {
@@ -58,12 +59,22 @@ function inspect({ expectLogo }) {
   });
   if (glass.length) issues.push({ kind: "kaca-di-cetak", severity: "fail", detail: `${glass.length} elemen ber-backdrop-filter pada media print` });
   if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push({ kind: "overflow-di-cetak", severity: "warn", detail: `${document.documentElement.scrollWidth} > ${window.innerWidth}` });
-  const logos = [...document.querySelectorAll("img")].filter((i) => /logo/i.test(i.alt || i.src));
+  // Logo unggahan (<img>) atau tanda logo bawaan (SVG role=img berlabel "Logo ...")
+  const logos = [
+    ...[...document.querySelectorAll("img")].filter((i) => /logo/i.test(i.alt || i.src)),
+    ...[...document.querySelectorAll('svg[role="img"]')].filter((s) => /logo/i.test(s.getAttribute("aria-label") || "")),
+  ];
   let logoInfo = "tidak ada logo";
   if (expectLogo) {
     if (!logos.length) issues.push({ kind: "logo-tidak-ada", severity: "warn", detail: "logo tidak tampil (belum diunggah di data uji?)" });
     else {
-      const f = getComputedStyle(logos[0]).filter;
+      // filter boleh dipasang di pembungkus logo (tanda bawaan 58mm memakai grayscale pada span di luarnya)
+      const filters = [];
+      for (let e = logos[0]; e && e !== document.body; e = e.parentElement) {
+        const ef = getComputedStyle(e).filter;
+        if (ef && ef !== "none") filters.push(ef);
+      }
+      const f = filters.join(" ") || "none";
       logoInfo = `filter=${f}`;
       const gray = /grayscale\((1|100%)\)/.test(f);
       if (expectLogo === "gray" && !gray) issues.push({ kind: "logo-58mm-tidak-hitam-putih", severity: "fail", detail: `filter ${f}` });
@@ -92,11 +103,8 @@ try {
       entry.issues.push(...res.issues);
       entry.textNodes = res.textNodes;
       entry.logo = res.logoInfo;
-      if (t.key === "struk-58mm") {
-        // Tinggi struk mengikuti isi: ukur dari dokumen lalu cetak satu halaman setinggi itu
-        const h = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
-        t.pdf = { ...t.pdf, preferCSSPageSize: false, height: `${Math.max(h, 200)}px` };
-      }
+      // Struk 58mm: halaman menghitung sendiri tingginya di @page (components/print/page-css.ts), jadi PDF memakai
+      // ukuran @page halaman (preferCSSPageSize) dan alat ini tidak memaksakan tinggi sendiri.
       const pdf = await page.pdf(t.pdf);
       entry.bytes = pdf.length;
       const head = pdf.subarray(0, 5).toString("latin1");

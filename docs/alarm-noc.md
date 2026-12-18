@@ -112,7 +112,9 @@ Di tab **Pemeliharaan** halaman Alarm NOC: pilih ODP/RK/PON/OLT/router, rentang 
 Selama berlaku, alarm di lingkup itu **dan di bawahnya** (pemeliharaan RK menutup ODP di bawahnya) tidak membuat tiket
 otomatis dan tidak diumumkan; alarm tetap tercatat. Bila alarm masih terbuka setelah jendela berakhir, tiket dan pesan
 mengikuti aturan biasa. Pembuatan dan pembatalan tercatat di audit log. Daftar jadwal menandai tiap jendela **Terjadwal**
-atau **Sedang berlaku**; tombol **Batalkan** meminta konfirmasi ("Batalkan pemeliharaan?") sebelum jadwal dihapus.
+atau **Sedang berlaku**; tombol **Batalkan** meminta konfirmasi ("Batalkan pemeliharaan?", tombol **Ya, hentikan pemeliharaan**) sebelum
+jadwal dihapus. Tombol **Simpan jadwal** yang belum bisa ditekan menulis alasannya di sebelahnya (lingkup belum dipilih
+atau alasan kurang dari 3 huruf).
 
 ## 8. Yang dilihat NOC
 

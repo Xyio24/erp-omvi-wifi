@@ -1,7 +1,7 @@
 /** Pemeliharaan terencana: menahan tiket otomatis & notifikasi untuk alarm di lingkup tertentu (dan di bawahnya). */
 import { ALARM_SCOPE_LABELS, type AlarmScopeType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, Field, Input, LoadingState, QuerySelect, Select, StatusTag } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
@@ -50,6 +50,15 @@ function NewWindow({ onDone }: { onDone: () => void }) {
   });
   const timeError = startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime() ? "Waktu selesai harus setelah waktu mulai." : undefined;
   const scopeLabel = ALARM_SCOPE_LABELS[scopeType];
+  // Tombol nonaktif selalu menulis alasannya (R-27): lingkup belum dipilih, alasan terlalu pendek, atau waktu terbalik
+  const blockedReason = !scopeId
+    ? `Pilih ${scopeLabel} dahulu.`
+    : reason.trim().length < 3
+      ? "Isi alasan minimal 3 huruf."
+      : timeError
+        ? "Perbaiki waktu selesai."
+        : null;
+  const blockedId = useId();
   return (
     <Card>
       <CardHeader>
@@ -104,8 +113,18 @@ function NewWindow({ onDone }: { onDone: () => void }) {
             <Input id={id} aria-describedby={describedBy} maxLength={300} placeholder="Mis. penggantian splitter RK" value={reason} onChange={(e) => setReason(e.target.value)} />
           )}
         </Field>
-        <div className="flex justify-end sm:col-span-2">
-          <Button disabled={!scopeId || reason.trim().length < 3 || Boolean(timeError)} loading={create.isPending} onClick={() => create.mutate(undefined)}>
+        <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 sm:col-span-2">
+          {blockedReason && (
+            <p id={blockedId} className="text-sm text-ink-soft">
+              {blockedReason}
+            </p>
+          )}
+          <Button
+            disabled={blockedReason !== null}
+            aria-describedby={blockedReason ? blockedId : undefined}
+            loading={create.isPending}
+            onClick={() => create.mutate(undefined)}
+          >
             Simpan jadwal
           </Button>
         </div>
@@ -147,7 +166,8 @@ export function MaintenancePanel() {
     const ok = await confirm({
       title: "Batalkan pemeliharaan?",
       message: `${ALARM_SCOPE_LABELS[m.scopeType as AlarmScopeType]} ${m.scopeLabel ?? ""}: alarm di lingkup ini kembali membuat tiket otomatis dan pesan ke grup NOC.`,
-      confirmLabel: "Batalkan pemeliharaan",
+      // Berbeda jelas dari tombol "Batal" (menutup kotak) di sebelahnya
+      confirmLabel: "Ya, hentikan pemeliharaan",
       destructive: true,
     });
     if (ok) cancel.mutate(m.id);

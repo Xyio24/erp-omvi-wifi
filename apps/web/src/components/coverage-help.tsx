@@ -7,8 +7,8 @@ export const COVERAGE_HELP_TEXT =
 
 export function CoverageHelp({ className }: { className?: string }) {
   return (
-    <p className={cn("flex items-start gap-1.5 text-xs text-slate-500", className)}>
-      <Info className="mt-0.5 size-3.5 shrink-0" />
+    <p className={cn("flex items-start gap-1.5 text-xs text-ink-soft", className)}>
+      <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
       <span>{COVERAGE_HELP_TEXT}</span>
     </p>
   );

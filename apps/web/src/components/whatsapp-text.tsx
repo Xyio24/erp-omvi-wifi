@@ -27,7 +27,7 @@ export function WhatsAppText({ text }: { text: string }) {
 export function WhatsAppBubble({ text, className }: { text: string; className?: string }) {
   return (
     <div className={`rounded-xl bg-[#e5ddd5] p-3 ${className ?? ""}`}>
-      <div className="whitespace-pre-wrap break-words rounded-lg rounded-tl-none bg-white px-3 py-2 text-[13px] leading-relaxed text-slate-900 shadow-sm">
+      <div className="whitespace-pre-wrap break-words rounded-lg rounded-tl-none bg-white px-3 py-2 text-[13px] leading-relaxed text-ink shadow-sm">
         <WhatsAppText text={text} />
       </div>
     </div>

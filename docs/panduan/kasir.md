@@ -36,6 +36,8 @@ Langkah ini dipakai setiap kali pelanggan membayar di loket, lewat transfer, ata
 9. Biarkan kotak **Buat pesan konfirmasi WhatsApp ke pelanggan** tercentang agar teks konfirmasi disiapkan.
 10. Tekan **Proses Rp ...** di bawah ringkasan pembayaran. Jendela **Konfirmasi pembayaran** menampilkan ringkasan; periksa sekali lagi lalu tekan **Simpan pembayaran**. Tombol **Kembali** untuk mengoreksi.
 
+    Tombol **Proses** tetap abu-abu (nonaktif) sampai semuanya lengkap: total sudah selesai dihitung (setelah mengganti jumlah periode, tunggu angkanya berubah), akun kas sudah dipilih, untuk transfer **Tanggal bukti transfer** sudah terisi, dan bila admin memakai nominal manual, nominal dan alasannya terisi. Alasan yang masih kurang tertulis di bawah tombol, dengan awalan **Proses belum aktif**.
+
 Hasilnya muncul di panel **Pembayaran berhasil** dengan nomor kuitansi dan **Total diterima**.
 
 Bila layanan sedang **Isolir**, setelah pembayaran tersimpan status berubah menjadi aktif dan perintah buka isolir ke router diantrekan (panel hasil menulis **Status isolir dibuka**). Halaman kasir tidak membaca mode router, jadi panel menulis **Mode tidak diketahui**. Selama mode router masih dry-run, perintah itu hanya dicatat dan router belum berubah; beri tahu admin atau NOC bila pelanggan masih terblokir.

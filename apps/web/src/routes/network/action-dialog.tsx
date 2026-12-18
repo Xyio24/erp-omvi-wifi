@@ -1,26 +1,29 @@
 /**
  * Dialog konfirmasi aksi jaringan (isolir, buka isolir, putus sesi, sinkron/nonaktifkan secret, adopsi).
- * Selalu menampilkan pratinjau dry-run: selisih (sebelum -> sesudah) dan perintah RouterOS yang akan
- * dijalankan worker. Pratinjau membaca router terdaftar (hanya perintah baca) bila terjangkau.
+ * Selalu menampilkan pratinjau: mode efektif router (ModeStrip), selisih (sebelum -> sesudah) dan perintah
+ * RouterOS yang akan dijalankan worker. Pratinjau membaca router terdaftar (hanya perintah baca) bila terjangkau.
  * Dipakai di tab Layanan profil pelanggan dan di halaman Rekonsiliasi MikroTik.
+ *
+ * Tombol setuju mengikuti mode: LIVE = merah dengan akhiran "(LIVE)" (helper kit confirmButtonLabel); simulasi =
+ * "Simulasikan ..." untuk aksi yang hanya menyentuh router. Isolir dan buka isolir tetap memakai kata kerjanya
+ * karena status layanan di ERP berubah sungguhan walau router disimulasikan.
+ * Perintah tulis lewat antrean worker dengan batas tulis per menit (gelombang 6): hasilnya "Diantrekan" (jam,
+ * netral), bukan peringatan.
  */
 import { SUBSCRIPTION_STATUS_LABELS } from "@omvi/core";
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Info } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Checkbox, Dialog, ErrorBlock, LoadingBlock } from "../../components/ui";
-import { api } from "../../lib/api";
-import { networkPreviewQuery, useApiMutation } from "../../lib/queries";
+import { toast } from "sonner";
+import { CommandBlock, DeviceNotice, SectionLabel } from "../../components/olt/device-notice";
+import { modeEntry } from "../../components/olt/modes";
+import { Button, Checkbox, Dialog, ErrorBlock, LoadingState, ModeStrip, StatusGlyph, StatusTag } from "../../components/ui";
+import { api, errorMessage } from "../../lib/api";
+import { networkPreviewQuery } from "../../lib/queries";
+import { DEVICE_RUN_STATUS } from "../../lib/status";
 import type { NetworkActionResponse, NetworkJobAction, SecretFieldChange } from "../../lib/types";
+import { NETWORK_ACTION_TEXT, networkConfirmButton, resultMessage } from "./modes";
 
-export const NETWORK_ACTION_TEXT: Record<NetworkJobAction, { label: string; confirm: string; danger?: boolean }> = {
-  isolate: { label: "Isolir sekarang", confirm: "Isolir", danger: true },
-  restore: { label: "Buka isolir", confirm: "Buka isolir" },
-  kick_session: { label: "Putus sesi", confirm: "Putus sesi", danger: true },
-  sync_secret: { label: "Sinkron secret", confirm: "Sinkronkan" },
-  disable_secret: { label: "Nonaktifkan secret", confirm: "Nonaktifkan", danger: true },
-  adopt_secret: { label: "Adopsi secret", confirm: "Adopsi" },
-};
+export { NETWORK_ACTION_TEXT } from "./modes";
 
 const FIELD_LABEL: Record<SecretFieldChange["field"], string> = { profile: "Profil", disabled: "Status", comment: "Komentar", password: "Password" };
 
@@ -32,13 +35,6 @@ function formatChangeValue(field: SecretFieldChange["field"], value: string | nu
 
 /** Kode penolakan keselamatan: aksi tidak mungkin berhasil sampai masalahnya diperbaiki, jadi tombol dinonaktifkan. */
 const BLOCKING_CODES = new Set(["not_managed", "duplicate_secret", "owned_by_other"]);
-
-function resultMessage(r: NetworkActionResponse): string {
-  const label = NETWORK_ACTION_TEXT[r.action].label;
-  const status = r.statusChanged ? ` Status layanan sekarang ${SUBSCRIPTION_STATUS_LABELS[r.status].toLowerCase()}.` : "";
-  if (!r.queued) return `${label}: antrean jaringan tidak tersedia, kegagalan dicatat.${status}`;
-  return r.dryRun ? `${label} diantrekan (dry-run: perintah hanya dicatat).${status}` : `${label} diantrekan ke router.${status}`;
-}
 
 export function NetworkActionDialog({
   subscriptionId,
@@ -55,19 +51,36 @@ export function NetworkActionDialog({
   const text = NETWORK_ACTION_TEXT[action];
   const preview = useQuery(networkPreviewQuery(subscriptionId, action));
   const [syncPassword, setSyncPassword] = useState(false);
-  const run = useApiMutation({
-    fn: () =>
+  const qc = useQueryClient();
+  const run = useMutation({
+    mutationFn: () =>
       api<NetworkActionResponse>(`/network/subscriptions/${subscriptionId}/actions`, {
         method: "POST",
         body: { action, ...(action === "sync_secret" && syncPassword ? { syncPassword: true } : {}) },
       }),
-    invalidate: [["customers"], ["network"]],
-    success: resultMessage,
-    onSuccess: onClose,
+    onSuccess: async (r) => {
+      await Promise.all([qc.invalidateQueries({ queryKey: ["customers"] }), qc.invalidateQueries({ queryKey: ["network"] })]);
+      // Diantrekan = jam netral (bukan centang hijau: router belum berubah saat toast tampil)
+      if (r.queued) toast(resultMessage(r), { icon: <StatusGlyph shape="clock" className="size-4 text-ink-soft" /> });
+      else toast.error(resultMessage(r));
+      onClose();
+    },
+    onError: (e) => toast.error(errorMessage(e)),
   });
   const p = preview.data;
   // Hanya berlaku bila selisih dibaca dari router sungguhan; tanpa itu keputusan diserahkan ke worker
   const refused = Boolean(p?.fromRouter && p.outcome.status === "failed" && p.outcome.errorCode && BLOCKING_CODES.has(p.outcome.errorCode));
+  const button = networkConfirmButton(action, p?.mode, p?.router?.name ?? null);
+  const strip = p?.router
+    ? [
+        modeEntry(
+          "Router",
+          p.router.name,
+          p.mode,
+          p.mode === "live" ? "LIVE: perintah dikirim ke router sungguhan" : `Simulasi: perintah dicatat, router tidak diubah${p.modeReason ? ` (${p.modeReason})` : ""}`,
+        ),
+      ]
+    : undefined;
 
   return (
     <Dialog
@@ -81,62 +94,49 @@ export function NetworkActionDialog({
           <Button variant="outline" onClick={onClose}>
             Batal
           </Button>
-          <Button
-            variant={text.danger ? "danger" : "primary"}
-            loading={run.isPending}
-            disabled={!p || !p.allowed || refused}
-            onClick={() => run.mutate(undefined)}
-          >
-            {text.confirm}
+          <Button variant={button.variant} loading={run.isPending} disabled={!p || !p.allowed || refused} onClick={() => run.mutate()}>
+            {button.label}
           </Button>
         </>
       }
     >
       {preview.isPending ? (
-        <LoadingBlock label="Menyiapkan pratinjau…" />
+        <LoadingState label="Menyiapkan pratinjau…" />
       ) : preview.isError ? (
         <ErrorBlock error={preview.error} onRetry={() => void preview.refetch()} />
       ) : (
-        <div className="space-y-3 text-sm">
-          <p className="flex flex-wrap items-center gap-2">
-            {p!.mode === "dry_run" ? <Badge tone="amber">Dry-run: router tidak diubah</Badge> : <Badge tone="red">Live: router akan diubah</Badge>}
-            <span className="text-slate-500">Router:</span>
-            {p!.router ? (
+        <div className="space-y-3 text-sm text-ink">
+          <ModeStrip devices={strip} />
+          {p!.router ? (
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-ink-muted">Router:</span>
               <span className="font-medium">
-                {p!.router.name} <span className="font-mono text-xs text-slate-500">({p!.router.host})</span>
+                {p!.router.name} <span className="font-mono text-xs text-ink-muted">({p!.router.host})</span>
               </span>
-            ) : (
-              <span className="text-amber-700">{p!.routerProblem}</span>
-            )}
-          </p>
-          {p!.mode === "dry_run" && p!.modeReason && <p className="text-xs text-slate-500">Mode dry-run karena {p!.modeReason}.</p>}
-          {p!.readError && (
-            <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-              <Info className="mt-0.5 size-4 shrink-0" /> {p!.readError}. Pratinjau memakai data contoh; worker tetap memeriksa router saat menjalankan aksi.
             </p>
+          ) : (
+            <DeviceNotice tone="warning">{p!.routerProblem ?? "Router PPPoE belum dipilih."}</DeviceNotice>
+          )}
+          {p!.readError && (
+            <DeviceNotice tone="warning">
+              {p!.readError}. Pratinjau memakai data contoh; worker tetap memeriksa router saat menjalankan aksi.
+            </DeviceNotice>
           )}
           {refused && (
-            <p className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-red-800">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>
-                {p!.detail}
-                {p!.outcome.errorCode === "not_managed" && action !== "adopt_secret" && " Router tidak akan diubah. Minta NOC mengadopsi secret ini (tombol Adopsi secret) lebih dulu."}
-              </span>
-            </p>
+            <DeviceNotice tone="danger">
+              {p!.detail}
+              {p!.outcome.errorCode === "not_managed" && action !== "adopt_secret" && " Router tidak akan diubah. Minta NOC mengadopsi secret ini (tombol Adopsi secret) lebih dulu."}
+            </DeviceNotice>
           )}
-          {p!.blockedReason && (
-            <p className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-red-800">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" /> {p!.blockedReason}
-            </p>
-          )}
+          {p!.blockedReason && <DeviceNotice tone="danger">{p!.blockedReason}</DeviceNotice>}
           {p!.statusChangeTo && (
-            <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-              <Info className="mt-0.5 size-4 shrink-0" />
-              Status layanan di ERP ikut diubah: {SUBSCRIPTION_STATUS_LABELS[p!.status]} → {SUBSCRIPTION_STATUS_LABELS[p!.statusChangeTo]}.
-            </p>
+            <DeviceNotice tone="info">
+              Status layanan di ERP ikut diubah: {SUBSCRIPTION_STATUS_LABELS[p!.status]} → {SUBSCRIPTION_STATUS_LABELS[p!.statusChangeTo]}
+              {p!.mode === "dry_run" ? ", walau router disimulasikan." : "."}
+            </DeviceNotice>
           )}
           {(action === "sync_secret" || action === "restore" || action === "isolate") && (
-            <p className="text-slate-600">
+            <p>
               Username PPPoE <span className="font-mono">{p!.pppoeUsername}</span>
               {p!.profile && (
                 <>
@@ -144,46 +144,39 @@ export function NetworkActionDialog({
                   · profil <span className="font-mono">{p!.profile}</span>
                 </>
               )}
-              {action === "sync_secret" && !p!.hasPassword && <span className="text-amber-700"> · password PPPoE belum diisi (secret lama dipakai, secret baru tidak bisa dibuat)</span>}
+              {action === "sync_secret" && !p!.hasPassword && <span className="text-warning-ink"> · password PPPoE belum diisi (secret lama dipakai, secret baru tidak bisa dibuat)</span>}
             </p>
           )}
           {p!.changes.length > 0 && (
             <div>
-              <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Perubahan di router (sebelum → sesudah)</p>
-              <ul className="space-y-0.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+              <SectionLabel>Perubahan di router (sebelum → sesudah)</SectionLabel>
+              <ul className="space-y-0.5 rounded-control border border-outline bg-surface-raised px-3 py-2 text-xs">
                 {p!.changes.map((c) => (
                   <li key={c.field}>
-                    <span className="font-medium text-slate-700">{FIELD_LABEL[c.field]}:</span>{" "}
-                    <span className="font-mono text-slate-500">{formatChangeValue(c.field, c.before)}</span> →{" "}
-                    <span className="font-mono text-slate-900">{c.field === "password" ? "***" : formatChangeValue(c.field, c.after)}</span>
+                    <span className="font-medium text-ink">{FIELD_LABEL[c.field]}:</span>{" "}
+                    <span className="font-mono text-ink-muted">{formatChangeValue(c.field, c.before)}</span> →{" "}
+                    <span className="font-mono text-ink">{c.field === "password" ? "***" : formatChangeValue(c.field, c.after)}</span>
                   </li>
                 ))}
               </ul>
-              {action === "adopt_secret" && <p className="mt-1 text-xs text-slate-500">Adopsi hanya menambah penanda di komentar; profil, password, dan kolom lain tidak berubah.</p>}
+              {action === "adopt_secret" && <p className="mt-1 text-xs text-ink-muted">Adopsi hanya menambah penanda di komentar; profil, password, dan kolom lain tidak berubah.</p>}
             </div>
           )}
           {action === "sync_secret" && p!.hasPassword && (
-            <Checkbox
-              label="Tulis juga password PPPoE ERP ke secret yang sudah ada di router"
-              checked={syncPassword}
-              onChange={(e) => setSyncPassword(e.target.checked)}
-            />
+            <Checkbox label="Tulis juga password PPPoE ERP ke secret yang sudah ada di router" checked={syncPassword} onChange={(e) => setSyncPassword(e.target.checked)} />
           )}
           <div>
-            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Perintah RouterOS (pratinjau)</p>
-            {p!.commands.length ? (
-              <pre className="max-h-56 overflow-auto rounded-md bg-slate-900 px-3 py-2 font-mono text-xs leading-relaxed text-slate-100">
-                {p!.commands.join("\n")}
-              </pre>
-            ) : (
-              <p className="text-slate-500">Tidak ada perintah tulis.</p>
-            )}
-            <p className="mt-1 text-xs text-slate-500">
-              {p!.fromRouter ? "Selisih dibaca dari router (hanya baca)." : ".id seperti *DRY1 hanya contoh."} Worker membaca router lagi saat menjalankan aksi. Password selalu disamarkan.
+            <SectionLabel>Perintah RouterOS (pratinjau)</SectionLabel>
+            {p!.commands.length ? <CommandBlock label="Perintah RouterOS" commands={p!.commands} maxHeight="max-h-56" /> : <p className="text-ink-muted">Tidak ada perintah tulis.</p>}
+            <p className="mt-1 text-xs text-ink-muted">
+              {p!.fromRouter ? "Selisih dibaca dari router (hanya baca)." : ".id seperti *DRY1 hanya contoh."} Worker membaca router lagi saat menjalankan aksi. Password selalu
+              disamarkan.
             </p>
           </div>
-          <p className="text-xs text-slate-500">
-            Aksi dijalankan worker lewat antrean dan dicatat (riwayat isolir / log audit). Bila router tidak terjangkau, worker mencoba ulang otomatis.
+          <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+            <StatusTag meta={DEVICE_RUN_STATUS.queued!} />
+            Aksi masuk antrean worker dan dicatat (riwayat isolir / log audit). Tulis ke router dibatasi per menit; bila router tidak terjangkau, worker mencoba ulang
+            otomatis.
           </p>
         </div>
       )}

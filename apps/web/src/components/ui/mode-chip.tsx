@@ -43,6 +43,14 @@ export interface DeviceModeEntry {
   reason?: string;
 }
 
+/** "OLT x" dari jenis + nama; jenis dilewati bila kosong atau bila nama sudah diawali jenisnya (hindari "OLT OLT x"). */
+export function deviceLabel(kind: string, name: string): string {
+  const k = kind.trim();
+  const n = name.trim();
+  if (!k || n.toLowerCase().startsWith(`${k.toLowerCase()} `) || n.toLowerCase() === k.toLowerCase()) return n;
+  return `${k} ${n}`;
+}
+
 /**
  * Strip mode di bawah PageHeader halaman yang bisa menulis ke perangkat. Menampilkan mode EFEKTIF per perangkat
  * beserta alasannya. `devices` undefined = data belum/ tidak tersedia untuk peran ini.
@@ -55,7 +63,7 @@ export function ModeStrip({ devices, className }: { devices: readonly DeviceMode
       ) : (
         devices.map((d) => (
           <span key={`${d.kind}:${d.name}`} className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-            <ModeChip mode={d.mode} device={`${d.kind} ${d.name}`} />
+            <ModeChip mode={d.mode} device={deviceLabel(d.kind, d.name)} />
             <span className="text-ink-soft">{d.reason ?? DEVICE_MODE[d.mode].sentence()}</span>
           </span>
         ))

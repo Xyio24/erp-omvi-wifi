@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAP_PAINT, PALETTE } from "../../lib/palette";
 import { CABLE_CLASS_META } from "./cable-style";
 import { MARKER_KEYS, MARKERS, markerSvg } from "./map-paint";
+import { gpsErrorMessage } from "./map-shared";
 import { hopsFromCode, popupHtml } from "./popups";
 
 const PAINT = new Set<string>([...Object.values(PALETTE), ...Object.values(MAP_PAINT)].map((v) => v.toUpperCase()));
@@ -87,5 +88,13 @@ describe("popup peta", () => {
     expect(html).toContain("Rumah pelanggan");
     expect(html).toContain("Isolir");
     expect(html).not.toContain("data-customer-id");
+  });
+});
+
+describe("galat GPS", () => {
+  it("memakai pesan Indonesia per kode, bukan pesan bawaan browser", () => {
+    expect(gpsErrorMessage({ code: 1 })).toBe("Izin lokasi ditolak. Izinkan akses lokasi di browser, lalu coba lagi.");
+    expect(gpsErrorMessage({ code: 2 })).toBe("Lokasi belum terbaca. Coba lagi di tempat terbuka.");
+    expect(gpsErrorMessage({ code: 3 })).toBe("GPS terlalu lama merespons. Coba lagi di tempat terbuka.");
   });
 });

@@ -2,6 +2,7 @@ import { formatCoordinate, googleMapsLink, parseCoordinate } from "@omvi/core";
 import { Crosshair, ExternalLink, MapPinned } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
+import { gpsErrorMessage } from "../../components/map/map-shared";
 import { Button, Field, Input, Spinner } from "../../components/ui";
 import { MAP_CENTER } from "../../lib/config";
 import type { LatLng } from "../../lib/types";
@@ -63,7 +64,7 @@ export function LocationInput({
       },
       (err) => {
         setLocating(false);
-        toast.error(`Gagal membaca GPS: ${err.message}`);
+        toast.error(gpsErrorMessage(err));
       },
       { enableHighAccuracy: true, timeout: 15_000 },
     );

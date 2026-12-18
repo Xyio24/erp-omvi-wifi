@@ -16,6 +16,7 @@ import { mapNodesQuery } from "../../lib/queries";
 import { formatMeters } from "../../lib/utils";
 import { registerMapImages } from "./map-images";
 import { ODP_ICON } from "./map-paint";
+import { gpsErrorMessage } from "./map-shared";
 import { MAP_STYLE, moveCamera, type GeoJSONData } from "./maplibre";
 import { NODE_TYPE_LABEL, nodeText, snapNodesFromFeatures } from "./nodes";
 
@@ -158,7 +159,7 @@ export function MapPickerDialog({
       },
       (err) => {
         setLocating(false);
-        toast.error(`Gagal membaca GPS: ${err.message}`);
+        toast.error(gpsErrorMessage(err));
       },
       { enableHighAccuracy: true, timeout: 15_000 },
     );

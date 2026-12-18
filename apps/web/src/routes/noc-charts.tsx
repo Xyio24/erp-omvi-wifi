@@ -1,17 +1,39 @@
 /**
- * Grafik NOC per layanan: redaman optik (dengan pita ambang & baseline), traffic, linimasa status ONU,
- * dan traffic live (SSE). Dipakai tab "Jaringan" di profil pelanggan dan tabel "ONU bermasalah" di menu NOC.
+ * Grafik NOC per layanan: linimasa status ONU, redaman optik (pita ambang berlabel di tempat dan baseline),
+ * traffic, dan traffic live (SSE). Dipakai tab "Jaringan" di profil pelanggan dan panel grafik di menu NOC.
+ * Semua grafik lewat API grafik 7a (components/chart): ringkasan untuk pembaca layar dan tombol "Tabel".
+ * Logika murni (opsi grafik, segmen, ringkasan, hitung mundur) ada di noc-model.ts dan diuji di sana.
  */
-import { ONU_STATE_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Pause, Play } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Chart } from "../components/chart/chart";
-import { AXIS_LINE, CHART_COLORS, fmtBps, fmtClock, fmtDayTime, fmtNumber, SPLIT_LINE } from "../components/chart/theme";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ErrorBlock, LoadingBlock, Select } from "../components/ui";
+import { fmtBps, fmtClock, fmtDayTime, fmtNumber, summarizeSeries } from "../components/chart/theme";
+import { Button, Card, CardContent, CardHeader, CardTitle, ErrorBlock, LoadingState, Select, StatusGlyph } from "../components/ui";
+import { cn } from "../lib/cn";
 import { nocOpticalQuery, nocStateQuery, nocTrafficQuery } from "../lib/queries";
-import type { LiveTrafficPoint, OnuStateKey, OpticalHistory } from "../lib/types";
+import { FAMILY_CLASSES, glyphOf, type StatusFamily, type StatusMeta } from "../lib/status";
+import type { LiveTrafficPoint } from "../lib/types";
 import { formatDateTime } from "../lib/utils";
+import {
+  formatCountdown,
+  maxMinutesFrom,
+  ONU_STATE_STATUS,
+  onuStateLabel,
+  opticalBandLabels,
+  opticalOption,
+  opticalTable,
+  SEGMENT_LABEL_MIN_FRACTION,
+  stateSegments,
+  timelineShares,
+  timelineSummary,
+  TRAFFIC_SERIES,
+  trafficOption,
+  trafficTable,
+} from "./noc-model";
+
+// Nama lama tetap diekspor dari sini (dipakai sebelum logika dipindah ke noc-model.ts)
+export { opticalOption, stateSegments, trafficOption, type StateSegment } from "./noc-model";
 
 export const RANGE_OPTIONS = [
   { hours: 6, label: "6 jam" },
@@ -20,137 +42,117 @@ export const RANGE_OPTIONS = [
   { hours: 24 * 30, label: "30 hari" },
 ] as const;
 
-const STATE_COLOR: Record<OnuStateKey, string> = {
-  working: "#16a34a",
-  los: "#dc2626",
-  dying_gasp: "#f59e0b",
-  offline: "#94a3b8",
-  sync_mib: "#3b82f6",
-  logging: "#3b82f6",
-  auth_failed: "#9333ea",
-  unknown: "#cbd5e1",
+type HeadingTag = "h2" | "h3";
+
+// ---------------------------------------------------------------------------
+// Batang bertumpuk berlabel (linimasa status ONU dan ringkasan status ONU di menu NOC)
+// ---------------------------------------------------------------------------
+
+/**
+ * Isian segmen per keluarga status. Teks di dalam segmen: putih di sukses (5,33), bahaya (4,83), netral
+ * #6B7280 (4,83); ink di peringatan (8,26). Segmen peringatan (#F59E0B, 2,15 terhadap putih) diberi garis ink
+ * supaya batasnya tetap 3:1.
+ */
+const SEGMENT_FILL: Record<StatusFamily, string> = {
+  success: "bg-success text-on-primary",
+  warning: "bg-warning text-ink ring-1 ring-inset ring-ink",
+  danger: "bg-danger text-on-primary",
+  neutral: "bg-ink-muted text-on-primary",
+  info: "bg-primary-subtle text-primary-ink",
 };
-const stateLabel = (s: string) => ONU_STATE_LABELS[s as OnuStateKey] ?? s;
+
+export interface BarSegment {
+  key: string;
+  /** Bagian dari lebar penuh (0..1). */
+  fraction: number;
+  meta: StatusMeta;
+  /** Teks petunjuk saat disorot tetikus (informasi yang sama ada di keterangan dan ringkasan). */
+  title?: string;
+}
+
+/** Batang segmen berlabel: segmen yang cukup lebar memuat labelnya; keterangan teks + glyph di bawahnya. */
+export function SegmentBar({ segments, summary, legend, className }: { segments: readonly BarSegment[]; summary: string; legend: ReactNode; className?: string }) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <div role="img" aria-label={summary} className="flex h-7 w-full overflow-hidden rounded-chip bg-surface-sunken">
+        {segments.map((s) => (
+          <div
+            key={s.key}
+            title={s.title}
+            style={{ width: `${s.fraction * 100}%` }}
+            className={cn("flex min-w-0 items-center border-r-2 border-surface last:border-r-0", SEGMENT_FILL[s.meta.family])}
+          >
+            {s.fraction >= SEGMENT_LABEL_MIN_FRACTION && <span className="truncate px-2 text-xs font-medium">{s.meta.label}</span>}
+          </div>
+        ))}
+      </div>
+      {legend}
+    </div>
+  );
+}
+
+/** Butir keterangan: glyph berwarna teks status (lolos 4,5:1 di putih) + label + nilai. */
+export function LegendItem({ meta, children }: { meta: StatusMeta; children?: ReactNode }) {
+  return (
+    <li className="inline-flex items-center gap-1.5">
+      <StatusGlyph shape={glyphOf(meta)} className={cn("size-3", FAMILY_CLASSES[meta.family].text)} />
+      <span className="text-ink">{meta.label}</span>
+      {children}
+    </li>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Redaman optik
 // ---------------------------------------------------------------------------
 
-/** Opsi grafik redaman: seri RX/TX ONU & RX OLT, pita ambang (kritis/peringatan/terlalu kuat) dan garis baseline. */
-export function opticalOption(data: OpticalHistory) {
-  const t = data.thresholds;
-  const pairs = (pick: (p: OpticalHistory["points"][number]) => number | null) =>
-    data.points.flatMap((p) => {
-      const v = pick(p);
-      return v === null ? [] : [[new Date(p.time).getTime(), v] as [number, number]];
-    });
-  const rx = pairs((p) => p.onuRxDbm);
-  const tx = pairs((p) => p.onuTxDbm);
-  const olt = pairs((p) => p.oltRxDbm);
-  const values = [...rx, ...tx, ...olt].map((x) => x[1]);
-  if (data.baselineOnuRxDbm !== null) values.push(data.baselineOnuRxDbm);
-  const min = Math.floor(Math.min(t.rxCritDbm - 2, ...values));
-  const max = Math.ceil(Math.max(t.rxHighDbm + 2, ...values));
-  const band = (from: number, to: number, color: string) => [{ yAxis: from, itemStyle: { color } }, { yAxis: to }];
-  return {
-    legend: { data: ["RX ONU", "TX ONU", "RX OLT"] },
-    tooltip: {
-      valueFormatter: (v: number) => `${fmtNumber(v)} dBm`,
-      formatter: (params: Array<{ axisValue: number; marker: string; seriesName: string; value: [number, number] }>) =>
-        `${fmtDayTime(params[0]!.axisValue)}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtNumber(p.value[1])} dBm`).join("<br/>")}`,
-    },
-    xAxis: { type: "time", axisLine: AXIS_LINE, axisLabel: { formatter: (v: number) => fmtDayTime(v), hideOverlap: true }, min: new Date(data.from).getTime(), max: new Date(data.to).getTime() },
-    yAxis: { type: "value", min, max, axisLabel: { formatter: (v: number) => `${v}` }, name: "dBm", nameTextStyle: { align: "left" }, splitLine: SPLIT_LINE },
-    series: [
-      {
-        name: "RX ONU",
-        type: "line",
-        showSymbol: rx.length < 40,
-        symbolSize: 5,
-        lineStyle: { width: 2 },
-        data: rx,
-        markArea: {
-          silent: true,
-          data: [band(min, t.rxCritDbm, "rgba(220,60,61,0.10)"), band(t.rxCritDbm, t.rxWarnDbm, "rgba(251,179,21,0.14)"), band(t.rxHighDbm, max, "rgba(220,60,61,0.10)")],
-        },
-        markLine: {
-          silent: true,
-          symbol: "none",
-          lineStyle: { type: "dashed", color: CHART_COLORS.textSecondary, width: 1 },
-          label: { formatter: "{b}", position: "insideEndTop", color: CHART_COLORS.textSecondary },
-          data: data.baselineOnuRxDbm !== null ? [{ yAxis: data.baselineOnuRxDbm, name: "Baseline instalasi" }] : [],
-        },
-      },
-      { name: "TX ONU", type: "line", showSymbol: false, lineStyle: { width: 1.5 }, data: tx },
-      { name: "RX OLT", type: "line", showSymbol: false, lineStyle: { width: 1.5 }, data: olt },
-    ],
-  };
-}
-
 export function OpticalChart({ subscriptionId, hours }: { subscriptionId: string; hours: number }) {
   const q = useQuery(nocOpticalQuery(subscriptionId, hours));
   const option = useMemo(() => (q.data ? opticalOption(q.data) : null), [q.data]);
-  if (q.isPending) return <LoadingBlock label="Memuat redaman…" />;
+  if (q.isPending) return <LoadingState label="Memuat redaman…" />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
-  const empty = q.data.points.length === 0;
-  return (
-    <div>
-      {empty ? (
-        <p className="py-10 text-center text-sm text-slate-500">Belum ada data redaman pada rentang ini.</p>
-      ) : (
-        <Chart option={option!} height={280} ariaLabel="Grafik redaman optik ONU dan OLT (dBm)" />
-      )}
-      <p className="mt-2 text-xs text-slate-500">
-        Pita merah: di bawah {fmtNumber(q.data.thresholds.rxCritDbm)} dBm (kritis) atau di atas {fmtNumber(q.data.thresholds.rxHighDbm)} dBm (terlalu kuat); pita kuning: di bawah{" "}
-        {fmtNumber(q.data.thresholds.rxWarnDbm)} dBm (peringatan).
-        {q.data.baselineOnuRxDbm !== null && <> Garis putus-putus: baseline instalasi {fmtNumber(q.data.baselineOnuRxDbm)} dBm.</>}
-      </p>
-    </div>
-  );
+  if (q.data.points.length === 0) return <p className="py-10 text-center text-sm text-ink-muted">Belum ada data redaman pada rentang ini.</p>;
+  const t = q.data.thresholds;
+  const labels = opticalBandLabels(t);
+  const fmt = (v: number) => `${fmtNumber(v)} dBm`;
+  const summary = [
+    summarizeSeries(
+      "RX ONU",
+      q.data.points.map((p) => p.onuRxDbm),
+      { format: fmt, below: { value: t.rxCritDbm, label: `di bawah ambang kritis (${labels.critical})` }, above: { value: t.rxHighDbm, label: "terlalu kuat" } },
+    ),
+    summarizeSeries("TX ONU", q.data.points.map((p) => p.onuTxDbm), { format: fmt }),
+    summarizeSeries("RX OLT", q.data.points.map((p) => p.oltRxDbm), { format: fmt }),
+    q.data.baselineOnuRxDbm !== null ? `Baseline instalasi ${fmt(q.data.baselineOnuRxDbm)}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return <Chart option={option!} height={280} ariaLabel="Grafik redaman optik ONU dan OLT (dBm)" summary={summary} table={opticalTable(q.data)} />;
 }
 
 // ---------------------------------------------------------------------------
 // Traffic
 // ---------------------------------------------------------------------------
 
-export function trafficOption(points: Array<{ t: number; rx: number | null; tx: number | null }>, range?: { from: number; to: number }) {
-  const series = (pick: (p: { rx: number | null; tx: number | null }) => number | null) =>
-    points.map((p) => [p.t, pick(p)] as [number, number | null]);
-  return {
-    legend: { data: ["Download", "Upload"] },
-    tooltip: {
-      formatter: (params: Array<{ axisValue: number; marker: string; seriesName: string; value: [number, number | null] }>) =>
-        `${fmtDayTime(params[0]!.axisValue)}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtBps(p.value[1])}`).join("<br/>")}`,
-    },
-    xAxis: { type: "time", axisLine: AXIS_LINE, axisLabel: { formatter: (v: number) => fmtDayTime(v), hideOverlap: true }, ...(range ? { min: range.from, max: range.to } : {}) },
-    yAxis: { type: "value", min: 0, axisLabel: { formatter: (v: number) => fmtBps(v) }, splitLine: SPLIT_LINE },
-    series: [
-      { name: "Download", type: "line", showSymbol: false, lineStyle: { width: 2 }, areaStyle: { opacity: 0.08 }, data: series((p) => p.rx) },
-      { name: "Upload", type: "line", showSymbol: false, lineStyle: { width: 1.5 }, data: series((p) => p.tx) },
-    ],
-  };
-}
-
 export function TrafficChart({ subscriptionId, hours }: { subscriptionId: string; hours: number }) {
   const q = useQuery(nocTrafficQuery(subscriptionId, hours));
+  const points = useMemo(() => (q.data ? q.data.points.map((p) => ({ t: new Date(p.time).getTime(), rx: p.rxBps, tx: p.txBps })) : []), [q.data]);
   const option = useMemo(
-    () =>
-      q.data
-        ? trafficOption(
-            q.data.points.map((p) => ({ t: new Date(p.time).getTime(), rx: p.rxBps, tx: p.txBps })),
-            { from: new Date(q.data.from).getTime(), to: new Date(q.data.to).getTime() },
-          )
-        : null,
-    [q.data],
+    () => (q.data ? trafficOption(points, { from: new Date(q.data.from).getTime(), to: new Date(q.data.to).getTime() }) : null),
+    [q.data, points],
   );
-  if (q.isPending) return <LoadingBlock label="Memuat traffic…" />;
+  if (q.isPending) return <LoadingState label="Memuat traffic…" />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
-  if (q.data.points.length === 0) return <p className="py-10 text-center text-sm text-slate-500">Belum ada data traffic pada rentang ini.</p>;
+  if (q.data.points.length === 0) return <p className="py-10 text-center text-sm text-ink-muted">Belum ada data traffic pada rentang ini.</p>;
+  const summary = [
+    summarizeSeries(TRAFFIC_SERIES.rx, points.map((p) => p.rx), { format: fmtBps }),
+    summarizeSeries(TRAFFIC_SERIES.tx, points.map((p) => p.tx), { format: fmtBps }),
+  ].join(" ");
   return (
     <div>
-      <Chart option={option!} height={260} ariaLabel="Grafik traffic download dan upload (bps)" />
-      <p className="mt-2 text-xs text-slate-500">
-        Download = ke pelanggan, upload = dari pelanggan. {q.data.resolution === "raw" ? "Data mentah per siklus poller." : "Rata-rata per jam."}
+      <Chart option={option!} height={260} ariaLabel="Grafik traffic unduh dan unggah (bps)" summary={summary} table={trafficTable(points)} />
+      <p className="mt-2 text-xs text-ink-muted">
+        Unduh = ke pelanggan, unggah = dari pelanggan. {q.data.resolution === "raw" ? "Data mentah per siklus poller." : "Rata-rata per jam."}
       </p>
     </div>
   );
@@ -160,59 +162,45 @@ export function TrafficChart({ subscriptionId, hours }: { subscriptionId: string
 // Linimasa status ONU
 // ---------------------------------------------------------------------------
 
-export interface StateSegment {
-  state: OnuStateKey;
-  from: number;
-  to: number;
-}
-
-/** Ubah titik perubahan status menjadi segmen berurutan yang menutup [from, to]. */
-export function stateSegments(changes: Array<{ time: string; state: OnuStateKey }>, from: number, to: number): StateSegment[] {
-  const out: StateSegment[] = [];
-  changes.forEach((c, i) => {
-    const start = Math.max(new Date(c.time).getTime(), from);
-    const end = Math.min(i + 1 < changes.length ? new Date(changes[i + 1]!.time).getTime() : to, to);
-    if (end > start) out.push({ state: c.state, from: start, to: end });
-  });
-  return out;
-}
-
 export function StateTimeline({ subscriptionId, hours }: { subscriptionId: string; hours: number }) {
   const q = useQuery(nocStateQuery(subscriptionId, hours));
-  if (q.isPending) return <LoadingBlock label="Memuat status ONU…" />;
+  if (q.isPending) return <LoadingState label="Memuat status ONU…" />;
   if (q.isError) return <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />;
   const from = new Date(q.data.from).getTime();
   const to = new Date(q.data.to).getTime();
   const segments = stateSegments(q.data.changes, from, to);
-  if (segments.length === 0) return <p className="py-6 text-center text-sm text-slate-500">Belum ada data status ONU pada rentang ini.</p>;
-  const present = [...new Set(segments.map((s) => s.state))];
+  if (segments.length === 0) return <p className="py-6 text-center text-sm text-ink-muted">Belum ada data status ONU pada rentang ini.</p>;
+  const span = to - from;
+  const shares = timelineShares(segments);
   return (
     <div>
-      <div className="flex h-6 w-full overflow-hidden rounded-md bg-slate-100" role="img" aria-label="Linimasa status ONU">
-        {segments.map((s) => (
-          <div
-            key={`${s.state}-${s.from}`}
-            style={{ width: `${((s.to - s.from) / (to - from)) * 100}%`, backgroundColor: STATE_COLOR[s.state] ?? "#cbd5e1" }}
-            title={`${stateLabel(s.state)} · ${fmtDayTime(s.from)} – ${fmtDayTime(s.to)}`}
-            className="border-r border-white last:border-r-0"
-          />
-        ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[11px] text-slate-500">
-        <span>{fmtDayTime(from)}</span>
-        <span>{fmtDayTime(to)}</span>
-      </div>
-      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-        {present.map((s) => (
-          <li key={s} className="flex items-center gap-1.5">
-            <span className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: STATE_COLOR[s] ?? "#cbd5e1" }} />
-            {stateLabel(s)}
-          </li>
-        ))}
-      </ul>
+      <SegmentBar
+        summary={timelineSummary(segments)}
+        segments={segments.map((s) => ({
+          key: `${s.state}-${s.from}`,
+          fraction: (s.to - s.from) / span,
+          meta: ONU_STATE_STATUS[s.state] ?? { label: onuStateLabel(s.state), family: "neutral" },
+          title: `${onuStateLabel(s.state)}: ${fmtDayTime(s.from)} sampai ${fmtDayTime(s.to)}`,
+        }))}
+        legend={
+          <>
+            <div className="mt-1 flex justify-between text-xs text-ink-muted tabular-nums">
+              <span>{fmtDayTime(from)}</span>
+              <span>{fmtDayTime(to)}</span>
+            </div>
+            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Keterangan status ONU">
+              {shares.map((s) => (
+                <LegendItem key={s.state} meta={ONU_STATE_STATUS[s.state] ?? { label: onuStateLabel(s.state), family: "neutral" }}>
+                  <span className="text-ink-muted tabular-nums">{fmtNumber(s.percent)}%</span>
+                </LegendItem>
+              ))}
+            </ul>
+          </>
+        }
+      />
       {q.data.changes.length > 1 && (
-        <p className="mt-2 text-xs text-slate-500">
-          {q.data.changes.length - 1} perubahan status; terakhir {stateLabel(q.data.latest?.state ?? "unknown")} sejak {formatDateTime(q.data.changes.at(-1)!.time)}.
+        <p className="mt-2 text-xs text-ink-muted">
+          {q.data.changes.length - 1} perubahan status; terakhir {onuStateLabel(q.data.latest?.state ?? "unknown")} sejak {formatDateTime(q.data.changes.at(-1)!.time)}.
         </p>
       )}
     </div>
@@ -226,18 +214,41 @@ export function StateTimeline({ subscriptionId, hours }: { subscriptionId: strin
 const LIVE_MAX_POINTS = 100;
 type LiveStatus = "idle" | "connecting" | "live" | "paused" | "ended" | "error";
 
+/** Kalimat keadaan grafik live (diumumkan sopan lewat role="status"), dengan glyph keluarga status. */
+function liveStatusMeta(status: LiveStatus, mode: "live" | "stored" | null): StatusMeta | null {
+  switch (status) {
+    case "connecting":
+      return { label: "Menyambung…", family: "neutral", glyph: "clock" };
+    case "live":
+      return mode === "live" ? { label: "Berjalan: langsung dari router", family: "success" } : { label: "Berjalan: sampel tersimpan (poller nonaktif)", family: "warning" };
+    case "paused":
+      return { label: "Dijeda", family: "neutral" };
+    case "ended":
+      return { label: "Berhenti", family: "neutral" };
+    case "error":
+      return { label: "Terputus", family: "danger" };
+    default:
+      return null;
+  }
+}
+
 export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string }) {
   const [status, setStatus] = useState<LiveStatus>("idle");
   const [points, setPoints] = useState<LiveTrafficPoint[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [mode, setMode] = useState<"live" | "stored" | null>(null);
-  // Lama maksimum dari server (Pengaturan > Poller NOC); sebelum tersambung dipakai bawaan 5 menit
-  const [maxMinutes, setMaxMinutes] = useState(5);
+  // Lama maksimum dari server (Pengaturan > Poller NOC). Sebelum tersambung belum diketahui: kalimat tanpa angka.
+  const [maxMs, setMaxMs] = useState<number | null>(null);
+  const maxMsRef = useRef<number | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const source = useRef<EventSource | null>(null);
+  const statusId = useId();
 
   const stop = useCallback(() => {
     source.current?.close();
     source.current = null;
+    setDeadline(null);
   }, []);
 
   const start = useCallback(() => {
@@ -249,7 +260,11 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
     es.addEventListener("ready", (e) => {
       const d = JSON.parse((e as MessageEvent).data) as { mode: "live" | "stored"; maxDurationMs?: number };
       setMode(d.mode);
-      if (d.maxDurationMs) setMaxMinutes(Math.max(1, Math.round(d.maxDurationMs / 60_000)));
+      if (d.maxDurationMs && d.maxDurationMs > 0) {
+        maxMsRef.current = d.maxDurationMs;
+        setMaxMs(d.maxDurationMs);
+        setDeadline(Date.now() + d.maxDurationMs);
+      }
       setStatus("live");
     });
     es.addEventListener("sample", (e) => {
@@ -261,7 +276,10 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
       const d = JSON.parse((e as MessageEvent).data) as { reason: string };
       stop();
       setStatus("ended");
-      if (d.reason === "max_duration") setNotice(`Grafik live berhenti otomatis setelah ${maxMinutes} menit. Tekan Mulai untuk melanjutkan.`);
+      if (d.reason === "max_duration") {
+        const ms = maxMsRef.current;
+        setNotice(`Grafik live berhenti otomatis${ms ? ` setelah ${maxMinutesFrom(ms)} menit` : ""}. Tekan Mulai untuk melanjutkan.`);
+      }
     });
     // Jangan biarkan EventSource menyambung ulang sendiri (menghabiskan slot aliran di server)
     es.onerror = () => {
@@ -269,7 +287,7 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
       setStatus("error");
       setNotice("Koneksi grafik live terputus atau ditolak (batas grafik live per pengguna mungkin tercapai).");
     };
-  }, [subscriptionId, stop, maxMinutes]);
+  }, [subscriptionId, stop]);
 
   useEffect(() => stop, [stop]);
   // Ganti layanan: reset
@@ -280,43 +298,82 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
     setNotice(null);
   }, [subscriptionId, stop]);
 
-  const option = useMemo(
-    () => trafficOption(points.map((p) => ({ t: new Date(p.time).getTime(), rx: p.rxBps, tx: p.txBps }))),
-    [points],
-  );
+  // Hitung mundur hanya berdetak selama aliran berjalan dan batas waktunya diketahui dari server
+  useEffect(() => {
+    if (status !== "live" || deadline === null) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [status, deadline]);
+
+  const chartPoints = useMemo(() => points.map((p) => ({ t: new Date(p.time).getTime(), rx: p.rxBps, tx: p.txBps })), [points]);
+  const option = useMemo(() => trafficOption(chartPoints), [chartPoints]);
   const last = points.at(-1);
   const running = status === "live" || status === "connecting";
+  const meta = liveStatusMeta(status, mode);
+  const maxText = maxMs ? `${maxMinutesFrom(maxMs)} menit` : null;
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         {running ? (
-          <Button size="sm" variant="outline" onClick={() => { stop(); setStatus("paused"); }}>
-            <Pause className="size-4" /> Jeda
+          <Button
+            variant="outline"
+            aria-describedby={statusId}
+            onClick={() => {
+              stop();
+              setStatus("paused");
+            }}
+          >
+            <Pause className="size-4" aria-hidden /> Jeda
           </Button>
         ) : (
-          <Button size="sm" onClick={start}>
-            <Play className="size-4" /> {status === "paused" ? "Lanjutkan" : "Mulai"}
+          <Button aria-describedby={statusId} onClick={start}>
+            <Play className="size-4" aria-hidden /> {status === "paused" ? "Lanjutkan" : "Mulai"}
           </Button>
         )}
-        {status === "live" && (
-          <Badge tone={mode === "live" ? "green" : "amber"}>{mode === "live" ? "Langsung dari router" : "Sampel tersimpan (poller nonaktif)"}</Badge>
-        )}
-        {status === "connecting" && <Badge tone="blue">Menyambung…</Badge>}
-        {status === "paused" && <Badge tone="slate">Dijeda</Badge>}
-        {last && (
-          <span className="text-sm tabular-nums text-slate-700" aria-live="off">
-            ↓ {fmtBps(last.rxBps)} · ↑ {fmtBps(last.txBps)} · {last.online ? "online" : "offline"} · {fmtClock(new Date(last.time).getTime(), true)}
+        {/* Keadaan diumumkan sopan saat berubah; angka hitung mundur di luar wilayah ini supaya tidak dibacakan tiap detik */}
+        <p id={statusId} role="status" className="inline-flex min-h-6 items-center gap-1.5 text-sm text-ink">
+          {meta && (
+            <>
+              <StatusGlyph shape={glyphOf(meta)} className={cn("size-3", FAMILY_CLASSES[meta.family].text)} />
+              <span>{meta.label}</span>
+            </>
+          )}
+          {notice && (
+            <span className={cn(status === "error" ? "text-danger" : "text-ink-soft")}>
+              {meta ? " · " : ""}
+              {notice}
+            </span>
+          )}
+        </p>
+        {status === "live" && deadline !== null && (
+          <span className="text-sm text-ink-muted tabular-nums" aria-live="off">
+            Berhenti otomatis dalam {formatCountdown(deadline - now)}
           </span>
         )}
       </div>
-      {notice && <p className="mb-2 text-xs text-amber-700">{notice}</p>}
+      {last && (
+        <p className="mb-2 text-sm text-ink tabular-nums" aria-live="off">
+          {TRAFFIC_SERIES.rx} {fmtBps(last.rxBps)} · {TRAFFIC_SERIES.tx} {fmtBps(last.txBps)} · {last.online ? "online" : "offline"} · {fmtClock(new Date(last.time).getTime(), true)}
+        </p>
+      )}
       {points.length === 0 ? (
-        <p className="py-8 text-center text-sm text-slate-500">
-          {status === "idle" ? `Tekan Mulai untuk melihat traffic secara langsung (berhenti otomatis setelah ${maxMinutes} menit).` : "Menunggu sampel pertama…"}
+        <p className="py-8 text-center text-sm text-ink-muted">
+          {status === "idle"
+            ? `Tekan Mulai untuk melihat traffic secara langsung. Grafik berhenti otomatis${maxText ? ` setelah ${maxText}` : " setelah batas waktu dari server"}.`
+            : status === "error"
+              ? "Belum ada sampel. Tekan Mulai untuk mencoba lagi."
+              : "Menunggu sampel pertama…"}
         </p>
       ) : (
-        <Chart option={option} height={240} ariaLabel="Grafik traffic live download dan upload" />
+        <Chart
+          option={option}
+          height={240}
+          ariaLabel="Grafik traffic live unduh dan unggah"
+          summary={`${summarizeSeries(TRAFFIC_SERIES.rx, chartPoints.map((p) => p.rx), { format: fmtBps })} ${summarizeSeries(TRAFFIC_SERIES.tx, chartPoints.map((p) => p.tx), { format: fmtBps })}`}
+          table={trafficTable(chartPoints)}
+        />
       )}
     </div>
   );
@@ -326,15 +383,28 @@ export function LiveTrafficChart({ subscriptionId }: { subscriptionId: string })
 // Panel gabungan
 // ---------------------------------------------------------------------------
 
-export function SubscriptionNocPanel({ subscriptionId }: { subscriptionId: string }) {
+/**
+ * Empat grafik satu layanan. `headingAs`: h2 di tab Jaringan profil (langsung di bawah h1), h3 di menu NOC
+ * (di bawah judul panel h2).
+ */
+export function SubscriptionNocPanel({ subscriptionId, headingAs = "h2" }: { subscriptionId: string; headingAs?: HeadingTag }) {
   const [hours, setHours] = useState<number>(24);
+  const rangeId = `range-${subscriptionId}`;
+  const section = (title: string, body: ReactNode) => (
+    <Card>
+      <CardHeader>
+        <CardTitle as={headingAs}>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>{body}</CardContent>
+    </Card>
+  );
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-end gap-2">
-        <label className="text-sm text-slate-500" htmlFor={`range-${subscriptionId}`}>
+    <div className="min-w-0 space-y-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="text-sm font-medium text-ink" htmlFor={rangeId}>
           Rentang
         </label>
-        <Select id={`range-${subscriptionId}`} className="w-32" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
+        <Select id={rangeId} className="w-36" value={hours} onChange={(e) => setHours(Number(e.target.value))}>
           {RANGE_OPTIONS.map((r) => (
             <option key={r.hours} value={r.hours}>
               {r.label}
@@ -342,38 +412,10 @@ export function SubscriptionNocPanel({ subscriptionId }: { subscriptionId: strin
           ))}
         </Select>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>Status ONU</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <StateTimeline subscriptionId={subscriptionId} hours={hours} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Redaman optik</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <OpticalChart subscriptionId={subscriptionId} hours={hours} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Traffic</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <TrafficChart subscriptionId={subscriptionId} hours={hours} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Traffic live</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <LiveTrafficChart subscriptionId={subscriptionId} />
-        </CardContent>
-      </Card>
+      {section("Status ONU", <StateTimeline subscriptionId={subscriptionId} hours={hours} />)}
+      {section("Redaman optik", <OpticalChart subscriptionId={subscriptionId} hours={hours} />)}
+      {section("Traffic", <TrafficChart subscriptionId={subscriptionId} hours={hours} />)}
+      {section("Traffic live", <LiveTrafficChart subscriptionId={subscriptionId} />)}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   formatDateTimeId,
   formatRupiah,
   portalWifiProblems,
+  terbilangRupiah,
   type TicketCategory,
 } from "@omvi/core/public";
 import { ArrowLeft, ExternalLink, Eye, EyeOff, FileText, LifeBuoy, LogOut, MessageSquare, Printer, QrCode as QrCodeIcon, Send, Wifi } from "lucide-react";
@@ -247,6 +248,7 @@ export function portalReceiptData(p: PortalReceipt, logoUrl: string | null): Rec
       ["Metode bayar", p.methodLabel],
     ],
     amount: p.amount,
+    terbilang: terbilangRupiah(p.amount),
     thanks: "Terima kasih atas pembayaran Anda. Simpan kuitansi ini sebagai bukti pembayaran.",
   };
 }

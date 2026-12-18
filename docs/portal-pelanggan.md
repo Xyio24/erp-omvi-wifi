@@ -126,7 +126,7 @@ Semuanya 404 saat portal dinonaktifkan. Selebihnya (`/api/portal/*`) wajib sesi 
 Kuitansi portal (`/portal/kuitansi/:id`, ukuran A5) memakai dokumen yang sama dengan kuitansi kasir
 (`apps/web/src/components/print/receipt-document.tsx`): logo perusahaan dari Pengaturan, atau tanda logo
 bawaan bila belum ada logo; label abu tua dan isi hitam; tanpa warna latar (Chrome tidak mencetak latar
-kecuali "Grafik latar" dicentang). Terbilang hanya ada di kuitansi kasir.
+kecuali "Grafik latar" dicentang). Seperti kuitansi kasir, jumlah juga ditulis terbilang.
 
 Struk thermal 58 mm (kuitansi kasir, pilihan **Thermal 58 mm**): `@page { size: 58mm auto }` tidak sah
 menurut CSS dan Chrome lalu memakai A4/Letter, jadi printer thermal bisa mengeluarkan kertas sepanjang A4.

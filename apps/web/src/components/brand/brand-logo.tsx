@@ -38,7 +38,8 @@ const IMG_CLASS: Record<BrandLogoVariant, string> = {
   shell: "h-7 w-auto max-w-32 object-contain",
   header: "h-10 w-auto max-w-40 object-contain",
   pwa: "size-16 object-contain",
-  "receipt-a5": "max-h-16 max-w-28 shrink-0 object-contain",
+  // h-16 w-auto: logo lebar memakai rasio aslinya (atribut 64x64 hanya mencadangkan ruang sebelum gambar dimuat)
+  "receipt-a5": "h-16 w-auto max-w-28 shrink-0 object-contain",
   "receipt-58": "mx-auto max-h-9 max-w-[30mm] object-contain grayscale contrast-150 print:grayscale",
 };
 

@@ -9,7 +9,7 @@ ditindaklanjuti**: satu alarm ODP/RK/PON/OLT menggantikan puluhan alarm ONU di b
   `alarm-tickets.ts` (tiket), `alarm-messages.ts` (pesan ke grup)
 - API: `apps/api/src/routes/alarms.ts`, `apps/api/src/services/alarms.ts`
 - Web: halaman **Jaringan > Alarm NOC** (`/noc/alarms`), kartu **Pengaturan > Alarm NOC**, bagian alarm di tab
-  Jaringan profil pelanggan, warna alarm di **Peta Jaringan**
+  Jaringan profil pelanggan, penanda alarm di **Peta Jaringan**
 
 ## 1. Syarat jalan
 
@@ -111,17 +111,29 @@ selama **kirim otomatis WhatsApp mati** (bawaan) pesan berstatus **ditahan** dan
 Di tab **Pemeliharaan** halaman Alarm NOC: pilih ODP/RK/PON/OLT/router, rentang waktu (maks. 14 hari) dan alasan.
 Selama berlaku, alarm di lingkup itu **dan di bawahnya** (pemeliharaan RK menutup ODP di bawahnya) tidak membuat tiket
 otomatis dan tidak diumumkan; alarm tetap tercatat. Bila alarm masih terbuka setelah jendela berakhir, tiket dan pesan
-mengikuti aturan biasa. Pembuatan dan pembatalan tercatat di audit log.
+mengikuti aturan biasa. Pembuatan dan pembatalan tercatat di audit log. Daftar jadwal menandai tiap jendela **Terjadwal**
+atau **Sedang berlaku**; tombol **Batalkan** meminta konfirmasi ("Batalkan pemeliharaan?") sebelum jadwal dihapus.
 
 ## 8. Yang dilihat NOC
 
 - **Alarm NOC** (`/noc/alarms`, role admin/noc; owner dan super admin selalu): alarm akar urut tingkat tertinggi dan
-  terlama; anak bisa dibuka; durasi berjalan; tautan tiket; **Ack** dengan catatan (alarm tetap terbuka sampai pulih);
-  detail dengan daftar pelanggan terdampak dan status ONU-nya; riwayat; filter lingkup/jenis/tingkat/area. Daftar
-  menyegarkan diri tiap 15 detik; lencana di menu menunjukkan jumlah alarm akar terbuka.
-- **Peta Jaringan**: ODP/RK/OLT berwarna merah (mayor/kritis) atau oranye (minor/info) bila ada alarm; rumah pelanggan
-  dengan alarm LOS/dying gasp/offline diberi warna alarm.
-- **Profil pelanggan > Jaringan**: alarm ONU pelanggan, penyebab di atasnya (mis. "ODP ... terputus"), dan riwayat terakhir.
+  terlama; anak bisa dibuka lewat tombol **Buka alarm di bawahnya**; durasi berjalan; tautan tiket; **Ack** dengan
+  catatan (alarm tetap terbuka sampai pulih); detail dengan daftar pelanggan terdampak dan status ONU-nya; riwayat
+  bernomor halaman; filter berlabel **Lingkup**, **Tingkat**, **Jenis**, dan **Area**. Daftar menyegarkan diri tiap 15
+  detik; lencana di menu menunjukkan jumlah alarm akar terbuka. Peran lain tidak memanggil API alarm sama sekali: halaman
+  langsung menulis bahwa akses tidak tersedia.
+- **Tingkat alarm** selalu tertulis sebagai label berikon, tidak hanya warna: **Kritis** = label berisi penuh (ikon ■),
+  **Mayor** = label berwarna muda (ikon ■), **Minor** dan **Info** = label peringatan (ikon ▲). Status alarm: **Aktif**,
+  **Sudah di-ack**, **Pulih**.
+- **Halaman NOC** (`/noc`): pita **Kondisi jaringan** di atas. "Normal: X dari Y ONU online" bila tidak ada alarm akar
+  mayor/kritis aktif; selain itu "N gangguan aktif · M pelanggan terdampak" (ditulis "minimal M" bila ada alarm router
+  yang jumlah terdampaknya tidak diketahui) dan pita itu menjadi tautan ke Alarm NOC.
+- **Peta Jaringan**: ODP/RK/OLT dan rumah pelanggan (alarm LOS/dying gasp/offline) yang punya alarm diberi penanda
+  alarm terpisah di pojok kanan atas titiknya: ■ untuk mayor/kritis, ▲ untuk minor/info. Penanda ini tidak mengganti
+  warna dasar titik, jadi status layanan dan kapasitas ODP tetap terbaca. Tingkat alarm juga tertulis di popup.
+- **Profil pelanggan > Jaringan**: kartu **Alarm jaringan** (hanya untuk peran yang boleh melihat alarm) berisi alarm ONU
+  pelanggan, penyebab di atasnya (mis. "ODP ... terputus"), dan riwayat terakhir. Bila gagal dimuat, kartu menulis
+  galatnya dengan tombol **Coba lagi**; bila belum ada alarm, kartu menulis "Belum ada alarm untuk layanan ini."
 
 ## 9. Pengaturan (`alarms`)
 

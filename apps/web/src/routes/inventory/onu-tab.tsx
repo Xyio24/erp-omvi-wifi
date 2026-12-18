@@ -1,14 +1,36 @@
 /**
  * Tab Aset ONT: cari per SN / kode aset, filter status & model, daftar (satuan & tempel massal),
  * detail dengan QC, ubah status, pasang ke layanan, dan "Lihat kredensial" (dengan konfirmasi, diaudit).
+ * Baris tabel adalah tautan sungguhan (?onu=<id>): bisa dibuka dengan papan ketik, di tab baru, dan ditutup
+ * dengan tombol Kembali peramban.
  */
 import { GPON_SN_HINT, ONU_STATUS_LABELS, ONU_STATUSES, parseGponSn, type OnuStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { ClipboardList, Eye, EyeOff, KeyRound, Plus, Router, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ClipboardList, Eye, EyeOff, KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import {
+  Button,
+  Checkbox,
+  DataTable,
+  Dialog,
+  EmptyState,
+  ErrorBlock,
+  Field,
+  FilterBar,
+  FilteredEmptyState,
+  FactList,
+  Input,
+  LoadingState,
+  QuerySelect,
+  Select,
+  Spinner,
+  STRETCHED_LINK,
+  StatusGlyph,
+  Textarea,
+  type Column,
+} from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api, errorMessage } from "../../lib/api";
 import {
@@ -25,155 +47,186 @@ import {
 import { CUSTOMER_KEYS, useApiMutation } from "../../lib/queries";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn, formatDate, formatDateTime } from "../../lib/utils";
-import { InfoRow } from "../customers/shared";
-import { HistoryList, OnuStatusBadge, Pagination, StaffSelect, todayLocal, useInventoryPermissions } from "./shared";
+import { focusWhenLost, useDialogState } from "../finance/return-focus";
+import { CELL_LINK, DANGER_GHOST, HistoryList, OnuStatusBadge, StaffSelect, TablePagination, todayLocal, useInventoryPermissions } from "./shared";
 
 const PAGE_SIZE = 25;
 const ONU_KEYS = [...INVENTORY_KEYS, ...CUSTOMER_KEYS];
 
-export function OnuTab() {
+const COLUMNS: Column<OnuDevice>[] = [
+  {
+    key: "code",
+    header: "Kode aset",
+    mobile: "title",
+    cell: (d) => (
+      <Link
+        to="/inventory"
+        search={{ tab: "aset", onu: d.id }}
+        className={cn("font-mono font-semibold text-primary-ink underline-offset-2 hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center", STRETCHED_LINK)}
+      >
+        {d.assetCode}
+      </Link>
+    ),
+  },
+  { key: "sn", header: "GPON SN", mobile: "meta", cell: (d) => <span className="font-mono">{d.gponSn}</span> },
+  { key: "model", header: "Model", mobile: "meta", cell: (d) => d.modelName },
+  { key: "status", header: "Status", mobile: "title", cell: (d) => <OnuStatusBadge status={d.status} /> },
+  {
+    key: "customer",
+    header: "Pelanggan",
+    mobile: "meta",
+    cell: (d) =>
+      d.customerId ? (
+        // relative z-10: tautan pelanggan berada di atas tautan baris yang direntangkan; inline-block supaya
+        // kotaknya utuh saat teks terbungkus dua baris (tanpa celah tempat tautan baris ikut tertekan)
+        <Link to="/customers/$customerId" params={{ customerId: d.customerId }} className={cn(CELL_LINK, "relative z-10 inline-block")}>
+          <span className="font-mono text-xs">{d.customerCode}</span>&nbsp;{d.customerName}
+        </Link>
+      ) : (
+        "–"
+      ),
+  },
+  {
+    key: "qc",
+    header: "QC",
+    mobile: "meta",
+    cell: (d) => (d.qcAt ? <span className="text-xs">{`${d.qcLabel ?? "QC"} · ${d.qcStaffName ?? "–"}`}</span> : <span className="text-xs text-ink-muted">belum QC</span>),
+  },
+];
+
+export function OnuTab({ openId }: { openId?: string }) {
   const perms = useInventoryPermissions();
+  const navigate = useNavigate();
   const [q, setQ] = useState("");
   const debouncedQ = useDebounced(q.trim(), 300);
   const [filters, setFilters] = useState<OnuFilters>({});
   const [page, setPage] = useState(1);
   const list = useQuery(onuDevicesQuery({ ...filters, q: debouncedQ || undefined, page, pageSize: PAGE_SIZE }));
   const models = useQuery(ontModelsQuery);
-  const [dialog, setDialog] = useState<{ kind: "register" } | { kind: "bulk" } | { kind: "detail"; id: string } | null>(null);
-  const close = () => setDialog(null);
+  // Fokus kembali ke pembuka bila dialog ditutup lewat Batal atau Tutup
+  const [dialog, setDialog, closeDialog] = useDialogState<"register" | "bulk">();
   const set = (patch: Partial<OnuFilters>) => {
     setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
   };
+  const open = (id: string) => void navigate({ to: "/inventory", search: { tab: "aset", onu: id } });
+  const closeDetail = () => {
+    const id = openId;
+    void navigate({ to: "/inventory", search: { tab: "aset" }, replace: true });
+    // Detail dibuka lewat tautan baris: setelah ditutup, fokus kembali ke tautan baris itu
+    if (id) focusWhenLost(() => document.querySelector<HTMLElement>(`a[href*="onu=${CSS.escape(id)}"]`));
+  };
+  const activeCount = [debouncedQ, filters.status, filters.modelId].filter(Boolean).length;
+  const clear = () => {
+    setQ("");
+    set({ status: undefined, modelId: undefined });
+  };
+  const counts = list.data?.statusCounts;
 
   return (
     <>
-      {list.data && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          <Button size="sm" variant={!filters.status ? "primary" : "outline"} onClick={() => set({ status: undefined })}>
-            Semua
+      {perms.canManage && (
+        <div className="mb-4 flex flex-wrap justify-end gap-2">
+          <Button variant="outline" onClick={() => setDialog("bulk")}>
+            <ClipboardList className="size-4" aria-hidden /> Tempel daftar SN
           </Button>
-          {ONU_STATUSES.map((s) => (
-            <Button key={s} size="sm" variant={filters.status === s ? "primary" : "outline"} onClick={() => set({ status: s })}>
-              {ONU_STATUS_LABELS[s]} <span className="tabular-nums opacity-70">{list.data.statusCounts[s]}</span>
-            </Button>
-          ))}
+          <Button onClick={() => setDialog("register")}>
+            <Plus className="size-4" aria-hidden /> Daftarkan ONT
+          </Button>
         </div>
       )}
-      <Card className="mb-4 flex flex-wrap items-center gap-2 p-3">
-        <div className="relative w-full sm:w-72">
-          <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-slate-400" />
-          <Input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Cari SN, kode aset, ID pelanggan…"
-            className="pl-8"
-            aria-label="Cari ONT"
-          />
-        </div>
-        <Select className="w-full sm:w-56" aria-label="Model ONT" value={filters.modelId ?? ""} onChange={(e) => set({ modelId: e.target.value || undefined })}>
-          <option value="">Semua model</option>
-          {(models.data ?? []).map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
-        </Select>
-        <div className="flex-1" />
-        {perms.canManage && (
-          <>
-            <Button variant="outline" onClick={() => setDialog({ kind: "bulk" })}>
-              <ClipboardList className="size-4" /> Tempel daftar SN
-            </Button>
-            <Button onClick={() => setDialog({ kind: "register" })}>
-              <Plus className="size-4" /> Daftarkan ONT
-            </Button>
-          </>
-        )}
-      </Card>
+      <FilterBar
+        search={{
+          label: "Cari ONT",
+          value: q,
+          onChange: (v) => {
+            setQ(v);
+            setPage(1);
+          },
+          placeholder: "Cari SN, kode aset, ID pelanggan…",
+        }}
+        chips={ONU_STATUSES.map((s) => ({
+          key: s,
+          label: counts ? `${ONU_STATUS_LABELS[s]} (${counts[s]})` : ONU_STATUS_LABELS[s],
+          pressed: filters.status === s,
+          onToggle: () => set({ status: filters.status === s ? undefined : s }),
+        }))}
+        filters={
+          <Field label="Model ONT" className="w-full sm:w-56">
+            {(id) => (
+              <QuerySelect
+                id={id}
+                query={models}
+                placeholder="Semua model"
+                emptyLabel="Belum ada model ONT"
+                optionValue={(m) => m.id}
+                optionLabel={(m) => m.name}
+                value={filters.modelId ?? ""}
+                onChange={(e) => set({ modelId: e.target.value || undefined })}
+              />
+            )}
+          </Field>
+        }
+        activeCount={activeCount}
+        resultCount={list.data ? `${list.data.total} ONT` : undefined}
+        onClear={clear}
+      />
 
-      {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
-      ) : list.data.items.length === 0 ? (
-        <EmptyState icon={<Router className="size-8" />} title={debouncedQ || filters.status || filters.modelId ? "Tidak ada ONT yang cocok" : "Belum ada aset ONT"}>
-          {perms.canManage && !debouncedQ && "Tambahkan model ONT dulu, lalu daftarkan ONT per SN (kode aset dibuat otomatis)."}
-        </EmptyState>
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Kode aset</th>
-                <th className="px-4 py-2.5">GPON SN</th>
-                <th className="px-4 py-2.5">Model</th>
-                <th className="px-4 py-2.5">Status</th>
-                <th className="px-4 py-2.5">Pelanggan</th>
-                <th className="px-4 py-2.5">QC</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.data.items.map((d) => (
-                <OnuRow key={d.id} device={d} onOpen={() => setDialog({ kind: "detail", id: d.id })} />
-              ))}
-            </tbody>
-          </table>
-          <Pagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />
-        </Card>
+      <DataTable
+        label="Daftar aset ONT"
+        columns={COLUMNS}
+        rows={list.data?.items}
+        rowKey={(d) => d.id}
+        loading={list.isPending}
+        error={list.error ?? undefined}
+        onRetry={() => void list.refetch()}
+        interactiveRows
+        isSelected={(d) => d.id === openId}
+        empty={
+          activeCount > 0 ? (
+            <FilteredEmptyState onClearFilter={clear} />
+          ) : (
+            <EmptyState title="Belum ada aset ONT">
+              {perms.canManage ? "Tambahkan model ONT dulu, lalu daftarkan ONT per SN (kode aset dibuat otomatis)." : "Admin belum mendaftarkan ONT."}
+            </EmptyState>
+          )
+        }
+        pagination={list.data && <TablePagination page={page} pageSize={PAGE_SIZE} total={list.data.total} onPage={setPage} />}
+      />
+
+      {dialog === "register" && (
+        <RegisterDialog
+          onClose={closeDialog}
+          onCreated={(id) => {
+            closeDialog();
+            open(id);
+          }}
+        />
       )}
-
-      {dialog?.kind === "register" && <RegisterDialog onClose={close} onCreated={(id) => setDialog({ kind: "detail", id })} />}
-      {dialog?.kind === "bulk" && <BulkDialog onClose={close} />}
-      {dialog?.kind === "detail" && <OnuDetailDialog id={dialog.id} onClose={close} />}
+      {dialog === "bulk" && <BulkDialog onClose={closeDialog} />}
+      {openId && <OnuDetailDialog key={openId} id={openId} onClose={closeDetail} />}
     </>
-  );
-}
-
-function OnuRow({ device: d, onOpen }: { device: OnuDevice; onOpen: () => void }) {
-  return (
-    <tr className="cursor-pointer hover:bg-slate-50" onClick={onOpen}>
-      <td className="px-4 py-2.5 font-mono font-semibold text-brand-700">{d.assetCode}</td>
-      <td className="px-4 py-2.5 font-mono">{d.gponSn}</td>
-      <td className="px-4 py-2.5 text-slate-600">{d.modelName}</td>
-      <td className="px-4 py-2.5">
-        <OnuStatusBadge status={d.status} />
-      </td>
-      <td className="px-4 py-2.5">
-        {d.customerId ? (
-          <Link
-            to="/customers/$customerId"
-            params={{ customerId: d.customerId }}
-            className="text-brand-700 hover:underline"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="font-mono text-xs">{d.customerCode}</span> {d.customerName}
-          </Link>
-        ) : (
-          <span className="text-slate-400">–</span>
-        )}
-      </td>
-      <td className="px-4 py-2.5 text-xs text-slate-600">{d.qcAt ? `${d.qcLabel ?? "QC"} · ${d.qcStaffName ?? "–"}` : <span className="text-slate-400">belum</span>}</td>
-    </tr>
   );
 }
 
 function ModelSelect({ value, onChange, id }: { value: string; onChange: (v: string) => void; id?: string }) {
   const models = useQuery(ontModelsQuery);
   return (
-    <Select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">– Pilih model ONT –</option>
-      {(models.data ?? []).map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name} ({m.prefix}-…)
-        </option>
-      ))}
-    </Select>
+    <QuerySelect
+      id={id}
+      query={models}
+      placeholder="Pilih model ONT"
+      emptyLabel="Belum ada model ONT, tambahkan di tab Model ONT"
+      optionValue={(m) => m.id}
+      optionLabel={(m) => `${m.name} (${m.prefix}-…)`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
+
+/** Serial number GPON tetap huruf besar (dicocokkan dengan label perangkat dan OLT). */
+const SN_INPUT = "font-mono uppercase";
 
 function RegisterDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
   const [form, setForm] = useState({ modelId: "", gponSn: "", superadminUser: "", superadminPassword: "", receivedAt: todayLocal(), notes: "" });
@@ -206,20 +259,20 @@ function RegisterDialog({ onClose, onCreated }: { onClose: () => void; onCreated
           {(id) => <ModelSelect id={id} value={form.modelId} onChange={(modelId) => setForm({ ...form, modelId })} />}
         </Field>
         <Field label="GPON SN" className="sm:col-span-2" error={form.gponSn.trim() && !sn ? GPON_SN_HINT : undefined} hint={sn && sn !== form.gponSn ? `Disimpan sebagai ${sn}` : undefined}>
-          {(id) => <Input id={id} className="font-mono uppercase" value={form.gponSn} onChange={(e) => setForm({ ...form, gponSn: e.target.value })} placeholder="ZTEG00000001" />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} className={SN_INPUT} value={form.gponSn} onChange={(e) => setForm({ ...form, gponSn: e.target.value })} placeholder="ZTEG00000001" />}
         </Field>
-        <Field label="Username superadmin">
+        <Field label="Username superadmin (opsional)">
           {(id) => <Input id={id} autoComplete="off" value={form.superadminUser} onChange={(e) => setForm({ ...form, superadminUser: e.target.value })} />}
         </Field>
-        <Field label="Password superadmin" hint="Disimpan terenkripsi">
-          {(id) => (
-            <Input id={id} type="password" autoComplete="new-password" value={form.superadminPassword} onChange={(e) => setForm({ ...form, superadminPassword: e.target.value })} />
+        <Field label="Password superadmin (opsional)" hint="Disimpan terenkripsi">
+          {(id, describedBy) => (
+            <Input id={id} aria-describedby={describedBy} type="password" autoComplete="new-password" value={form.superadminPassword} onChange={(e) => setForm({ ...form, superadminPassword: e.target.value })} />
           )}
         </Field>
         <Field label="Tanggal diterima">
           {(id) => <Input id={id} type="date" value={form.receivedAt} onChange={(e) => setForm({ ...form, receivedAt: e.target.value })} />}
         </Field>
-        <Field label="Catatan" className="sm:col-span-2">
+        <Field label="Catatan (opsional)" className="sm:col-span-2">
           {(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}
         </Field>
       </div>
@@ -245,7 +298,7 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
   const save = useApiMutation({
     fn: () => api<{ created: { assetCode: string }[] }>("/inventory/onu-devices/bulk", { method: "POST", body: form }),
     invalidate: ONU_KEYS,
-    success: (r) => `${r.created.length} ONT terdaftar (${r.created[0]?.assetCode ?? ""} – ${r.created.at(-1)?.assetCode ?? ""})`,
+    success: (r) => `${r.created.length} ONT terdaftar (${r.created[0]?.assetCode ?? ""} sampai ${r.created.at(-1)?.assetCode ?? ""})`,
     onSuccess: onClose,
   });
   const update = (patch: Partial<typeof form>) => {
@@ -260,7 +313,7 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
       wide
       onClose={onClose}
       title="Daftarkan ONT massal"
-      description="Tempel satu SN per baris. Kolom opsional: username & password superadmin (dipisah tab dari spreadsheet atau titik koma)."
+      description="Tempel satu SN per baris. Kolom opsional: username dan password superadmin (dipisah tab dari spreadsheet atau titik koma)."
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
@@ -270,7 +323,7 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
             Cek daftar
           </Button>
           <Button loading={save.isPending} disabled={!ready} onClick={() => save.mutate(undefined)}>
-            Daftarkan {preview?.rows.length ? `${preview.rows.length} ONT` : ""}
+            {preview?.rows.length ? `Daftarkan ${preview.rows.length} ONT` : "Daftarkan"}
           </Button>
         </>
       }
@@ -283,29 +336,32 @@ function BulkDialog({ onClose }: { onClose: () => void }) {
             <Textarea
               id={id}
               rows={8}
-              className="font-mono text-xs"
+              className="font-mono text-sm"
               value={form.text}
               onChange={(e) => update({ text: e.target.value })}
               placeholder={"ZTEG00000001\nZTEG00000002;superadmin;password"}
             />
           )}
         </Field>
-        <Field label="Username superadmin bawaan" hint="Untuk baris tanpa kredensial">
-          {(id) => <Input id={id} autoComplete="off" value={form.superadminUser} onChange={(e) => update({ superadminUser: e.target.value })} />}
+        <Field label="Username superadmin bawaan (opsional)" hint="Untuk baris tanpa kredensial">
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} autoComplete="off" value={form.superadminUser} onChange={(e) => update({ superadminUser: e.target.value })} />}
         </Field>
-        <Field label="Password superadmin bawaan">
+        <Field label="Password superadmin bawaan (opsional)">
           {(id) => <Input id={id} type="password" autoComplete="new-password" value={form.superadminPassword} onChange={(e) => update({ superadminPassword: e.target.value })} />}
         </Field>
       </div>
       {preview && (
-        <div className="mt-4 space-y-2 text-sm">
-          <p className="font-medium text-slate-800">
-            {preview.rows.length} SN terbaca{preview.errors.length ? `, ${preview.errors.length} masalah` : " · siap didaftarkan"}
+        <div className="mt-4 space-y-2 text-sm" role="status">
+          <p className="font-medium text-ink">
+            {preview.rows.length} SN terbaca{preview.errors.length ? `, ${preview.errors.length} masalah` : ", siap didaftarkan"}
           </p>
           {preview.errors.length > 0 && (
-            <ul className="space-y-1 rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+            <ul className="space-y-1 rounded-control bg-danger-tint px-4 py-3 text-sm text-ink">
               {preview.errors.map((e, i) => (
-                <li key={i}>{e.line ? `Baris ${e.line}: ${e.message}` : e.message}</li>
+                <li key={i} className="flex items-start gap-2">
+                  <StatusGlyph shape="square" className="mt-1.5 text-danger-strong" />
+                  {e.line ? `Baris ${e.line}: ${e.message}` : e.message}
+                </li>
               ))}
             </ul>
           )}
@@ -320,7 +376,7 @@ type DetailAction = "qc" | "status" | "edit" | "reveal" | null;
 function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const perms = useInventoryPermissions();
   const detail = useQuery(onuDeviceQuery(id));
-  const [action, setAction] = useState<DetailAction>(null);
+  const [action, setAction, closeAction] = useDialogState<NonNullable<DetailAction>>();
   const { confirm } = useConfirm();
   const remove = useApiMutation({
     fn: () => api(`/inventory/onu-devices/${id}`, { method: "DELETE" }),
@@ -330,17 +386,37 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   });
 
   const d = detail.data;
+  const canDelete = Boolean(d && perms.canManage && d.status === "stock" && !d.issuedAt);
   return (
-    <Dialog open wide onClose={onClose} title={d ? `${d.assetCode} · ${d.modelName}` : "Detail ONT"} description={d ? <span className="font-mono">{d.gponSn}</span> : undefined}>
+    <Dialog
+      open
+      wide
+      onClose={onClose}
+      title={d ? `${d.assetCode} · ${d.modelName}` : "Detail ONT"}
+      description={d ? <span className="font-mono">{d.gponSn}</span> : undefined}
+      footer={
+        canDelete ? (
+          <Button
+            variant="ghost"
+            className={DANGER_GHOST}
+            loading={remove.isPending}
+            onClick={async () => {
+              if (await confirm({ title: `Hapus ${d!.assetCode}?`, message: "Hanya untuk salah input.", confirmLabel: "Hapus perangkat", destructive: true })) remove.mutate(undefined);
+            }}
+          >
+            <Trash2 className="size-4" aria-hidden /> Hapus (salah input)
+          </Button>
+        ) : undefined
+      }
+    >
       {detail.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat detail ONT…" rows={4} />
       ) : detail.isError ? (
-        <ErrorBlock error={detail.error} />
+        <ErrorBlock error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <OnuStatusBadge status={d!.status} />
-            {d!.hasSuperadminCredentials ? <Badge tone="brand">Kredensial tersimpan</Badge> : <Badge tone="slate">Tanpa kredensial</Badge>}
             <div className="flex-1" />
             {perms.canManage && (
               <>
@@ -348,7 +424,7 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                   Ubah status
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setAction("qc")} disabled={d!.status === "lost"}>
-                  <ShieldCheck className="size-4" /> QC
+                  <ShieldCheck className="size-4" aria-hidden /> QC
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setAction("edit")}>
                   Ubah data
@@ -357,63 +433,47 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
             )}
             {perms.canRevealOnu && d!.hasSuperadminCredentials && (
               <Button size="sm" variant="outline" onClick={() => setAction("reveal")}>
-                <KeyRound className="size-4" /> Lihat kredensial
+                <KeyRound className="size-4" aria-hidden /> Lihat kredensial
               </Button>
             )}
           </div>
 
-          <dl className="divide-y divide-slate-100">
-            <InfoRow label="Kode aset" mono>
-              {d!.assetCode}
-            </InfoRow>
-            <InfoRow label="GPON SN" mono>
-              {d!.gponSn}
-            </InfoRow>
-            <InfoRow label="Model">{d!.modelName}</InfoRow>
-            <InfoRow label="Diterima">{formatDate(d!.receivedAt)}</InfoRow>
-            <InfoRow label="Dipasang">{formatDate(d!.issuedAt)}</InfoRow>
-            <InfoRow label="Layanan">
-              {d!.subscription ? (
-                <Link to="/customers/$customerId" params={{ customerId: d!.subscription.customerId }} className="text-brand-700 hover:underline">
-                  <span className="font-mono">{d!.subscription.customerCode}</span> {d!.subscription.customerName} · {d!.subscription.pppoeUsername}
-                </Link>
-              ) : (
-                "–"
-              )}
-            </InfoRow>
-            <InfoRow label="QC terakhir">
-              {d!.qcAt ? `${formatDateTime(d!.qcAt)} · ${d!.qcStaffName ?? "–"}${d!.qcLabel ? ` · ${d!.qcLabel}` : ""}${d!.qcNote ? ` · ${d!.qcNote}` : ""}` : "Belum QC"}
-            </InfoRow>
-            <InfoRow label="Catatan">{d!.notes}</InfoRow>
-          </dl>
+          <FactList
+            facts={[
+              { label: "Kode aset", value: d!.assetCode, mono: true },
+              { label: "GPON SN", value: d!.gponSn, mono: true },
+              { label: "Model", value: d!.modelName },
+              { label: "Diterima", value: formatDate(d!.receivedAt) },
+              { label: "Dipasang", value: formatDate(d!.issuedAt) },
+              {
+                label: "Layanan",
+                value: d!.subscription ? (
+                  <Link to="/customers/$customerId" params={{ customerId: d!.subscription.customerId }} className={CELL_LINK}>
+                    <span className="font-mono">{d!.subscription.customerCode}</span>&nbsp;{d!.subscription.customerName} · {d!.subscription.pppoeUsername}
+                  </Link>
+                ) : null,
+              },
+              { label: "Kredensial superadmin", value: d!.hasSuperadminCredentials ? "Tersimpan terenkripsi" : "Tidak ada" },
+              {
+                label: "QC terakhir",
+                value: d!.qcAt ? `${formatDateTime(d!.qcAt)} · ${d!.qcStaffName ?? "–"}${d!.qcLabel ? ` · ${d!.qcLabel}` : ""}${d!.qcNote ? ` · ${d!.qcNote}` : ""}` : "Belum QC",
+              },
+              { label: "Catatan", value: d!.notes },
+            ]}
+          />
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Riwayat</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <HistoryList entries={d!.history} />
-            </CardContent>
-          </Card>
-
-          {perms.canManage && d!.status === "stock" && !d!.issuedAt && (
-            <Button
-              variant="ghost"
-              className="text-red-600"
-              loading={remove.isPending}
-              onClick={async () => {
-                if (await confirm({ title: `Hapus ${d!.assetCode}?`, message: "Hanya untuk salah input.", confirmLabel: "Hapus perangkat", destructive: true })) remove.mutate(undefined);
-              }}
-            >
-              <Trash2 className="size-4" /> Hapus (salah input)
-            </Button>
-          )}
+          <section aria-labelledby="riwayat-onu" className="space-y-3">
+            <h3 id="riwayat-onu" className="text-sm font-semibold text-ink">
+              Riwayat
+            </h3>
+            <HistoryList entries={d!.history} />
+          </section>
         </div>
       )}
-      {d && action === "qc" && <QcDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "status" && <StatusDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "edit" && <EditOnuDialog device={d} onClose={() => setAction(null)} />}
-      {d && action === "reveal" && <RevealDialog device={d} onClose={() => setAction(null)} />}
+      {d && action === "qc" && <QcDialog device={d} onClose={closeAction} />}
+      {d && action === "status" && <StatusDialog device={d} onClose={closeAction} />}
+      {d && action === "edit" && <EditOnuDialog device={d} onClose={closeAction} />}
+      {d && action === "reveal" && <RevealDialog device={d} onClose={closeAction} />}
     </Dialog>
   );
 }
@@ -446,11 +506,50 @@ function QcDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: () =>
       <div className="grid gap-4">
         <Field label="Pegawai QC">{(id) => <StaffSelect id={id} value={form.staffId} onChange={(staffId) => setForm({ ...form, staffId })} />}</Field>
         <Field label="Hasil" hint="Mis. OK, Reset pabrik, Ganti adaptor">
-          {(id) => <Input id={id} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} />}
         </Field>
-        <Field label="Catatan">{(id) => <Textarea id={id} rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />}</Field>
+        <Field label="Catatan (opsional)">{(id) => <Textarea id={id} rows={2} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />}</Field>
       </div>
     </Dialog>
+  );
+}
+
+function SubscriptionOptions({ q, value, onSelect }: { q: string; value: string; onSelect: (id: string) => void }) {
+  const options = useQuery(subscriptionOptionsQuery(q));
+  if (options.isPending) {
+    return (
+      <p role="status" className="flex items-center gap-2 px-1 py-2 text-sm text-ink-muted">
+        <Spinner decorative className="size-4" /> Memuat layanan…
+      </p>
+    );
+  }
+  if (options.isError) return <ErrorBlock error={options.error} onRetry={() => void options.refetch()} />;
+  if (!options.data.length) return <p className="px-1 py-2 text-sm text-ink-muted">Tidak ada layanan aktif yang cocok.</p>;
+  return (
+    <ul aria-label="Layanan yang bisa dipasang" className="max-h-56 divide-y divide-outline overflow-y-auto rounded-control border border-outline bg-surface text-sm">
+      {options.data.map((o) => {
+        const selected = value === o.id;
+        return (
+          <li key={o.id}>
+            <button
+              type="button"
+              aria-pressed={selected}
+              className={cn(
+                "group block min-h-11 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken",
+                selected && "bg-primary-subtle font-semibold hover:bg-primary-subtle",
+              )}
+              onClick={() => onSelect(o.id)}
+            >
+              <span className="font-mono text-xs">{o.customerCode}</span> {o.customerName}
+              <span className={cn("block text-xs font-normal", selected ? "text-ink-soft" : "text-ink-muted group-active:text-ink-soft")}>
+                {o.pppoeUsername}
+                {o.packageName ? ` · ${o.packageName}` : ""}
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -461,7 +560,6 @@ function StatusDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: (
   const [subQ, setSubQ] = useState("");
   const [subscriptionId, setSubscriptionId] = useState("");
   const debouncedSubQ = useDebounced(subQ.trim(), 300);
-  const options = useQuery({ ...subscriptionOptionsQuery(debouncedSubQ), enabled: status === "installed" });
   const needsQc = device.status === "returned" && status === "stock" && !device.qcStaffId;
 
   const save = useApiMutation({
@@ -512,43 +610,26 @@ function StatusDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: (
         </Field>
         {status === "installed" && (
           <Field label="Pasang di layanan" hint="Hanya layanan aktif yang belum memakai ONT">
-            {(id) => (
-              <div className="space-y-1">
-                <Input id={id} value={subQ} onChange={(e) => setSubQ(e.target.value)} placeholder="Cari ID / nama pelanggan / PPPoE" />
-                <ul className="max-h-48 overflow-y-auto rounded-md border border-slate-200 text-sm">
-                  {(options.data ?? []).length === 0 ? (
-                    <li className="px-3 py-2 text-slate-400">{options.isPending ? "Memuat…" : "Tidak ada layanan cocok"}</li>
-                  ) : (
-                    options.data!.map((o) => (
-                      <li key={o.id}>
-                        <button
-                          type="button"
-                          className={cn("w-full px-3 py-1.5 text-left hover:bg-slate-50", subscriptionId === o.id && "bg-brand-50")}
-                          onClick={() => setSubscriptionId(o.id)}
-                        >
-                          <span className="font-mono text-xs text-brand-700">{o.customerCode}</span> {o.customerName}
-                          <span className="block text-xs text-slate-500">
-                            {o.pppoeUsername}
-                            {o.packageName ? ` · ${o.packageName}` : ""}
-                          </span>
-                        </button>
-                      </li>
-                    ))
-                  )}
-                </ul>
+            {(id, describedBy) => (
+              <div className="space-y-2">
+                <Input id={id} aria-describedby={describedBy} value={subQ} onChange={(e) => setSubQ(e.target.value)} placeholder="Cari ID atau nama pelanggan, atau PPPoE" />
+                <SubscriptionOptions q={debouncedSubQ} value={subscriptionId} onSelect={setSubscriptionId} />
               </div>
             )}
           </Field>
         )}
         {device.status === "installed" && status !== "installed" && (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">ONT akan dilepas dari layanan pelanggan. ONT tarikan perlu QC sebelum kembali ke stok.</p>
+          <p className="flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-ink">
+            <StatusGlyph shape="triangle" className="mt-1 text-warning-ink" />
+            ONT akan dilepas dari layanan pelanggan. ONT tarikan perlu QC sebelum kembali ke stok.
+          </p>
         )}
         {needsQc && (
           <Field label="Pegawai QC" hint="ONT tarikan wajib QC sebelum kembali ke stok">
             {(id) => <StaffSelect id={id} value={qcStaffId} onChange={setQcStaffId} />}
           </Field>
         )}
-        <Field label="Catatan">{(id) => <Textarea id={id} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+        <Field label="Catatan (opsional)">{(id) => <Textarea id={id} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
       </div>
     </Dialog>
   );
@@ -591,14 +672,15 @@ function EditOnuDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: 
     >
       <div className="grid gap-4">
         <Field label="GPON SN" error={!sn ? GPON_SN_HINT : undefined}>
-          {(id) => <Input id={id} className="font-mono uppercase" value={form.gponSn} onChange={(e) => setForm({ ...form, gponSn: e.target.value })} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} className={SN_INPUT} value={form.gponSn} onChange={(e) => setForm({ ...form, gponSn: e.target.value })} />}
         </Field>
         <Field label="Tanggal diterima">{(id) => <Input id={id} type="date" value={form.receivedAt} onChange={(e) => setForm({ ...form, receivedAt: e.target.value })} />}</Field>
-        <Field label="Catatan">{(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="size-4 accent-brand-700" checked={creds.change} onChange={(e) => setCreds({ ...creds, change: e.target.checked })} />
-          Ganti kredensial superadmin {device.hasSuperadminCredentials ? "(kosongkan untuk menghapus)" : ""}
-        </label>
+        <Field label="Catatan (opsional)">{(id) => <Textarea id={id} rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
+        <Checkbox
+          label={`Ganti kredensial superadmin${device.hasSuperadminCredentials ? " (kosongkan untuk menghapus)" : ""}`}
+          checked={creds.change}
+          onChange={(e) => setCreds({ ...creds, change: e.target.checked })}
+        />
         {creds.change && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Username">{(id) => <Input id={id} autoComplete="off" value={creds.superadminUser} onChange={(e) => setCreds({ ...creds, superadminUser: e.target.value })} />}</Field>
@@ -642,32 +724,32 @@ function RevealDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: (
               Batal
             </Button>
             <Button loading={loading} onClick={() => void reveal()}>
-              <Eye className="size-4" /> Ya, tampilkan
+              <Eye className="size-4" aria-hidden /> Tampilkan kredensial
             </Button>
           </>
         )
       }
     >
       {creds ? (
-        <dl className="divide-y divide-slate-100">
-          <InfoRow label="Username" mono>
-            {creds.superadminUser ?? "–"}
-          </InfoRow>
-          <InfoRow label="Password" mono>
-            <span className="inline-flex items-center gap-2">
-              {creds.superadminPassword ? (showPassword ? creds.superadminPassword : "••••••••") : "–"}
-              {creds.superadminPassword && (
-                <button type="button" className="text-slate-500 hover:text-slate-800" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Sembunyikan" : "Tampilkan"}>
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              )}
-            </span>
-          </InfoRow>
-        </dl>
+        <FactList
+          facts={[
+            { label: "Username", value: creds.superadminUser, mono: true },
+            {
+              label: "Password",
+              mono: true,
+              value: creds.superadminPassword ? (
+                <span className="inline-flex items-center gap-1">
+                  {showPassword ? creds.superadminPassword : "••••••••"}
+                  <Button size="icon" variant="ghost" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"} aria-pressed={showPassword}>
+                    {showPassword ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
+                  </Button>
+                </span>
+              ) : null,
+            },
+          ]}
+        />
       ) : (
-        <p className="text-sm text-slate-700">
-          Kredensial superadmin ONT bersifat rahasia. Setiap pembukaan dicatat di riwayat (siapa &amp; kapan). Lanjutkan?
-        </p>
+        <p className="text-sm text-ink">Kredensial superadmin ONT bersifat rahasia. Setiap pembukaan dicatat di riwayat (siapa dan kapan). Lanjutkan?</p>
       )}
     </Dialog>
   );

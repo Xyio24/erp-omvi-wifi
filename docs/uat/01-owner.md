@@ -13,7 +13,8 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Kolom Catatan diisi bila gagal atau ada hal ya
 |---|---|---|---|---|
 | A1 | Buka alamat ERP lalu masuk dengan email dan kata sandi owner | Masuk berhasil; menu **Dashboard** tampil | [ ] Lulus [ ] Gagal | |
 | A2 | Lihat menu samping | Semua kelompok menu ada: Utama, Operasional, Jaringan, Sistem (termasuk **Status Server** dan **Kesiapan Go-Live**) | [ ] Lulus [ ] Gagal | |
-| A3 | Buka **Dashboard** | Kartu pendapatan, pelanggan, dan jaringan tampil tanpa pesan galat; angka pelanggan sesuai hasil migrasi | [ ] Lulus [ ] Gagal | |
+| A3 | Buka **Dashboard** | Blok **Perlu tindakan** dan **Kondisi jaringan**, baris angka, dan grafik tampil tanpa pesan galat; angka pelanggan sesuai hasil migrasi | [ ] Lulus [ ] Gagal | |
+| A3a | Di **Perlu tindakan**, klik satu baris (mis. "… work order menunggu validasi") | Halaman tujuan terbuka; baris berangka nol tidak tampil, dan bila semuanya nol tertulis "Tidak ada yang perlu ditindak sekarang." | [ ] Lulus [ ] Gagal | |
 | A4 | Keluar lalu masuk dengan kata sandi salah | Ditolak dengan pesan galat; tidak bisa masuk | [ ] Lulus [ ] Gagal | |
 
 ## B. Kesiapan Go-Live
@@ -71,6 +72,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Kolom Catatan diisi bila gagal atau ada hal ya
 | F4 | Buka **Keuangan > Fee & Cashback** | Fee PSB hasil F2 tampil sebagai belum dibayar | [ ] Lulus [ ] Gagal | |
 | F5 | Buka **Keuangan > Kasbon** | Daftar kasbon tampil; owner bisa membuat kasbon uji | [ ] Lulus [ ] Gagal | |
 | F6 | Buka **Keuangan > Laporan** | Laporan keuangan terbuka tanpa galat | [ ] Lulus [ ] Gagal | |
+| F7 | Buka **Keuangan > Buku kas**; pilih satu akun | Kepala menampilkan saldo awal periode + masuk − keluar = saldo akhir, dan angkanya cocok; tombol filter **Perlu dicek** hanya menampilkan baris berlabel Perlu dicek | [ ] Lulus [ ] Gagal | |
 
 ## G. Laporan
 
@@ -79,6 +81,8 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Kolom Catatan diisi bila gagal atau ada hal ya
 | G1 | Buka **Laporan**; pilih Pendapatan, Piutang & umur tunggakan, Pelanggan, Operasional, Keuangan, Inventaris satu per satu | Semua laporan terbuka; angka masuk akal dibanding Dashboard | [ ] Lulus [ ] Gagal | |
 | G2 | Ekspor satu laporan ke CSV dan XLSX | Berkas terunduh dan terbuka di spreadsheet; ekspor tercatat di audit log | [ ] Lulus [ ] Gagal | |
 | G3 | Bandingkan total pembayaran satu bulan dengan spreadsheet lama (bila sudah migrasi `payments`) | Selisih nol atau terjelaskan ([parallel-run.md](../parallel-run.md)) | [ ] Lulus [ ] Gagal | |
+| G4 | Di **Laporan**, gulir ke tabel terbawah lalu ubah **Dari bulan** | Bilah filter tetap terlihat di atas; tabel memuat ulang; baris total ada di bawah tiap tabel | [ ] Lulus [ ] Gagal | |
+| G5 | Cetak satu laporan dari peramban (Ctrl+P) | Pratinjau cetak berisi judul, kalimat periode, angka ringkas, dan tabel; filter dan tombol tidak ikut | [ ] Lulus [ ] Gagal | |
 
 ## H. Pegawai, server, dan fitur lain
 
@@ -89,6 +93,14 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`. Kolom Catatan diisi bila gagal atau ada hal ya
 | H3 | Buka **Status Server** | Kartu Backup malam, Uji restore mingguan, dan Reboot tampil; backup terakhir sukses < 36 jam | [ ] Lulus [ ] Gagal | |
 | H4 | Buka **Template Pesan**; ubah satu template lalu **Kembalikan ke bawaan** | Perubahan tersimpan lalu kembali ke bawaan; pratinjau memakai data contoh | [ ] Lulus [ ] Gagal | |
 | H5 | Buka **Pembayaran Online** di Keuangan | Bila penyedia = tidak ada: tampil kosong tanpa galat (fitur opsional) | [ ] Lulus [ ] Gagal | |
+
+## I. Inventaris
+
+| No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
+|---|---|---|---|---|
+| I1 | Buka **Inventaris > Barang**; tekan filter **Hanya stok menipis** | Hanya barang berstatus Menipis atau Habis tampil; **Hapus filter** mengembalikan semua | [ ] Lulus [ ] Gagal | |
+| I2 | Buka **Inventaris > Aset ONT**; klik kode aset satu ONT | Detail ONT terbuka dan alamat halaman memuat `onu=`; tombol Kembali peramban menutup detail | [ ] Lulus [ ] Gagal | |
+| I3 | Buka **Inventaris > RAB / Pembelian**; buat RAB uji di atas batas persetujuan admin lalu **Ajukan** (sebagai admin) | Detail RAB menampilkan "Menunggu persetujuan" dengan alasannya; tombol **Setujui** tidak ada untuk admin, ada untuk owner | [ ] Lulus [ ] Gagal | |
 
 ## Hasil
 

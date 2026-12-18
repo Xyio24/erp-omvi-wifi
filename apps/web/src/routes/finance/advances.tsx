@@ -3,26 +3,35 @@ import { ADVANCE_STATUS_LABELS, ADVANCE_STATUSES, formatDateId, REPAYMENT_METHOD
 import { useQuery } from "@tanstack/react-query";
 import { PiggyBank, Plus } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import {
+  Button,
+  DataTable,
+  Dialog,
+  EmptyState,
+  ErrorBlock,
+  FactList,
+  Field,
+  FilterBar,
+  Input,
+  LoadingState,
+  Pagination,
+  Select,
+  StatusTag,
+  STRETCHED_LINK,
+  Textarea,
+  type Column,
+} from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
-import {
-  AccountSelect,
-  AmountInput,
-  advanceDetailQuery,
-  advancesOutstandingQuery,
-  advancesQuery,
-  DataTable,
-  FINANCE_KEYS,
-  Money,
-  Pager,
-  ReasonDialog,
-  StaffSelect,
-  Td,
-  Th,
-} from "./shared";
+import type { StatusMeta } from "../../lib/status";
+import { cn } from "../../lib/utils";
+import { ADVANCE_STATUS } from "./model";
+import { useDialogState } from "./return-focus";
+import { AccountSelect, AmountInput, advanceDetailQuery, advancesOutstandingQuery, advancesQuery, FINANCE_KEYS, Money, ReasonDialog, StaffSelect, useReturnFocus } from "./shared";
+import type { AdvanceRow } from "./types";
 
-const STATUS_TONE = { open: "amber", settled: "green", cancelled: "slate" } as const;
+const RUPIAH = new Intl.NumberFormat("id-ID");
+const REPAYMENT_VOIDED: StatusMeta = { label: "Dibatalkan", family: "neutral" };
 
 function AdvanceDialog({ onClose }: { onClose: () => void }) {
   const [form, setForm] = useState({ staffId: "", accountId: "", amount: 0, advanceDate: todayLocal(), description: "" });
@@ -44,7 +53,7 @@ function AdvanceDialog({ onClose }: { onClose: () => void }) {
             Batal
           </Button>
           <Button loading={save.isPending} disabled={!form.staffId || !form.accountId || form.amount <= 0 || !form.description.trim()} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan kasbon
           </Button>
         </>
       }
@@ -82,15 +91,15 @@ function RepayDialog({ advanceId, outstanding, onClose }: { advanceId: string; o
             Batal
           </Button>
           <Button loading={save.isPending} disabled={!form.accountId || form.amount <= 0 || form.amount > outstanding} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan pengembalian
           </Button>
         </>
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Masuk ke akun">{(id) => <AccountSelect id={id} value={form.accountId} onChange={(v) => setForm({ ...form, accountId: v })} />}</Field>
-        <Field label="Nominal" hint={`Sisa kasbon Rp${new Intl.NumberFormat("id-ID").format(outstanding)}`}>
-          {(id) => <AmountInput id={id} value={form.amount} onChange={(n) => setForm({ ...form, amount: n })} />}
+        <Field label="Nominal" hint={`Sisa kasbon Rp ${RUPIAH.format(outstanding)}`}>
+          {(id, describedBy) => <AmountInput id={id} describedBy={describedBy} value={form.amount} onChange={(n) => setForm({ ...form, amount: n })} />}
         </Field>
         <Field label="Tanggal">{(id) => <Input id={id} type="date" max={todayLocal()} value={form.repaymentDate} onChange={(e) => setForm({ ...form, repaymentDate: e.target.value })} />}</Field>
         <Field label="Catatan">{(id) => <Input id={id} maxLength={500} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />}</Field>
@@ -101,14 +110,14 @@ function RepayDialog({ advanceId, outstanding, onClose }: { advanceId: string; o
 
 function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const detail = useQuery(advanceDetailQuery(id));
-  const [repaying, setRepaying] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
+  const [repaying, setRepaying, closeRepaying] = useDialogState<true>();
+  const [cancelling, setCancelling, closeCancelling] = useDialogState<true>();
   const [voiding, setVoiding] = useState<string | null>(null);
   const cancel = useApiMutation({
     fn: (reason: string) => api(`/finance/advances/${id}/cancel`, { method: "POST", body: { reason } }),
     invalidate: FINANCE_KEYS,
     success: "Kasbon dibatalkan",
-    onSuccess: () => setCancelling(false),
+    onSuccess: () => closeCancelling(),
   });
   const voidRepayment = useApiMutation({
     fn: (v: { repaymentId: string; reason: string }) => api(`/finance/advances/repayments/${v.repaymentId}/void`, { method: "POST", body: { reason: v.reason } }),
@@ -120,54 +129,63 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
   return (
     <Dialog open wide onClose={onClose} title={a ? `Kasbon ${a.staffName}` : "Kasbon"}>
       {detail.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat kasbon…" />
       ) : detail.isError ? (
-        <ErrorBlock error={detail.error} />
+        <ErrorBlock error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (
         a && (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-ink-muted">
                   {formatDateId(a.advanceDate)} · {a.accountName ?? "tanpa akun"}
                 </p>
-                <p className="mt-0.5 text-sm text-slate-800">{a.description}</p>
+                <p className="mt-0.5 text-base text-ink">{a.description}</p>
               </div>
-              <Badge tone={STATUS_TONE[a.status]}>{ADVANCE_STATUS_LABELS[a.status]}</Badge>
+              <StatusTag map={ADVANCE_STATUS} value={a.status} />
             </div>
-            <div className="grid grid-cols-3 gap-3 text-sm">
-              <div className="rounded-lg bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Kasbon</p>
-                <Money amount={a.amount} className="font-semibold" />
+            <dl className="flex flex-wrap gap-x-10 gap-y-3">
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Sisa</dt>
+                <dd className="text-display text-ink tabular-nums">
+                  <Money amount={a.outstanding} />
+                </dd>
               </div>
-              <div className="rounded-lg bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Sudah kembali</p>
-                <Money amount={a.repaid} className="font-semibold" tone="in" />
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Kasbon</dt>
+                <dd className="mt-1 text-xl font-semibold text-ink tabular-nums">
+                  <Money amount={a.amount} />
+                </dd>
               </div>
-              <div className="rounded-lg bg-slate-50 px-3 py-2">
-                <p className="text-xs text-slate-500">Sisa</p>
-                <Money amount={a.outstanding} className="font-semibold" />
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Sudah kembali</dt>
+                <dd className="mt-1 text-xl font-semibold text-ink tabular-nums">
+                  <Money amount={a.repaid} />
+                </dd>
               </div>
-            </div>
-            {a.cancelReason && <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600">Dibatalkan: {a.cancelReason}</p>}
+            </dl>
+            {a.cancelReason && <p className="rounded-control bg-surface-sunken px-3 py-2 text-sm text-ink">Dibatalkan: {a.cancelReason}</p>}
 
-            <div>
-              <p className="mb-2 text-sm font-medium text-slate-700">Pengembalian</p>
+            <section aria-labelledby={`pengembalian-${id}`}>
+              <h3 id={`pengembalian-${id}`} className="mb-2 text-sm font-semibold text-ink">
+                Pengembalian
+              </h3>
               {a.repayments.length === 0 ? (
-                <p className="text-sm text-slate-500">Belum ada pengembalian.</p>
+                <p className="text-sm text-ink-muted">Belum ada pengembalian.</p>
               ) : (
-                <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
+                <ul className="divide-y divide-outline rounded-control border border-outline text-sm">
                   {a.repayments.map((r) => (
-                    <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2">
-                      <span className={r.voidedAt ? "text-slate-400 line-through" : undefined}>
+                    <li key={r.id} className="flex flex-wrap items-center gap-3 px-3 py-2 text-ink">
+                      {/* Dibatalkan: dicoret DAN diberi label, bukan hanya abu-abu */}
+                      <span className={r.voidedAt ? "line-through" : undefined}>
                         {formatDateId(r.repaymentDate)} · {REPAYMENT_METHOD_LABELS[r.method]}
                         {r.accountName ? ` · ${r.accountName}` : ""}
                       </span>
-                      {r.voidedAt && <Badge tone="slate">dibatalkan</Badge>}
+                      {r.voidedAt && <StatusTag meta={REPAYMENT_VOIDED} />}
                       <span className="flex-1" />
-                      <Money amount={r.amount} />
+                      <Money amount={r.amount} className={r.voidedAt ? "line-through" : undefined} />
                       {!r.voidedAt && r.method === "cash" && a.status !== "cancelled" && (
-                        <Button size="sm" variant="ghost" onClick={() => setVoiding(r.id)}>
+                        <Button size="sm" variant="ghost" aria-label={`Batalkan pengembalian ${formatDateId(r.repaymentDate)}`} onClick={() => setVoiding(r.id)}>
                           Batalkan
                         </Button>
                       )}
@@ -175,10 +193,10 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
                   ))}
                 </ul>
               )}
-            </div>
+            </section>
 
             {a.status === "open" && (
-              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+              <div className="flex flex-wrap gap-2 border-t border-outline pt-4">
                 <Button size="sm" onClick={() => setRepaying(true)}>
                   Catat pengembalian
                 </Button>
@@ -187,18 +205,18 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
                 </Button>
               </div>
             )}
-            {a.status === "settled" && <p className="text-xs text-slate-500">Kasbon lunas. Batalkan pengembalian bila ada kesalahan.</p>}
+            {a.status === "settled" && <p className="text-sm text-ink-muted">Kasbon lunas. Batalkan pengembalian bila ada kesalahan.</p>}
           </div>
         )
       )}
-      {repaying && a && <RepayDialog advanceId={id} outstanding={a.outstanding} onClose={() => setRepaying(false)} />}
+      {repaying && a && <RepayDialog advanceId={id} outstanding={a.outstanding} onClose={() => closeRepaying()} />}
       {cancelling && (
         <ReasonDialog
           title="Batalkan kasbon"
           description="Uang kas yang keluar dibalik. Hanya bisa bila belum ada pengembalian."
           confirmLabel="Batalkan kasbon"
           loading={cancel.isPending}
-          onClose={() => setCancelling(false)}
+          onClose={() => closeCancelling()}
           onConfirm={(reason) => cancel.mutate(reason)}
         />
       )}
@@ -220,89 +238,139 @@ export function AdvancesTab() {
   const [filters, setFilters] = useState<{ staffId?: string; status?: AdvanceStatus; page: number }>({ page: 1 });
   const list = useQuery(advancesQuery({ ...filters, pageSize: 50 }));
   const outstanding = useQuery(advancesOutstandingQuery);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding, closeAdding] = useDialogState<true>();
   const [detailId, setDetailId] = useState<string | null>(null);
+  const focus = useReturnFocus();
+  const activeCount = [filters.staffId, filters.status].filter(Boolean).length;
+
+  const columns: Column<AdvanceRow>[] = [
+    { key: "date", header: "Tanggal", mobile: "meta", className: "whitespace-nowrap", cell: (a) => formatDateId(a.advanceDate) },
+    {
+      key: "staff",
+      header: "Pegawai",
+      mobile: "title",
+      cell: (a) => (
+        // Seluruh baris bisa diklik lewat tombol yang direntangkan (bisa juga lewat Tab + Enter)
+        <button type="button" className={cn("text-left font-medium text-ink hover:underline pointer-coarse:min-h-11", STRETCHED_LINK)}
+          onClick={() => {
+            focus.remember();
+            setDetailId(a.id);
+          }}
+        >
+          {a.staffName}
+          <span className="sr-only">, buka detail kasbon</span>
+        </button>
+      ),
+    },
+    { key: "desc", header: "Keterangan", mobile: "meta", cell: (a) => a.description },
+    { key: "status", header: "Status", mobile: "meta", cell: (a) => <StatusTag map={ADVANCE_STATUS} value={a.status} /> },
+    { key: "amount", header: "Kasbon", numeric: true, mobile: "meta", cell: (a) => <Money amount={a.amount} /> },
+    {
+      key: "outstanding",
+      header: "Sisa",
+      numeric: true,
+      mobile: "title",
+      cell: (a) => (
+        <span className="font-medium">
+          <span className="font-normal md:hidden">Sisa </span>
+          <Money amount={a.outstanding} />
+        </span>
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-4">
-      {(outstanding.data ?? []).length > 0 && (
-        <div>
-          <p className="mb-2 text-sm font-medium text-slate-700">Sisa kasbon per pegawai</p>
-          <div className="flex flex-wrap gap-2 text-sm">
-            {outstanding.data!.map((o) => (
-              <button
-                key={o.staffId}
-                type="button"
-                onClick={() => setFilters({ staffId: o.staffId, status: "open", page: 1 })}
-                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-900 hover:bg-amber-100"
-              >
-                {o.staffName}: <Money amount={o.outstanding} className="font-semibold" /> ({o.count} kasbon)
-              </button>
-            ))}
-          </div>
-        </div>
+    <div className="space-y-5">
+      {outstanding.isError ? (
+        <ErrorBlock error={outstanding.error} onRetry={() => void outstanding.refetch()} />
+      ) : (
+        (outstanding.data ?? []).length > 0 && (
+          <section aria-labelledby="kasbon-sisa">
+            <h2 id="kasbon-sisa" className="mb-2 text-sm font-semibold text-ink">
+              Sisa kasbon per pegawai
+            </h2>
+            <FactList
+              className="max-w-xl"
+              facts={outstanding.data!.map((o) => ({
+                label: (
+                  <button
+                    type="button"
+                    aria-pressed={filters.staffId === o.staffId && filters.status === "open"}
+                    onClick={() => setFilters({ staffId: o.staffId, status: "open", page: 1 })}
+                    className="text-left font-medium text-primary-ink underline underline-offset-2 aria-pressed:no-underline pointer-coarse:min-h-11"
+                  >
+                    {o.staffName} ({o.count} kasbon)
+                  </button>
+                ),
+                value: <Money amount={o.outstanding} className="font-semibold" />,
+              }))}
+            />
+          </section>
+        )
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-48">
-          <StaffSelect value={filters.staffId ?? ""} placeholder="Semua pegawai" onChange={(v) => setFilters({ ...filters, staffId: v || undefined, page: 1 })} />
-        </div>
-        <Select className="w-44" aria-label="Status" value={filters.status ?? ""} onChange={(e) => setFilters({ ...filters, status: (e.target.value || undefined) as AdvanceStatus | undefined, page: 1 })}>
-          <option value="">Semua status</option>
-          {ADVANCE_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {ADVANCE_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </Select>
-        <div className="flex-1" />
+      <FilterBar
+        activeCount={activeCount}
+        resultCount={list.data ? `${RUPIAH.format(list.data.total)} kasbon` : undefined}
+        onClear={() => setFilters({ page: 1 })}
+        filters={
+          <>
+            <Field label="Pegawai" className="w-full sm:w-48">
+              {(id) => <StaffSelect id={id} value={filters.staffId ?? ""} placeholder="Semua pegawai" onChange={(v) => setFilters({ ...filters, staffId: v || undefined, page: 1 })} />}
+            </Field>
+            <Field label="Status" className="w-full sm:w-44">
+              {(id) => (
+                <Select id={id} value={filters.status ?? ""} onChange={(e) => setFilters({ ...filters, status: (e.target.value || undefined) as AdvanceStatus | undefined, page: 1 })}>
+                  <option value="">Semua status</option>
+                  {ADVANCE_STATUSES.map((s) => (
+                    <option key={s} value={s}>
+                      {ADVANCE_STATUS_LABELS[s]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          </>
+        }
+      />
+
+      <div className="flex justify-end">
         <Button onClick={() => setAdding(true)}>
-          <Plus className="size-4" /> Kasbon baru
+          <Plus className="size-4" aria-hidden /> Kasbon baru
         </Button>
       </div>
 
-      {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
-      ) : list.data.rows.length === 0 ? (
-        <EmptyState icon={<PiggyBank className="size-8" />} title="Belum ada kasbon" />
-      ) : (
-        <>
-          <DataTable
-            head={
-              <tr>
-                <Th>Tanggal</Th>
-                <Th>Pegawai</Th>
-                <Th>Keterangan</Th>
-                <Th>Status</Th>
-                <Th right>Kasbon</Th>
-                <Th right>Sisa</Th>
-              </tr>
-            }
-          >
-            {list.data.rows.map((a) => (
-              <tr key={a.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setDetailId(a.id)}>
-                <Td className="whitespace-nowrap">{formatDateId(a.advanceDate)}</Td>
-                <Td className="font-medium">{a.staffName}</Td>
-                <Td className="text-slate-600">{a.description}</Td>
-                <Td>
-                  <Badge tone={STATUS_TONE[a.status]}>{ADVANCE_STATUS_LABELS[a.status]}</Badge>
-                </Td>
-                <Td right>
-                  <Money amount={a.amount} />
-                </Td>
-                <Td right>
-                  <Money amount={a.outstanding} className="font-medium" />
-                </Td>
-              </tr>
-            ))}
-          </DataTable>
-          <Pager page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} onPage={(page) => setFilters({ ...filters, page })} />
-        </>
+      <DataTable
+        label="Daftar kasbon"
+        columns={columns}
+        rows={list.data?.rows}
+        rowKey={(a) => a.id}
+        loading={list.isPending}
+        error={list.isError ? list.error : undefined}
+        onRetry={() => void list.refetch()}
+        density="compact"
+        interactiveRows
+        empty={
+          <EmptyState icon={<PiggyBank className="size-8" aria-hidden />} title={activeCount > 0 ? "Tidak ada kasbon yang cocok" : "Belum ada kasbon"} onClearFilter={activeCount > 0 ? () => setFilters({ page: 1 }) : undefined}>
+            {activeCount > 0 ? "Ubah atau hapus filter untuk melihat kasbon lain." : "Pinjaman pegawai dicatat di sini beserta pengembaliannya."}
+          </EmptyState>
+        }
+        pagination={
+          list.data && list.data.total > list.data.pageSize ? (
+            <Pagination page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} onPageChange={(page) => setFilters({ ...filters, page })} />
+          ) : undefined
+        }
+      />
+      {adding && <AdvanceDialog onClose={() => closeAdding()} />}
+      {detailId && (
+        <AdvanceDetailDialog
+          id={detailId}
+          onClose={() => {
+            setDetailId(null);
+            focus.restore();
+          }}
+        />
       )}
-      {adding && <AdvanceDialog onClose={() => setAdding(false)} />}
-      {detailId && <AdvanceDetailDialog id={detailId} onClose={() => setDetailId(null)} />}
     </div>
   );
 }

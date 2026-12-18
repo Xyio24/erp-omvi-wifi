@@ -2,171 +2,379 @@
  * Dashboard bisnis & jaringan. Bagian yang tampil mengikuti peran (server mengirim null untuk bagian
  * yang tidak boleh dilihat; lihat apps/api/src/routes/dashboard.ts): kasir tanpa saldo kas/laba,
  * NOC hanya jaringan, teknisi tidak melihat angka bisnis.
+ *
+ * Tata letak (rencana 6, tipe Dashboard): titik fokus adalah panel "Perlu tindakan" (Q6), di sampingnya pita
+ * "Kondisi jaringan" untuk peran yang boleh membaca alarm. Lalu satu baris angka polos (tanpa kotak ikon)
+ * dan grafik. Grafik hanya lewat API grafik 7a (seriesStyle/barStyle/totalLineStyle, ringkasan, tombol Tabel).
+ * Setiap blok memanggil endpoint yang memang boleh dipanggil peran itu (kasir/sales/teknisi tidak pernah
+ * memanggil alarm, NOC summary, pengaturan, atau mode perangkat).
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { canUseTickets, ticketPermissions } from "@omvi/core";
-import { AlertTriangle, Banknote, Boxes, ClipboardCheck, LifeBuoy, RadioTower, Siren, TrendingUp, UserMinus, Users, Wallet, WifiOff } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
-import { Chart } from "../components/chart/chart";
-import { AXIS_LINE, CHART_COLORS, escapeHtml, fmtMonth, fmtNumber, fmtRupiah, fmtRupiahShort, SPLIT_LINE } from "../components/chart/theme";
-import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
-import { dashboardQuery, meQuery, ticketSummaryQuery } from "../lib/queries";
+import { Chart, type ChartTableData } from "../components/chart/chart";
+import {
+  barStyle,
+  CHART_TOKENS,
+  escapeHtml,
+  fmtClock,
+  fmtMonth,
+  fmtNumber,
+  fmtRupiah,
+  fmtRupiahShort,
+  STATUS_MARK,
+  summarizeSeries,
+  totalLineStyle,
+} from "../components/chart/theme";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  ErrorBlock,
+  ErrorState,
+  FactList,
+  LoadingState,
+  PageHeader,
+  Panel,
+  Stat,
+  StatRow,
+  StatusGlyph,
+  StatusTag,
+  DataTable,
+  type Column,
+} from "../components/ui";
+import { billingOverviewQuery, dashboardQuery, meQuery, nocSummaryQuery, ticketSummaryQuery } from "../lib/queries";
+import { FAMILY_CLASSES, FAMILY_GLYPH, odpCapacityStatus } from "../lib/status";
 import type { Dashboard, StaffRole } from "../lib/types";
 import { cn, formatNumber } from "../lib/utils";
+import { alarmCountQuery, alarmsQuery, canViewAlarms } from "./alarms/api";
+import { attentionAccess, attentionItems, hasAnyAttention, networkBand, type AttentionItem } from "./dashboard-focus";
 import { LowStockWidget } from "./inventory/low-stock-widget";
 import { pendingValidationCountQuery } from "./work-orders/validation-badge";
-import { alarmCountQuery } from "./alarms/api";
 
-function Stat({ label, value, hint, icon, tone = "slate", to }: { label: string; value: ReactNode; hint?: ReactNode; icon: ReactNode; tone?: "slate" | "red" | "green" | "amber"; to?: "/customers" | "/finance" | "/inventory" | "/noc" | "/noc/alarms" | "/tickets" | "/work-orders/validation" }) {
-  const color = { slate: "text-slate-900", red: "text-red-700", green: "text-green-700", amber: "text-amber-700" }[tone];
-  const body = (
-    <CardContent className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-        <p className={cn("mt-1 truncate text-2xl font-semibold tabular-nums", color)}>{value}</p>
-        {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-      </div>
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">{icon}</div>
-    </CardContent>
-  );
-  return <Card className={to ? "transition-shadow hover:shadow-md" : undefined}>{to ? <Link to={to}>{body}</Link> : body}</Card>;
+// Tautan sebaris (kode, "Topologi") mencapai 44px di layar sentuh tanpa mengubah kepadatan desktop
+const INLINE_LINK = "font-medium text-primary-ink underline underline-offset-2 hover:text-primary-active pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center";
+
+// ---------------------------------------------------------------------------
+// Perlu tindakan (titik fokus)
+// ---------------------------------------------------------------------------
+
+function AttentionLink({ item, className, children }: { item: AttentionItem; className: string; children: ReactNode }) {
+  const t = item.target;
+  if (t.to === "/tickets") return <Link to="/tickets" search={t.search} className={className}>{children}</Link>;
+  if (t.to === "/penagihan") return <Link to="/penagihan" search={t.search} className={className}>{children}</Link>;
+  return <Link to={t.to} className={className}>{children}</Link>;
 }
+
+/** Panel "Perlu tindakan": baris hanya untuk tujuan yang bisa dibuka peran ini, angka 0 disembunyikan. */
+function NeedsAction({ roles, wide }: { roles: readonly StaffRole[]; wide: boolean }) {
+  const access = attentionAccess(roles, canUseTickets(ticketPermissions(roles)));
+  // Sama dengan lencana menu Alarm (cache dipakai bersama, tanpa permintaan tambahan)
+  const alarms = useQuery({ ...alarmCountQuery, enabled: access.alarms });
+  const tickets = useQuery(ticketSummaryQuery(access.tickets));
+  const billing = useQuery({ ...billingOverviewQuery, enabled: access.billing });
+  const validation = useQuery({ ...pendingValidationCountQuery, enabled: access.validation });
+  if (!hasAnyAttention(access)) return null;
+
+  const sources = [
+    { on: access.alarms, q: alarms, name: "alarm" },
+    { on: access.tickets, q: tickets, name: "tiket" },
+    { on: access.billing, q: billing, name: "penagihan" },
+    { on: access.validation, q: validation, name: "validasi work order" },
+  ].filter((s) => s.on);
+  const loading = sources.some((s) => s.q.isPending);
+  const failed = sources.filter((s) => s.q.isError);
+  const items = attentionItems(access, {
+    criticalAlarms: alarms.data?.bySeverity.critical,
+    slaBreached: tickets.data?.breached,
+    isolationCandidates: billing.data?.counts.isolationCandidates,
+    pendingValidation: validation.data?.count,
+  });
+
+  return (
+    <Panel as="section" aria-labelledby="perlu-tindakan" className={cn("min-h-40", wide ? "lg:col-span-3" : "lg:col-span-2")}>
+      <h2 id="perlu-tindakan" className="text-headline text-ink">
+        Perlu tindakan
+      </h2>
+      {/* Tunggu semua sumber: baris yang datang satu per satu menyisip di atas baris lain dan menggeser halaman (CLS) */}
+      {loading ? (
+        <LoadingState label="Memuat yang perlu ditindak…" className="py-6" />
+      ) : (
+        <>
+          {items.length > 0 ? (
+            <ul className="mt-3 divide-y divide-outline">
+              {items.map((item) => (
+                <li key={item.key}>
+                  <AttentionLink
+                    item={item}
+                    className="group flex min-h-12 items-center gap-3 rounded-chip px-2 py-2 text-base text-ink hover:bg-surface-sunken active:bg-outline"
+                  >
+                    <StatusGlyph shape={FAMILY_GLYPH[item.family]} className={cn("size-3", FAMILY_CLASSES[item.family].text)} />
+                    <span className="min-w-0 flex-1 font-medium tabular-nums group-hover:underline">{item.label}</span>
+                    {/* Chevron: penanda baris ini membuka halaman lain (pola daftar), bukan hiasan */}
+                    <ChevronRight className="size-4 shrink-0 text-ink-soft" aria-hidden />
+                  </AttentionLink>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            failed.length === 0 && !loading && <p className="mt-3 text-sm text-ink-muted">Tidak ada yang perlu ditindak sekarang.</p>
+          )}
+          {failed.length > 0 && (
+            <ErrorState
+              className="mt-3"
+              title="Sebagian angka gagal dimuat"
+              message={`Gagal memuat data ${failed.map((s) => s.name).join(", ")}.`}
+              onRetry={() => failed.forEach((s) => void s.q.refetch())}
+            />
+          )}
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Kondisi jaringan (Q6): hanya untuk peran yang boleh membaca alarm dan ringkasan NOC
+// ---------------------------------------------------------------------------
+
+function NetworkCondition() {
+  const alarms = useQuery(alarmsQuery({ severity: "major,critical" }));
+  const noc = useQuery(nocSummaryQuery);
+  const failed = [alarms.isError && "alarm", noc.isError && "ringkasan NOC"].filter(Boolean) as string[];
+
+  let body: ReactNode;
+  if (alarms.isPending || noc.isPending) body = <LoadingState label="Memuat kondisi jaringan…" className="py-6" />;
+  else if (failed.length > 0)
+    body = (
+      <ErrorState
+        title="Kondisi jaringan gagal dimuat"
+        message={`Gagal memuat data ${failed.join(" dan ")}.`}
+        onRetry={() => {
+          if (alarms.isError) void alarms.refetch();
+          if (noc.isError) void noc.refetch();
+        }}
+      />
+    );
+  else {
+    const summary = noc.data!;
+    const onu = summary.onu.total > 0 ? { total: summary.onu.total, online: summary.onu.byState.working ?? 0 } : null;
+    const band = networkBand(alarms.data!.items, onu);
+    body = (
+      <>
+        {band.kind === "normal" ? (
+          // #34C759 dengan teks ink 7,99:1 (satu-satunya pemakaian isian sukses: pita "Normal")
+          <p className="flex items-center gap-2 rounded-control bg-success-fill px-4 py-3 text-base font-semibold text-ink">
+            <StatusGlyph shape="dot" className="size-3" /> {band.text}
+          </p>
+        ) : (
+          <Link
+            to="/noc/alarms"
+            className="flex min-h-12 items-center gap-2 rounded-control bg-danger-tint px-4 py-3 text-base font-semibold text-danger-strong hover:underline"
+          >
+            <StatusGlyph shape="square" className="size-3" />
+            <span className="min-w-0 flex-1">{band.text}</span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden />
+          </Link>
+        )}
+        <p className="mt-2 text-xs text-ink-muted">
+          {summary.onu.lastSampleAt ? `Data ONU dari poller pukul ${fmtClock(Date.parse(summary.onu.lastSampleAt))}.` : "Belum ada data ONU dari poller."} Gangguan dihitung dari alarm akar mayor dan kritis.
+        </p>
+      </>
+    );
+  }
+
+  return (
+    <section aria-labelledby="kondisi-jaringan" className="min-h-40 rounded-control border border-outline bg-surface p-4">
+      <h2 id="kondisi-jaringan" className="mb-3 text-headline text-ink">
+        Kondisi jaringan
+      </h2>
+      {body}
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Grafik (hanya mengoper data ke API grafik)
+// ---------------------------------------------------------------------------
 
 const monthLabels = (d: Dashboard) => d.months.map(fmtMonth);
-
-/** Alarm akar aktif (mesin alarm NOC); sama dengan lencana menu Alarm. Hanya untuk peran yang melihat jaringan. */
-function AlarmStat() {
-  const q = useQuery(alarmCountQuery);
-  if (!q.data) return null;
-  const { open, unacked, bySeverity } = q.data;
-  const hot = bySeverity.critical + bySeverity.major > 0;
-  return (
-    <Stat
-      label="Alarm aktif"
-      value={formatNumber(open)}
-      hint={open > 0 ? `${formatNumber(unacked)} belum di-ack · ${formatNumber(bySeverity.critical)} kritis, ${formatNumber(bySeverity.major)} mayor` : "tidak ada alarm akar terbuka"}
-      icon={<Siren className="size-5" />}
-      tone={open === 0 ? "green" : hot ? "red" : "amber"}
-      to="/noc/alarms"
-    />
-  );
-}
-
-function growthOption(d: Dashboard) {
-  const b = d.business!;
-  return {
-    legend: { data: ["PSB baru", "Berhenti"] },
-    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: { type: "value", minInterval: 1, splitLine: SPLIT_LINE },
-    series: [
-      { name: "PSB baru", type: "bar", barMaxWidth: 18, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: b.psbPerMonth },
-      { name: "Berhenti", type: "bar", barMaxWidth: 18, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: b.churnPerMonth },
-    ],
-  };
-}
+const AXIS_CATEGORY = { axisTick: { show: false } } as const;
+const ROUND_TOP = { borderRadius: [4, 4, 0, 0] };
 
 /** Sumbu rupiah; tanpa data sama sekali dipakai rentang tetap supaya label tidak berupa pecahan ("Rp 0,2"). */
 function rupiahAxis(...series: number[][]) {
   const empty = series.every((s) => s.every((v) => v === 0));
-  return { type: "value" as const, ...(empty ? { min: 0, max: 100_000 } : {}), axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE };
+  return { type: "value" as const, ...(empty ? { min: 0, max: 100_000 } : {}), axisLabel: { formatter: (v: number) => fmtRupiahShort(v) } };
 }
 
-function revenueOption(d: Dashboard) {
-  const r = d.revenue!;
-  const bar = (name: string, data: number[]) => ({
-    name,
-    type: "bar",
-    stack: "total",
-    barMaxWidth: 28,
-    // Jarak 2px antar segmen supaya warna tidak menyatu
-    itemStyle: { borderColor: "#fff", borderWidth: 1 },
-    data,
-  });
+function monthTable(d: Dashboard, columns: string[], cells: (i: number) => (string | number)[]): ChartTableData {
+  return { columns: ["Bulan", ...columns], rows: d.months.map((m, i) => [fmtMonth(m), ...cells(i)]) };
+}
+
+function growthChart(d: Dashboard) {
+  const b = d.business!;
+  const bar = (slot: 0 | 1, name: string, data: number[]) => ({ name, type: "bar", barMaxWidth: 18, ...barStyle(slot), itemStyle: { ...barStyle(slot).itemStyle, ...ROUND_TOP }, data });
   return {
-    legend: { data: ["Tunai", "Transfer", "Gateway"] },
-    tooltip: {
-      formatter: (params: Array<{ axisValueLabel: string; marker: string; seriesName: string; value: number }>) => {
-        const total = params.reduce((s, p) => s + p.value, 0);
-        return `${escapeHtml(params[0]!.axisValueLabel)}<br/>${params.map((p) => `${p.marker} ${p.seriesName}: ${fmtRupiah(p.value)}`).join("<br/>")}<br/><b>Total: ${fmtRupiah(total)}</b>`;
-      },
+    option: {
+      legend: { data: ["PSB baru", "Berhenti"] },
+      xAxis: { type: "category", data: monthLabels(d), ...AXIS_CATEGORY },
+      yAxis: { type: "value", minInterval: 1 },
+      series: [bar(0, "PSB baru", b.psbPerMonth), bar(1, "Berhenti", b.churnPerMonth)],
     },
-    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: rupiahAxis(r.revenueByMethod.cash, r.revenueByMethod.transfer, r.revenueByMethod.gateway),
-    series: [bar("Tunai", r.revenueByMethod.cash), bar("Transfer", r.revenueByMethod.transfer), bar("Gateway", r.revenueByMethod.gateway)],
+    summary: `${summarizeSeries("PSB baru per bulan", b.psbPerMonth)} ${summarizeSeries("Berhenti per bulan", b.churnPerMonth)}`,
+    table: monthTable(d, ["PSB baru", "Berhenti"], (i) => [fmtNumber(b.psbPerMonth[i] ?? 0), fmtNumber(b.churnPerMonth[i] ?? 0)]),
   };
 }
 
-function mrrOption(d: Dashboard) {
+/** Pendapatan per bulan: satu seri S1 (total); rincian metode di tooltip dan tabel (S3 hanya untuk grafik redaman NOC). */
+function revenueChart(d: Dashboard) {
+  const r = d.revenue!;
+  const m = r.revenueByMethod;
+  const labels = monthLabels(d);
+  return {
+    option: {
+      legend: false,
+      tooltip: {
+        formatter: (params: Array<{ dataIndex: number }>) => {
+          const i = params[0]!.dataIndex;
+          return [
+            escapeHtml(labels[i] ?? ""),
+            `Tunai: ${fmtRupiah(m.cash[i] ?? 0)}`,
+            `Transfer: ${fmtRupiah(m.transfer[i] ?? 0)}`,
+            `Gateway: ${fmtRupiah(m.gateway[i] ?? 0)}`,
+            `<b>Total: ${fmtRupiah(r.revenuePerMonth[i] ?? 0)}</b>`,
+          ].join("<br/>");
+        },
+      },
+      xAxis: { type: "category", data: labels, ...AXIS_CATEGORY },
+      yAxis: rupiahAxis(r.revenuePerMonth),
+      series: [{ name: "Pendapatan", type: "bar", barMaxWidth: 28, ...barStyle(0), itemStyle: { ...barStyle(0).itemStyle, ...ROUND_TOP }, data: r.revenuePerMonth }],
+    },
+    summary: summarizeSeries("Pendapatan per bulan", r.revenuePerMonth, { format: fmtRupiah }),
+    table: monthTable(d, ["Tunai", "Transfer", "Gateway", "Total"], (i) => [fmtRupiah(m.cash[i] ?? 0), fmtRupiah(m.transfer[i] ?? 0), fmtRupiah(m.gateway[i] ?? 0), fmtRupiah(r.revenuePerMonth[i] ?? 0)]),
+  };
+}
+
+function mrrChart(d: Dashboard) {
   const pk = [...d.revenue!.mrr.byPackage].reverse();
   return {
-    legend: false,
-    grid: { top: 8, left: 8, right: 24, bottom: 8, containLabel: true },
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      formatter: (p: Array<{ dataIndex: number }>) => {
-        const item = pk[p[0]!.dataIndex]!;
-        return `${escapeHtml(item.name)}<br/>${fmtNumber(item.subscriptions)} pelanggan × ${fmtRupiah(item.price)}<br/><b>${fmtRupiah(item.amount)}</b>`;
+    option: {
+      legend: false,
+      grid: { top: 8, right: 24 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (p: Array<{ dataIndex: number }>) => {
+          const item = pk[p[0]!.dataIndex]!;
+          return `${escapeHtml(item.name)}<br/>${fmtNumber(item.subscriptions)} pelanggan × ${fmtRupiah(item.price)}<br/><b>${fmtRupiah(item.amount)}</b>`;
+        },
       },
+      xAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) } },
+      yAxis: { type: "category", data: pk.map((p) => p.name), ...AXIS_CATEGORY },
+      series: [{ name: "MRR", type: "bar", barMaxWidth: 16, ...barStyle(0), itemStyle: { ...barStyle(0).itemStyle, borderRadius: [0, 4, 4, 0] }, data: pk.map((p) => p.amount) }],
     },
-    xAxis: { type: "value", axisLabel: { formatter: (v: number) => fmtRupiahShort(v) }, splitLine: SPLIT_LINE },
-    yAxis: { type: "category", data: pk.map((p) => p.name), axisLine: AXIS_LINE, axisTick: { show: false } },
-    series: [{ type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [0, 4, 4, 0], color: CHART_COLORS.blue }, data: pk.map((p) => p.amount) }],
-  };
-}
-
-function ponOption(d: Dashboard) {
-  const pon = [...d.network!.pon].reverse();
-  const color = (p: number) => (p >= 90 ? CHART_COLORS.critical : p >= 70 ? CHART_COLORS.warning : CHART_COLORS.blue);
-  return {
-    legend: false,
-    grid: { top: 8, left: 8, right: 24, bottom: 8, containLabel: true },
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      formatter: (p: Array<{ dataIndex: number }>) => {
-        const x = pon[p[0]!.dataIndex]!;
-        return `${escapeHtml(x.name)}${x.portCode ? ` (${escapeHtml(x.portCode)})` : ""}<br/>${fmtNumber(x.used)} / ${fmtNumber(x.capacity)} pelanggan (${fmtNumber(x.percent)}%)`;
-      },
+    summary: `MRR per paket: ${d.revenue!.mrr.byPackage.map((p) => `${p.name} ${fmtRupiah(p.amount)}`).join(", ")}.`,
+    table: {
+      columns: ["Paket", "Pelanggan", "Harga", "MRR"],
+      rows: d.revenue!.mrr.byPackage.map((p) => [p.name, fmtNumber(p.subscriptions), fmtRupiah(p.price), fmtRupiah(p.amount)]),
     },
-    xAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: (v: number) => `${v}%` }, splitLine: SPLIT_LINE },
-    yAxis: { type: "category", data: pon.map((p) => p.name), axisLine: AXIS_LINE, axisTick: { show: false } },
-    series: [{ type: "bar", barMaxWidth: 14, itemStyle: { borderRadius: [0, 4, 4, 0] }, data: pon.map((p) => ({ value: p.percent, itemStyle: { color: color(p.percent) } })) }],
   };
 }
 
-function profitOption(d: Dashboard) {
-  const c = d.cash!;
-  return {
-    legend: { data: ["Kas masuk", "Kas keluar", "Laba kas"] },
-    tooltip: { valueFormatter: (v: number) => fmtRupiah(v) },
-    xAxis: { type: "category", data: monthLabels(d), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: rupiahAxis(c.incomePerMonth, c.expensePerMonth, c.profitPerMonth),
-    series: [
-      { name: "Kas masuk", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.incomePerMonth },
-      { name: "Kas keluar", type: "bar", barMaxWidth: 16, itemStyle: { borderRadius: [4, 4, 0, 0] }, data: c.expensePerMonth },
-      { name: "Laba kas", type: "line", lineStyle: { width: 2 }, symbolSize: 6, data: c.profitPerMonth },
-    ],
-  };
-}
-
-function overdueOption(d: Dashboard) {
+/** Umur tunggakan: S1 (bukan jingga lagi; tunggakan bukan seri status). */
+function overdueChart(d: Dashboard) {
   const b = d.revenue!.overdue.buckets;
   return {
-    legend: false,
-    tooltip: {
-      trigger: "axis",
-      axisPointer: { type: "shadow" },
-      formatter: (p: Array<{ dataIndex: number }>) => {
-        const x = b[p[0]!.dataIndex]!;
-        return `${escapeHtml(x.label)}<br/>${fmtNumber(x.count)} layanan · ${fmtRupiah(x.amount)}`;
+    option: {
+      legend: false,
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (p: Array<{ dataIndex: number }>) => {
+          const x = b[p[0]!.dataIndex]!;
+          return `${escapeHtml(x.label)}<br/>${fmtNumber(x.count)} layanan · ${fmtRupiah(x.amount)}`;
+        },
       },
+      xAxis: { type: "category", data: b.map((x) => x.label), ...AXIS_CATEGORY },
+      yAxis: { type: "value", minInterval: 1 },
+      series: [{ name: "Layanan menunggak", type: "bar", barMaxWidth: 32, ...barStyle(0), itemStyle: { ...barStyle(0).itemStyle, ...ROUND_TOP }, data: b.map((x) => x.count) }],
     },
-    xAxis: { type: "category", data: b.map((x) => x.label), axisLine: AXIS_LINE, axisTick: { show: false } },
-    yAxis: { type: "value", minInterval: 1, splitLine: SPLIT_LINE },
-    series: [{ type: "bar", barMaxWidth: 32, itemStyle: { borderRadius: [4, 4, 0, 0], color: CHART_COLORS.orange }, data: b.map((x) => x.count) }],
+    summary: `Tunggakan menurut umur: ${b.map((x) => `${x.label} ${fmtNumber(x.count)} layanan`).join(", ")}.`,
+    table: { columns: ["Umur", "Layanan", "Nominal"], rows: b.map((x) => [x.label, fmtNumber(x.count), fmtRupiah(x.amount)]) },
+  };
+}
+
+const PON_WARN = 70;
+const PON_CRIT = 90;
+
+/** Utilisasi PON: tanda status (peringatan dengan tepi tinta karena isian kuning saja 2,15:1) dan label nilai di ujung batang. */
+function ponChart(d: Dashboard) {
+  const pon = [...d.network!.pon].reverse();
+  const style = (p: number) =>
+    p >= PON_CRIT
+      ? { color: STATUS_MARK.danger }
+      : p >= PON_WARN
+        ? { color: STATUS_MARK.warning, borderColor: CHART_TOKENS.text, borderWidth: 1.5 }
+        : { color: STATUS_MARK.success };
+  const level = (p: number) => (p >= PON_CRIT ? "kritis" : p >= PON_WARN ? "peringatan" : "normal");
+  return {
+    option: {
+      legend: false,
+      grid: { top: 8, right: 56 },
+      tooltip: {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (p: Array<{ dataIndex: number }>) => {
+          const x = pon[p[0]!.dataIndex]!;
+          return `${escapeHtml(x.name)}${x.portCode ? ` (${escapeHtml(x.portCode)})` : ""}<br/>${fmtNumber(x.used)} / ${fmtNumber(x.capacity)} pelanggan (${fmtNumber(x.percent)}%, ${level(x.percent)})`;
+        },
+      },
+      xAxis: { type: "value", min: 0, max: 100, axisLabel: { formatter: (v: number) => `${v}%` } },
+      yAxis: { type: "category", data: pon.map((p) => p.name), ...AXIS_CATEGORY },
+      series: [
+        {
+          name: "Utilisasi",
+          type: "bar",
+          barMaxWidth: 14,
+          label: { show: true, position: "right", color: CHART_TOKENS.text, fontSize: 12, formatter: (p: { value: number }) => `${fmtNumber(p.value)}%` },
+          data: pon.map((p) => ({ value: p.percent, itemStyle: { ...style(p.percent), borderRadius: [0, 4, 4, 0] } })),
+        },
+      ],
+    },
+    summary: `Utilisasi PON: ${d.network!.pon.map((p) => `${p.name} ${fmtNumber(p.percent)}% (${level(p.percent)})`).join(", ")}.`,
+    table: {
+      columns: ["PON", "Terpakai", "Kapasitas", "Utilisasi"],
+      rows: d.network!.pon.map((p) => [p.portCode ? `${p.name} (${p.portCode})` : p.name, fmtNumber(p.used), fmtNumber(p.capacity), `${fmtNumber(p.percent)}% (${level(p.percent)})`]),
+    },
+  };
+}
+
+/** Kas masuk S1, kas keluar S2, laba kas garis tinta dengan label di ujung (angka turunan, bukan kategori). */
+function profitChart(d: Dashboard) {
+  const c = d.cash!;
+  const bar = (slot: 0 | 1, name: string, data: number[]) => ({ name, type: "bar", barMaxWidth: 16, ...barStyle(slot), itemStyle: { ...barStyle(slot).itemStyle, ...ROUND_TOP }, data });
+  const total = totalLineStyle();
+  return {
+    option: {
+      legend: { data: ["Kas masuk", "Kas keluar", "Laba kas"] },
+      grid: { right: 64 },
+      tooltip: { valueFormatter: (v: number) => fmtRupiah(v) },
+      xAxis: { type: "category", data: monthLabels(d), ...AXIS_CATEGORY },
+      yAxis: rupiahAxis(c.incomePerMonth, c.expensePerMonth, c.profitPerMonth),
+      series: [
+        bar(0, "Kas masuk", c.incomePerMonth),
+        bar(1, "Kas keluar", c.expensePerMonth),
+        { name: "Laba kas", type: "line", ...total, endLabel: { ...total.endLabel, formatter: (p: { value: number }) => fmtRupiahShort(p.value) }, data: c.profitPerMonth },
+      ],
+    },
+    summary: `${summarizeSeries("Kas masuk", c.incomePerMonth, { format: fmtRupiah })} ${summarizeSeries("Kas keluar", c.expensePerMonth, { format: fmtRupiah })} ${summarizeSeries("Laba kas", c.profitPerMonth, { format: fmtRupiah })}`,
+    table: monthTable(d, ["Kas masuk", "Kas keluar", "Laba kas"], (i) => [fmtRupiah(c.incomePerMonth[i] ?? 0), fmtRupiah(c.expensePerMonth[i] ?? 0), fmtRupiah(c.profitPerMonth[i] ?? 0)]),
   };
 }
 
@@ -176,7 +384,7 @@ function ChartCard({ title, hint, children, className }: { title: string; hint?:
       <CardHeader>
         <div>
           <CardTitle>{title}</CardTitle>
-          {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
+          {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
         </div>
       </CardHeader>
       <CardContent>{children}</CardContent>
@@ -184,217 +392,203 @@ function ChartCard({ title, hint, children, className }: { title: string; hint?:
   );
 }
 
+// ---------------------------------------------------------------------------
+// Angka utama: satu baris polos, isinya sudah berbeda per peran (server mengirim null)
+// ---------------------------------------------------------------------------
+
 function Kpis({ d }: { d: Dashboard }) {
   const b = d.business;
   const r = d.revenue;
   const c = d.cash;
   const n = d.network;
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {b && <Stat label="Pelanggan aktif" value={formatNumber(b.subscriptions.active)} hint={`+ ${formatNumber(b.subscriptions.fasum)} FASUM · ${formatNumber(b.subscriptions.pendingInstall)} menunggu pasang`} icon={<Users className="size-5" />} to="/customers" />}
-      {b && <Stat label="Isolir" value={formatNumber(b.subscriptions.isolated)} hint={`${formatNumber(b.subscriptions.terminated)} berhenti (total)`} icon={<UserMinus className="size-5" />} tone={b.subscriptions.isolated > 0 ? "amber" : "slate"} to="/customers" />}
-      {r && <Stat label="MRR" value={fmtRupiah(r.mrr.total)} hint={`${formatNumber(r.mrr.subscriptions)} layanan aktif berbayar`} icon={<TrendingUp className="size-5" />} />}
-      {r && <Stat label={`Pendapatan ${fmtMonth(d.months.at(-1)!)}`} value={fmtRupiah(r.lastMonthRevenue)} hint="pembayaran tidak void" icon={<Banknote className="size-5" />} />}
-      {r && (
-        <Stat
-          label="Tunggakan"
-          value={fmtRupiah(r.overdue.amount)}
-          hint={`${formatNumber(r.overdue.count)} layanan lewat jatuh tempo (1 siklus)`}
-          icon={<AlertTriangle className="size-5" />}
-          tone={r.overdue.count > 0 ? "red" : "slate"}
-        />
-      )}
-      {c && <Stat label="Saldo kas" value={fmtRupiah(c.totalBalance)} hint={`${c.accounts.length} akun aktif`} icon={<Wallet className="size-5" />} to="/finance" />}
-      {n && <Stat label="ONU bermasalah" value={formatNumber(n.problemOnus)} hint="redaman di luar ambang" icon={<WifiOff className="size-5" />} tone={n.problemOnus > 0 ? "red" : "green"} to="/noc" />}
-      {n && <AlarmStat />}
-      {n && <Stat label="Port ODP terpakai" value={`${formatNumber(n.odp.usedPorts)} / ${formatNumber(n.odp.totalPorts)}`} hint={`${n.odp.fillPercent}% dari ${formatNumber(n.odp.total)} ODP`} icon={<RadioTower className="size-5" />} />}
-      {b && <Stat label="Stok menipis" value={formatNumber(b.lowStockCount)} hint="barang habis atau di bawah minimum" icon={<Boxes className="size-5" />} tone={b.lowStockCount > 0 ? "amber" : "slate"} to="/inventory" />}
-    </div>
+    <section aria-labelledby="angka-utama" className="border-y border-outline py-5">
+      <h2 id="angka-utama" className="sr-only">
+        Angka utama
+      </h2>
+      <StatRow>
+        {b && <Stat label="Pelanggan aktif" value={formatNumber(b.subscriptions.active)} hint={`+ ${formatNumber(b.subscriptions.fasum)} fasum · ${formatNumber(b.subscriptions.pendingInstall)} menunggu pasang`} />}
+        {b && <Stat label="Isolir" value={formatNumber(b.subscriptions.isolated)} hint={`${formatNumber(b.subscriptions.terminated)} berhenti (total)`} />}
+        {r && <Stat label="MRR" value={fmtRupiah(r.mrr.total)} hint={`${formatNumber(r.mrr.subscriptions)} layanan aktif berbayar`} />}
+        {r && <Stat label={`Pendapatan ${fmtMonth(d.months.at(-1)!)}`} value={fmtRupiah(r.lastMonthRevenue)} hint="Pembayaran yang tidak dibatalkan" />}
+        {r && <Stat label="Tunggakan" value={fmtRupiah(r.overdue.amount)} hint={`${formatNumber(r.overdue.count)} layanan lewat jatuh tempo (1 siklus)`} />}
+        {c && <Stat label="Saldo kas" value={fmtRupiah(c.totalBalance)} hint={`${c.accounts.length} akun aktif`} />}
+        {n && <Stat label="ONU bermasalah" value={formatNumber(n.problemOnus)} hint="Redaman di luar ambang" />}
+        {n && <Stat label="Port ODP terpakai" value={`${formatNumber(n.odp.usedPorts)} / ${formatNumber(n.odp.totalPorts)}`} hint={`${n.odp.fillPercent}% dari ${formatNumber(n.odp.total)} ODP`} />}
+        {b && <Stat label="Stok menipis" value={formatNumber(b.lowStockCount)} hint="Barang habis atau di bawah minimum" />}
+      </StatRow>
+    </section>
   );
 }
 
-/** Antrean kerja: tiket berjalan (helpdesk) dan WO menunggu validasi; tampil sesuai hak akses. */
-function WorkQueue({ roles }: { roles: readonly StaffRole[] }) {
-  const canTickets = canUseTickets(ticketPermissions(roles));
-  // Antrean validasi bisa dilihat owner, super admin & admin (API menolak role lain)
-  const canValidation = roles.some((r) => r === "owner" || r === "super_admin" || r === "admin");
-  const tickets = useQuery(ticketSummaryQuery(canTickets));
-  const pending = useQuery({ ...pendingValidationCountQuery, enabled: canValidation });
-  if (!canTickets && !canValidation) return null;
-  const t = tickets.data;
-  return (
-    <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {canTickets && (
-        <Stat
-          label="Tiket berjalan"
-          value={t ? formatNumber(t.open) : "–"}
-          hint={t ? `${formatNumber(t.breached)} lewat SLA · ${formatNumber(t.unassigned)} belum ditugaskan` : "memuat…"}
-          icon={<LifeBuoy className="size-5" />}
-          tone={t && t.breached > 0 ? "red" : "slate"}
-          to="/tickets"
-        />
-      )}
-      {canValidation && (
-        <Stat
-          label="Menunggu validasi"
-          value={pending.data ? formatNumber(pending.data.count) : "–"}
-          hint="work order yang hasilnya sudah dikirim teknisi"
-          icon={<ClipboardCheck className="size-5" />}
-          tone={pending.data && pending.data.count > 0 ? "amber" : "slate"}
-          to="/work-orders/validation"
-        />
-      )}
-    </div>
-  );
-}
+// ---------------------------------------------------------------------------
+// Kinerja teknisi
+// ---------------------------------------------------------------------------
+
+type TechRow = NonNullable<Dashboard["technicians"]>["items"][number];
 
 function Technicians({ d }: { d: Dashboard }) {
-  const items = d.technicians!.items;
+  const months = d.months.slice(-6);
+  const columns: Column<TechRow>[] = [
+    { key: "name", header: "Teknisi", cell: (t) => <span className="font-medium">{t.name}</span> },
+    ...months.map((m, i) => ({
+      key: m,
+      header: fmtMonth(m),
+      numeric: true,
+      cell: (t: TechRow) => {
+        const n = t.perMonth.slice(-6)[i] ?? 0;
+        return n ? fmtNumber(n) : "–";
+      },
+    })),
+    { key: "total", header: "Total", numeric: true, cell: (t) => <span className="font-semibold">{fmtNumber(t.total)}</span> },
+    { key: "avg", header: "Rata-rata ke laporan", numeric: true, cell: (t) => (t.avgHoursToSubmit === null ? "–" : `${fmtNumber(t.avgHoursToSubmit)} jam`) },
+  ];
   return (
-    <ChartCard title="Kinerja teknisi" hint="Work order tervalidasi/ditutup per bulan dan rata-rata waktu dari penugasan sampai laporan masuk" className="lg:col-span-2">
-      {items.length === 0 ? (
-        <p className="text-sm text-slate-500">Belum ada work order tervalidasi pada rentang ini.</p>
-      ) : (
-        // tabIndex=0: tabel yang lebih lebar dari layar HP bisa digeser dengan panah papan ketik (WCAG 2.1.1)
-        <div role="region" aria-label="Tabel kinerja teknisi" tabIndex={0} className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="py-2 pr-3 font-medium">Teknisi</th>
-                {d.months.slice(-6).map((m) => (
-                  <th key={m} className="px-2 py-2 text-right font-medium">
-                    {fmtMonth(m)}
-                  </th>
-                ))}
-                <th className="px-2 py-2 text-right font-medium">Total</th>
-                <th className="pl-3 py-2 text-right font-medium">Rata-rata ke laporan</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {items.map((t) => (
-                <tr key={t.staffId}>
-                  <td className="py-2 pr-3 font-medium text-slate-800">{t.name}</td>
-                  {t.perMonth.slice(-6).map((n, i) => (
-                    <td key={i} className="px-2 py-2 text-right tabular-nums text-slate-600">
-                      {n || "–"}
-                    </td>
-                  ))}
-                  <td className="px-2 py-2 text-right font-semibold tabular-nums">{t.total}</td>
-                  <td className="pl-3 py-2 text-right tabular-nums text-slate-600">{t.avgHoursToSubmit === null ? "–" : `${fmtNumber(t.avgHoursToSubmit)} jam`}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <ChartCard title="Kinerja teknisi" hint="Work order tervalidasi atau ditutup per bulan, dan rata-rata waktu dari penugasan sampai laporan masuk" className="lg:col-span-2">
+      {/* Tanpa kolom mobile "title": tabel tetap tabel di HP, di dalam wilayah gulir yang bisa difokus (WCAG 2.1.1) */}
+      <DataTable
+        label="Tabel kinerja teknisi"
+        columns={columns}
+        rows={d.technicians!.items}
+        rowKey={(t) => t.staffId}
+        density="compact"
+        empty={<p className="text-sm text-ink-muted">Belum ada work order tervalidasi pada rentang ini.</p>}
+      />
     </ChartCard>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Halaman
+// ---------------------------------------------------------------------------
+
+function Charts({ d }: { d: Dashboard }) {
+  const growth = d.business ? growthChart(d) : null;
+  const revenue = d.revenue ? revenueChart(d) : null;
+  const overdue = d.revenue ? overdueChart(d) : null;
+  const profit = d.cash ? profitChart(d) : null;
+  return (
+    <div className="grid gap-6 lg:grid-cols-2">
+      {growth && (
+        <ChartCard title="PSB baru dan berhenti" hint="Per bulan, tanpa fasum">
+          <Chart option={growth.option} summary={growth.summary} table={growth.table} ariaLabel="Grafik batang PSB baru dan pelanggan berhenti per bulan" />
+        </ChartCard>
+      )}
+      {revenue && (
+        <ChartCard title="Pendapatan per bulan" hint="Pembayaran yang tidak dibatalkan; rincian metode di tooltip dan tabel">
+          <Chart option={revenue.option} summary={revenue.summary} table={revenue.table} ariaLabel="Grafik batang pendapatan per bulan" />
+        </ChartCard>
+      )}
+      {d.revenue && (
+        <ChartCard title="MRR per paket" hint="Layanan aktif non-fasum × harga paket">
+          {d.revenue.mrr.byPackage.length === 0 ? (
+            <p className="text-sm text-ink-muted">Belum ada layanan aktif berbayar.</p>
+          ) : (
+            (() => {
+              const mrr = mrrChart(d);
+              return <Chart option={mrr.option} summary={mrr.summary} table={mrr.table} height={Math.max(160, d.revenue.mrr.byPackage.length * 44)} ariaLabel="Grafik batang MRR per paket" />;
+            })()
+          )}
+        </ChartCard>
+      )}
+      {overdue && (
+        <ChartCard title="Tunggakan menurut umur" hint="Layanan aktif atau isolir non-fasum yang lewat jatuh tempo">
+          <Chart option={overdue.option} summary={overdue.summary} table={overdue.table} height={220} ariaLabel="Grafik jumlah layanan menunggak menurut umur tunggakan" />
+        </ChartCard>
+      )}
+      {d.network && (
+        <ChartCard title="Utilisasi PON" hint={`Pelanggan terpakai dari kapasitas 128 per PON. Peringatan mulai ${PON_WARN}%, kritis mulai ${PON_CRIT}%; nilai tertulis di ujung batang`}>
+          {d.network.pon.length === 0 ? (
+            <EmptyState title="Belum ada area">
+              Mulai dari menu{" "}
+              <Link to="/topology" className={INLINE_LINK}>
+                Topologi FTTH
+              </Link>
+              .
+            </EmptyState>
+          ) : (
+            (() => {
+              const pon = ponChart(d);
+              return <Chart option={pon.option} summary={pon.summary} table={pon.table} height={Math.max(160, d.network.pon.length * 36)} ariaLabel="Grafik batang utilisasi PON per area" />;
+            })()
+          )}
+        </ChartCard>
+      )}
+      {d.network && (
+        <ChartCard title="Pengisian ODP" hint={`${fmtNumber(d.network.odp.usedPorts)} dari ${fmtNumber(d.network.odp.totalPorts)} port terpakai`}>
+          <StatRow className="gap-x-8">
+            {d.network.odp.buckets.map((b) => (
+              <Stat key={b.key} label={b.label} value={formatNumber(b.count)} />
+            ))}
+          </StatRow>
+          {d.network.odp.nearlyFull.length > 0 && (
+            <div className="mt-5">
+              <h3 className="mb-1 text-sm font-semibold text-ink">Hampir penuh (≥ 75%)</h3>
+              <ul className="divide-y divide-outline text-sm">
+                {d.network.odp.nearlyFull.map((o) => (
+                  <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <span className="font-mono text-ink">{o.code}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="tabular-nums text-ink-muted">
+                        {o.used}/{o.ports} port
+                      </span>
+                      <StatusTag meta={odpCapacityStatus(o.ports - o.used)} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </ChartCard>
+      )}
+      {profit && (
+        <ChartCard title="Laba kas per bulan" hint="Kas masuk dikurangi kas keluar, tanpa transfer antar akun, kasbon, dan modal">
+          <Chart option={profit.option} summary={profit.summary} table={profit.table} ariaLabel="Grafik kas masuk, kas keluar, dan laba kas per bulan" />
+        </ChartCard>
+      )}
+      {d.cash && (
+        <ChartCard title="Saldo per akun kas">
+          {d.cash.accounts.length === 0 ? (
+            <p className="text-sm text-ink-muted">Belum ada akun kas aktif.</p>
+          ) : (
+            <FactList facts={d.cash.accounts.map((a) => ({ label: a.name, value: <span className="font-medium tabular-nums">{fmtRupiah(a.balance)}</span> }))} />
+          )}
+        </ChartCard>
+      )}
+      {d.technicians && <Technicians d={d} />}
+      {d.business && <LowStockWidget />}
+    </div>
   );
 }
 
 export function DashboardPage() {
   const me = useQuery(meQuery);
   const q = useQuery(dashboardQuery(12));
+  const roles = me.data?.roles ?? [];
   const d = q.data;
   const anyAccess = d ? Object.values(d.access).some(Boolean) : true;
+  const showNetwork = canViewAlarms(roles);
+  const showAttention = hasAnyAttention(attentionAccess(roles, canUseTickets(ticketPermissions(roles))));
 
   return (
     <Page>
-      <PageHeader title={`Halo, ${me.data?.name ?? ""}`} description="Ringkasan bisnis & jaringan OMVI NET. Pembagian bulan mengikuti zona waktu Asia/Jakarta." />
-      {me.data && <WorkQueue roles={me.data.roles} />}
+      <PageHeader title="Dashboard" description="Ringkasan bisnis dan jaringan OMVI NET. Pembagian bulan mengikuti zona waktu Asia/Jakarta." />
+      {me.data && (showAttention || showNetwork) && (
+        <div className="mb-8 grid gap-6 lg:grid-cols-3">
+          {showAttention && <NeedsAction roles={roles} wide={!showNetwork} />}
+          {showNetwork && <NetworkCondition />}
+        </div>
+      )}
       {q.isPending ? (
-        <LoadingBlock />
+        <LoadingState label="Memuat ringkasan…" rows={4} />
       ) : q.isError ? (
         <ErrorBlock error={q.error} onRetry={() => void q.refetch()} />
       ) : !anyAccess ? (
         <EmptyState title="Tidak ada ringkasan untuk peran Anda">Pekerjaan Anda ada di menu Work Order dan Pelanggan.</EmptyState>
       ) : (
-        <div className="space-y-6">
-          <Kpis d={q.data} />
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            {d!.business && (
-              <ChartCard title="PSB baru vs berhenti" hint="Per bulan, tanpa FASUM">
-                <Chart option={growthOption(d!)} ariaLabel="Grafik batang PSB baru dan pelanggan berhenti per bulan" />
-              </ChartCard>
-            )}
-            {d!.revenue && (
-              <ChartCard title="Pendapatan per bulan" hint="Pembayaran tidak void, per metode">
-                <Chart option={revenueOption(d!)} ariaLabel="Grafik batang bertumpuk pendapatan per bulan menurut metode bayar" />
-              </ChartCard>
-            )}
-            {d!.revenue && (
-              <ChartCard title="MRR per paket" hint="Layanan aktif non-FASUM × harga paket">
-                {d!.revenue.mrr.byPackage.length === 0 ? <p className="text-sm text-slate-500">Belum ada layanan aktif.</p> : <Chart option={mrrOption(d!)} height={Math.max(160, d!.revenue.mrr.byPackage.length * 44)} ariaLabel="Grafik batang MRR per paket" />}
-              </ChartCard>
-            )}
-            {d!.revenue && (
-              <ChartCard title="Tunggakan menurut umur" hint="Layanan aktif/isolir non-FASUM yang lewat jatuh tempo">
-                <Chart option={overdueOption(d!)} height={220} ariaLabel="Grafik jumlah layanan menunggak menurut umur tunggakan" />
-              </ChartCard>
-            )}
-            {d!.network && (
-              <ChartCard title="Utilisasi PON" hint="Pelanggan terpakai dari kapasitas 128 per PON · kuning ≥ 70%, merah ≥ 90%">
-                {d!.network.pon.length === 0 ? (
-                  <EmptyState title="Belum ada area">
-                    Mulai dari menu <Link to="/topology" className="font-medium text-brand-700 underline">Topologi</Link>.
-                  </EmptyState>
-                ) : (
-                  <Chart option={ponOption(d!)} height={Math.max(160, d!.network.pon.length * 36)} ariaLabel="Grafik batang utilisasi PON per area" />
-                )}
-              </ChartCard>
-            )}
-            {d!.network && (
-              <ChartCard title="Pengisian ODP" hint={`${fmtNumber(d!.network.odp.usedPorts)} dari ${fmtNumber(d!.network.odp.totalPorts)} port terpakai`}>
-                <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {d!.network.odp.buckets.map((b) => (
-                    <li key={b.key} className="rounded-lg border border-slate-100 px-3 py-2">
-                      <p className="text-xs text-slate-500">{b.label}</p>
-                      <p className="text-lg font-semibold tabular-nums">{formatNumber(b.count)}</p>
-                    </li>
-                  ))}
-                </ul>
-                {d!.network.odp.nearlyFull.length > 0 && (
-                  <div className="mt-4">
-                    <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">Hampir penuh (≥ 75%)</p>
-                    <ul className="divide-y divide-slate-100 text-sm">
-                      {d!.network.odp.nearlyFull.map((o) => (
-                        <li key={o.id} className="flex items-center justify-between py-1.5">
-                          <span className="font-mono text-xs text-slate-700">{o.code}</span>
-                          <Badge tone={o.used >= o.ports ? "red" : "amber"}>
-                            {o.used}/{o.ports} port
-                          </Badge>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </ChartCard>
-            )}
-            {d!.cash && (
-              <ChartCard title="Laba kas per bulan" hint="Kas masuk − keluar, tanpa transfer antar akun, kasbon dan modal">
-                <Chart option={profitOption(d!)} ariaLabel="Grafik kas masuk, kas keluar dan laba kas per bulan" />
-              </ChartCard>
-            )}
-            {d!.cash && (
-              <ChartCard title="Saldo per akun kas">
-                <ul className="divide-y divide-slate-100 text-sm">
-                  {d!.cash.accounts.map((a) => (
-                    <li key={a.id} className="flex items-center justify-between py-2">
-                      <span className="text-slate-700">{a.name}</span>
-                      <span className="tabular-nums font-medium text-slate-900">{fmtRupiah(a.balance)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </ChartCard>
-            )}
-            {d!.technicians && <Technicians d={d!} />}
-          </div>
-
-          {d!.business && (
-            <div className="grid gap-6 lg:grid-cols-3">
-              <LowStockWidget />
-            </div>
-          )}
+        <div className="space-y-8">
+          <Kpis d={d!} />
+          <Charts d={d!} />
         </div>
       )}
     </Page>

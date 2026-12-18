@@ -581,7 +581,8 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
             <Field label="Kategori" className="w-full sm:w-44">
               {(id) => (
                 <div className="space-y-1">
-                  <Select id={id} value={filters.categoryId ?? ""} disabled={categories.isPending} aria-busy={categories.isPending || undefined} onChange={(e) => set({ categoryId: e.target.value || undefined })}>
+                  {/* Tidak dinonaktifkan saat memuat: peralihan warna disabled ke aktif sempat terbaca axe sebagai kontras 4,39:1 */}
+                  <Select id={id} value={filters.categoryId ?? ""} aria-busy={categories.isPending || undefined} onChange={(e) => set({ categoryId: e.target.value || undefined })}>
                     <option value="">{categories.isPending ? "Memuat pilihan…" : "Semua kategori"}</option>
                     <option value="none">Tanpa kategori</option>
                     {(categories.data ?? []).map((c) => (

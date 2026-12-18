@@ -497,15 +497,29 @@ async function main() {
     states.gatewayCharges = ["pending", "paid", "expired", "failed", "review"];
   }
 
-  // Alarm: aktif pada tiap tingkat keparahan, satu diakui (ack) dan satu sudah pulih
+  // Alarm: aktif, diakui (ack) dan pulih pada TIAP tingkat keparahan (critical, major, minor, info).
+  // Alarm terbuka unik per (scopeType, scopeId, type), jadi tiap baris terbuka memakai cakupan atau jenis yang berbeda.
   const alarmSubId = subs["Aktif C"]?.subscriptionId ?? odpA1.id;
+  const ackedSubId = subs["Penuh 1"]?.subscriptionId ?? odpB1.id;
+  const acked = { ackAt: daysAgo(0), ackBy: owner.userId, ackNote: "Sedang dicek (data uji)" };
   await db.insert(alarms).values([
     { scopeType: "rk", scopeId: rkA.id, type: "degraded", severity: "major", title: "Redaman naik di RK (data uji)", affectedCount: 6 },
     { scopeType: "pon", scopeId: pons[0]!.id, type: "offline", severity: "info", title: "ONU offline satu per satu (data uji)", affectedCount: 2 },
-    { scopeType: "router", scopeId: router!.id, type: "unreachable", severity: "critical", title: "Router tidak terjangkau (data uji)", affectedCount: 1, ackAt: daysAgo(0), ackBy: owner.userId, ackNote: "Sedang dicek (data uji)" },
+    { scopeType: "router", scopeId: router!.id, type: "unreachable", severity: "critical", title: "Router tidak terjangkau (data uji)", affectedCount: 1, ...acked },
     { scopeType: "subscription", scopeId: alarmSubId, type: "high_rx", severity: "minor", title: "Redaman terlalu kuat (data uji)", affectedCount: 1, clearedAt: daysAgo(2) },
+    // diakui: major, minor, info (critical sudah: router)
+    { scopeType: "odp", scopeId: odpB1.id, type: "degraded", severity: "major", title: `Redaman naik di ${odpB1.code} (data uji)`, affectedCount: 4, ...acked },
+    { scopeType: "subscription", scopeId: ackedSubId, type: "low_rx", severity: "minor", title: "Redaman rendah, sudah dicek (data uji)", detail: "Rx -27.1 dBm", affectedCount: 1, ...acked },
+    { scopeType: "pon", scopeId: pons[1]!.id, type: "degraded", severity: "info", title: "Redaman PON naik sedikit (data uji)", affectedCount: 2, ...acked },
+    // pulih: critical dan info (major: OLT, minor: pelanggan sudah)
+    { scopeType: "odp", scopeId: odpA2.id, type: "los", severity: "critical", title: `LOS massal di ${odpA2.code} (data uji)`, affectedCount: 3, clearedAt: daysAgo(3) },
+    { scopeType: "pon", scopeId: pons[1]!.id, type: "offline", severity: "info", title: "ONU offline sebentar (data uji)", affectedCount: 1, clearedAt: daysAgo(1) },
   ]);
-  states.alarms = "aktif: critical, major, minor, info; diakui: router; pulih: OLT dan pelanggan";
+  states.alarms = {
+    aktif: "critical (ODP), major (RK), minor (pelanggan Aktif B), info (PON 1.1.1)",
+    diakui: "critical (router), major (ODP penuh), minor (pelanggan Penuh 1), info (PON 1.1.2)",
+    pulih: "critical (ODP kedua), major (OLT), minor (pelanggan Aktif C), info (PON 1.1.2)",
+  };
 
   // Penjualan voucher hotspot lewat API (reseller) pada batch yang ada
   if (voucherBatchId && cash) {

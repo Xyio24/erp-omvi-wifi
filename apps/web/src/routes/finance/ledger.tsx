@@ -6,7 +6,7 @@
 import { CASH_DIRECTION_LABELS, CASH_REF_TYPE_LABELS, cashRowLinkActions, categoryUsesStaff, formatDateId, todayLocal, type CashDirection } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Paperclip, Plus, TriangleAlert, Undo2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import {
   Button,
@@ -18,6 +18,7 @@ import {
   Field,
   FilterBar,
   FilteredEmptyState,
+  focusWhenLost,
   Input,
   LoadingState,
   Pagination,
@@ -31,10 +32,10 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { LEDGER_FLAG } from "../../lib/status";
 import { useDebounced } from "../../lib/use-debounced";
 import { cn } from "../../lib/utils";
 import { LinkRepaymentDialog, MakeAdvanceDialog } from "./ledger-links";
-import { LEDGER_FLAG } from "../../lib/status";
 import { activeLedgerFilterCount, isNarrowed, ledgerBalance } from "./model";
 import { AccountSelect, AmountInput, categoriesQuery, CustomerPicker, FINANCE_KEYS, ledgerDetailQuery, ledgerQuery, Money, ReasonDialog, StaffSelect, useFinanceRole } from "./shared";
 import type { LedgerFilters, LedgerList, LedgerRow } from "./types";
@@ -171,12 +172,18 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const closeReversing = () => setReversing(false);
   const [editing, setEditing] = useState<{ description: string; counterparty: string; categoryId: string; staffId: string } | null>(null);
   const [linking, setLinking] = useState<"advance" | "repayment" | null>(null);
+  // Mode ubah mengganti tombolnya sendiri: setelah Batal atau simpan, fokus kembali ke "Ubah keterangan"
+  const editRef = useRef<HTMLButtonElement>(null);
+  const stopEditing = () => {
+    setEditing(null);
+    focusWhenLost(() => editRef.current);
+  };
 
   const update = useApiMutation({
     fn: (body: object) => api(`/finance/transactions/${id}`, { method: "PATCH", body }),
     invalidate: FINANCE_KEYS,
     success: "Perubahan disimpan",
-    onSuccess: () => setEditing(null),
+    onSuccess: stopEditing,
   });
   const reverse = useApiMutation({
     fn: (reason: string) => api(`/finance/transactions/${id}/reverse`, { method: "POST", body: { reason } }),
@@ -223,7 +230,10 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
 
             {editing ? (
               <div className="grid gap-4">
-                <Field label="Keterangan">{(fid) => <Textarea id={fid} rows={2} value={editing.description} maxLength={500} onChange={(e) => setEditing({ ...editing, description: e.target.value })} />}</Field>
+                <Field label="Keterangan">
+                  {/* Dialog sudah terbuka saat mode ubah muncul, jadi autoFocus berlaku: fokus tidak jatuh ke <body> */}
+                  {(fid) => <Textarea id={fid} rows={2} value={editing.description} maxLength={500} autoFocus onChange={(e) => setEditing({ ...editing, description: e.target.value })} />}
+                </Field>
                 <Field label="Pihak terkait">{(fid) => <Input id={fid} value={editing.counterparty} maxLength={120} onChange={(e) => setEditing({ ...editing, counterparty: e.target.value })} />}</Field>
                 {row.lock.canEditClassification && (
                   <Field label="Kategori">
@@ -261,7 +271,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
                   >
                     Simpan perubahan
                   </Button>
-                  <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+                  <Button size="sm" variant="outline" onClick={stopEditing}>
                     Batal
                   </Button>
                 </div>
@@ -308,6 +318,7 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <div className="flex flex-wrap gap-2 border-t border-outline pt-4">
                 {row.lock.canEditText && (
                   <Button
+                    ref={editRef}
                     size="sm"
                     variant="outline"
                     onClick={() => setEditing({ description: row.description, counterparty: row.counterparty ?? "", categoryId: row.categoryId ?? "", staffId: row.staffId ?? "" })}

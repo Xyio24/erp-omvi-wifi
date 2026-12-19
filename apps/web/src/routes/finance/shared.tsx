@@ -244,6 +244,7 @@ export function ReasonDialog({
   onClose,
   onConfirm,
   children,
+  returnFocus,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -252,12 +253,15 @@ export function ReasonDialog({
   onClose: () => void;
   onConfirm: (reason: string) => void;
   children?: ReactNode;
+  /** Target fokus bila tombol pembukanya hilang setelah dikonfirmasi (baris yang dibatalkan, baris yang selesai ditinjau). */
+  returnFocus?: () => HTMLElement | null | undefined;
 }) {
   const [reason, setReason] = useState("");
   return (
     <Dialog
       open
       onClose={onClose}
+      returnFocus={returnFocus}
       title={title}
       description={description}
       footer={

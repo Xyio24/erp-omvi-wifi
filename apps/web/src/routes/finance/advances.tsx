@@ -2,7 +2,7 @@
 import { ADVANCE_STATUS_LABELS, ADVANCE_STATUSES, formatDateId, REPAYMENT_METHOD_LABELS, todayLocal, type AdvanceStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { PiggyBank, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   DataTable,
@@ -114,6 +114,7 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
   const [cancelling, setCancelling] = useState(false);
   const closeCancelling = () => setCancelling(false);
   const [voiding, setVoiding] = useState<string | null>(null);
+  const repayRef = useRef<HTMLButtonElement>(null);
   const cancel = useApiMutation({
     fn: (reason: string) => api(`/finance/advances/${id}/cancel`, { method: "POST", body: { reason } }),
     invalidate: FINANCE_KEYS,
@@ -168,7 +169,7 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
             {a.cancelReason && <p className="rounded-control bg-surface-sunken px-3 py-2 text-sm text-ink">Dibatalkan: {a.cancelReason}</p>}
 
             <section aria-labelledby={`pengembalian-${id}`}>
-              <h3 id={`pengembalian-${id}`} className="mb-2 text-sm font-semibold text-ink">
+              <h3 id={`pengembalian-${id}`} tabIndex={-1} className="mb-2 text-sm font-semibold text-ink">
                 Pengembalian
               </h3>
               {a.repayments.length === 0 ? (
@@ -198,7 +199,7 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
 
             {a.status === "open" && (
               <div className="flex flex-wrap gap-2 border-t border-outline pt-4">
-                <Button size="sm" onClick={() => setRepaying(true)}>
+                <Button ref={repayRef} size="sm" onClick={() => setRepaying(true)}>
                   Catat pengembalian
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setCancelling(true)}>
@@ -229,6 +230,8 @@ function AdvanceDetailDialog({ id, onClose }: { id: string; onClose: () => void 
           loading={voidRepayment.isPending}
           onClose={() => setVoiding(null)}
           onConfirm={(reason) => voidRepayment.mutate({ repaymentId: voiding, reason })}
+          // Tombol Batalkan di baris itu hilang setelah dibatalkan: fokus ke "Catat pengembalian" atau judul Pengembalian
+          returnFocus={() => repayRef.current ?? document.getElementById(`pengembalian-${id}`)}
         />
       )}
     </Dialog>

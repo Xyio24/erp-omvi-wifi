@@ -12,7 +12,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { HandCoins, Plus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, FilterBar, Input, Pagination, Select, Stat, StatRow, StatusTag, Textarea, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
 import { settingsQuery, useApiMutation } from "../../lib/queries";
@@ -93,7 +93,19 @@ function CommissionDialog({ onClose, defaults }: { onClose: () => void; defaults
   );
 }
 
-function PayDialog({ rows, advanceOutstanding, onClose }: { rows: CommissionRow[]; advanceOutstanding: number; onClose: () => void }) {
+function PayDialog({
+  rows,
+  advanceOutstanding,
+  onClose,
+  onPaid,
+  returnFocus,
+}: {
+  rows: CommissionRow[];
+  advanceOutstanding: number;
+  onClose: () => void;
+  onPaid: () => void;
+  returnFocus: () => HTMLElement | null;
+}) {
   const total = rows.reduce((s, r) => s + r.amount, 0);
   const hasStaff = Boolean(rows[0]?.staffId);
   const maxDeduct = hasStaff ? Math.min(advanceOutstanding, total) : 0;
@@ -107,13 +119,14 @@ function PayDialog({ rows, advanceOutstanding, onClose }: { rows: CommissionRow[
       }),
     invalidate: FINANCE_KEYS,
     success: (r) => `Dibayar Rp ${RUPIAH.format(r.paid)}${r.deducted ? ` (potong kasbon Rp ${RUPIAH.format(r.deducted)})` : ""}`,
-    onSuccess: onClose,
+    onSuccess: onPaid,
   });
   const recipient = rows[0]?.staffName ?? rows[0]?.customerName ?? "penerima";
   return (
     <Dialog
       open
       onClose={onClose}
+      returnFocus={returnFocus}
       title="Bayar fee atau cashback"
       description={`${rows.length} item untuk ${recipient}`}
       footer={
@@ -179,6 +192,7 @@ export function CommissionsTab() {
   const closeAdding = () => setAdding(false);
   const [paying, setPaying] = useState(false);
   const closePaying = () => setPaying(false);
+  const addRef = useRef<HTMLButtonElement>(null);
   const [cancelling, setCancelling] = useState<CommissionRow | null>(null);
   const closeCancelling = () => setCancelling(null);
   const [voiding, setVoiding] = useState<CommissionRow | null>(null);
@@ -224,13 +238,16 @@ export function CommissionsTab() {
       className: "w-10",
       cell: (r) =>
         r.status === "accrued" ? (
-          <input
-            type="checkbox"
-            className="size-5 accent-primary-strong pointer-coarse:size-6"
-            checked={selected.has(r.id)}
-            onChange={() => toggle(r.id)}
-            aria-label={`Pilih fee ${r.staffName ?? r.customerName ?? ""}`.trim()}
-          />
+          // Label berukuran 44px di layar sentuh: seluruh area bisa diketuk, kotak centang tetap kecil (R-03)
+          <label className="relative inline-flex min-h-6 min-w-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-primary-strong pointer-coarse:size-6"
+              checked={selected.has(r.id)}
+              onChange={() => toggle(r.id)}
+              aria-label={`Pilih fee ${r.staffName ?? r.customerName ?? ""}`.trim()}
+            />
+          </label>
         ) : null,
     },
     { key: "recipient", header: "Penerima", mobile: "title", cell: (r) => <span className="font-medium text-ink">{r.staffName ?? r.customerName ?? "–"}</span> },
@@ -281,7 +298,7 @@ export function CommissionsTab() {
             Batalkan
           </Button>
         ) : r.status === "paid" && r.payoutId ? (
-          <Button size="sm" variant="ghost" onClick={() => setVoiding(r)}>
+          <Button size="sm" variant="ghost" aria-label={`Batalkan bayar ${r.staffName ?? r.customerName ?? ""}`.trim()} onClick={() => setVoiding(r)}>
             Batalkan bayar
           </Button>
         ) : null,
@@ -372,7 +389,7 @@ export function CommissionsTab() {
             </Button>
           </>
         )}
-        <Button variant="outline" onClick={() => setAdding(true)}>
+        <Button ref={addRef} variant="outline" onClick={() => setAdding(true)}>
           <Plus className="size-4" aria-hidden /> Catat fee
         </Button>
       </div>
@@ -406,10 +423,14 @@ export function CommissionsTab() {
         <PayDialog
           rows={selectedRows}
           advanceOutstanding={advanceOutstanding}
-          onClose={() => {
+          // Batal mempertahankan pilihan, jadi tombol "Bayar N terpilih" tetap ada untuk menerima fokus kembali
+          onClose={closePaying}
+          onPaid={() => {
             closePaying();
             setSelected(new Set());
           }}
+          // Setelah dibayar tombol pembuka hilang bersama pilihannya: fokus ke "Catat fee"
+          returnFocus={() => addRef.current}
         />
       )}
       {cancelling && (

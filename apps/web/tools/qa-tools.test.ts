@@ -152,7 +152,7 @@ describe("tools/qa/inventory.mjs penutupan R-35", () => {
     expect(found.map((e) => `${e.line} ${e.kind} ${e.label}`)).toEqual(["9 Button Simpan"]);
   });
 
-  it("kunci peta yang tidak menunjuk kontrol dilaporkan sebagai masalah (hanya di dalam akar yang dipindai)", async () => {
+  it("kunci peta yang tidak menunjuk kontrol dilaporkan terpisah (hanya di dalam akar yang dipindai)", async () => {
     const { applyMap } = await load("inventory.mjs");
     const mapData = {
       rules: [],
@@ -162,10 +162,10 @@ describe("tools/qa/inventory.mjs penutupan R-35", () => {
         "apps/other/b.tsx:3": { via: "e2e", ref: "01.spec.ts:3" },
       },
     };
-    const { problems } = applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData, reportStale: "apps/web/src" });
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("apps/web/src/a.tsx:55");
-    expect(applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData }).problems).toEqual([]);
+    const { problems, stale } = applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData, reportStale: "apps/web/src" });
+    expect(stale).toEqual(["apps/web/src/a.tsx:55"]);
+    expect(problems).toEqual([]);
+    expect(applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData }).stale).toEqual([]);
   });
 
   it("label E2E hanya dari locator, bukan dari name: lepas pada data fixture", async () => {

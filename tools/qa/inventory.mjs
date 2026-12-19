@@ -349,15 +349,17 @@ export function applyMap(entries, evidence, e2e, mapFile, { noE2e = false, mapDa
     }
     result.push({ ...e, mapped: m, ambiguousLabel: Boolean(label) && !unique });
   }
-  // Kunci berkas:baris yang tidak lagi menunjuk kontrol (baris bergeser, kontrol dihapus): tanpa laporan ini kontrol
-  // yang sudah ditutup muncul lagi sebagai belum terpetakan di baris barunya, sementara kunci lamanya diam saja
+  // Kunci berkas:baris yang tidak menunjuk entri inventaris: baris bergeser, kontrol dihapus, atau kontrol yang
+  // sengaja dicatat walau tidak dipindai (mis. "Coba lagi" di ErrorState). Dilaporkan untuk ditinjau, tidak menggagalkan
+  // --check; tanpa daftar ini kunci lama diam saja sementara kontrolnya muncul lagi sebagai belum terpetakan.
   // reportStale: awalan akar yang dipindai penuh (mis. "apps/web/src"); kunci di luar akar itu tidak dinilai
+  const stale = [];
   if (reportStale) {
     const live = new Set(entries.map((e) => `${e.file}:${e.line}`));
     const root = `${String(reportStale).replace(/\/+$/, "")}/`;
-    for (const key of Object.keys(map.entries ?? {})) if (key.startsWith(root) && !live.has(key)) problems.push(`kunci "${key}" tidak menunjuk kontrol mana pun (baris bergeser atau kontrol dihapus)`);
+    for (const key of Object.keys(map.entries ?? {})) if (key.startsWith(root) && !live.has(key)) stale.push(key);
   }
-  return { result, problems };
+  return { result, problems, stale };
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +371,7 @@ if (isMain) {
   const evidenceFiles = args.evidence ? args.evidence.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const evidence = evidenceFiles.length ? loadEvidence(evidenceFiles) : new Map();
   // Kunci basi hanya bisa dinilai bila seluruh akar dipindai (tanpa --files)
-  const { result, problems } = applyMap(entries, evidence, loadE2eLabels(), args.map, { noE2e: args["no-e2e"], reportStale: args.files ? false : args.root.replaceAll("\\", "/") });
+  const { result, problems, stale } = applyMap(entries, evidence, loadE2eLabels(), args.map, { noE2e: args["no-e2e"], reportStale: args.files ? false : args.root.replaceAll("\\", "/") });
 
   const lines = ["# Inventaris elemen interaktif dan peta penutupan R-35", "", `Akar: ${args.root}; entri: ${entries.length}; onClick mentah: ${raw.onClick}`, "", "| Jenis | Jumlah |", "| --- | --- |"];
   for (const [k, n] of [...kinds.entries()].sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);
@@ -388,6 +390,9 @@ if (isMain) {
   for (const r of unmapped) byFile.set(r.file, [...(byFile.get(r.file) ?? []), r]);
   lines.push("", `## Belum terpetakan (${unmapped.length})`, "");
   for (const [file, list] of [...byFile.entries()].sort()) lines.push(`- ${file} (${list.length}): ${list.slice(0, 12).map((r) => `${r.line} ${r.kind}${r.label ? ` "${r.label.slice(0, 24)}"` : ""}`).join(", ")}${list.length > 12 ? ", ..." : ""}`);
+  lines.push("", `## Kunci peta tanpa entri inventaris (${stale.length})`, "");
+  lines.push("Tinjau: baris bergeser atau kontrol dihapus (hapus atau pindahkan kuncinya), atau kontrol yang sengaja dicatat walau tidak dipindai.", "");
+  for (const key of stale) lines.push(`- ${key}`);
 
   console.log(lines.slice(0, 20 + kinds.size).join("\n"));
   if (args.list) for (const r of result.filter((x) => x.kind === args.list)) console.log(`${r.file}:${r.line} ${r.kind} "${r.label}" ${r.mapped ? `-> ${r.mapped.via}` : "(belum)"}`);

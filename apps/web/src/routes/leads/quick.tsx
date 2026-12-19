@@ -75,8 +75,8 @@ function QuickForm({ scope }: { scope: LeadScope }) {
 
   return (
     <form
-      // scroll-padding di <main>: isian yang difokus tidak pernah berhenti di bawah bilah simpan yang lengket
-      className="space-y-8 [main:has(&)]:scroll-pb-24"
+      // Isian yang difokus tidak berhenti di bawah bilah simpan yang lengket: scroll-pb-24 milik <main> di kerangka
+      className="space-y-8"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSubmitLead(form)) save.mutate(undefined);

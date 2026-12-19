@@ -61,7 +61,6 @@ export function HelpdeskSettingsCard({ value, canEdit }: { value: { slaHours?: P
                 disabled={!canEdit}
                 value={draft[p]}
                 onChange={(e) => setDraft((d) => ({ ...d, [p]: Number(e.target.value) }))}
-                className="scroll-mb-24"
               />
             )}
           </Field>

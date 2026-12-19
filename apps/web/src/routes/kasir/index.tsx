@@ -6,7 +6,8 @@
  * Tata letak "kasir" (rencana bagian 6): satu titik fokus, yaitu "Total bayar" 32px tabular dengan tombol
  * "Proses Rp X" tepat di bawahnya. Di layar lebar ringkasan itu menempel (sticky atas) di kolom kiri di bawah
  * fakta pelanggan, jadi angka uang tetap terlihat selama form di kanan digulir. Di HP urutannya fakta, form,
- * lalu ringkasan dan tombol (tanpa bilah bawah lengket: wadah gulir <main> belum punya scroll-padding bawah).
+ * lalu ringkasan dan tombol. Bilah bawah lengket sengaja tidak dipakai karena ringkasan dan tombol langsung
+ * mengikuti form (scroll-pb-24 milik <main> tetap berlaku untuk halaman lain yang memakai bilah itu).
  */
 import { formatRupiah, MAX_PAYMENT_PERIODS, todayLocal } from "@omvi/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";

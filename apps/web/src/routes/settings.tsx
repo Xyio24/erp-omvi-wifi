@@ -501,8 +501,9 @@ export function SettingsPage() {
           {/* Kolom isi dibatasi lebar form (768px): baris isian tidak melebar di layar lebar */}
           <div className="lg:grid lg:grid-cols-[13rem_minmax(0,48rem)] lg:gap-10">
             <SettingsIndex />
-            {/* scroll-mb: fokus papan ketik tidak berhenti di bawah bilah simpan yang menempel di bawah */}
-            <div className="min-w-0 space-y-10 [&_:is(input,select,textarea,button)]:scroll-mb-24">
+            {/* Ruang untuk bilah simpan yang menempel di bawah datang dari scroll-pb-24 milik <main> di kerangka;
+                scroll-margin tambahan di sini akan menjumlah dengannya dan menghentikan isian terlalu tinggi */}
+            <div className="min-w-0 space-y-10">
               <SettingsSection id="perusahaan">
                 <FormBlock def={FORM_BLOCKS.company!} all={settings.data} canEdit={canEdit} />
                 <CompanyLogoCard canEdit={canEdit} companyName={String(settings.data.company?.name ?? "")} />

@@ -75,7 +75,6 @@ export function AlarmSettingsCard({ value, canEdit }: { value: Partial<AlarmSett
             disabled={!canEdit}
             value={draft[key] as number}
             onChange={(e) => setDraft((d) => ({ ...d, [key]: Number(e.target.value) }))}
-            className="scroll-mb-24"
           />
         )}
       </Field>

@@ -1,8 +1,8 @@
 /**
- * Bilah lengket milik halaman (FilterBar di atas, StickyActionBar di bawah) menutupi tepi <main>. Kerangka hanya
- * memberi scroll-padding-top 64px untuk bilah atas, jadi elemen yang difokus lewat Tab bisa tersembunyi di belakang
- * bilah halaman. Hook ini menyetel scroll-padding <main> setinggi bilah selama halaman terpasang (lihat wiringNotes:
- * sebaiknya disediakan kerangka).
+ * Bilah lengket milik halaman (FilterBar di atas, StickyActionBar di bawah) menutupi tepi <main>. Kerangka memberi
+ * scroll-padding tetap (atas 64px untuk bilah atas, bawah 96px untuk bilah aksi bawah), tetapi bilah halaman bisa lebih
+ * tinggi, jadi elemen yang difokus lewat Tab bisa tersembunyi di belakangnya. Hook ini menimpa scroll-padding <main>
+ * dengan tinggi bilah yang diukur selama halaman terpasang, lalu mengembalikannya ke nilai kerangka.
  */
 import { useEffect, type RefObject } from "react";
 

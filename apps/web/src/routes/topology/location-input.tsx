@@ -105,7 +105,7 @@ export function LocationInput({
           <Button
             variant="outline"
             // Setinggi input (44px) di semua pointer; di layar sempit hanya ikon, tetap minimal 44px lebar
-            className={wide ? "h-11 w-full justify-center" : "h-11 min-w-11 shrink-0 px-3 pointer-coarse:h-11 pointer-coarse:min-w-11"}
+            className={wide ? "h-11 w-full justify-center" : "h-11 min-w-11 shrink-0 px-3"}
             onClick={() => setPicking(true)}
             onPointerEnter={() => void loadMapPicker()}
             title="Pilih titik langsung di peta"

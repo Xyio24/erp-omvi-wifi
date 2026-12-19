@@ -10,8 +10,8 @@ import {
   type StockMovementType,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Button, Input, Pagination, QuerySelect, Spinner, StatusTag, type QueryLike } from "../../components/ui";
+import { useRef, useState } from "react";
+import { Button, focusWhenLost, Input, Pagination, QuerySelect, Spinner, StatusTag, type QueryLike } from "../../components/ui";
 import { errorMessage } from "../../lib/api";
 import { customersQuery, meQuery, staffQuery } from "../../lib/queries";
 import type { AuditEntry } from "../../lib/inventory";
@@ -136,11 +136,23 @@ export function CustomerPicker({
   const debounced = useDebounced(q.trim(), 300);
   const searching = debounced.length >= 2;
   const result = useQuery({ ...customersQuery({ q: debounced, pageSize: 8, sort: "code", dir: "asc" }), enabled: searching });
+  // Memilih dan "Ganti" saling menukar daftar hasil dengan label terpilih, jadi kontrol yang diaktifkan hilang:
+  // fokus pindah ke "Ganti" setelah memilih, dan ke kolom cari setelah "Ganti"
+  const changeRef = useRef<HTMLButtonElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   if (value) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-control border border-outline-strong bg-surface-raised py-1 pr-1 pl-3 text-sm text-ink">
         <span className="min-w-0 truncate">{value.label}</span>
-        <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
+        <Button
+          ref={changeRef}
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            onChange(null);
+            focusWhenLost(() => inputRef.current);
+          }}
+        >
           Ganti
         </Button>
       </div>
@@ -148,7 +160,7 @@ export function CustomerPicker({
   }
   return (
     <div className="space-y-1.5">
-      <Input id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik ID atau nama pelanggan (min. 2 huruf)" />
+      <Input ref={inputRef} id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ketik ID atau nama pelanggan (min. 2 huruf)" />
       {searching && result.isPending && (
         <p role="status" className="flex items-center gap-2 text-xs text-ink-muted">
           <Spinner decorative className="size-4" /> Mencari pelanggan…
@@ -174,7 +186,10 @@ export function CustomerPicker({
               <button
                 type="button"
                 className="block min-h-10 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken pointer-coarse:min-h-11"
-                onClick={() => onChange({ id: c.id, label: `${c.code} · ${c.name}` })}
+                onClick={() => {
+                  onChange({ id: c.id, label: `${c.code} · ${c.name}` });
+                  focusWhenLost(() => changeRef.current);
+                }}
               >
                 <span className="font-mono font-medium">{c.code}</span> · {c.name}
               </button>

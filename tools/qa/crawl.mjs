@@ -294,7 +294,8 @@ async function visit(context, state, { role, vpName, path, group }) {
     if (st < 400 || !res.url().startsWith(BASE)) return;
     const u = new URL(res.url());
     if (flags.inject === "error" && u.pathname.startsWith("/api/")) return;
-    if (st === 401 && ["/api/portal/home"].includes(u.pathname) && ["publik"].includes(role)) return;
+    // Tanpa sesi, 401 memang jawaban yang benar: beranda portal, dan /api/me saat jalur staf mengarahkan ke /login
+    if (st === 401 && ["/api/portal/home", "/api/me"].includes(u.pathname) && ["publik"].includes(role)) return;
     badResponses.push(`${st} ${res.request().method()} ${u.pathname}`);
   });
 

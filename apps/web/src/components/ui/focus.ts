@@ -54,13 +54,21 @@ const MAX_FRAMES = 60;
 export function focusWhenLost(...candidates: Array<() => HTMLElement | null | undefined>): void {
   if (typeof document === "undefined") return;
   const origin = document.activeElement;
+  // Kandidat yang menolak fokus (mis. tersembunyi display:none) dilewati, lalu kandidat berikutnya dicoba
+  const refused = new Set<HTMLElement>();
+  const usable = candidates.map((get) => () => {
+    const el = get();
+    return el && !refused.has(el) ? el : null;
+  });
   let frames = MAX_FRAMES;
   const tick = () => {
-    const step = lostFocusStep({ active: document.activeElement as FocusNode | null, body: document.body, origin, candidates });
-    if (step === "stop") return;
-    if (step !== "wait") {
+    for (;;) {
+      const step = lostFocusStep({ active: document.activeElement as FocusNode | null, body: document.body, origin, candidates: usable });
+      if (step === "stop") return;
+      if (step === "wait") break;
       step.focus.focus();
-      return;
+      if (document.activeElement === step.focus) return;
+      refused.add(step.focus);
     }
     frames -= 1;
     if (frames > 0) requestAnimationFrame(tick);

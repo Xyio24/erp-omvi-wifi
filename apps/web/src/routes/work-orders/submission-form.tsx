@@ -17,14 +17,14 @@ import {
   type AttachmentKind,
   type WoType,
 } from "@omvi/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { PhotoUpload } from "../../components/attachments/photo-upload";
 import { mapQuery } from "../../components/board/query-helpers";
-import { Button, Checkbox, ErrorState, FactList, Field, Input, QuerySelect, Select, Textarea, type QueryLike } from "../../components/ui";
+import { Button, Checkbox, ErrorState, FactList, Field, focusWhenLost, Input, QuerySelect, Select, Textarea, type QueryLike } from "../../components/ui";
 import { api } from "../../lib/api";
-import { attachmentsQuery } from "../../lib/attachments";
+import { attachmentsQuery, type Attachment } from "../../lib/attachments";
 import { WO_KEYS, woOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { LatLng, WoDetail, WoOptions } from "../../lib/types";
 import { LocationInput, locationFrom, type LocationValue } from "../topology/location-input";
@@ -243,12 +243,37 @@ export function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<s
 const THUMB = 80;
 const PICK_THUMB = 44;
 
+/** Elemen ke-i (atau terakhir bila i = -1) yang cocok dengan selektor di dalam wadah. */
+function nthIn(wrap: HTMLElement | null, selector: string, i: number): HTMLElement | null {
+  const all = wrap ? [...wrap.querySelectorAll<HTMLElement>(selector)] : [];
+  return (i < 0 ? all.at(i) : all[i]) ?? null;
+}
+
 function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: string; kind: AttachmentKind; label: string; value: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void }) {
-  const list = useQuery(attachmentsQuery("work_order", woId));
+  const qc = useQueryClient();
+  const query = attachmentsQuery("work_order", woId);
+  const list = useQuery(query);
   const byId = new Map((list.data ?? []).map((a) => [a.id, a]));
   const available = (list.data ?? []).filter((a) => a.isImage && !value.includes(a.id));
+  // "Lepas" dan "Pakai foto lain" menghapus tombolnya sendiri: fokus ke tombol yang menggantikan posisinya
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const at = (selector: string, i: number) => () => nthIn(wrapRef.current, selector, i);
+  const remove = (id: string, i: number) => {
+    onRemove(id);
+    focusWhenLost(at("[data-photo-remove]", i), at("[data-photo-remove]", i - 1), at("[data-photo-pick]", 0), at("[data-photo-upload] button", 0));
+  };
+  const pick = (id: string, i: number) => {
+    onAdd(id);
+    focusWhenLost(at("[data-photo-pick]", i), at("[data-photo-pick]", i - 1), at("[data-photo-remove]", -1));
+  };
+  // Foto yang baru diunggah langsung masuk daftar (tanpa menunggu daftar dimuat ulang), jadi kotaknya tidak sempat
+  // menulis "Foto tidak ada" padahal unggahan berhasil
+  const uploaded = (a: Attachment) => {
+    qc.setQueryData(query.queryKey, (old) => (old && !old.some((x) => x.id === a.id) ? [...old, a] : old));
+    onAdd(a.id);
+  };
   return (
-    <div className="space-y-3">
+    <div ref={wrapRef} className="space-y-3">
       {value.length > 0 && (
         <ul aria-label={`${label} terpilih`} className="flex flex-wrap gap-3">
           {value.map((id, i) => {
@@ -259,10 +284,10 @@ function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: strin
                   <img src={a.fileUrl} alt={`${label} ${i + 1}`} width={THUMB} height={THUMB} className="size-20 rounded-chip border border-outline object-cover" />
                 ) : (
                   <span className="flex size-20 items-center justify-center rounded-chip bg-surface-sunken px-1 text-center text-xs text-ink-soft">
-                    {list.isPending ? "Memuat foto" : list.isError ? "Foto gagal dimuat" : "Foto tidak ada"}
+                    {list.isPending || list.isFetching ? "Memuat foto" : list.isError ? "Foto gagal dimuat" : "Foto tidak ada"}
                   </span>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => onRemove(id)} aria-label={`Lepas ${label.toLowerCase()} ${i + 1} dari isian ini`}>
+                <Button variant="ghost" size="sm" onClick={() => remove(id, i)} aria-label={`Lepas ${label.toLowerCase()} ${i + 1} dari isian ini`} data-photo-remove>
                   Lepas
                 </Button>
               </li>
@@ -278,9 +303,10 @@ function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: strin
               <button
                 key={a.id}
                 type="button"
-                onClick={() => onAdd(a.id)}
+                onClick={() => pick(a.id, i)}
                 className="size-11 overflow-hidden rounded-chip border border-outline-strong hover:border-primary hover:ring-2 hover:ring-primary/40 active:opacity-80"
                 aria-label={`Pakai foto lain ${i + 1} untuk ${label.toLowerCase()}`}
+                data-photo-pick
               >
                 {a.fileUrl && <img src={a.fileUrl} alt="" width={PICK_THUMB} height={PICK_THUMB} className="size-full object-cover" />}
               </button>
@@ -289,17 +315,27 @@ function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: strin
         </div>
       )}
       {list.isError && <ErrorState title="Daftar foto WO gagal dimuat" error={list.error} onRetry={() => void list.refetch()} />}
-      <PhotoUpload ownerType="work_order" ownerId={woId} kinds={[kind]} defaultKind={kind} onUploaded={(a) => onAdd(a.id)} />
+      <div data-photo-upload>
+        <PhotoUpload ownerType="work_order" ownerId={woId} kinds={[kind]} defaultKind={kind} onUploaded={uploaded} />
+      </div>
     </div>
   );
 }
 
 function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; onChange: (v: MaterialDraft[]) => void; options: QueryLike<WoOptions> }) {
   const items = mapQuery(options, (o) => o.items);
+  // Baris yang dihapus membawa tombolnya: fokus ke pilihan barang baris yang menggantikan posisinya, baris
+  // sebelumnya, atau "Tambah material" bila tidak ada baris lagi
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const at = (selector: string, i: number) => () => nthIn(wrapRef.current, selector, i);
+  const removeRow = (i: number) => {
+    onChange(value.filter((_, j) => j !== i));
+    focusWhenLost(at("[data-material-row] select", i), at("[data-material-row] select", i - 1), at("[data-material-add]", 0));
+  };
   return (
-    <div className="space-y-2">
+    <div ref={wrapRef} className="space-y-2">
       {value.map((m, i) => (
-        <div key={i} className="flex items-start gap-2">
+        <div key={i} className="flex items-start gap-2" data-material-row>
           <QuerySelect
             aria-label="Barang"
             className="min-w-0 flex-1"
@@ -312,13 +348,13 @@ function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; 
             onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}
           />
           <Input aria-label="Jumlah" inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} placeholder="Jumlah" />
-          <Button variant="ghost" size="icon" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Hapus baris material ${i + 1}`}>
+          <Button variant="ghost" size="icon" onClick={() => removeRow(i)} aria-label={`Hapus baris material ${i + 1}`}>
             <Trash2 className="size-4 text-danger" aria-hidden />
           </Button>
         </div>
       ))}
       {value.length < WO_MAX_MATERIAL_LINES && (
-        <Button variant="outline" size="sm" onClick={() => onChange([...value, { itemId: "", qty: "" }])}>
+        <Button variant="outline" size="sm" onClick={() => onChange([...value, { itemId: "", qty: "" }])} data-material-add>
           <Plus className="size-4" aria-hidden /> Tambah material
         </Button>
       )}
@@ -363,6 +399,13 @@ export function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOpt
 export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => void }) {
   const options = useQuery(woOptionsQuery);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(wo.type, wo.submission));
+  // Isian diisi ulang dari data terbaru setiap kali WO berubah (simpan sendiri atau perubahan dari perangkat lain),
+  // tanpa memasang ulang form: tombol yang baru dipakai tetap ada dan fokus tidak jatuh ke body
+  const [draftOf, setDraftOf] = useState(wo.updatedAt);
+  if (draftOf !== wo.updatedAt) {
+    setDraftOf(wo.updatedAt);
+    setDraft(initialDraft(wo.type, wo.submission));
+  }
   const specs = SPECS[wo.type];
   const locked = oltLockedPaths(wo.type, wo.submission);
   const set = (path: string, v: DraftValue) => setDraft((d) => ({ ...d, [path]: v }));

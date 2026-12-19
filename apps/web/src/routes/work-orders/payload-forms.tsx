@@ -5,9 +5,9 @@
 import { GANGGUAN_SOURCE_LABELS, GANGGUAN_SOURCES, RK_PORT_COUNT, type GangguanSource, type WoType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { mapQuery } from "../../components/board/query-helpers";
-import { Button, ErrorState, Field, Input, LoadingState, QuerySelect, Select, StatusTag, Textarea, type QueryLike } from "../../components/ui";
+import { Button, ErrorState, Field, focusWhenLost, Input, LoadingState, QuerySelect, Select, StatusTag, Textarea, type QueryLike } from "../../components/ui";
 import { cn } from "../../lib/cn";
 import { areasQuery, areaTreeQuery, customersQuery } from "../../lib/queries";
 import { SERVICE_STATUS } from "../../lib/status";
@@ -165,6 +165,10 @@ export function SubscriptionPicker({
     enabled: debounced.length >= 2,
   });
   const rows = (result.data?.items ?? []).filter((c) => c.main && c.main.status !== "terminated");
+  // Memilih dan "Ganti pelanggan" saling menukar daftar hasil dengan kartu terpilih: fokus pindah ke "Ganti
+  // pelanggan" setelah memilih, dan ke kolom cari setelah mengganti
+  const changeRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   if (value) {
     return (
@@ -179,7 +183,15 @@ export function SubscriptionPicker({
             {value.odpCode ? ` · ${value.odpCode} port ${value.odpPortNo}` : ""}
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={() => onChange(null)}>
+        <Button
+          ref={changeRef}
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            onChange(null);
+            focusWhenLost(() => searchRef.current);
+          }}
+        >
           Ganti pelanggan
         </Button>
       </div>
@@ -190,7 +202,7 @@ export function SubscriptionPicker({
       <div className="relative">
         {/* Search: kotak pencarian pelanggan */}
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-9" aria-label="Cari pelanggan" />
+        <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-9" aria-label="Cari pelanggan" />
       </div>
       {debounced.length >= 2 && result.isPending && <LoadingState label="Mencari pelanggan…" className="py-2" />}
       {result.isError && <ErrorState title="Pencarian pelanggan gagal" error={result.error} onRetry={() => void result.refetch()} />}
@@ -203,7 +215,7 @@ export function SubscriptionPicker({
             <li key={c.id}>
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
                   onChange({
                     id: c.main!.id,
                     customerCode: c.code,
@@ -211,8 +223,9 @@ export function SubscriptionPicker({
                     status: c.main!.status,
                     odpCode: c.main!.odpCode,
                     odpPortNo: c.main!.odpPortNo,
-                  })
-                }
+                  });
+                  focusWhenLost(() => changeRef.current);
+                }}
                 className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-control border border-outline bg-surface px-3 py-2 text-left text-sm text-ink hover:border-outline-strong hover:bg-surface-raised active:bg-surface-sunken"
               >
                 <span className="min-w-0">

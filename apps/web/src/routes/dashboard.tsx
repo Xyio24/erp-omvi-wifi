@@ -401,6 +401,8 @@ function Kpis({ d }: { d: Dashboard }) {
   const r = d.revenue;
   const c = d.cash;
   const n = d.network;
+  // API selalu mengirim minimal satu bulan; tanpa bulan (respons kosong) label tetap tampil tanpa nama bulan
+  const lastMonth = d.months.at(-1);
   return (
     <section aria-labelledby="angka-utama" className="border-y border-outline py-5">
       <h2 id="angka-utama" className="sr-only">
@@ -410,7 +412,7 @@ function Kpis({ d }: { d: Dashboard }) {
         {b && <Stat label="Pelanggan aktif" value={formatNumber(b.subscriptions.active)} hint={`+ ${formatNumber(b.subscriptions.fasum)} fasum · ${formatNumber(b.subscriptions.pendingInstall)} menunggu pasang`} />}
         {b && <Stat label="Isolir" value={formatNumber(b.subscriptions.isolated)} hint={`${formatNumber(b.subscriptions.terminated)} berhenti (total)`} />}
         {r && <Stat label="MRR" value={fmtRupiah(r.mrr.total)} hint={`${formatNumber(r.mrr.subscriptions)} layanan aktif berbayar`} />}
-        {r && <Stat label={`Pendapatan ${fmtMonth(d.months.at(-1)!)}`} value={fmtRupiah(r.lastMonthRevenue)} hint="Pembayaran yang tidak dibatalkan" />}
+        {r && <Stat label={lastMonth ? `Pendapatan ${fmtMonth(lastMonth)}` : "Pendapatan bulan ini"} value={fmtRupiah(r.lastMonthRevenue)} hint="Pembayaran yang tidak dibatalkan" />}
         {r && <Stat label="Tunggakan" value={fmtRupiah(r.overdue.amount)} hint={`${formatNumber(r.overdue.count)} layanan lewat jatuh tempo (1 siklus)`} />}
         {c && <Stat label="Saldo kas" value={fmtRupiah(c.totalBalance)} hint={`${c.accounts.length} akun aktif`} />}
         {n && <Stat label="ONU bermasalah" value={formatNumber(n.problemOnus)} hint="Redaman di luar ambang" />}

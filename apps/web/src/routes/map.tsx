@@ -25,7 +25,7 @@ import { EMPTY_FC, MAP_STYLE, moveCamera, type GeoJSONData } from "../components
 import { addNetworkLayers, applyLayerVisibility, CLICKABLE, LAYER_GROUPS, SELECTION_SOURCE, type LayerKey } from "../components/map/network-layers";
 import { nodeText, snapNodesFromFeatures } from "../components/map/nodes";
 import { popupHtml } from "../components/map/popups";
-import { Button, buttonClass, Checkbox, ErrorState, GlassSurface, Input, Spinner, StatusGlyph } from "../components/ui";
+import { Button, buttonClass, Checkbox, ErrorState, focusWhenLost, GlassSurface, Input, Spinner, StatusGlyph } from "../components/ui";
 import { useConfirm } from "../components/ui/confirm-dialog";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
@@ -195,6 +195,14 @@ export function MapPage() {
   const cablesRef = useRef(cables.data);
   cablesRef.current = cables.data;
   const editingCable = editor.cableId ? cables.data?.features.find((f) => f.properties.id === editor.cableId) : undefined;
+  // Tombol panel kabel sering hilang atau nonaktif setelah dipakai (mode berganti, kabel disimpan atau dihapus, titik
+  // dihapus): fokus pindah ke kontrol yang disebut, lalu ke "Gambar kabel", judul panel, atau "Ubah jalur kabel"
+  const drawRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const enterRef = useRef<HTMLButtonElement>(null);
+  const editHeadingRef = useRef<HTMLHeadingElement>(null);
+  const keepEditorFocus = (...prefer: Array<() => HTMLElement | null>) =>
+    focusWhenLost(...prefer, () => drawRef.current, () => editHeadingRef.current, () => enterRef.current);
 
   pickModeRef.current = pickMode;
   editModeRef.current = editMode;
@@ -460,6 +468,7 @@ export function MapPage() {
   function exitEditMode() {
     editorRef.current?.stop();
     setEditMode(false);
+    focusWhenLost(() => enterRef.current);
   }
 
   const savePath = useApiMutation({
@@ -497,7 +506,7 @@ export function MapPage() {
       confirmLabel: "Hapus kabel",
       destructive: true,
     });
-    if (ok) deleteCable.mutate(cable.id);
+    if (ok) deleteCable.mutate(cable.id, { onSuccess: () => keepEditorFocus() });
   }
 
   const counts = (features.data?.features ?? []).reduce<Record<string, number>>((acc, f) => {
@@ -674,7 +683,7 @@ export function MapPage() {
             </p>
           )}
           {canEdit && !editMode && (
-            <Button size="sm" variant="outline" className="w-full" onClick={enterEditMode} disabled={!mapReady}>
+            <Button ref={enterRef} size="sm" variant="outline" className="w-full" onClick={enterEditMode} disabled={!mapReady}>
               {/* PencilRuler = menggambar dan mengukur jalur */}
               <PencilRuler className="size-4" aria-hidden /> Ubah jalur kabel
             </Button>
@@ -685,10 +694,20 @@ export function MapPage() {
           <div className="space-y-2 border-t border-outline px-4 py-3 text-sm text-ink">
             {editor.mode === "idle" ? (
               <>
-                <h2 className="font-semibold">Mode ubah kabel</h2>
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  Mode ubah kabel
+                </h2>
                 <p className="text-xs text-ink-soft">Ketuk kabel untuk mengubah jalur atau datanya, atau gambar kabel baru.</p>
                 <div className="flex gap-2">
-                  <Button size="sm" className="flex-1" onClick={() => editorRef.current?.startDrawing()}>
+                  <Button
+                    ref={drawRef}
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => {
+                      editorRef.current?.startDrawing();
+                      keepEditorFocus();
+                    }}
+                  >
                     <Plus className="size-4" aria-hidden /> Gambar kabel
                   </Button>
                   <Button size="sm" variant="outline" onClick={exitEditMode}>
@@ -698,7 +717,9 @@ export function MapPage() {
               </>
             ) : editor.mode === "drawing" ? (
               <>
-                <h2 className="font-semibold">Menggambar kabel baru</h2>
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  Menggambar kabel baru
+                </h2>
                 <p className="text-xs text-ink-soft">
                   Ketuk peta untuk menambah titik; ketuk dua kali atau tombol Simpan untuk mengakhiri. Ujung yang berjarak 15 m atau kurang dari OLT/RK/ODP
                   otomatis tersambung.
@@ -711,17 +732,34 @@ export function MapPage() {
                   <Button size="sm" disabled={editor.coordinates.length < 2} onClick={() => editorRef.current?.finishDrawing()}>
                     Simpan…
                   </Button>
-                  <Button size="sm" variant="outline" disabled={!editor.coordinates.length} onClick={() => editorRef.current?.removePoint()}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!editor.coordinates.length}
+                    onClick={() => {
+                      editorRef.current?.removePoint();
+                      keepEditorFocus();
+                    }}
+                  >
                     <Undo2 className="size-4" aria-hidden /> Urungkan
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => editorRef.current?.stop()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      editorRef.current?.stop();
+                      keepEditorFocus();
+                    }}
+                  >
                     Batal
                   </Button>
                 </div>
               </>
             ) : (
               <>
-                <h2 className="font-semibold">{editingCable?.properties.name ?? "Kabel tanpa nama"}</h2>
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  {editingCable?.properties.name ?? "Kabel tanpa nama"}
+                </h2>
                 <p className="text-xs text-ink-soft">Geser titik untuk mengubah jalur, geser titik kecil di tengah ruas untuk menambah titik, atau ketuk titik lalu "Hapus titik".</p>
                 <p className="text-xs tabular-nums" role="status">
                   {editor.coordinates.length} titik, kira-kira {formatMeters(editor.lengthM)}
@@ -729,10 +767,24 @@ export function MapPage() {
                   Dari {nodeText(editor.from)} ke {nodeText(editor.to)}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={!editor.dirty || !editingCable} loading={savePath.isPending} onClick={() => savePath.mutate(undefined)}>
+                  <Button
+                    ref={saveRef}
+                    size="sm"
+                    disabled={!editor.dirty || !editingCable}
+                    loading={savePath.isPending}
+                    onClick={() => savePath.mutate(undefined, { onSuccess: () => keepEditorFocus() })}
+                  >
                     Simpan jalur
                   </Button>
-                  <Button size="sm" variant="outline" disabled={editor.selectedVertex === null || editor.coordinates.length <= 2} onClick={() => editorRef.current?.removePoint()}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={editor.selectedVertex === null || editor.coordinates.length <= 2}
+                    onClick={() => {
+                      editorRef.current?.removePoint();
+                      keepEditorFocus(() => saveRef.current);
+                    }}
+                  >
                     Hapus titik
                   </Button>
                   <Button size="sm" variant="outline" disabled={!editingCable} onClick={() => editingCable && setForm({ kind: "edit", cable: editingCable.properties })}>
@@ -741,7 +793,14 @@ export function MapPage() {
                   <Button size="sm" variant="outline" className="text-danger" disabled={!editingCable} loading={deleteCable.isPending} onClick={() => editingCable && void askDelete(editingCable.properties)}>
                     <Trash2 className="size-4" aria-hidden /> Hapus kabel
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => editorRef.current?.stop()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      editorRef.current?.stop();
+                      keepEditorFocus();
+                    }}
+                  >
                     {editor.dirty ? "Batalkan" : "Tutup"}
                   </Button>
                 </div>

@@ -37,7 +37,9 @@ export async function listCategories() {
       systemKey: cashCategories.systemKey,
       excludeFromPnl: cashCategories.excludeFromPnl,
       active: cashCategories.active,
-      txCount: sql<number>`(select count(*) from ${cashTransactions} t where t.category_id = ${cashCategories.id})::int`,
+      // Kolom luar ditulis lengkap: query satu tabel merender ${cashCategories.id} sebagai "id" saja, yang di dalam
+      // subquery terikat ke t.id sehingga hitungan selalu 0 dan "Hapus" ditawarkan untuk kategori yang sudah dipakai.
+      txCount: sql<number>`(select count(*) from ${cashTransactions} t where t.category_id = cash_categories.id)::int`,
     })
     .from(cashCategories)
     .orderBy(asc(cashCategories.name));

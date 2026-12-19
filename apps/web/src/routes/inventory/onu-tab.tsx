@@ -5,7 +5,7 @@
  * dengan tombol Kembali peramban.
  */
 import { GPON_SN_HINT, ONU_STATUS_LABELS, ONU_STATUSES, parseGponSn, type OnuStatus } from "@omvi/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, Eye, EyeOff, KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -378,6 +378,8 @@ function OnuDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const remove = useApiMutation({
     fn: () => api(`/inventory/onu-devices/${id}`, { method: "DELETE" }),
     invalidate: ONU_KEYS,
+    // Detail ini masih terpasang sampai dialog tertutup: menyegarkannya hanya menghasilkan 404
+    skipRefetch: [onuDeviceQuery(id).queryKey],
     success: "ONT dihapus",
     onSuccess: onClose,
   });
@@ -698,11 +700,14 @@ function RevealDialog({ device, onClose }: { device: OnuDeviceDetail; onClose: (
   const [creds, setCreds] = useState<{ superadminUser: string | null; superadminPassword: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const qc = useQueryClient();
 
   async function reveal() {
     setLoading(true);
     try {
       setCreds(await api(`/inventory/onu-devices/${device.id}/credentials/reveal`, { method: "POST" }));
+      // Setiap pembukaan tercatat di Riwayat detail di belakang dialog ini: segarkan detailnya (kredensial tetap tidak di-cache)
+      void qc.invalidateQueries({ queryKey: onuDeviceQuery(device.id).queryKey });
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {

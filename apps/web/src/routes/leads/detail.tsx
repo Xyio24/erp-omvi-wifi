@@ -7,7 +7,7 @@
 import { LEAD_STATUS_LABELS, WO_STATUS_LABELS, type LeadScope, type LeadStatus } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CalendarCheck, ClipboardPlus } from "lucide-react";
+import { ClipboardPlus } from "lucide-react";
 import { useState } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Timeline } from "../../components/board/timeline";
@@ -141,6 +141,8 @@ function DeleteDialog({ lead, onClose }: { lead: Lead; onClose: () => void }) {
   const del = useApiMutation({
     fn: () => api(`/leads/${lead.id}`, { method: "DELETE" }),
     invalidate: [["leads"]],
+    // Detail dan riwayat lead ini masih terpasang sampai pindah ke daftar: menyegarkannya hanya menghasilkan 404
+    skipRefetch: [leadQuery(lead.id).queryKey],
     success: "Lead dihapus",
     onSuccess: () => {
       onClose();
@@ -207,20 +209,16 @@ function LeadDetailView({ lead, scope }: { lead: LeadDetail; scope: LeadScope })
     success: "Perubahan lead disimpan",
   });
 
-  // Satu langkah berikutnya sebagai tombol terisi: konversi (admin) atau jadwalkan; sisanya di "Aksi lain"
-  const canSchedule = access.transitions.includes("scheduled");
+  // Satu langkah berikutnya sebagai tombol terisi: konversi (admin); sisanya di "Aksi lain". Menjadwalkan hanya boleh
+  // untuk lead baru dengan cakupan semua, dan lead itu selalu bisa dikonversi, jadi "Jadwalkan" tetap di menu.
   const primary = lead.canConvert ? (
     <Button onClick={() => setConverting(true)}>
       {/* ClipboardPlus: membuat work order baru dari lead */}
       <ClipboardPlus className="size-4" aria-hidden /> Konversi ke WO PSB
     </Button>
-  ) : canSchedule ? (
-    <Button onClick={() => setStatusTo("scheduled")}>
-      <CalendarCheck className="size-4" aria-hidden /> Jadwalkan
-    </Button>
   ) : null;
   const overflow: MenuEntry[] = [];
-  if (lead.canConvert && canSchedule) overflow.push({ label: "Jadwalkan", onSelect: () => setStatusTo("scheduled") });
+  if (access.transitions.includes("scheduled")) overflow.push({ label: "Jadwalkan", onSelect: () => setStatusTo("scheduled") });
   for (const to of ["rejected", "cancelled"] as const) {
     if (access.transitions.includes(to)) overflow.push({ label: STATUS_ACTIONS[to]!.label, destructive: true, onSelect: () => setStatusTo(to) });
   }

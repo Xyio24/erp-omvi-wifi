@@ -433,6 +433,8 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
   const remove = useApiMutation({
     fn: () => api(`/inventory/purchase-requests/${id}`, { method: "DELETE" }),
     invalidate: INVENTORY_KEYS,
+    // Detail ini masih terpasang sampai dialog tertutup: menyegarkannya hanya menghasilkan 404
+    skipRefetch: [purchaseRequestQuery(id).queryKey],
     success: "RAB dihapus",
     onSuccess: onClose,
   });

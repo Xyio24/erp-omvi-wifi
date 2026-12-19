@@ -133,6 +133,41 @@ describe("tools/qa/inventory.mjs penutupan R-35", () => {
     expect(result[1].mapped).toBeNull();
   });
 
+  it("teks seperti tag di komentar tidak tercatat sebagai kontrol, nomor baris tetap", async () => {
+    const { scanFile } = await load("inventory.mjs");
+    const src = [
+      "/**",
+      " * Tautan unduh tetap <a href> dan kartu memakai <Link> ke detail.",
+      " */",
+      "// <button onClick={x}>Bukan kontrol</button>",
+      'const url = "https://contoh.test/a"; // <a href>',
+      "export const X = () => (",
+      "  <div>",
+      "    {/* <Button>Juga bukan</Button> */}",
+      '    <p>Buka https://contoh.test di tab baru</p> <Button onClick={go}>Simpan</Button>',
+      "  </div>",
+      ");",
+    ].join("\n");
+    const found = scanFile("x.tsx", src) as { line: number; kind: string; label: string }[];
+    expect(found.map((e) => `${e.line} ${e.kind} ${e.label}`)).toEqual(["9 Button Simpan"]);
+  });
+
+  it("kunci peta yang tidak menunjuk kontrol dilaporkan sebagai masalah (hanya di dalam akar yang dipindai)", async () => {
+    const { applyMap } = await load("inventory.mjs");
+    const mapData = {
+      rules: [],
+      entries: {
+        "apps/web/src/a.tsx:1": { via: "e2e", ref: "01.spec.ts:1" },
+        "apps/web/src/a.tsx:55": { via: "e2e", ref: "01.spec.ts:2" },
+        "apps/other/b.tsx:3": { via: "e2e", ref: "01.spec.ts:3" },
+      },
+    };
+    const { problems } = applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData, reportStale: "apps/web/src" });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("apps/web/src/a.tsx:55");
+    expect(applyMap([entry("apps/web/src/a.tsx", 1, "Simpan")], new Map(), new Map(), "x", { mapData }).problems).toEqual([]);
+  });
+
   it("label E2E hanya dari locator, bukan dari name: lepas pada data fixture", async () => {
     const { e2eLabelsFromSource } = await load("inventory.mjs");
     const src = [

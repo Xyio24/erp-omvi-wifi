@@ -147,7 +147,56 @@ const attr = (attrs, name) => {
 };
 const hasAttr = (attrs, name) => new RegExp(`(?:^|\\s)${name}(?:=|\\s|$)`).test(attrs);
 
-export function scanFile(file, src) {
+/**
+ * Komentar (// dan /* *\/, termasuk {/* *\/} di JSX) diganti spasi dengan baris baru tetap, supaya teks seperti
+ * "tautan <a href>" atau "<Link>" di JSDoc tidak tercatat sebagai kontrol dan nomor baris tidak bergeser.
+ * Isi string ('...', "...", `...`) dilewati. String ' dan " tidak melewati baris baru (JS tidak mengizinkannya),
+ * jadi apostrof di teks JSX paling jauh mengacaukan satu baris. `//` hanya komentar bila tidak didahului ":"
+ * (URL "https://..." di teks JSX).
+ */
+export function blankComments(src) {
+  const out = src.split("");
+  const blank = (from, to) => {
+    for (let k = from; k < to; k++) if (out[k] !== "\n" && out[k] !== "\r") out[k] = " ";
+  };
+  let i = 0;
+  let quote = null;
+  while (i < src.length) {
+    const c = src[i];
+    if (quote) {
+      if (c === "\\") i += 2;
+      else if (c === quote || (c === "\n" && quote !== "`")) {
+        quote = null;
+        i++;
+      } else i++;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "`") {
+      quote = c;
+      i++;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const stop = end < 0 ? src.length : end + 2;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    if (c === "/" && src[i + 1] === "/" && src[i - 1] !== ":") {
+      const end = src.indexOf("\n", i);
+      const stop = end < 0 ? src.length : end;
+      blank(i, stop);
+      i = stop;
+      continue;
+    }
+    i++;
+  }
+  return out.join("");
+}
+
+export function scanFile(file, original) {
+  const src = blankComments(original);
   const entries = [];
   const lineAt = (idx) => src.slice(0, idx).split("\n").length;
   const tag = /<([A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)?)(?=[\s>/])/g;
@@ -264,7 +313,7 @@ const globToRegex = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&")
  * elemen ("Simpan", "Batal") tidak membuktikan elemen mana yang diuji; entri itu harus dipetakan per berkas:baris
  * (closure-map.json "entries") atau lewat aturan per berkas. Baris bukti non-ok tidak pernah menutup entri.
  */
-export function applyMap(entries, evidence, e2e, mapFile, { noE2e = false, mapData = null } = {}) {
+export function applyMap(entries, evidence, e2e, mapFile, { noE2e = false, mapData = null, reportStale = false } = {}) {
   const labelCount = new Map();
   for (const e of entries) {
     const k = usableLabel(e.label);
@@ -300,6 +349,14 @@ export function applyMap(entries, evidence, e2e, mapFile, { noE2e = false, mapDa
     }
     result.push({ ...e, mapped: m, ambiguousLabel: Boolean(label) && !unique });
   }
+  // Kunci berkas:baris yang tidak lagi menunjuk kontrol (baris bergeser, kontrol dihapus): tanpa laporan ini kontrol
+  // yang sudah ditutup muncul lagi sebagai belum terpetakan di baris barunya, sementara kunci lamanya diam saja
+  // reportStale: awalan akar yang dipindai penuh (mis. "apps/web/src"); kunci di luar akar itu tidak dinilai
+  if (reportStale) {
+    const live = new Set(entries.map((e) => `${e.file}:${e.line}`));
+    const root = `${String(reportStale).replace(/\/+$/, "")}/`;
+    for (const key of Object.keys(map.entries ?? {})) if (key.startsWith(root) && !live.has(key)) problems.push(`kunci "${key}" tidak menunjuk kontrol mana pun (baris bergeser atau kontrol dihapus)`);
+  }
   return { result, problems };
 }
 
@@ -311,7 +368,8 @@ if (isMain) {
   const raw = rawCounts(args.root);
   const evidenceFiles = args.evidence ? args.evidence.split(",").map((s) => s.trim()).filter(Boolean) : [];
   const evidence = evidenceFiles.length ? loadEvidence(evidenceFiles) : new Map();
-  const { result, problems } = applyMap(entries, evidence, loadE2eLabels(), args.map, { noE2e: args["no-e2e"] });
+  // Kunci basi hanya bisa dinilai bila seluruh akar dipindai (tanpa --files)
+  const { result, problems } = applyMap(entries, evidence, loadE2eLabels(), args.map, { noE2e: args["no-e2e"], reportStale: args.files ? false : args.root.replaceAll("\\", "/") });
 
   const lines = ["# Inventaris elemen interaktif dan peta penutupan R-35", "", `Akar: ${args.root}; entri: ${entries.length}; onClick mentah: ${raw.onClick}`, "", "| Jenis | Jumlah |", "| --- | --- |"];
   for (const [k, n] of [...kinds.entries()].sort((a, b) => b[1] - a[1])) lines.push(`| ${k} | ${n} |`);

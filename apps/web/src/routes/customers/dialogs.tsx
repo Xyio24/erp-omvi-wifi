@@ -544,6 +544,16 @@ export function DeferIsolationDialog({ sub, onClose }: { sub: SubscriptionDetail
     success: "Tunda isolir dibatalkan",
     onSuccess: onClose,
   });
+  const { confirm } = useConfirm();
+  async function confirmClear() {
+    const ok = await confirm({
+      title: `Batalkan tunda isolir ${sub.pppoeUsername}?`,
+      message: "Isolir otomatis berlaku lagi untuk layanan ini.",
+      confirmLabel: "Batalkan tunda isolir",
+      destructive: true,
+    });
+    if (ok) clear.mutate(undefined);
+  }
   const problem = validateIsolationDeferral(until, today);
   const reasonOk = reason.trim().length >= 3;
   const reasonMissing = showErrors && !reasonOk;
@@ -556,7 +566,7 @@ export function DeferIsolationDialog({ sub, onClose }: { sub: SubscriptionDetail
       footer={
         <>
           {sub.isolationDeferredUntil && (
-            <Button variant="outline" className="text-danger-strong sm:mr-auto" loading={clear.isPending} disabled={save.isPending} onClick={() => clear.mutate(undefined)}>
+            <Button variant="outline" className="text-danger-strong sm:mr-auto" loading={clear.isPending} disabled={save.isPending} onClick={() => void confirmClear()}>
               Batalkan tunda isolir
             </Button>
           )}

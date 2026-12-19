@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, ExternalLink, KeyRound, LogOut } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, buttonClass, Dialog, ErrorBlock, FactList, LoadingState } from "../../components/ui";
+import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { meQuery, useApiMutation } from "../../lib/queries";
 import { formatDateTime } from "../../lib/utils";
@@ -62,8 +63,19 @@ function PortalLinkDialog({ customerId, onClose }: { customerId: string; onClose
   const revoke = useApiMutation({
     fn: () => api<{ revoked: number }>(`/customers/${customerId}/portal/sessions`, { method: "DELETE" }),
     invalidate: [["customers", customerId, "portal"]],
-    success: (r) => `${r.revoked} sesi portal dicabut`,
+    // Jumlah dari API hanya menghitung sesi; tautan aktif ikut dicabut, jadi "0 sesi dicabut" menyesatkan (R-26)
+    success: "Semua sesi dan tautan portal dicabut",
   });
+  const { confirm } = useConfirm();
+  async function confirmRevoke() {
+    const ok = await confirm({
+      title: "Cabut semua sesi dan tautan portal?",
+      message: "Pelanggan keluar dari portal dan tautan login yang belum dipakai tidak berlaku lagi. Untuk masuk lagi, buat tautan baru.",
+      confirmLabel: "Cabut sesi dan tautan",
+      destructive: true,
+    });
+    if (ok) revoke.mutate(undefined);
+  }
 
   return (
     <Dialog open onClose={onClose} title="Login portal pelanggan" description="Tautan sekali pakai, berlaku 24 jam. Jangan dibagikan ke selain pelanggan ini.">
@@ -119,7 +131,7 @@ function PortalLinkDialog({ customerId, onClose }: { customerId: string; onClose
               size="sm"
               loading={revoke.isPending}
               disabled={!status.data.activeSessions && !status.data.activeLink}
-              onClick={() => revoke.mutate(undefined)}
+              onClick={() => void confirmRevoke()}
             >
               <LogOut className="size-4" aria-hidden /> Cabut semua sesi dan tautan
             </Button>

@@ -22,7 +22,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CircleCheck, Copy, ExternalLink, Play, Wrench } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { mapQuery } from "../../components/board/query-helpers";
@@ -44,10 +44,12 @@ import {
   FactList,
   FiberPath,
   Field,
+  focusWhenLost,
   ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
+  pageHeading,
   Panel,
   QuerySelect,
   SegmentedControl,
@@ -88,6 +90,7 @@ function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Penanggung jawab tiket"
       footer={
         <>
@@ -133,6 +136,7 @@ function EditDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => 
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Ubah tiket"
       description="Mengganti prioritas menghitung ulang target penyelesaian dari awal SLA."
       footer={
@@ -209,6 +213,8 @@ function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: Ticke
     <Dialog
       open
       onClose={onClose}
+      // Setelah status berganti, tombol utama atau item menu yang membuka dialog ini bisa hilang
+      returnFocus={pageHeading}
       title={STATUS_ACTION_LABELS[to]}
       description={to === "cancelled" ? "Status final: dipakai untuk tiket salah atau ganda." : to === "resolved" ? "Tiket selesai bisa dibuka lagi dalam 7 hari." : undefined}
       footer={
@@ -249,6 +255,7 @@ function ReopenDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Buka tiket lagi"
       description="Target penyelesaian (SLA) dihitung ulang dari sekarang."
       footer={
@@ -288,6 +295,8 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
     <Dialog
       open
       onClose={onClose}
+      // "Buat WO gangguan" hilang setelah WO dibuat
+      returnFocus={pageHeading}
       title="Buat WO gangguan"
       description="Work order gangguan dibuat untuk layanan pelanggan ini dan tertaut ke tiket. Tiket otomatis selesai saat WO divalidasi."
       footer={
@@ -385,11 +394,16 @@ function eventTags(e: TicketEvent): ReactNode {
 function TicketTimeline({ t, canComment }: { t: TicketDetail; canComment: boolean }) {
   const [body, setBody] = useState("");
   const [visibility, setVisibility] = useState<"internal" | "customer">("internal");
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   const send = useApiMutation({
     fn: () => api<TicketDetail>(`/tickets/${t.id}/comments`, { method: "POST", body: { body, visibility } }),
     invalidate: TICKET_KEYS,
     success: "Komentar ditambahkan",
-    onSuccess: () => setBody(""),
+    onSuccess: () => {
+      setBody("");
+      // Kotak kosong membuat "Kirim" nonaktif: fokus kembali ke kotak komentar untuk catatan berikutnya
+      focusWhenLost(() => commentRef.current);
+    },
   });
   const entries = [...t.events].reverse().map((e) => {
     const text = eventText(e);
@@ -410,7 +424,7 @@ function TicketTimeline({ t, canComment }: { t: TicketDetail; canComment: boolea
       <CardContent className="space-y-5">
         {canComment && (
           <Panel className="space-y-3">
-            <Textarea aria-label="Komentar" rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />
+            <Textarea ref={commentRef} aria-label="Komentar" rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
                 label="Jenis komentar"
@@ -436,10 +450,13 @@ function TicketTimeline({ t, canComment }: { t: TicketDetail; canComment: boolea
 }
 
 function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
+  const copyRef = useRef<HTMLButtonElement>(null);
   const mark = useApiMutation({
     fn: () => api(`/messages/${m.id}/mark-sent`, { method: "POST", body: {} }),
     invalidate: TICKET_KEYS,
     success: "Ditandai sudah terkirim",
+    // "Tandai terkirim" hilang setelah ini: fokus ke "Salin teks" pesan yang sama
+    onSuccess: () => focusWhenLost(() => copyRef.current),
   });
   async function copy() {
     try {
@@ -461,7 +478,7 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
       {m.lastError && <p className="text-xs text-danger">{m.lastError}</p>}
       <WhatsAppBubble text={m.body} />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => void copy()}>
+        <Button ref={copyRef} size="sm" variant="outline" onClick={() => void copy()}>
           <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
         <a href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`} target="_blank" rel="noopener noreferrer" className={buttonClass("outline", "sm")}>
@@ -665,6 +682,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
       </Page>
     );
   }
-  // key: isian dialog diisi ulang dari data terbaru setelah tiket berubah
-  return <TicketDetailView key={`${ticket.data.id}:${ticket.data.updatedAt}:${ticket.data.status}`} t={ticket.data} />;
+  // key hanya id: dialog dipasang saat dibuka sehingga isiannya selalu dari data terbaru. Memasang ulang seluruh
+  // tampilan setelah setiap perubahan menghapus pembuka dialog dan kotak komentar, dan fokus jatuh ke body.
+  return <TicketDetailView key={ticket.data.id} t={ticket.data} />;
 }

@@ -11,7 +11,7 @@ import { canUseWorkOrders, GANGGUAN_SOURCE_LABELS, OUTBOX_STATUS_LABELS, WO_PRIO
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Copy, ExternalLink, Play, ShieldCheck, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Timeline } from "../../components/board/timeline";
@@ -30,10 +30,12 @@ import {
   FactList,
   FiberPath,
   Field,
+  focusWhenLost,
   ForbiddenState,
   Input,
   LoadingState,
   PageHeader,
+  pageHeading,
   Panel,
   Select,
   StatusGlyph,
@@ -84,6 +86,8 @@ function AssignDialog({ wo, onClose }: { wo: WoDetail; onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
+      // "Tugaskan teknisi" sebagai tombol utama hilang setelah teknisi tersimpan
+      returnFocus={pageHeading}
       title={wo.status === "draft" ? "Tugaskan teknisi" : "Ubah teknisi"}
       description={wo.status === "draft" ? "Setelah ditugaskan, WO dikirim ke grup WhatsApp teknisi." : "Teknisi yang dipilih pertama menjadi ketua tim."}
       footer={
@@ -120,6 +124,7 @@ function EditDialog({ wo, onClose }: { wo: WoDetail; onClose: () => void }) {
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Ubah work order"
       description="Data awal (area, RK, pelanggan) tidak bisa diubah; batalkan WO lalu buat baru bila salah."
       footer={
@@ -171,6 +176,8 @@ function NoteDialog({ wo, mode, onClose }: { wo: WoDetail; mode: "return" | "can
     <Dialog
       open
       onClose={onClose}
+      // Setelah dikembalikan atau dibatalkan, menu Aksi lain bisa kosong dan hilang
+      returnFocus={pageHeading}
       title={isReturn ? "Kembalikan untuk revisi" : "Batalkan work order"}
       description={
         isReturn
@@ -350,10 +357,13 @@ function WoTimeline({ wo }: { wo: WoDetail }) {
 }
 
 function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
+  const copyRef = useRef<HTMLButtonElement>(null);
   const mark = useApiMutation({
     fn: () => api(`/messages/${m.id}/mark-sent`, { method: "POST", body: {} }),
     invalidate: WO_KEYS,
     success: "Ditandai sudah terkirim",
+    // "Tandai terkirim" hilang setelah ini: fokus ke "Salin teks" pesan yang sama
+    onSuccess: () => focusWhenLost(() => copyRef.current),
   });
   async function copy() {
     try {
@@ -375,7 +385,7 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
       {m.lastError && <p className="text-xs text-danger">{m.lastError}</p>}
       <WhatsAppBubble text={m.body} />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => void copy()}>
+        <Button ref={copyRef} size="sm" variant="outline" onClick={() => void copy()}>
           <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
         <a href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`} target="_blank" rel="noopener noreferrer" className={buttonClass("outline", "sm")}>
@@ -561,7 +571,7 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
   const { perms } = useWoPermissions();
   const canUse = perms ? canUseWorkOrders(perms) : false;
   const wo = useQuery({ ...woDetailQuery(woId), enabled: canUse });
-  // Hasil validasi dipegang di sini: WoDetailView dipasang ulang (key) saat status berubah
+  // Hasil validasi dipegang di sini: panel validasi (dan tombol Validasi) hilang begitu WO tervalidasi
   const [validation, setValidation] = useState<WoValidationResult | null>(null);
   if (perms && !canUse) {
     return (
@@ -597,11 +607,12 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
       </Page>
     );
   }
-  // key: isian form diisi ulang dari data terbaru setelah status/hasil berubah
+  // key hanya id: setelah simpan atau ganti status tampilan TIDAK dipasang ulang, jadi pembuka dialog dan tombol
+  // yang baru dipakai tetap ada dan fokus kembali ke sana. Form hasil kerja mengisi ulang isiannya sendiri.
   return (
     <>
-      <WoDetailView key={`${wo.data.id}:${wo.data.updatedAt}:${wo.data.status}`} wo={wo.data} onValidated={setValidation} />
-      {validation && <ValidationResultDialog result={validation} onClose={() => setValidation(null)} />}
+      <WoDetailView key={wo.data.id} wo={wo.data} onValidated={setValidation} />
+      {validation && <ValidationResultDialog result={validation} onClose={() => setValidation(null)} returnFocus={pageHeading} />}
     </>
   );
 }

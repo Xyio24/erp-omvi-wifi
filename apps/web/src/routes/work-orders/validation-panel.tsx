@@ -245,12 +245,28 @@ export function ValidationMessageBlock({ title, message }: { title: string; mess
 }
 
 /** Hasil setelah validasi: aksi router & pesan untuk pelanggan (aktivasi, tiket selesai; salin / wa.me bila mode manual). */
-export function ValidationResultDialog({ result, onClose }: { result: WoValidationResult; onClose: () => void }) {
+export function ValidationResultDialog({
+  result,
+  onClose,
+  returnFocus,
+}: {
+  result: WoValidationResult;
+  onClose: () => void;
+  /** Tombol Validasi hilang bersama panelnya setelah WO tervalidasi: target fokus saat dialog ini ditutup. */
+  returnFocus?: () => HTMLElement | null;
+}) {
   const msg = result.afterCommit.activationMessage;
   const extra = result.afterCommit.messages ?? [];
   const network = result.afterCommit.network;
   return (
-    <Dialog open onClose={onClose} title="Work order tervalidasi" description="Semua efek tersimpan dan work order ditutup otomatis." footer={<Button onClick={onClose}>Selesai</Button>}>
+    <Dialog
+      open
+      onClose={onClose}
+      returnFocus={returnFocus}
+      title="Work order tervalidasi"
+      description="Semua efek tersimpan dan work order ditutup otomatis."
+      footer={<Button onClick={onClose}>Selesai</Button>}
+    >
       <div className="space-y-5">
         <EffectsList effects={result.effects} />
         {network.length > 0 && (
@@ -274,7 +290,7 @@ export function ValidationResultDialog({ result, onClose }: { result: WoValidati
   );
 }
 
-/** onValidated: hasil dipegang halaman induk karena halaman detail dimuat ulang (status berubah) setelah validasi. */
+/** onValidated: hasil dipegang halaman induk karena panel ini hilang (status berubah) setelah validasi. */
 export function ValidationPanel({ wo, onValidated, id }: { wo: WoDetail; onValidated: (r: WoValidationResult) => void; id?: string }) {
   const [installDate, setInstallDate] = useState("");
   const [skipStock, setSkipStock] = useState(false);

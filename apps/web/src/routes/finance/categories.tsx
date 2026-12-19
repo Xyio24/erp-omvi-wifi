@@ -7,8 +7,7 @@ import { Button, Checkbox, DataTable, Dialog, EmptyState, Field, Input, Select, 
 import { useConfirm } from "../../components/ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
-import type { StatusMeta } from "../../lib/status";
-import { LEDGER_FLAG } from "../../lib/status";
+import { LEDGER_FLAG, type StatusMeta } from "../../lib/status";
 import { categoriesQuery, FINANCE_KEYS, useFinanceRole } from "./shared";
 import type { CashCategory } from "./types";
 

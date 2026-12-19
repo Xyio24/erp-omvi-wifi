@@ -31,6 +31,7 @@ import {
   ErrorBlock,
   FactList,
   Field,
+  focusWhenLost,
   Input,
   KeyFigure,
   LoadingState,
@@ -487,7 +488,19 @@ function PaymentForm({
                         {proof && (
                           <span className="flex min-w-0 items-center gap-1 text-sm text-ink-muted">
                             <span className="truncate">{proof.name}</span>
-                            <Button variant="ghost" size="icon" onClick={() => setProof(null)} aria-label="Hapus file">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => {
+                                setProof(null);
+                                // Nilai input dikosongkan supaya file yang sama bisa dipilih lagi; tombol ini hilang,
+                                // jadi fokus pindah ke input file (cincin fokus tampil di label "Pilih file")
+                                const input = document.getElementById(id) as HTMLInputElement | null;
+                                if (input) input.value = "";
+                                focusWhenLost(() => document.getElementById(id));
+                              }}
+                              aria-label="Hapus file"
+                            >
                               <X className="size-4" aria-hidden />
                             </Button>
                           </span>

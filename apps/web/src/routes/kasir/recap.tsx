@@ -7,6 +7,7 @@ import { addDays, formatRupiah, todayLocal } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
+import { useRef } from "react";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -15,6 +16,7 @@ import {
   EmptyState,
   ErrorBlock,
   Field,
+  focusWhenLost,
   Input,
   KeyFigure,
   LoadingState,
@@ -59,8 +61,14 @@ export function PaymentRecapPage() {
   const today = todayLocal();
   const date = search.date ?? today;
   const recap = useQuery({ ...paymentRecapQuery(date), enabled: perms.canUse });
+  const dateRef = useRef<HTMLInputElement>(null);
 
   const setDate = (d: string) => void navigate({ search: d === today ? {} : { date: d }, replace: true });
+  // Sampai di hari ini, "Kembali ke hari ini" hilang dan "Hari berikutnya" nonaktif: fokus ke kolom tanggal
+  const setDateKeepFocus = (d: string) => {
+    setDate(d);
+    if (d === today) focusWhenLost(() => dateRef.current);
+  };
 
   if (!perms.loaded) {
     return (
@@ -104,15 +112,15 @@ export function PaymentRecapPage() {
               <Button variant="outline" size="icon" onClick={() => setDate(addDays(date, -1))} aria-label="Hari sebelumnya">
                 <ChevronLeft className="size-4" aria-hidden />
               </Button>
-              <Input id={id} type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-auto" />
-              <Button variant="outline" size="icon" disabled={date >= today} onClick={() => setDate(addDays(date, 1))} aria-label="Hari berikutnya">
+              <Input ref={dateRef} id={id} type="date" value={date} max={today} onChange={(e) => e.target.value && setDate(e.target.value)} className="w-auto" />
+              <Button variant="outline" size="icon" disabled={date >= today} onClick={() => setDateKeepFocus(addDays(date, 1))} aria-label="Hari berikutnya">
                 <ChevronRight className="size-4" aria-hidden />
               </Button>
             </div>
           )}
         </Field>
         {date !== today && (
-          <Button variant="ghost" onClick={() => setDate(today)}>
+          <Button variant="ghost" onClick={() => setDateKeepFocus(today)}>
             Kembali ke hari ini
           </Button>
         )}

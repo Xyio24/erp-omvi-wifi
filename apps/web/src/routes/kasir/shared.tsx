@@ -3,8 +3,8 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_SOURCE_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Copy, MessageCircle, RotateCcw } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, ForbiddenState, StatusGlyph, StatusTag, Textarea } from "../../components/ui";
+import { useRef, useState, type ReactNode } from "react";
+import { Button, Dialog, Field, focusWhenLost, ForbiddenState, StatusGlyph, StatusTag, Textarea } from "../../components/ui";
 import { WhatsAppBubble } from "../../components/whatsapp-text";
 import { api } from "../../lib/api";
 import { copyWithToast, openWhatsApp } from "../../lib/clipboard";
@@ -111,6 +111,7 @@ export function WhatsappConfirmation({
 }) {
   const [state, setState] = useState<ConfirmationState>(initial);
   const [marked, setMarked] = useState(initial?.ok ? initial.status === "manual_done" : false);
+  const copyRef = useRef<HTMLButtonElement>(null);
   const create = useApiMutation({
     fn: () => api<PaymentConfirmation>(`/payments/${paymentId}/confirmation`, { method: "POST" }),
     invalidate: [["payments", "detail", paymentId]],
@@ -120,7 +121,11 @@ export function WhatsappConfirmation({
     fn: (id: string) => api(`/messages/${id}/mark-sent`, { method: "POST" }),
     invalidate: [["payments", "detail", paymentId], ["messages"]],
     success: "Pesan ditandai terkirim",
-    onSuccess: () => setMarked(true),
+    onSuccess: () => {
+      setMarked(true);
+      // "Tandai terkirim" hilang setelah ini: fokus pindah ke "Salin teks" di panel yang sama
+      focusWhenLost(() => copyRef.current);
+    },
   });
 
   if (voided) return <p className="text-sm text-ink-muted">Pembayaran dibatalkan; konfirmasi tidak dikirim.</p>;
@@ -166,7 +171,7 @@ export function WhatsappConfirmation({
             <MessageCircle className="size-4" aria-hidden /> Buka WhatsApp
           </Button>
         )}
-        <Button size="sm" variant="outline" onClick={() => void copyWithToast(state.text)}>
+        <Button ref={copyRef} size="sm" variant="outline" onClick={() => void copyWithToast(state.text)}>
           <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
         {manual && !marked && (
@@ -197,7 +202,16 @@ export function confirmationFromDetail(p: PaymentDetail): ConfirmationState {
 // ---------------------------------------------------------------------------
 // Batalkan pembayaran (admin)
 // ---------------------------------------------------------------------------
-export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail; onClose: () => void }) {
+export function VoidPaymentDialog({
+  payment,
+  onClose,
+  returnFocus,
+}: {
+  payment: PaymentDetail;
+  onClose: () => void;
+  /** Tombol pembuka hilang setelah pembayaran dibatalkan: target fokus pengganti di baris yang sama. */
+  returnFocus?: () => HTMLElement | null;
+}) {
   const [reason, setReason] = useState("");
   const save = useApiMutation({
     fn: () => api<PaymentVoided>(`/payments/${payment.id}/void`, { method: "POST", body: { reason } }),
@@ -211,6 +225,7 @@ export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail
     <Dialog
       open
       onClose={onClose}
+      returnFocus={returnFocus}
       title={`Batalkan ${payment.code}?`}
       description="Pembayaran tidak dihapus: ditandai batal, jatuh tempo dikembalikan, dan uang dicatat keluar lagi dari buku kas."
       footer={

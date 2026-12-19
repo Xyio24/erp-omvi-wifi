@@ -45,6 +45,9 @@ const CASHIER_ROLES = new Set(["kasir", "admin", "owner", "super_admin"]);
 /** Tautan kode pelanggan di sel tabel: 44px di layar sentuh, kepadatan desktop tetap. */
 const CELL_LINK = "inline-flex items-baseline gap-1.5 text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center";
 
+/** Setelah dibatalkan tombol "Batalkan" baris itu hilang: fokus ke tautan kuitansi di baris yang sama. */
+const receiptLink = (paymentId: string) => () => document.querySelector<HTMLElement>(`a[href="/kuitansi/${paymentId}"]`);
+
 export function PaymentHistoryPage() {
   const search = useSearch({ from: "/app/kasir/riwayat" });
   const navigate = useNavigate({ from: "/kasir/riwayat" });
@@ -319,7 +322,7 @@ export function PaymentHistoryPage() {
         }
       />
 
-      {voiding && <VoidLoader id={voiding} onClose={() => setVoiding(null)} />}
+      {voiding && <VoidLoader id={voiding} onClose={() => setVoiding(null)} returnFocus={receiptLink(voiding)} />}
     </Page>
   );
 }
@@ -328,7 +331,7 @@ export function PaymentHistoryPage() {
  * Muat detail (alasan tidak bisa dibatalkan) sebelum membuka dialog batal. Selama memuat dan bila gagal, dialog
  * yang sama tampil dengan keadaan memuat atau galat + "Coba lagi" (dulu tidak tampil apa-apa).
  */
-function VoidLoader({ id, onClose }: { id: string; onClose: () => void }) {
+function VoidLoader({ id, onClose, returnFocus }: { id: string; onClose: () => void; returnFocus: () => HTMLElement | null }) {
   const detail = useQuery(paymentQuery(id));
   const blocked = detail.data?.voidBlockedReason ?? null;
   useEffect(() => {
@@ -336,10 +339,10 @@ function VoidLoader({ id, onClose }: { id: string; onClose: () => void }) {
     toast.error(`Tidak bisa dibatalkan: ${blocked}`);
     onClose();
   }, [blocked]); // sekali per alasan
-  if (detail.data && !blocked) return <VoidPaymentDialog payment={detail.data} onClose={onClose} />;
+  if (detail.data && !blocked) return <VoidPaymentDialog payment={detail.data} onClose={onClose} returnFocus={returnFocus} />;
   if (blocked) return null;
   return (
-    <Dialog open onClose={onClose} title="Batalkan pembayaran" dismissOnBackdrop>
+    <Dialog open onClose={onClose} title="Batalkan pembayaran" dismissOnBackdrop returnFocus={returnFocus}>
       {detail.isError ? (
         <ErrorBlock error={detail.error} onRetry={() => void detail.refetch()} />
       ) : (

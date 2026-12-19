@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2 } from "lucide-react";
 import { useState } from "react";
-import { Button, DataTable, EmptyState, ErrorBlock, LoadingState, StatusTag, type Column } from "../../components/ui";
+import { Button, DataTable, EmptyState, ErrorBlock, focusWhenLost, LoadingState, StatusTag, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import type { StatusMeta } from "../../lib/status";
@@ -21,10 +21,17 @@ const CELL_LINK = "inline-flex flex-wrap items-baseline gap-x-1.5 text-primary-i
 
 const reasonMeta = (c: OnlineCharge): StatusMeta => ({ label: c.reviewReason ? REVIEW_REASON_LABELS[c.reviewReason] : "Perlu ditinjau", family: "warning" });
 
-export function ReviewPanel({ canAct }: { canAct: boolean }) {
+/** `panelId`: id panel tab Tinjauan (tabIndex 0), target fokus terakhir bila antrean menjadi kosong. */
+export function ReviewPanel({ canAct, panelId }: { canAct: boolean; panelId: string }) {
   const q = useQuery(reviewQuery);
   const [closing, setClosing] = useState<OnlineCharge | null>(null);
   const [resolving, setResolving] = useState<UnknownEvent | null>(null);
+  // Setelah posting, tutup, atau tandai selesai, baris itu hilang dari antrean: fokus ke aksi baris berikutnya,
+  // atau ke panel tab bila antrean sudah kosong
+  const nextTarget = () => {
+    const panel = document.getElementById(panelId);
+    return panel?.querySelector<HTMLElement>("[data-review-action]") ?? panel;
+  };
   const post = useApiMutation({
     fn: (id: string) => api(`/payment-gateway/charges/${id}/post`, { method: "POST" }),
     invalidate: GATEWAY_KEYS,
@@ -92,11 +99,17 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
         canAct ? (
           <div className="flex justify-end gap-2">
             {c.reviewReason && POSTABLE.has(c.reviewReason) && (
-              <Button size="sm" loading={post.isPending && post.variables === c.id} onClick={() => post.mutate(c.id)} aria-label={`Posting ${c.externalId}`}>
+              <Button
+                size="sm"
+                loading={post.isPending && post.variables === c.id}
+                onClick={() => post.mutate(c.id, { onSuccess: () => focusWhenLost(nextTarget) })}
+                aria-label={`Posting ${c.externalId}`}
+                data-review-action
+              >
                 Posting
               </Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => setClosing(c)} aria-label={`Tutup ${c.externalId}`}>
+            <Button size="sm" variant="outline" onClick={() => setClosing(c)} aria-label={`Tutup ${c.externalId}`} data-review-action>
               Tutup
             </Button>
           </div>
@@ -125,7 +138,7 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
       className: "text-right",
       cell: (e) =>
         canAct ? (
-          <Button size="sm" variant="outline" onClick={() => setResolving(e)} aria-label={`Tandai selesai ${e.externalId ?? e.eventId}`}>
+          <Button size="sm" variant="outline" onClick={() => setResolving(e)} aria-label={`Tandai selesai ${e.externalId ?? e.eventId}`} data-review-action>
             Tandai selesai
           </Button>
         ) : null,
@@ -153,6 +166,7 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
           confirmLabel="Tutup tagihan"
           loading={dismiss.isPending}
           onClose={() => setClosing(null)}
+          returnFocus={nextTarget}
           onConfirm={(note) => dismiss.mutate({ id: closing.id, note })}
         >
           <p className="text-sm text-ink-soft">
@@ -167,6 +181,7 @@ export function ReviewPanel({ canAct }: { canAct: boolean }) {
           confirmLabel="Tandai selesai"
           loading={resolveEvent.isPending}
           onClose={() => setResolving(null)}
+          returnFocus={nextTarget}
           onConfirm={(note) => resolveEvent.mutate({ id: resolving.id, note })}
         >
           <p className="font-mono text-xs text-ink-soft">{resolving.externalId}</p>

@@ -19,6 +19,7 @@ import {
   Select,
   Stat,
   StatRow,
+  tabIds,
   TabPanel,
   Tabs,
   type Column,
@@ -206,7 +207,13 @@ function ChargesPanel() {
       headerClassName: "relative",
       className: "text-right",
       cell: (c) => (
-        <Button size="icon" variant="ghost" onClick={() => setDetail(c)} aria-label={`Detail tagihan ${c.customerCode}`}>
+        // Satu pelanggan bisa punya beberapa tagihan: nama tombol memuat cara bayar, status, dan waktu dibuat supaya unik
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={() => setDetail(c)}
+          aria-label={`Detail tagihan ${c.customerCode}, ${channelText(c)}, ${CHARGE_STATUS_LABELS[c.status]}, dibuat ${formatDateTime(c.createdAt)}`}
+        >
           <Eye className="size-4" aria-hidden />
         </Button>
       ),
@@ -320,7 +327,7 @@ export function OnlinePaymentsTab() {
       <Tabs idBase="pembayaran-online" label="Pembayaran online" items={items} value={tab} onChange={setTab} />
       <TabPanel idBase="pembayaran-online" tabKey={tab}>
         {tab === "daftar" && <ChargesPanel />}
-        {tab === "tinjauan" && <ReviewPanel canAct={isManager} />}
+        {tab === "tinjauan" && <ReviewPanel canAct={isManager} panelId={tabIds("pembayaran-online", "tinjauan").panel} />}
         {tab === "rekonsiliasi" && isManager && <ReconciliationPanel />}
       </TabPanel>
     </div>

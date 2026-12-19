@@ -41,7 +41,8 @@ export function SegmentedControl<V extends string>({
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
             className={cn(
-              "inline-flex items-center justify-center gap-1.5 rounded-pill px-4 whitespace-nowrap transition-colors disabled:opacity-50",
+              // min-w-11: label satu angka (periode 1, 2, 3, 6) tetap 44x44 di layar sentuh (R-03)
+              "inline-flex items-center justify-center gap-1.5 rounded-pill px-4 whitespace-nowrap transition-colors disabled:opacity-50 pointer-coarse:min-w-11",
               size === "md" ? "h-10 text-sm pointer-coarse:h-11 pointer-coarse:text-base" : "h-8 text-sm pointer-coarse:h-11",
               selected ? "bg-surface font-semibold text-ink shadow-raised" : "font-medium text-ink-soft not-disabled:hover:bg-surface/70 not-disabled:hover:text-ink",
             )}

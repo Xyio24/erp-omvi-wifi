@@ -353,7 +353,9 @@ export function AppShell() {
           style={{ right: scrollbar } as CSSProperties}
         >
           {!desktop && (
-            <>
+            // Di bawah 1024px menu utama ada di laci <dialog> yang hanya terpasang saat dibuka: tombol pembukanya dan
+            // tautan beranda menjadi landmark navigasi halaman (R-39). Nama sengaja tidak memuat "Menu utama".
+            <nav aria-label="Navigasi bilah atas" className="flex min-w-0 items-center gap-2">
               <Button
                 variant="ghost"
                 size="icon"
@@ -367,7 +369,7 @@ export function AppShell() {
                 <MenuIcon className="size-5" aria-hidden />
               </Button>
               <MobileBrand />
-            </>
+            </nav>
           )}
           <div className="flex-1" />
           <RebootChip />

@@ -99,6 +99,11 @@ Catatan baca hasil:
 - Temuan crawler berasal dari pemeriksaan nyata: periksa dulu apakah halaman memang bermasalah sebelum mengubah alat.
 - "Peringatan" bukan kegagalan, tetapi harus ditinjau. Isu `info` (kaca-jumlah, axe-incomplete, inject) dicatat untuk laporan.
 - Metrik CLS dan tugas panjang adalah ukuran LAB di mesin ini. Web Vitals lapangan: tidak diukur.
+- Pengecualian landmark: peringatan `landmark-footer` di `mobile360` dan `mobile` pada kerangka staf diterima. Di bawah
+  1024px kaki (nama perusahaan dan versi build) ada di laci menu dan hanya terpasang saat laci dibuka. `<main>` adalah wadah gulir,
+  jadi `<footer>` di dalamnya bukan landmark contentinfo, dan footer di luarnya akan memakan tinggi layar HP terus-menerus.
+  Landmark nav di layar kecil ada: "Navigasi bilah atas" (tombol Buka menu dan tautan beranda). Peringatan `landmark-nav` di
+  layar kecil tetap harus nol.
 
 ## 4. Klik aman dan penutupan R-35
 

@@ -222,6 +222,8 @@ dengan sendirinya:
 - **Satu navigasi.** `nav-model.ts` memegang urutan menu dan predikat `visible` per peran (diuji per peran). Di
   layar 1024px ke atas menu ada di sidebar kaca; di bawahnya menu pindah ke `<dialog>` modal ("Buka menu"), dan
   kedua versi tidak pernah ada di DOM bersamaan. Pembaca layar selalu menemukan tepat satu landmark "Menu utama".
+  Di layar kecil tombol "Buka menu" dan tautan beranda di bilah atas berada di landmark "Navigasi bilah atas", supaya
+  halaman tetap punya landmark nav saat laci tertutup.
 - **Item aktif** dihitung dengan awalan terpanjang (`activeNavTo`), sehingga `/work-orders/validation` hanya
   menyalakan Menunggu Validasi. Item aktif: baris putih padat, teks `primary-ink`, ikon `primary`.
 - **Bilah atas** memuat penanda reboot (kuning, owner/super admin/NOC, menaut ke Status Server), penanda LIVE

@@ -28,6 +28,12 @@ describe("Board", () => {
     expect(html).toContain("Terkonversi");
   });
 
+  it("wadah gulir menjadi acuan posisi, supaya teks sr-only di judul lajur tidak melebarkan dokumen (R-03)", () => {
+    const region = board().match(/<div role="region"[^>]*class="([^"]*)"/)?.[1] ?? "";
+    expect(region.split(" ")).toContain("relative");
+    expect(region.split(" ")).toContain("overflow-x-auto");
+  });
+
   it("kartu sebagai tautan di dalam daftar, lajur kosong menulis Kosong", () => {
     const html = board();
     expect(html).toContain('href="/leads/a"');

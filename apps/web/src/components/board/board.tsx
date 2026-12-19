@@ -51,8 +51,10 @@ export function Board<T>({
   if (total === 0 && empty) return <>{empty}</>;
 
   return (
-    // -mx/px mengikuti padding Page, supaya lajur bisa digulir sampai tepi layar tanpa melebarkan halaman
-    <div role="region" aria-label={label} tabIndex={0} aria-busy={busy || undefined} className="scroll-fade-x -mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
+    // -mx/px mengikuti padding Page, supaya lajur bisa digulir sampai tepi layar tanpa melebarkan halaman.
+    // relative: teks sr-only (absolute) di judul lajur harus terpotong wadah gulir ini; tanpa itu teks itu
+    // memakai kerangka sebagai acuan dan seluruh dokumen ikut bisa digeser ke samping (R-03).
+    <div role="region" aria-label={label} tabIndex={0} aria-busy={busy || undefined} className="scroll-fade-x relative -mx-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6">
       <div className={cn("flex min-w-max gap-3 transition-opacity", busy && "opacity-70")}>
         {lanes.map((lane) => {
           const headingId = `${id}-${lane.key}`;

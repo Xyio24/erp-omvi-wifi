@@ -3,16 +3,11 @@
  * Galat karena chunk lama hilang setelah rilis memicu satu kali muat ulang otomatis (lib/chunk-reload.ts).
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useRouter, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
+import { Link, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { isChunkLoadError, reloadOnce } from "../../lib/chunk-reload";
 import { usePageTitle } from "../../lib/page-title";
 import { Button, buttonClass, ErrorState, LoadingState } from "../ui";
-
-/** Murni (diuji): alamat di dalam aplikasi teknisi (PWA), yang punya beranda dan target sentuh sendiri. */
-export function isTechnicianPath(pathname: string): boolean {
-  return pathname === "/teknisi" || pathname.startsWith("/teknisi/");
-}
 
 export function RoutePending() {
   return (
@@ -82,25 +77,15 @@ export function NotFoundPage() {
   );
 }
 
-/**
- * 404 di luar kerangka (mis. alamat aplikasi teknisi yang tidak ada). Di aplikasi teknisi tautannya kembali ke
- * Tugas Saya, bukan ke dashboard kantor, dengan target sentuh 48px seperti tombol lain di sana.
- */
+/** 404 di luar kerangka (cadangan akar). Alamat /teknisi/* ditangani routes/teknisi/not-found.tsx. */
 export function BareNotFound() {
   usePageTitle("Halaman tidak ditemukan");
-  const technician = useRouterState({ select: (s) => isTechnicianPath(s.location.pathname) });
   return (
     <main className="flex min-h-full flex-col items-center justify-center gap-3 bg-surface p-8 text-center">
       <h1 className="text-xl font-semibold text-ink">Halaman tidak ditemukan</h1>
-      {technician ? (
-        <Link to="/teknisi" className={buttonClass("outline", "md", "pointer-coarse:h-12")}>
-          Kembali ke tugas
-        </Link>
-      ) : (
-        <Link to="/" className={buttonClass("outline", "md")}>
-          Kembali ke dashboard
-        </Link>
-      )}
+      <Link to="/" className={buttonClass("outline", "md")}>
+        Kembali ke dashboard
+      </Link>
     </main>
   );
 }

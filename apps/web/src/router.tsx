@@ -135,6 +135,12 @@ const teknisiAccountRoute = createRoute({
   path: "akun",
   component: lazyRouteComponent(() => import("./routes/teknisi/account"), "AccountPage"),
 });
+/** Alamat /teknisi/* yang tidak ada: 404 di kerangka teknisi. Tanpa ini splat "$" kerangka kantor yang menangkapnya. */
+const teknisiNotFoundRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "$",
+  component: lazyRouteComponent(() => import("./routes/teknisi/not-found"), "NotFoundPage"),
+});
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
 // Peta (MapLibre ~1 MB) dimuat terpisah hanya saat dibuka.
@@ -355,7 +361,7 @@ const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: 
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  teknisiRoute.addChildren([teknisiTasksRoute, teknisiWoRoute, teknisiFormRoute, teknisiQueueRoute, teknisiAccountRoute]),
+  teknisiRoute.addChildren([teknisiTasksRoute, teknisiWoRoute, teknisiFormRoute, teknisiQueueRoute, teknisiAccountRoute, teknisiNotFoundRoute]),
   appRoute.addChildren([
     dashboardRoute,
     mapRoute,

@@ -129,6 +129,25 @@ test.describe("HP: laci menu", () => {
   });
 });
 
+test.describe("HP: aplikasi teknisi", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("alamat aplikasi teknisi yang tidak ada tetap di kerangka teknisi dan kembali ke tugas", async ({ page }) => {
+    await loginUI(page, "teknisi", { path: "/teknisi" });
+    await page.goto("/teknisi/alamat-yang-tidak-ada");
+    await expect(page.getByRole("heading", { level: 1, name: "Halaman tidak ditemukan" })).toBeVisible();
+    await expect(page).toHaveTitle("Halaman tidak ditemukan · OMVI Teknisi");
+    // Kerangka kantor (menu utama, tautan dashboard) tidak ikut tampil
+    await expect(page.getByRole("button", { name: "Buka menu" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Kembali ke dashboard" })).toHaveCount(0);
+    const back = page.getByRole("link", { name: "Kembali ke tugas" });
+    expect((await back.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+    await back.click();
+    await expect(page).toHaveURL(/\/teknisi\/?$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Tugas Saya" })).toBeVisible();
+  });
+});
+
 test("tanpa login, halaman staf mengarahkan ke formulir masuk dan password salah ditolak", async ({ page }) => {
   await page.goto("/customers");
   await expect(page).toHaveURL(/\/login/);

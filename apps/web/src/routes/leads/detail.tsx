@@ -364,7 +364,7 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
   if (scope === null) {
     return (
       <Page>
-        <ForbiddenState message="Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner." />
+        <ForbiddenState page message="Menu Lead hanya untuk Sales, Admin/CS, Super Admin, dan Owner." />
       </Page>
     );
   }

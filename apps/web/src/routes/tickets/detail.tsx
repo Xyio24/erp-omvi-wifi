@@ -634,7 +634,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
   if (perms && !canView) {
     return (
       <Page>
-        <ForbiddenState message="Menu Tiket hanya untuk admin, kasir, NOC, teknisi (tiket work order miliknya), super admin, dan owner." />
+        <ForbiddenState page message="Menu Tiket hanya untuk admin, kasir, NOC, teknisi (tiket work order miliknya), super admin, dan owner." />
       </Page>
     );
   }

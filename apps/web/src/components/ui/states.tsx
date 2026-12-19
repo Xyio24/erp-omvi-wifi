@@ -116,12 +116,14 @@ export function ErrorState({
 
 export const FORBIDDEN_TITLE = "Anda tidak punya akses ke halaman ini";
 
-export function ForbiddenState({ message, className }: { message?: ReactNode; className?: string }) {
+/** `page`: dipakai sebagai isi satu halaman penuh (tanpa PageHeader), jadi judulnya menjadi h1 halaman (R-39). */
+export function ForbiddenState({ message, className, page }: { message?: ReactNode; className?: string; page?: boolean }) {
+  const Title = page ? "h1" : "p";
   return (
     <div className={cn("rounded-control bg-surface-raised px-5 py-4 text-sm text-ink", className)}>
-      <p className="flex items-center gap-2 font-semibold">
+      <Title className="flex items-center gap-2 font-semibold">
         <StatusGlyph shape="lock" className="text-mark-neutral" /> {FORBIDDEN_TITLE}
-      </p>
+      </Title>
       {message && <p className="mt-1 text-ink-soft">{message}</p>}
       <p className="mt-1 text-ink-soft">Minta pemilik atau super admin menambahkan peran yang sesuai bila Anda memerlukannya.</p>
     </div>

@@ -35,7 +35,7 @@ export function FinancePage() {
   if (ready && !canEnter) {
     return (
       <Page>
-        <ForbiddenState message="Anda tidak punya akses ke modul Keuangan." />
+        <ForbiddenState page message="Anda tidak punya akses ke modul Keuangan." />
       </Page>
     );
   }

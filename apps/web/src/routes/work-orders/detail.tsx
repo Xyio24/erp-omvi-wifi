@@ -566,7 +566,7 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
   if (perms && !canUse) {
     return (
       <Page>
-        <ForbiddenState message="Menu Work Order hanya untuk admin, NOC, teknisi, sales (WO dari lead miliknya), super admin, dan owner." />
+        <ForbiddenState page message="Menu Work Order hanya untuk admin, NOC, teknisi, sales (WO dari lead miliknya), super admin, dan owner." />
       </Page>
     );
   }

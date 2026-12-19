@@ -29,7 +29,7 @@ export {
   type QueryLike,
   type QuerySelectProps,
 } from "./states";
-export { PageHeader, type PageHeaderProps } from "./page-header";
+export { PageHeader, pageHeading, type PageHeaderProps } from "./page-header";
 export { Menu, type MenuEntry, type MenuProps } from "./menu";
 export { FiberPath, fiberPathHtml, PortStrip, portStripText, type FiberHop, type FiberPathProps, type PortStripData } from "./fiber-path";
 export { ModeChip, ModeStrip, type DeviceModeEntry } from "./mode-chip";

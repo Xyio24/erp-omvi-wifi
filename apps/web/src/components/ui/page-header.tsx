@@ -25,6 +25,14 @@ export interface PageHeaderProps {
   className?: string;
 }
 
+/**
+ * Judul halaman (h1 PageHeader di <main>): target `returnFocus` terakhir untuk dialog yang pembukanya hilang setelah
+ * aksinya berhasil (status berubah, tombol utama berganti). Pembaca layar membacakan judul, Tab berikutnya ke aksi.
+ */
+export function pageHeading(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("main h1");
+}
+
 export function PageHeader({ title, description, breadcrumb, meta, actions, overflowActions, size = "compact", pageTitle, className }: PageHeaderProps) {
   usePageTitle(pageTitle ?? (typeof title === "string" ? title : undefined));
   const hasActions = Boolean(actions) || Boolean(overflowActions?.length);
@@ -47,7 +55,10 @@ export function PageHeader({ title, description, breadcrumb, meta, actions, over
             </ol>
           </nav>
         )}
-        <h1 className={cn("font-semibold text-ink [overflow-wrap:anywhere]", size === "display" ? "text-2xl sm:text-3xl" : "text-xl")}>{title}</h1>
+        {/* tabIndex -1: target fokus cadangan (pageHeading) bila kontrol yang dipakai hilang, tidak masuk urutan Tab */}
+        <h1 tabIndex={-1} className={cn("font-semibold text-ink [overflow-wrap:anywhere]", size === "display" ? "text-2xl sm:text-3xl" : "text-xl")}>
+          {title}
+        </h1>
         {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
         {meta && <div className="mt-3 flex flex-wrap items-center gap-2">{meta}</div>}
       </div>

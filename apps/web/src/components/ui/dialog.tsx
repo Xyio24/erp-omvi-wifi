@@ -7,12 +7,16 @@
  * karena klik meleset.
  * Fokus kembali ke pembuka saat dialog ditutup (Escape, tombol, simpan) dan saat dilepas selagi terbuka
  * (induk me-render dialog secara bersyarat), termasuk pembuka item menu (Menu kit memindah fokus ke pemicunya lebih dulu). Bila
- * pembuka sudah hilang atau dialog dibuka tanpa pembuka (dari URL), `returnFocus` memberi target cadangan.
+ * pembuka sudah hilang, hilang sesaat setelah ditutup (baris pindah setelah data disegarkan), atau dialog dibuka tanpa
+ * pembuka (dari URL), `returnFocus` memberi target cadangan.
+ * Fokus awal: showModal memfokus kontrol pertama (tombol Tutup). `autoFocus` React tidak berlaku di sini karena
+ * dipanggil saat dialog masih tertutup; tandai isian yang harus difokus dengan `data-autofocus`.
  */
 import { X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Button } from "./button";
+import { focusWhenLost } from "./focus";
 import { GlassSurface } from "./glass";
 
 /** Cukup untuk logika pengembalian fokus; diuji tanpa DOM. */
@@ -61,8 +65,9 @@ export interface DialogProps {
   /** "pwa": tombol Tutup 48px di layar sentuh, sesuai target sentuh aplikasi teknisi (bawaan 44px). */
   touchTarget?: "standard" | "pwa";
   /**
-   * Target fokus cadangan setelah ditutup, dipakai hanya bila pembuka sudah tidak ada di halaman atau dialog dibuka
-   * tanpa pembuka (mis. detail yang dibuka dari URL `?onu=<id>`: fokus ke tautan baris itu).
+   * Target fokus cadangan setelah ditutup, dipakai hanya bila pembuka sudah tidak ada di halaman (juga bila hilang
+   * sesaat setelah ditutup, mis. baris pindah ke bagian lain setelah simpan) atau dialog dibuka tanpa pembuka
+   * (mis. detail yang dibuka dari URL `?onu=<id>`: fokus ke tautan baris itu).
    */
   returnFocus?: () => HTMLElement | null | undefined;
 }
@@ -72,12 +77,17 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
   const titleId = useId();
   const descId = useId();
   const openerRef = useRef<HTMLElement | null>(null);
+  // Terbuka atau tidak: dialog yang sudah ditutup lalu dilepas tidak boleh memindah fokus siapa pun
+  const shownRef = useRef(false);
   const returnFocusRef = useRef(returnFocus);
   useEffect(() => {
     returnFocusRef.current = returnFocus;
   });
   const restoreFocus = () => {
     focusReturnTarget({ active: document.activeElement, body: document.body, opener: openerRef.current, fallback: returnFocusRef.current })?.focus();
+    // Pembuka yang baru dipulihkan bisa hilang sesaat kemudian (baris pindah setelah data disegarkan): pakai cadangan
+    const fallback = returnFocusRef.current;
+    if (fallback) focusWhenLost(fallback);
   };
   useEffect(() => {
     const d = ref.current;
@@ -85,12 +95,19 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
     if (open && !d.open) {
       openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       d.showModal();
+      shownRef.current = true;
+      d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
     }
     if (!open && d.open) d.close();
   }, [open]);
   // Induk yang me-render {open && <Dialog open />} melepas dialog tanpa close(), jadi browser tidak
   // mengembalikan fokus ke pembuka dan fokus jatuh ke <body>. Kembalikan sendiri, hanya bila fokus memang hilang.
-  useEffect(() => restoreFocus, []);
+  useEffect(
+    () => () => {
+      if (shownRef.current) restoreFocus();
+    },
+    [],
+  );
 
   return (
     <GlassSurface
@@ -103,6 +120,7 @@ export function Dialog({ open, onClose, title, description, children, footer, wi
         // Event "close" milik <dialog> lain di dalamnya (mis. pemilih peta di dalam form) ikut diteruskan
         // React ke handler dialog induk: hanya tanggapi close milik dialog ini sendiri.
         if (e.target !== ref.current) return;
+        shownRef.current = false;
         // Browser sudah mengembalikan fokus ke pembuka; bila pembuka itu hilang, pakai target cadangan
         restoreFocus();
         onClose();

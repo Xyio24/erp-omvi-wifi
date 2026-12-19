@@ -87,7 +87,7 @@ function LinkDialog({ device, onClose }: { device: AcsDeviceListItem; onClose: (
           </p>
         )}
         <Field label="Cari layanan" hint="ID pelanggan, nama, atau username PPPoE (minimal 2 huruf).">
-          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="search" autoFocus value={term} onChange={(e) => setTerm(e.target.value)} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} type="search" data-autofocus value={term} onChange={(e) => setTerm(e.target.value)} />}
         </Field>
         {!searching ? null : candidates.isPending ? (
           <LoadingState label="Mencari layanan…" className="py-3" />

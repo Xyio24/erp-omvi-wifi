@@ -13,6 +13,7 @@ export { Card, CardContent, CardHeader, CardTitle, Panel } from "./card";
 export { Badge, CountBadge, StatusGlyph, StatusTag, StatusText, type BadgeTone, type StatusTagProps } from "./status-tag";
 export { TabPanel, Tabs, tabIds, type TabItem } from "./tabs";
 export { Dialog, type DialogProps } from "./dialog";
+export { focusWhenLost } from "./focus";
 export {
   EmptyState,
   ErrorBlock,

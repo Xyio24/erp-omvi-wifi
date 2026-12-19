@@ -233,7 +233,7 @@ export function VoidPaymentDialog({ payment, onClose }: { payment: PaymentDetail
         )}
         <Field label="Alasan pembatalan" hint="Wajib, minimal 3 karakter. Tercatat di audit log.">
           {(id, describedBy) => (
-            <Textarea id={id} aria-describedby={describedBy} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoFocus />
+            <Textarea id={id} aria-describedby={describedBy} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} data-autofocus />
           )}
         </Field>
       </div>

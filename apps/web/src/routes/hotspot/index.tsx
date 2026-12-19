@@ -489,7 +489,8 @@ function SellDialog({
         {mode === "terpilih" && <p className="text-sm text-ink-muted">{selectedIds.length} voucher yang dipilih di tabel akan dicatat terjual.</p>}
         {mode === "kode" && (
           <Field label="Kode voucher" hint="Satu atau beberapa kode, dipisah spasi atau baris baru.">
-            {(id, describedBy) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="ABCD2345" autoFocus />}
+            {/* data-autofocus: fokus awal saat dialog dibuka di tab ini; autoFocus: saat pindah ke tab ini di dialog yang sudah terbuka */}
+            {(id, describedBy) => <Textarea id={id} aria-describedby={describedBy} rows={3} value={codes} onChange={(e) => setCodes(e.target.value)} placeholder="ABCD2345" autoFocus data-autofocus />}
           </Field>
         )}
         {mode === "rentang" && (

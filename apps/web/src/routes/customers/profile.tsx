@@ -6,7 +6,7 @@ import { attachmentKindLabel, canDeleteAttachments, distanceMeters, formatCoordi
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Banknote, ExternalLink, FileText, Map as MapIcon, MessageCircle, Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { Page } from "../../components/layout/app-shell";
 import {
@@ -20,6 +20,7 @@ import {
   ErrorBlock,
   FactList,
   FiberPath,
+  focusWhenLost,
   ForbiddenState,
   LoadingState,
   PageHeader,
@@ -321,7 +322,9 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
     invalidate: [customerQuery(c.id).queryKey],
     success: "Lampiran dihapus",
   });
-  async function confirmRemove(a: CustomerProfile["attachments"][number]) {
+  const rowsRef = useRef<HTMLUListElement>(null);
+  const attachmentsTitleId = useId();
+  async function confirmRemove(a: CustomerProfile["attachments"][number], index: number) {
     const what = a.hasFile ? "lampiran" : "link foto";
     const ok = await confirm({
       title: `Hapus ${what} "${attachmentKindLabel(a.kind)}"?`,
@@ -330,7 +333,11 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
       destructive: true,
     });
     if (!ok) return;
-    removeServiceAttachment.mutate(a.id);
+    const row = (i: number) => (i >= 0 ? rowsRef.current?.children[i]?.querySelector<HTMLElement>("a[href], button") : null);
+    removeServiceAttachment.mutate(a.id, {
+      // Baris dan tombol hapusnya hilang: fokus ke baris yang kini di posisi itu, baris sebelumnya, atau judul kartu
+      onSuccess: () => focusWhenLost(() => row(index), () => row(index - 1), () => document.getElementById(attachmentsTitleId)),
+    });
   }
 
   const facts: Fact[] = [
@@ -367,7 +374,9 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
       {!data.restricted && (
         <Card>
           <CardHeader>
-            <CardTitle>Foto dan lampiran</CardTitle>
+            <CardTitle id={attachmentsTitleId} tabIndex={-1}>
+              Foto dan lampiran
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
             <AttachmentGallery ownerType="customer" ownerId={data.customer.id} editable emptyText="Belum ada foto pelanggan (rumah, KTP, ONT, redaman)." />
@@ -375,8 +384,8 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
             {serviceAttachments.length > 0 && (
               <div className="border-t border-outline pt-4">
                 <h3 className="mb-1 text-sm font-medium text-ink">Lampiran layanan</h3>
-                <ul className="divide-y divide-outline">
-                  {serviceAttachments.map((a) => {
+                <ul ref={rowsRef} className="divide-y divide-outline">
+                  {serviceAttachments.map((a, index) => {
                     const safeUrl = a.externalUrl && /^https?:\/\//i.test(a.externalUrl) ? a.externalUrl : null;
                     const meta = [a.mimeType, a.sizeBytes ? `${formatNumber(Math.ceil(a.sizeBytes / 1024))} KB` : null, formatDateTime(a.createdAt)];
                     return (
@@ -396,7 +405,7 @@ function SummaryTab({ data, showNik }: { data: CustomerProfile; showNik: boolean
                             <Button
                               size="icon"
                               variant="ghost"
-                              onClick={() => void confirmRemove(a)}
+                              onClick={() => void confirmRemove(a, index)}
                               disabled={removeServiceAttachment.isPending}
                               className="text-ink-soft hover:text-danger-strong"
                               aria-label={`Hapus lampiran ${attachmentKindLabel(a.kind)}`}

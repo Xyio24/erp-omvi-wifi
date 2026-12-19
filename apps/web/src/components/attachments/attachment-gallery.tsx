@@ -17,7 +17,7 @@ import { api, errorMessage } from "../../lib/api";
 import { attachmentsKey, attachmentsQuery, formatBytes, type Attachment } from "../../lib/attachments";
 import { meQuery, useApiMutation } from "../../lib/queries";
 import { cn } from "../../lib/utils";
-import { Button, Spinner, StatusGlyph } from "../ui";
+import { Button, focusWhenLost, Spinner, StatusGlyph } from "../ui";
 import { useConfirm } from "../ui/confirm-dialog";
 import { PhotoUpload } from "./photo-upload";
 
@@ -49,16 +49,19 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
       </div>
     );
   } else if (a.source === "external") {
+    const drive = Boolean(a.externalUrl && isGoogleDriveUrl(a.externalUrl));
     body = a.externalUrl ? (
       <a
         href={a.externalUrl}
         target="_blank"
         rel="noopener noreferrer"
         title="Buka di tab baru"
+        // Nama memuat jenis lampiran: beberapa ubin Drive di satu galeri tidak boleh bernama sama (WCAG 2.4.4)
+        aria-label={drive ? `Buka ${label} di Google Drive (tab baru)` : `Buka ${label} (tautan luar, tab baru)`}
         className={cn(tileInner, "bg-surface-raised text-ink-soft transition-colors hover:bg-primary-subtle hover:text-primary-ink active:bg-surface-sunken")}
       >
         <ExternalLink className="size-5" aria-hidden />
-        <span className="text-xs font-medium">{isGoogleDriveUrl(a.externalUrl) ? "Google Drive" : "Link eksternal"}</span>
+        <span className="text-xs font-medium">{drive ? "Google Drive" : "Link eksternal"}</span>
       </a>
     ) : (
       <div className={cn(tileInner, "bg-surface-raised text-ink-muted")}>
@@ -89,6 +92,7 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
         href={a.fileUrl ?? undefined}
         target="_blank"
         rel="noopener"
+        aria-label={pdf ? `Buka ${label} (PDF, tab baru)` : `Buka file ${label} (tab baru)`}
         className={cn(tileInner, "bg-surface-raised text-ink-soft transition-colors hover:bg-primary-subtle hover:text-primary-ink active:bg-surface-sunken")}
       >
         {pdf ? <FileText className="size-5" aria-hidden /> : <ImageOff className="size-5" aria-hidden />}
@@ -199,7 +203,9 @@ function Lightbox({
                 <Trash2 className="size-5" aria-hidden />
               </button>
             )}
-            <button type="button" className={iconBtn} onClick={onClose} title="Tutup" aria-label="Tutup">
+            {/* Tutup lewat close() bawaan, sama dengan Escape: browser mengembalikan fokus ke ubin pembuka, lalu
+                event close memanggil onClose. Melepas dialog langsung membuat fokus jatuh ke <body>. */}
+            <button type="button" className={iconBtn} onClick={() => ref.current?.close()} title="Tutup" aria-label="Tutup">
               <X className="size-5" aria-hidden />
             </button>
           </div>
@@ -208,7 +214,7 @@ function Lightbox({
         <div
           className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-2"
           onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (e.target === e.currentTarget) ref.current?.close();
           }}
           onTouchStart={(e) => {
             touchX.current = e.touches[0]?.clientX ?? null;
@@ -288,6 +294,10 @@ export function AttachmentGallery({
   const list = useQuery({ ...attachmentsQuery(ownerType, ownerId), enabled: canView });
   const [viewingId, setViewingId] = useState<string | null>(null);
   const { confirm } = useConfirm();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLUListElement>(null);
+  /** Kontrol pertama ubin ke-i (foto, tautan, atau hapus). */
+  const tileControl = (i: number) => (i >= 0 ? gridRef.current?.children[i]?.querySelector<HTMLElement>("a[href], button") : null);
 
   const remove = useApiMutation({
     fn: (a: Attachment) => api(`/attachments/${a.id}`, { method: "DELETE" }),
@@ -309,13 +319,22 @@ export function AttachmentGallery({
     // Di lightbox: pindah ke foto berikutnya (atau tutup bila tinggal satu)
     const idx = images.findIndex((x) => x.id === a.id);
     const after = images.length > 1 && idx >= 0 ? images[(idx + 1) % images.length]!.id : null;
+    const pos = items.findIndex((x) => x.id === a.id);
     remove.mutate(a, {
-      onSuccess: () => setViewingId((cur) => (cur === a.id ? after : cur)),
+      onSuccess: () => {
+        setViewingId((cur) => (cur === a.id ? after : cur));
+        // Ubin dan tombol hapusnya hilang: fokus ke ubin yang kini di posisi itu, ubin sebelumnya, atau tombol unggah
+        focusWhenLost(
+          () => tileControl(pos),
+          () => tileControl(pos - 1),
+          () => wrapRef.current?.querySelector<HTMLElement>("button"),
+        );
+      },
     });
   }
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div ref={wrapRef} className={cn("space-y-4", className)}>
       {list.isPending ? (
         <div role="status" className="flex items-center gap-2 text-sm text-ink-muted">
           <Spinner className="size-4" decorative /> Memuat foto…
@@ -332,7 +351,7 @@ export function AttachmentGallery({
           <Images className="size-4" aria-hidden /> {emptyText}
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <ul ref={gridRef} className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {items.map((a) => (
             <Tile key={a.id} a={a} onOpen={() => setViewingId(a.id)} onDelete={canDelete ? () => confirmDelete(a) : undefined} />
           ))}

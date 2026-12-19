@@ -7,12 +7,14 @@ import {
   addDays,
   BILLING_JOB_LABELS,
   BILLING_JOB_NAMES,
+  canUseWorkOrders,
   formatRupiah,
   ISOLATION_AGE_LABELS,
   ISOLATION_MODE_LABELS,
   MAX_ISOLATION_DEFERRAL_DAYS,
   todayLocal,
   validateIsolationDeferral,
+  woPermissions,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -28,6 +30,7 @@ import {
   EmptyState,
   ErrorBlock,
   Field,
+  focusWhenLost,
   ForbiddenState,
   Input,
   LoadingState,
@@ -195,6 +198,16 @@ function OverviewStrip({ data }: { data: BillingOverview }) {
   );
 }
 
+/** Tombol dengan aria-label persis ini (pencocokan teks, bukan selektor CSS, supaya nama pelanggan apa pun aman). */
+function buttonLabelled(label: string): HTMLElement | null {
+  return [...document.querySelectorAll<HTMLElement>("button[aria-label]")].find((b) => b.getAttribute("aria-label") === label) ?? null;
+}
+
+/** Tautan profil pelanggan di tab yang sedang tampil (target fokus setelah tombol aksi barisnya hilang). */
+function customerLink(customerId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[role="tabpanel"] a[href="/customers/${customerId}"]`) ?? document.querySelector<HTMLElement>(`a[href="/customers/${customerId}"]`);
+}
+
 function CustomerCell({ code, name, customerId }: { code: string; name: string; customerId: string }) {
   return (
     <Link to="/customers/$customerId" params={{ customerId }} className={CELL_LINK}>
@@ -347,7 +360,17 @@ function IsolationTab({ roles }: { roles: readonly StaffRole[] }) {
           }}
         />
       )}
-      {defer && <DeferDialog row={defer} onClose={() => setDefer(null)} />}
+      {defer && (
+        <DeferDialog
+          row={defer}
+          onClose={() => setDefer(null)}
+          // Setelah simpan atau batal tunda baris pindah antara Kandidat isolir dan Ditunda, jadi tombol pembukanya
+          // hilang: fokus ke tombol baris itu di tempat barunya, atau ke tautan pelanggannya
+          returnFocus={() =>
+            buttonLabelled(`Ubah tunda isolir ${defer.customerName}`) ?? buttonLabelled(`Tunda isolir ${defer.customerName}`) ?? customerLink(defer.customerId)
+          }
+        />
+      )}
     </div>
   );
 }
@@ -424,7 +447,15 @@ function IsolateDialog({ rows, roles, onClose, onDone }: { rows: BillingIsolatio
   );
 }
 
-function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDeferredRow; onClose: () => void }) {
+function DeferDialog({
+  row,
+  onClose,
+  returnFocus,
+}: {
+  row: BillingIsolationRow | BillingDeferredRow;
+  onClose: () => void;
+  returnFocus: () => HTMLElement | null;
+}) {
   const today = todayLocal();
   const existing = "deferredUntil" in row ? row : null;
   const [until, setUntil] = useState(existing?.deferredUntil ?? addDays(today, 7));
@@ -446,6 +477,7 @@ function DeferDialog({ row, onClose }: { row: BillingIsolationRow | BillingDefer
     <Dialog
       open
       onClose={onClose}
+      returnFocus={returnFocus}
       title="Tunda isolir"
       description={`${row.customerName} (${row.customerCode}). Layanan tidak muncul di kandidat dan dilewati isolir otomatis sampai tanggal ini.`}
       footer={
@@ -547,7 +579,8 @@ function RemindersTab() {
               size="sm"
               variant="ghost"
               loading={markSent.isPending && markSent.variables === m.id}
-              onClick={() => markSent.mutate(m.id)}
+              // Setelah ditandai, kelompok tombol baris ini hilang: fokus ke tautan pelanggan di baris yang sama
+              onClick={() => markSent.mutate(m.id, { onSuccess: () => focusWhenLost(() => customerLink(r.customerId)) })}
               aria-label={`Tandai terkirim ${r.customerName}`}
             >
               <CheckCheck className="size-3.5" aria-hidden /> Terkirim
@@ -586,6 +619,8 @@ function DismantleTab({ roles }: { roles: readonly StaffRole[] }) {
   const { data, isLoading, isError, error, refetch } = useQuery(billingDismantleQuery);
   const navigate = useNavigate();
   const canCreate = hasAny(roles, ["admin"]);
+  // Kasir tidak punya menu Work Order: kodenya ditampilkan tanpa tautan ke halaman yang akan menolaknya
+  const canOpenWo = canUseWorkOrders(woPermissions(roles));
   const create = useApiMutation({
     fn: (r: { subscriptionId: string; isolatedSince: string }) =>
       api<{ id: string }>("/work-orders", {
@@ -616,9 +651,13 @@ function DismantleTab({ roles }: { roles: readonly StaffRole[] }) {
       className: "text-right",
       cell: (r) =>
         r.dismantleWo ? (
-          <Link to="/work-orders/$woId" params={{ woId: r.dismantleWo.id }} className={`${CELL_LINK} font-mono text-sm`}>
-            {r.dismantleWo.code}
-          </Link>
+          canOpenWo ? (
+            <Link to="/work-orders/$woId" params={{ woId: r.dismantleWo.id }} className={`${CELL_LINK} font-mono text-sm`}>
+              {r.dismantleWo.code}
+            </Link>
+          ) : (
+            <span className="font-mono text-sm text-ink">{r.dismantleWo.code}</span>
+          )
         ) : canCreate ? (
           <Button
             size="sm"

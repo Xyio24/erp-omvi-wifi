@@ -436,7 +436,7 @@ services:
 
   mongodb:
     # Basis data GenieACS (profile acs). Hanya di jaringan internal "data": tidak ada jalan keluar & tidak dipublikasikan.
-    image: ${MONGO_IMAGE:-mongo:7.0.14}
+    image: ${MONGO_IMAGE:-mongo:9.0.9}
     profiles: ["acs"]
     restart: unless-stopped
     logging: *logging

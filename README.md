@@ -344,4 +344,20 @@ Progres lengkap per fase, tugas yang sedang dikerjakan, dan log harian ada di **
 
 ## Lisensi
 
-[MIT](LICENSE)
+[PROPRIETARY](LICENSE)
+
+Hak Cipta © 2026 OMVI. Seluruh Hak Dilindungi Undang-Undang.
+
+Repositori ini dipublikasikan secara terbuka hanya untuk tujuan melihat dan mempelajari struktur kode sumber.
+Publikasi repositori ini tidak memberikan izin atau hak kepada pihak mana pun untuk:
+
+- Menggunakan atau menjalankan perangkat lunak ini.
+- Menyalin, memperbanyak, atau mendistribusikan kode sumber, baik sebagian maupun seluruhnya.
+- Mengubah, memodifikasi, atau membuat karya turunan dari perangkat lunak ini.
+- Meng-hosting, menerapkan, atau mengoperasikan perangkat lunak ini untuk tujuan apa pun.
+- Menjual, memberikan sublisensi, atau memanfaatkan perangkat lunak ini untuk kepentingan komersial.
+
+Setiap bentuk penggunaan di luar hak akses untuk melihat kode sumber memerlukan persetujuan tertulis terlebih dahulu dari OMVI.
+Seluruh hak kekayaan intelektual atas perangkat lunak ini, termasuk kode sumber, desain, struktur sistem, dan dokumentasi yang dimiliki Omahvisual, tetap menjadi hak eksklusif OMVI.
+
+Dilarang menggunakan, menyalin, memodifikasi, atau mendistribusikan perangkat lunak ini tanpa izin tertulis dari OMVI.

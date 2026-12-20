@@ -1,7 +1,7 @@
 # GenieACS (ACS TR-069) untuk ONT: dipasang dari paket npm resmi "genieacs" dengan versi yang DIKUNCI.
 # Dipakai profile compose "acs" (infra/docker-compose.prod.yml); tidak ikut build api/web.
 # Satu image, empat perintah: genieacs-cwmp, genieacs-nbi, genieacs-fs, genieacs-ui (masing-masing service sendiri).
-FROM node:22-bookworm-slim
+FROM node:25-bookworm-slim
 
 # Naikkan versi hanya setelah dicoba di ONT nyata (lihat docs/genieacs.md)
 ARG GENIEACS_VERSION=1.2.13

@@ -17,7 +17,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@hono/zod-validator": "^0.9.1",
     "@omvi/core": "workspace:*",
     "@omvi/db": "workspace:*",
@@ -26,17 +26,17 @@
     "@omvi/waha": "workspace:*",
     "@omvi/zte": "workspace:*",
     "better-auth": "1.7.30",
-    "bullmq": "^6.7.14",
+    "bullmq": "^6.7.16",
     "fflate": "^0.8.4",
-    "hono": "^4.13.26",
-    "ioredis": "^6.1.1",
+    "hono": "^4.13.27",
+    "ioredis": "^6.2.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "read-excel-file": "^9.3.26",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "read-excel-file": "^9.3.29",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }

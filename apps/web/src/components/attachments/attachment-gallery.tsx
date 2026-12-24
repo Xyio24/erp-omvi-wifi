@@ -235,7 +235,11 @@ function Lightbox({
               src={a.fileUrl}
               alt={attachmentKindLabel(a.kind)}
               onError={() => setFailed(a.id)}
-              className="max-h-full max-w-full select-none object-contain"
+              // width/height hanya petunjuk rasio (R-40: setiap gambar bernilai dimensi); w-auto membuat ukuran akhirnya
+              // tetap rasio asli foto, dibatasi wadah layar penuh, sehingga area klik di luar foto (menutup) tetap ada
+              width={1600}
+              height={1200}
+              className="h-auto max-h-full w-auto max-w-full select-none object-contain"
             />
           )}
           {many && (

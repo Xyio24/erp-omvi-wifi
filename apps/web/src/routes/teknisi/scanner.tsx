@@ -165,7 +165,8 @@ export function BarcodeScanner({ onResult, onClose }: { onResult: (sn: string) =
           </button>
         </div>
         <div className="relative min-h-0 flex-1">
-          <video ref={videoRef} playsInline muted className="size-full object-cover" />
+          {/* width/height: petunjuk rasio saja (R-40); ukuran sebenarnya memenuhi wadah lewat size-full */}
+          <video ref={videoRef} playsInline muted width={720} height={1280} className="size-full object-cover" />
           {/* Bingkai bidik: hanya penanda di atas video */}
           <div aria-hidden className="pointer-events-none absolute inset-x-8 top-1/3 h-1/4 rounded-control border-2 border-on-primary/80" />
         </div>

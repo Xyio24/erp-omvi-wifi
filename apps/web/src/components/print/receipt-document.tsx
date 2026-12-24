@@ -95,7 +95,7 @@ export function ReceiptA5Document({ d, children }: { d: ReceiptA5Data; children?
             {d.company.phone && <p className="text-xs text-mark-neutral">Telp/WA {d.company.phone}</p>}
           </div>
         </div>
-        <div className="shrink-0 text-right">
+        <div className="ml-auto shrink-0 text-right">
           <h1 className="text-base font-bold tracking-wide uppercase">Kuitansi</h1>
           <p className="font-mono text-xs">{d.code}</p>
           <p className="text-xs text-mark-neutral">{d.paidAtText}</p>

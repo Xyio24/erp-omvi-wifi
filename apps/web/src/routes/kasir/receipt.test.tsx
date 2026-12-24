@@ -38,7 +38,9 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     const html = renderToStaticMarkup(<ReceiptA5 p={payment(full)} />);
     expect(html).toContain("Jl. Perusahaan Contoh No. 9");
     expect(html).toContain('src="/api/company/logo?v=1"');
-    expect(html).toContain("h-16 w-auto");
+    // Kotak tetap 112x64 (bukan w-auto): kepala tidak berubah lebar saat gambar tiba (gerbang v2b F1)
+    expect(html).toContain("h-16 w-28");
+    expect(html).not.toContain("w-auto");
     expect(html).not.toContain("grayscale");
   });
 
@@ -46,7 +48,7 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     const html = renderToStaticMarkup(<ReceiptThermal p={payment(full)} />);
     expect(html).toContain("Jl. Perusahaan Contoh No. 9");
     expect(html).toContain('src="/api/company/logo?v=1"');
-    expect(html).toContain("max-h-9");
+    expect(html).toContain("h-9 w-[30mm]");
     expect(html).toContain("grayscale");
   });
 

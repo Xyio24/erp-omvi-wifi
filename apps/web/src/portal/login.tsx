@@ -1,7 +1,9 @@
 /** Masuk ke portal pelanggan: tautan sekali pakai dari admin (#t=...) atau kode OTP lewat WhatsApp. */
 import { KeyRound, MessageCircle, Send } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, buttonClass, ErrorState, Field, Input, LoadingState } from "../components/ui";
+import { Button, buttonClass } from "../components/ui/button";
+import { Field, Input } from "../components/ui/form";
+import { ErrorState, LoadingState } from "../components/ui/states";
 import { cn } from "../lib/cn";
 import { FormAlert, Notice, Panel, PublicLayout, TOUCH, TOUCH_WRAP } from "../public/components";
 import { portalApi, type PortalConfig } from "./client";
@@ -90,7 +92,7 @@ function LinkInfo({ whatsappUrl }: { whatsappUrl: string | null }) {
     <Panel
       title={
         <span className="flex items-center gap-2">
-          <KeyRound className="size-5 text-primary" aria-hidden /> Masuk dengan tautan dari admin
+          <KeyRound className="size-5 text-ink-soft" aria-hidden /> Masuk dengan tautan dari admin
         </span>
       }
     >

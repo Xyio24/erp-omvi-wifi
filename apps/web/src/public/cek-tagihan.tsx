@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Button, Field, Input } from "../components/ui";
+import { Button } from "../components/ui/button";
+import { Field, Input } from "../components/ui/form";
 import { fetchBill, type PublicBillingData } from "./client";
 import { BillCard, FormAlert, OnlinePayButton, Panel, PaymentCard, PublicLayout, TOUCH, WhatsappButton } from "./components";
 

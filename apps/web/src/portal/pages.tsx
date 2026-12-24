@@ -19,7 +19,10 @@ import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
 import { PrintPage } from "../components/print/print-page";
 import { receiptPageCss } from "../components/print/page-css";
 import { ReceiptA5Document, type ReceiptA5Data } from "../components/print/receipt-document";
-import { Button, buttonClass, EmptyState, ErrorState, Field, Input, LoadingState, Select, StatusTag, Textarea } from "../components/ui";
+import { Button, buttonClass } from "../components/ui/button";
+import { Field, Input, Select, Textarea } from "../components/ui/form";
+import { EmptyState, ErrorState, LoadingState } from "../components/ui/states";
+import { StatusTag } from "../components/ui/status-tag";
 import { useConfirm } from "../components/ui/confirm-dialog";
 import { useBrand } from "../lib/brand";
 import { cn } from "../lib/cn";
@@ -485,8 +488,9 @@ function TicketDetail({ id }: { id: string }) {
         </ol>
       </Panel>
       {d.active && (
-        <Panel title="Tambah keterangan">
+        <Panel title="Tambah keterangan" labelledBy="portal-keterangan-judul">
           <form onSubmit={send} className="space-y-3">
+            {/* Nama kolom = judul panel yang terlihat (bukan hanya aria-label) */}
             <Textarea
               rows={3}
               required
@@ -494,7 +498,7 @@ function TicketDetail({ id }: { id: string }) {
               maxLength={PORTAL_TICKET_LIMITS.commentMax}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              aria-label="Keterangan tambahan"
+              aria-labelledby="portal-keterangan-judul"
             />
             {error && <FormAlert>{error}</FormAlert>}
             <Button type="submit" className={TOUCH} loading={busy} disabled={!text.trim()}>

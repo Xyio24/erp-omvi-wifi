@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ErrorState, LoadingState } from "../components/ui";
+import { ErrorState, LoadingState } from "../components/ui/states";
 import { fetchIsolir, type PublicBillingData } from "./client";
 import { BillCard, OnlinePayButton, PaymentCard, PublicLayout, WhatsappButton } from "./components";
 

@@ -2,7 +2,9 @@
 import { formatDateId, formatRupiah } from "@omvi/core/public";
 import { CreditCard } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { buttonClass, EmptyState, ErrorState, LoadingState, StatusTag } from "../components/ui";
+import { buttonClass } from "../components/ui/button";
+import { EmptyState, ErrorState, LoadingState } from "../components/ui/states";
+import { StatusTag } from "../components/ui/status-tag";
 import { cn } from "../lib/cn";
 import { FASUM_TAG, SERVICE_STATUS } from "../lib/status";
 import { BillCard, CustomerIdChip, TOUCH_WRAP, WhatsappButton } from "../public/components";

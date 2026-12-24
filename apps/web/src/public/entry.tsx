@@ -2,7 +2,7 @@
 import { isPortalPath } from "@omvi/core/public";
 import { Component, StrictMode, Suspense, lazy, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { ErrorState, LoadingState } from "../components/ui";
+import { ErrorState, LoadingState } from "../components/ui/states";
 import { ConfirmProvider } from "../components/ui/confirm-dialog";
 import { setGlassCeiling } from "../lib/glass-pref";
 import "../styles.css";

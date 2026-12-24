@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* Deteksi kelas otomatis tidak memindai uji dan alat: string fixture di sana (kelas lama, "slate-400") tidak boleh
+   ikut membangun CSS produksi atau memicu peringatan pengoptimal (gerbang v1 F01). */
+@source not "../tools";
+@source not "./**/*.test.{ts,tsx}";
+
 /*
  * Token desain OMVI ERP (gelombang 7). Spesifikasi, rasio kontras, dan alasan tiap nilai: docs/design-system.md.
  * Tiga lapis:
@@ -280,13 +285,18 @@
     }
   }
 
-  /* Wadah gulir horizontal (tabel, tab): bayangan tepi menandai ada isi di luar layar */
+  /*
+   * Wadah gulir horizontal (tabel, tab): bayangan tepi menandai ada isi di luar layar. Bayangan hanya 6px dengan alfa
+   * 0,06 (sebelumnya 8px, 0,12): di bawah bayangan 0,12 teks ink-muted turun ke sekitar 3,7:1 saat tabel digulir;
+   * pada 0,06 hanya piksel terluar yang lebih gelap dari putih penuh, dan teks di situ memang terpotong tepi.
+   * Saat diam (tanpa bayangan) kontras terendah 4,71:1.
+   */
   .scroll-fade-x {
     background:
       linear-gradient(to right, var(--color-surface) 30%, transparent) left / 24px 100% no-repeat local,
       linear-gradient(to left, var(--color-surface) 30%, transparent) right / 24px 100% no-repeat local,
-      linear-gradient(to right, rgb(17 24 39 / 0.12), transparent) left / 8px 100% no-repeat scroll,
-      linear-gradient(to left, rgb(17 24 39 / 0.12), transparent) right / 8px 100% no-repeat scroll;
+      linear-gradient(to right, rgb(17 24 39 / 0.06), transparent) left / 6px 100% no-repeat scroll,
+      linear-gradient(to left, rgb(17 24 39 / 0.06), transparent) right / 6px 100% no-repeat scroll;
   }
 
   /* Label di atas pita ambang grafik/peta: tinta dengan halo putih 3px (15,7:1 di atas pita) */

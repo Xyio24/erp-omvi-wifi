@@ -8,7 +8,7 @@
  */
 import { CreditCard, FileText, Home, LifeBuoy, User, Wifi } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
-import { GlassSurface } from "../components/ui";
+import { GlassSurface } from "../components/ui/glass";
 import { cn } from "../lib/cn";
 import { PublicLayout } from "../public/components";
 import { linkProps } from "./hooks";

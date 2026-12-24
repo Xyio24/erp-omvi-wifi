@@ -10,7 +10,11 @@ import { formatDateId, formatRupiah } from "@omvi/core/public";
 import { Check, Copy, MessageCircle, QrCode } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { BrandLogo } from "../components/brand/brand-logo";
-import { buttonClass, GlassSurface, StatusGlyph, StatusTag } from "../components/ui";
+// Impor langsung per berkas, bukan lewat barrel ../components/ui: paket publik hanya membawa kit yang dipakainya
+// (tabel, menu, bilah, tab, FiberPath, dan kawan-kawannya tidak ikut terunduh di /isolir, /cek-tagihan, /portal).
+import { buttonClass } from "../components/ui/button";
+import { GlassSurface } from "../components/ui/glass";
+import { StatusGlyph, StatusTag } from "../components/ui/status-tag";
 import { useBrand } from "../lib/brand";
 import { cn } from "../lib/cn";
 import { usePageTitle } from "../lib/page-title";

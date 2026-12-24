@@ -199,11 +199,15 @@ export function SubscriptionPicker({
   }
   return (
     <div className="space-y-2">
-      <div className="relative">
-        {/* Search: kotak pencarian pelanggan */}
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
-        <Input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-9" aria-label="Cari pelanggan" />
-      </div>
+      <Field label="Cari pelanggan">
+        {(id) => (
+          <div className="relative">
+            {/* Search: kotak pencarian pelanggan */}
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-muted" aria-hidden />
+            <Input id={id} ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau ID pelanggan (min. 2 huruf)…" className="pl-9" />
+          </div>
+        )}
+      </Field>
       {debounced.length >= 2 && result.isPending && <LoadingState label="Mencari pelanggan…" className="py-2" />}
       {result.isError && <ErrorState title="Pencarian pelanggan gagal" error={result.error} onRetry={() => void result.refetch()} />}
       {debounced.length >= 2 && result.isSuccess && rows.length === 0 && (

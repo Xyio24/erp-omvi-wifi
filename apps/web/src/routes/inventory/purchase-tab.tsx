@@ -6,7 +6,7 @@ import { formatRupiah, PURCHASE_REQUEST_STATUSES, PURCHASE_REQUEST_STATUS_LABELS
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ExternalLink, PackageCheck, Pencil, Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Button,
   Checkbox,
@@ -571,6 +571,7 @@ function DetailDialog({ id, onClose, onEdit }: { id: string; onClose: () => void
 }
 
 function ReceiveDialog({ pr, onClose }: { pr: PurchaseRequestDetail; onClose: () => void }) {
+  const baseId = useId();
   const open = (l: PurchaseLine) => Math.max(0, l.qty - l.receivedQty);
   const [qtys, setQtys] = useState<Record<string, string>>(() => Object.fromEntries(pr.lines.map((l) => [l.id, String(open(l))])));
   const [movedOn, setMovedOn] = useState(todayLocal());
@@ -611,19 +612,27 @@ function ReceiveDialog({ pr, onClose }: { pr: PurchaseRequestDetail; onClose: ()
           {pr.lines.map((l) => (
             <li key={l.id} className="flex items-center gap-3 px-4 py-3 text-sm">
               <div className="min-w-0 flex-1">
-                <p className="font-medium text-ink [overflow-wrap:anywhere]">{l.itemName}</p>
+                <p id={`${baseId}-${l.id}-nama`} className="font-medium text-ink [overflow-wrap:anywhere]">
+                  {l.itemName}
+                </p>
                 <p className="text-xs text-ink-muted">
                   Dipesan {formatQty(l.qty)} · sudah diterima {formatQty(l.receivedQty)} · sisa {formatQty(open(l))} {l.unit ?? ""}
                 </p>
               </div>
-              <Input
-                className="w-24 text-right tabular-nums"
-                inputMode="decimal"
-                aria-label={`Jumlah diterima ${l.itemName}`}
-                disabled={open(l) === 0}
-                value={qtys[l.id] ?? ""}
-                onChange={(e) => setQtys({ ...qtys, [l.id]: e.target.value })}
-              />
+              <div className="w-28 shrink-0 space-y-1">
+                {/* Label terlihat; nama kontrol = label + nama barang (aria-labelledby) supaya tiap baris punya nama unik */}
+                <span id={`${baseId}-${l.id}-label`} className="block text-xs font-medium text-ink">
+                  Jumlah diterima
+                </span>
+                <Input
+                  className="text-right tabular-nums"
+                  inputMode="decimal"
+                  aria-labelledby={`${baseId}-${l.id}-label ${baseId}-${l.id}-nama`}
+                  disabled={open(l) === 0}
+                  value={qtys[l.id] ?? ""}
+                  onChange={(e) => setQtys({ ...qtys, [l.id]: e.target.value })}
+                />
+              </div>
             </li>
           ))}
         </ul>

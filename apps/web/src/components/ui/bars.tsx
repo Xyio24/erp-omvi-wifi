@@ -87,19 +87,23 @@ export function FilterBar({ search, chips, filters, activeCount = 0, resultCount
   const searchId = useId();
   const hasFilters = Boolean(filters) || Boolean(chips?.length);
 
+  // Label terlihat (R-39: placeholder bukan pengganti label) di atas kolom, gaya sama dengan Field. Lebar minimum 14rem:
+  // baris membungkus lebih dulu, kolom cari tidak pernah mengecil sampai placeholder terpotong atau menimpa filter.
   const searchField = search && (
-    <div className="relative min-w-0 flex-1 sm:max-w-sm">
-      <label htmlFor={searchId} className="sr-only">
+    <div className="min-w-[min(100%,14rem)] flex-1 space-y-1.5 sm:max-w-sm">
+      <label htmlFor={searchId} className="block text-sm font-medium text-ink">
         {search.label}
       </label>
-      <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
-      <Input id={searchId} type="search" value={search.value} placeholder={search.placeholder ?? search.label} onChange={(e) => search.onChange(e.target.value)} className="pl-9" />
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+        <Input id={searchId} type="search" value={search.value} placeholder={search.placeholder} onChange={(e) => search.onChange(e.target.value)} className="pl-9" />
+      </div>
     </div>
   );
 
   return (
     <GlassSurface variant="bar" className={cn("mb-4 rounded-control border border-outline p-3", sticky && "sticky top-14 z-20", className)}>
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-3">
         {searchField}
         {hasFilters &&
           (mobile ? (
@@ -110,7 +114,7 @@ export function FilterBar({ search, chips, filters, activeCount = 0, resultCount
             filters && <div className="flex flex-wrap items-end gap-3">{filters}</div>
           ))}
         {(resultCount !== undefined || (onClear && activeCount > 0)) && (
-          <div className="ml-auto flex items-center gap-3 text-sm text-ink-soft">
+          <div className="ml-auto flex min-h-11 items-center gap-3 text-sm text-ink-soft">
             {resultCount !== undefined && <span className="tabular-nums">{resultCount}</span>}
             {onClear && activeCount > 0 && (
               <Button variant="ghost" size="sm" onClick={onClear} className="text-ink-soft">

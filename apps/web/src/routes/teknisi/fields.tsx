@@ -5,7 +5,7 @@
 import { formatCoordinate, WO_MAX_MATERIAL_LINES, WO_MAX_PHOTOS_PER_FIELD, type AttachmentKind } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Camera, Crosshair, Image as ImageIcon, Minus, Plus, RefreshCw, ScanLine, Trash2, X } from "lucide-react";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import { Input, Select, Spinner, StatusGlyph } from "../../components/ui";
 import { useConfirm } from "../../components/ui/confirm-dialog";
@@ -435,12 +435,17 @@ export function MaterialsEditor({
     const cur = Number((value[i]?.qty ?? "0").replace(",", ".")) || 0;
     setRow(i, { qty: String(Math.max(0, cur + delta)) });
   };
+  const baseId = useId();
   return (
     <div className="space-y-3">
       {value.map((m, i) => (
         <div key={i} className="space-y-2 rounded-control border border-outline bg-surface-raised p-3">
+          {/* Label terlihat di tiap baris (R-39): nama kolom tidak hanya aria-label, placeholder bukan label */}
+          <label htmlFor={`${baseId}-barang-${i}`} className="block text-base font-medium text-ink">
+            Barang
+          </label>
           <div className="flex gap-2">
-            <Select aria-label="Barang" className={cn(BIG_INPUT, "min-w-0")} value={m.itemId} onChange={(e) => setRow(i, { itemId: e.target.value })}>
+            <Select id={`${baseId}-barang-${i}`} className={cn(BIG_INPUT, "min-w-0")} value={m.itemId} onChange={(e) => setRow(i, { itemId: e.target.value })}>
               <option value="">{optionsState === "loading" ? "Memuat daftar…" : "Pilih barang"}</option>
               {items.map((it) => (
                 <option key={it.id} value={it.id}>
@@ -457,11 +462,14 @@ export function MaterialsEditor({
               <Trash2 className="size-5" aria-hidden />
             </button>
           </div>
+          <label htmlFor={`${baseId}-jumlah-${i}`} className="block text-base font-medium text-ink">
+            Jumlah
+          </label>
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => step(i, -1)} aria-label="Kurangi" className={STEPPER}>
               <Minus className="size-5" aria-hidden />
             </button>
-            <Input aria-label="Jumlah" inputMode="decimal" className={cn(BIG_INPUT, "text-center tabular-nums")} value={m.qty} onChange={(e) => setRow(i, { qty: e.target.value })} placeholder="Jumlah" />
+            <Input id={`${baseId}-jumlah-${i}`} inputMode="decimal" className={cn(BIG_INPUT, "text-center tabular-nums")} value={m.qty} onChange={(e) => setRow(i, { qty: e.target.value })} />
             <button type="button" onClick={() => step(i, 1)} aria-label="Tambah" className={STEPPER}>
               <Plus className="size-5" aria-hidden />
             </button>

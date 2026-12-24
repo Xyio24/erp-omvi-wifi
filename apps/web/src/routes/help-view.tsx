@@ -9,7 +9,7 @@
 import { BookOpen, ChevronDown, Search } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { MarkdownView, headingDomId, type MarkdownContext } from "../components/markdown";
-import { Button, EmptyState, Input, PageHeader, StatusGlyph } from "../components/ui";
+import { Button, EmptyState, Field, Input, PageHeader, StatusGlyph } from "../components/ui";
 import { findGuide, GUIDES, guidesForRoles, searchGuides, type Guide } from "../lib/help";
 import { cn } from "../lib/utils";
 
@@ -100,17 +100,14 @@ export function HelpView({ roles, slug, section, onOpen, guides = GUIDES, initia
       <PageHeader title="Bantuan" description={`Panduan penggunaan OMVI ERP sesuai peran Anda. Keterangan "saat ini" menunjukkan pengaturan yang sedang berlaku dan bisa berubah setelah owner mengubahnya.`} />
       <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-8">
         <aside className="min-w-0 space-y-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari judul atau bagian…"
-              aria-label="Cari panduan"
-              className="pl-9"
-            />
-          </div>
+          <Field label="Cari panduan">
+            {(id) => (
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-soft" aria-hidden />
+                <Input id={id} type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari judul atau bagian…" className="pl-9" />
+              </div>
+            )}
+          </Field>
 
           {searching ? (
             <nav aria-label="Hasil pencarian">

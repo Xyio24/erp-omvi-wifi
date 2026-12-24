@@ -394,7 +394,9 @@ function CustomerPicker({ value, onChange }: { value: RecipientCustomer | null; 
   }
   return (
     <div className="space-y-1.5">
-      <Input placeholder="Nama, ID pelanggan, atau nomor…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Cari pelanggan" autoFocus />
+      <Field label="Cari pelanggan">
+        {(id) => <Input id={id} placeholder="Nama, ID pelanggan, atau nomor…" value={term} onChange={(e) => setTerm(e.target.value)} autoFocus />}
+      </Field>
       {q.length >= 2 && (
         <div className="max-h-56 overflow-y-auto rounded-control border border-outline">
           {results.isPending ? (

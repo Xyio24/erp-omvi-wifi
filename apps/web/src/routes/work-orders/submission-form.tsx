@@ -19,7 +19,7 @@ import {
 } from "@omvi/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Save, Send, Trash2 } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { PhotoUpload } from "../../components/attachments/photo-upload";
 import { mapQuery } from "../../components/board/query-helpers";
 import { Button, Checkbox, ErrorState, FactList, Field, focusWhenLost, Input, QuerySelect, Select, Textarea, type QueryLike } from "../../components/ui";
@@ -304,7 +304,7 @@ function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: strin
                 key={a.id}
                 type="button"
                 onClick={() => pick(a.id, i)}
-                className="size-11 overflow-hidden rounded-chip border border-outline-strong hover:border-primary hover:ring-2 hover:ring-primary/40 active:opacity-80"
+                className="size-11 overflow-hidden rounded-chip border border-outline-strong hover:border-ink-muted hover:ring-2 hover:ring-ink/15 active:opacity-80"
                 aria-label={`Pakai foto lain ${i + 1} untuk ${label.toLowerCase()}`}
                 data-photo-pick
               >
@@ -332,12 +332,25 @@ function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; 
     onChange(value.filter((_, j) => j !== i));
     focusWhenLost(at("[data-material-row] select", i), at("[data-material-row] select", i - 1), at("[data-material-add]", 0));
   };
+  const baseId = useId();
   return (
     <div ref={wrapRef} className="space-y-2">
+      {value.length > 0 && (
+        // Kepala kolom terlihat; nama tiap kontrol di baris menunjuk ke sini lewat aria-labelledby (R-39)
+        <div className="flex items-end gap-2 text-sm font-medium text-ink">
+          <span id={`${baseId}-barang`} className="min-w-0 flex-1">
+            Barang
+          </span>
+          <span id={`${baseId}-jumlah`} className="w-24 shrink-0">
+            Jumlah
+          </span>
+          <span aria-hidden className="w-9 shrink-0 pointer-coarse:w-11" />
+        </div>
+      )}
       {value.map((m, i) => (
         <div key={i} className="flex items-start gap-2" data-material-row>
           <QuerySelect
-            aria-label="Barang"
+            aria-labelledby={`${baseId}-barang`}
             className="min-w-0 flex-1"
             query={items}
             placeholder="Pilih barang"
@@ -347,7 +360,7 @@ function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; 
             value={m.itemId}
             onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}
           />
-          <Input aria-label="Jumlah" inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} placeholder="Jumlah" />
+          <Input aria-labelledby={`${baseId}-jumlah`} inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
           <Button variant="ghost" size="icon" onClick={() => removeRow(i)} aria-label={`Hapus baris material ${i + 1}`}>
             <Trash2 className="size-4 text-danger" aria-hidden />
           </Button>

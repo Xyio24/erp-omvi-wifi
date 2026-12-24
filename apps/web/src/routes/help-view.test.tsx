@@ -16,7 +16,10 @@ describe("halaman Bantuan", () => {
   it("menampilkan judul halaman, daftar panduan, daftar isi, dan isi panduan", () => {
     const html = render(["kasir"], { slug: "kasir" });
     expect(html).toContain("Bantuan");
-    expect(html).toContain('aria-label="Cari panduan"');
+    // kolom cari punya label yang terlihat (R-39), bukan aria-label tersembunyi
+    const label = html.match(/<label for="([^"]+)"[^>]*>Cari panduan<\/label>/);
+    expect(label).not.toBeNull();
+    expect(html).toContain(`id="${label![1]}"`);
     expect(html).toContain('aria-label="Daftar panduan"');
     expect(html).toContain('aria-label="Daftar isi"');
     // judul panduan di daftar dan di isi, bagian dengan id jangkar

@@ -39,7 +39,7 @@ export function MyTasksPage() {
                 <Link
                   to="/work-orders/$woId"
                   params={{ woId: wo.id }}
-                  className="block rounded-control border border-outline bg-surface p-4 transition-colors hover:border-outline-strong hover:bg-surface-raised active:border-primary"
+                  className="block rounded-control border border-outline bg-surface p-4 transition-colors hover:border-outline-strong hover:bg-surface-raised active:border-ink-muted"
                 >
                   <div className="mb-2 flex flex-wrap items-center gap-2">
                     <WoStatusBadge status={wo.status} />

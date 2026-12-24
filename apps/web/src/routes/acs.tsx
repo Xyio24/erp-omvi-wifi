@@ -279,7 +279,9 @@ function AcsWorkspace({ isSuper }: { isSuper: boolean }) {
           </>
         ) : (
           <>
-            <ModeStrip devices={s!.settings.enabled ? [acsModeEntry(s!.writeMode)] : undefined} />
+            {/* Integrasi nonaktif: tidak ada perintah yang bisa terkirim, jadi tidak ada mode untuk ditampilkan. Pemberitahuan
+                "Integrasi GenieACS belum diaktifkan" di bawah yang menjelaskan; "Mode tidak diketahui" terbaca seperti galat. */}
+            {s!.settings.enabled && <ModeStrip devices={[acsModeEntry(s!.writeMode)]} />}
             {s!.settings.enabled && (
               <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
                 <span>

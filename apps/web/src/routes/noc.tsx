@@ -125,7 +125,9 @@ function PollerBanner({ poller }: { poller: NocSummary["poller"] }) {
     return (
       <Notice family="warning" title="Poller NOC nonaktif">
         Belum ada data yang dikumpulkan dari OLT dan router. Aktifkan di{" "}
-        <Link to="/settings" hash="blok-noc" className="font-semibold text-primary-ink underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+        {/* Tautan di tengah kalimat: tidak diberi min-h-11 (meregangkan tinggi baris, spasi antar baris jadi tidak rata);
+            pengecualian target sentuh untuk tautan sebaris (WCAG 2.5.8) */}
+        <Link to="/settings" hash="blok-noc" className="font-semibold text-primary-ink underline underline-offset-2">
           Pengaturan &gt; Poller NOC
         </Link>{" "}
         setelah OID SNMP OLT diverifikasi (lihat docs/noc-verifikasi-snmp.md).

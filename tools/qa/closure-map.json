@@ -129,7 +129,7 @@
       "via": "crawler",
       "ref": "s1-shell-ABDE.json + s5-focus.json: owner mobile/mobile360 \"Tutup menu\" 44x44 -> dialog Menu tertutup, aria-expanded false, fokus kembali ke \"Buka menu\"; Escape dan backdrop juga menutup; Enter dari keyboard ok"
     },
-    "apps/web/src/components/layout/app-shell.tsx:399": {
+    "apps/web/src/components/layout/app-shell.tsx:404": {
       "via": "crawler",
       "ref": "s1-shell-ABDE.json + s5-focus.json: owner mobile/mobile360 header MobileBrand link (nama \"OMVI NET (QA)\") 200x44 -> \"/\" Dashboard; crawl-shell/evidence.json header link -> /"
     },
@@ -421,19 +421,19 @@
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json + s5-focus.json: owner desktop /finance ledger chip status -> aria-pressed true, GET dengan needsReview, 8 -> 1 transaksi; mobile/mobile360 chip di sheet ok; fokus keyboard ok"
     },
-    "apps/web/src/components/ui/bars.tsx:106": {
+    "apps/web/src/components/ui/bars.tsx:110": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner mobile/mobile360 FilterBar \"Filter\" -> dialog sheet \"Filter\" terbuka"
     },
-    "apps/web/src/components/ui/bars.tsx:116": {
+    "apps/web/src/components/ui/bars.tsx:120": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop FilterBar \"Hapus filter\" -> chip aktif dilepas, daftar kembali penuh"
     },
-    "apps/web/src/components/ui/bars.tsx:137": {
+    "apps/web/src/components/ui/bars.tsx:141": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner mobile/mobile360 sheet Filter \"Hapus filter\" -> filter dilepas, sheet tetap terbuka"
     },
-    "apps/web/src/components/ui/bars.tsx:141": {
+    "apps/web/src/components/ui/bars.tsx:145": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner mobile/mobile360 sheet Filter \"Tampilkan hasil\" -> sheet tertutup, fokus ke \"Filter (1)\", hasil terfilter"
     },
@@ -481,15 +481,15 @@
       "via": "crawler",
       "ref": "s2-kit-MNOPQRS.json + s5-focus.json: owner desktop/mobile kuitansi \"Thermal 58 mm\" -> aria-pressed, URL layout=58mm, @page A5 -> 58mm; ledger \"Arah transaksi\" berganti"
     },
-    "apps/web/src/components/ui/states.tsx:42": {
+    "apps/web/src/components/ui/states.tsx:50": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop/mobile /customers pencarian tanpa hasil EmptyState \"Hapus filter\" -> filter dilepas, daftar 15 baris kembali"
     },
-    "apps/web/src/components/ui/states.tsx:109": {
+    "apps/web/src/components/ui/states.tsx:117": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop/mobile /customers GET distub 500 ErrorState \"Coba lagi\" (stub dilepas) -> GET 200, alert hilang, 15 baris"
     },
-    "apps/web/src/components/ui/states.tsx:205": {
+    "apps/web/src/components/ui/states.tsx:213": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop/mobile QuerySelect area (GET /api/topology/areas distub 500) \"Coba lagi\" -> refetch, opsi 1 -> 3 (51x18 desktop, 51x44 mobile)"
     },
@@ -509,11 +509,11 @@
       "via": "crawler",
       "ref": "super_admin/mobile /settings: 'Cek ulang' memuat ulang status (c-klik)"
     },
-    "apps/web/src/portal/app.tsx:53": {
+    "apps/web/src/portal/app.tsx:55": {
       "via": "crawler",
       "ref": "--inject=error portal/publik /portal, /portal/bayar, /portal/pembayaran, /portal/gangguan, /portal/wifi, /portal/profil x5 viewport: 'ErrorState ok: Data akun tidak dapat dimuat' dengan Coba lagi"
     },
-    "apps/web/src/portal/app.tsx:109": {
+    "apps/web/src/portal/app.tsx:111": {
       "via": "crawler",
       "ref": "tautan Bayar Rp ... memakai linkProps yang sama dengan Menu portal; tampil hanya bila ada tagihan (pelanggan contoh lunas, tidak diklik), tujuan /portal/bayar diklik lewat Menu portal"
     },
@@ -521,123 +521,123 @@
       "via": "crawler",
       "ref": "s3-portal-VY.json + s5-focus.json: pelanggan portal mobile/mobile360/desktop semua 6 item nav -> halaman benar, aria-current=page (65x56 mobile, 60x56 di 360, tinggi 48 desktop); crawl-shell/evidence.json nav portal"
     },
-    "apps/web/src/portal/login.tsx:60": {
+    "apps/web/src/portal/login.tsx:62": {
       "via": "crawler",
       "ref": "--inject=error publik /portal -> /portal/masuk: GET /api/portal/config 500 menampilkan ErrorState 'Halaman masuk tidak dapat dimuat' dengan Coba lagi (memuat ulang config)"
     },
-    "apps/web/src/portal/login.tsx:74": {
+    "apps/web/src/portal/login.tsx:76": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: publik mobile/desktop /portal/masuk link WhatsApp wa.me rel noopener noreferrer 66x48 (navigasi eksternal diblokir)"
     },
-    "apps/web/src/portal/login.tsx:101": {
+    "apps/web/src/portal/login.tsx:103": {
       "via": "crawler",
       "ref": "publik /portal/masuk (OTP mati di data uji): LinkInfo 'Minta tautan lewat WhatsApp' wa.me, tinggi min 48px, axe/tap lolos 5 viewport"
     },
-    "apps/web/src/portal/login.tsx:188": {
+    "apps/web/src/portal/login.tsx:190": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: publik mobile/desktop /portal/masuk \"Kirim kode ke WhatsApp\" disabled sampai ID terisi -> POST /api/portal/otp/request 200 pesan umum, langkah kode tampil"
     },
-    "apps/web/src/portal/login.tsx:193": {
+    "apps/web/src/portal/login.tsx:195": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: publik mobile/desktop \"Masuk\" kode salah -> POST /otp/verify 401 alert \"Kode salah atau sudah kedaluwarsa...\"; verify distub 200 -> /portal \"Halo, Pelanggan Contoh Aktif A\""
     },
-    "apps/web/src/portal/login.tsx:196": {
+    "apps/web/src/portal/login.tsx:198": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: publik mobile/desktop langkah kode \"Ganti ID\" -> kembali ke langkah ID, kode dikosongkan"
     },
-    "apps/web/src/portal/pages.tsx:48": {
+    "apps/web/src/portal/pages.tsx:51": {
       "via": "crawler",
       "ref": "klik terarah 390: Gangguan > laporan 'Internet lambat' > Semua laporan kembali ke /portal/gangguan (heading Laporan baru)"
     },
-    "apps/web/src/portal/pages.tsx:100": {
+    "apps/web/src/portal/pages.tsx:103": {
       "via": "e2e",
       "ref": "08-payment-gateway-simulator 'checkout portal -> webhook lunas bertanda tangan -> satu pembayaran, layanan pulih': Metode QRIS, Buat pembayaran, Total Rp, tombol Salin kode QRIS"
     },
-    "apps/web/src/portal/pages.tsx:186": {
+    "apps/web/src/portal/pages.tsx:189": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: pelanggan mobile/desktop /portal (home.gateway dan checkout distub payUrl https://pay.example.test/...) \"Buka halaman pembayaran\" tinggi 48, rel noopener -> navigasi ke payUrl (diblokir); payUrl http tidak dirender"
     },
-    "apps/web/src/portal/pages.tsx:202": {
+    "apps/web/src/portal/pages.tsx:205": {
       "via": "crawler",
       "ref": "klik terarah 390: GET /api/portal/payments 500 sekali -> ErrorState 'Riwayat tidak dapat dimuat' -> Coba lagi -> daftar dengan tautan Kuitansi, role=alert hilang"
     },
-    "apps/web/src/portal/pages.tsx:223": {
+    "apps/web/src/portal/pages.tsx:226": {
       "via": "crawler",
       "ref": "portal-click 390/1366: Riwayat > Kuitansi -> /portal/kuitansi/:id, h1 Kuitansi, @page A5 portrait margin 10mm, logo unggahan tampil (1366); e2e 07 melihat tautan Kuitansi"
     },
-    "apps/web/src/portal/pages.tsx:265": {
+    "apps/web/src/portal/pages.tsx:268": {
       "via": "crawler",
       "ref": "portal-click 390/1366: Kuitansi > Kembali -> /portal/pembayaran (heading Riwayat pembayaran)"
     },
-    "apps/web/src/portal/pages.tsx:269": {
+    "apps/web/src/portal/pages.tsx:272": {
       "via": "crawler",
       "ref": "Cetak memanggil window.print(); dokumen A5 yang sama (ReceiptA5Document) diperiksa tools/qa/print-pdf.mjs dan pagesize: 148.2x209.9mm, 1 halaman"
     },
-    "apps/web/src/portal/pages.tsx:281": {
+    "apps/web/src/portal/pages.tsx:284": {
       "via": "crawler",
       "ref": "ErrorState 'Kuitansi tidak dapat dimuat' + Coba lagi memakai useLoad.reload yang sama dengan Riwayat (klik terarah Coba lagi lolos di Riwayat)"
     },
-    "apps/web/src/portal/pages.tsx:344": {
+    "apps/web/src/portal/pages.tsx:347": {
       "via": "e2e",
       "ref": "07-portal-pelanggan 'portal: link login dari staf, beranda, riwayat, lapor gangguan, ganti WiFi': Jenis masalah, Ceritakan masalahnya, Kirim laporan, teks Laporan diterima"
     },
-    "apps/web/src/portal/pages.tsx:393": {
+    "apps/web/src/portal/pages.tsx:396": {
       "via": "crawler",
       "ref": "ErrorState 'Daftar laporan tidak dapat dimuat' + Coba lagi memakai useLoad.reload yang sama dengan Riwayat (klik terarah Coba lagi lolos di Riwayat); --inject=error menghentikan halaman lebih awal di galat beranda"
     },
-    "apps/web/src/portal/pages.tsx:402": {
+    "apps/web/src/portal/pages.tsx:405": {
       "via": "crawler",
       "ref": "klik terarah 390: Laporan saya > 'Internet lambat' -> /portal/gangguan/:id, h1 kategori, panel Perkembangan"
     },
-    "apps/web/src/portal/pages.tsx:445": {
+    "apps/web/src/portal/pages.tsx:448": {
       "via": "crawler",
       "ref": "detail laporan: memuat/galat dengan Coba lagi (useLoad.reload), tautan Semua laporan tetap tampil"
     },
-    "apps/web/src/portal/pages.tsx:500": {
+    "apps/web/src/portal/pages.tsx:504": {
       "via": "crawler",
       "ref": "s3-portal-VY.json: pelanggan mobile/desktop /portal/tiket/TKT-2612-0001 \"Kirim\" komentar -> POST comments 201, timeline +1"
     },
-    "apps/web/src/portal/pages.tsx:559": {
+    "apps/web/src/portal/pages.tsx:563": {
       "via": "e2e",
       "ref": "07-portal-pelanggan: Nama WiFi baru (opsional), Password WiFi baru (opsional), Kirim permintaan, role=status tampil"
     },
-    "apps/web/src/portal/pages.tsx:591": {
+    "apps/web/src/portal/pages.tsx:595": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json + s5-focus.json: pelanggan mobile/mobile360/desktop tombol tampil/sembunyikan password 48x48 -> type password/text berganti, aria-pressed"
     },
-    "apps/web/src/portal/pages.tsx:616": {
+    "apps/web/src/portal/pages.tsx:620": {
       "via": "crawler",
       "ref": "galat GET /api/portal/wifi tidak lagi diabaikan: ErrorState 'Riwayat permintaan tidak dapat dimuat' + Coba lagi (useLoad.reload, sama dengan Riwayat yang diklik)"
     },
-    "apps/web/src/portal/pages.tsx:669": {
+    "apps/web/src/portal/pages.tsx:673": {
       "via": "crawler",
       "ref": "klik terarah 390: Akun > Keluar -> /portal/masuk"
     },
-    "apps/web/src/portal/pages.tsx:672": {
+    "apps/web/src/portal/pages.tsx:676": {
       "via": "crawler",
       "ref": "portal-click 1366: Akun > Keluar dari semua perangkat > dialog konfirmasi > Keluar dari semua perangkat -> /portal/masuk (h1 Masuk ke portal)"
     },
-    "apps/web/src/portal/pages.tsx:681": {
+    "apps/web/src/portal/pages.tsx:685": {
       "via": "crawler",
       "ref": "--inject=error portal /portal/profil: galat beranda/profil tampil sebagai ErrorState dengan Coba lagi"
     },
-    "apps/web/src/public/cek-tagihan.tsx:32": {
+    "apps/web/src/public/cek-tagihan.tsx:33": {
       "via": "e2e",
       "ref": "06-halaman-publik 'cek tagihan: nama tersamar, masukan salah dijawab generik': satu role=alert berisi pesan generik persis, heading Tagihan internet, Cara pembayaran"
     },
-    "apps/web/src/public/components.tsx:181": {
+    "apps/web/src/public/components.tsx:185": {
       "via": "crawler",
       "ref": "s3-portal-WXYZAA.json: pelanggan portal CopyButton \"Salin ID\" -> \"Tersalin\", clipboard 111111, kembali setelah 1,5 s (76x48 mobile, 76x44 desktop); /cek-tagihan tinggi 48"
     },
-    "apps/web/src/public/components.tsx:185": {
+    "apps/web/src/public/components.tsx:189": {
       "via": "crawler",
       "ref": "klik terarah 390: Salin ID <kode> 76x48 -> nama berubah Tersalin, clipboard berisi ID; e2e 08 melihat tombol Salin kode QRIS"
     },
-    "apps/web/src/public/components.tsx:253": {
+    "apps/web/src/public/components.tsx:257": {
       "via": "crawler",
       "ref": "--stub-isolir publik /isolir (dikenali): tombol Bayar online hanya bila onlinePayUrl diawali '/', null di :8082 (D18) tidak dirender"
     },
-    "apps/web/src/public/components.tsx:263": {
+    "apps/web/src/public/components.tsx:267": {
       "via": "crawler",
       "ref": "publik /isolir, /cek-tagihan, portal Beranda/Bayar/Akun: pil outline WhatsApp wa.me, min 48px, axe/tap lolos 5 viewport kaca penuh dan mati"
     },
@@ -685,39 +685,39 @@
       "via": "crawler",
       "ref": "klik-terarah.json: integrasi aktif distub, 'Sinkron sekarang' -> POST /api/acs/sync (diblokir); seed: nonaktif"
     },
-    "apps/web/src/routes/acs.tsx:302": {
+    "apps/web/src/routes/acs.tsx:304": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: owner desktop /noc/acs link 'Pengaturan' -> /settings"
     },
-    "apps/web/src/routes/acs.tsx:313": {
+    "apps/web/src/routes/acs.tsx:315": {
       "via": "crawler",
       "ref": "klik-terarah.json: Tabs 'Kelompok perangkat ACS' memilih 'Tertaut'"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:28": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:29": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms seed alarm aktif: Ack dari baris dan dari detail membuka dialog \"Ack alarm\" (klik-tembus w7b-noc)"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:35": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:36": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms dialog Ack alarm terbuka: Batal menutup dialog ack, detail tetap terbuka"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:38": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:39": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms dialog Ack alarm: kirim mengirim POST /api/alarms/:id/ack (diblokir 503), dialog tetap terbuka dan toast galat tampil"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:54": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:55": {
       "via": "e2e",
       "ref": "apps/e2e/tests/09-alarm-noc.spec.ts:53"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:89": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:96": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms seed alarm \"LOS massal di QAAA 1.1.1.1.1\": judul membuka dialog detail berjudul alarm, Escape menutup dan fokus kembali ke judul"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:162": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:171": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms detail alarm ODP seed: 3 tautan kode pelanggan di bagian Pelanggan di bawah lingkup ini"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:176": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:185": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms detail alarm belum di-ack: Ack alarm membuka dialog ack di atas detail"
     },
@@ -917,7 +917,7 @@
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#2 dan evidence/mobile/evidence.json id mobile#2 (owner, /customers/new): remah \"Pelanggan\" di navigasi \"Lokasi halaman\" -> /customers"
     },
-    "apps/web/src/routes/customers/new.tsx:152": {
+    "apps/web/src/routes/customers/new.tsx:154": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-customers/crawl-click/evidence.json baris 63 dan 68 (owner/admin mobile /customers/new): link \"Batal\" -> /customers"
     },
@@ -1389,23 +1389,23 @@
       "via": "crawler",
       "ref": "klik terarah owner /go-live: 'Periksa ulang' -> GET /api/go-live"
     },
-    "apps/web/src/routes/help-view.tsx:126": {
+    "apps/web/src/routes/help-view.tsx:123": {
       "via": "crawler",
       "ref": "klik terarah owner /bantuan: cari 'isolir', hasil 'Kapan pelanggan diisolir' -> ?p=faq&b=kapan-pelanggan-diisolir"
     },
-    "apps/web/src/routes/help-view.tsx:145": {
+    "apps/web/src/routes/help-view.tsx:142": {
       "via": "crawler",
       "ref": "owner/mobile /bantuan: 'Pilih panduan lain' aria-expanded false->true (c-klik)"
     },
-    "apps/web/src/routes/help-view.tsx:158": {
+    "apps/web/src/routes/help-view.tsx:155": {
       "via": "crawler",
       "ref": "klik terarah owner /bantuan: daftar panduan 'Kasir' -> ?p=kasir, aria-current=page"
     },
-    "apps/web/src/routes/help-view.tsx:188": {
+    "apps/web/src/routes/help-view.tsx:185": {
       "via": "crawler",
       "ref": "klik terarah teknisi dan owner 390px /bantuan?p=teknisi: 'Isi panduan (n bagian)' aria-expanded false->true"
     },
-    "apps/web/src/routes/help-view.tsx:198": {
+    "apps/web/src/routes/help-view.tsx:195": {
       "via": "crawler",
       "ref": "klik terarah 390px dan 1440px: tautan daftar isi 44px di layar sentuh -> ?p=..&b=.., judul tujuan di 80px"
     },
@@ -1949,15 +1949,15 @@
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/gate/closure/inventory/klik-inventaris-2.json GC2-105 (owner/desktop /inventory?tab=rab&rab=<RAB-2612-004>; keadaan: RAB-2612-004 status Diajukan (putaran 1: Ajukan -> POST status 200); owner penyetuju): prompt batal (kosong -> validasi, Batal), kembalikan ke draft, ajukan, setujui, tandai dipesan -> tombol saat Diajukan [\"Setujui\",\"Kembalikan ke draft\",\"Batalkan RAB\"]; Batalkan RAB -> prompt \"Batalkan RAB\" (fokus awal input \"\"); kirim kosong -> \"Wajib diisi.\"; Batal -> tanpa permintaan (true), prompt tertutup (true); Kembalikan ke draft -> POST /api/inventory/purchase…"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:592": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:593": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/gate/closure/inventory/klik-inventaris-2.json GC2-106 (owner/desktop /inventory?tab=rab&rab=<RAB-2612-004>; keadaan: RAB-2612-004 status Dipesan): buka, Batal -> dialog \"Terima barang · RAB-2612-004\" (jumlah bawaan = sisa 2); Batal menutup, fokus kembali ke \"Terima barang\": ya [juga GC2-107 owner/desktop]"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:600": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:601": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/gate/closure/inventory/klik-inventaris-2.json GC2-106 (owner/desktop /inventory?tab=rab&rab=<RAB-2612-004>; keadaan: RAB-2612-004 status Dipesan): buka, Batal -> dialog \"Terima barang · RAB-2612-004\" (jumlah bawaan = sisa 2); Batal menutup, fokus kembali ke \"Terima barang\": ya"
     },
-    "apps/web/src/routes/inventory/purchase-tab.tsx:603": {
+    "apps/web/src/routes/inventory/purchase-tab.tsx:604": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/gate/closure/inventory/klik-inventaris-2.json GC2-107 (owner/desktop /inventory?tab=rab&rab=<RAB-2612-004>; keadaan: RAB-2612-004 status Dipesan): jumlah 9 > sisa -> nonaktif; jumlah 2 -> Simpan penerimaan (POST sungguhan) -> jumlah 9 > sisa: Simpan nonaktif (true); POST /api/inventory/purchase-requests/644ee8a8-39c0-444d-bff2-85a9e0e068dc/receive 200; toast [\"Penerimaan barang dicatat\",\"Status RAB diperbarui\"]; detail Status \"Diterima\", baris \"2 diterima\": true"
     },
@@ -2029,39 +2029,43 @@
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 79 (owner/desktop /kasir/riwayat): dialog \"Batalkan pembayaran\" (memuat detail) tampil, Tutup, fokus kembali"
     },
-    "apps/web/src/routes/kasir/index.tsx:217": {
+    "apps/web/src/routes/kasir/index.tsx:218": {
       "via": "e2e",
       "ref": "03-kasir-bayar-pelanggan-isolir.spec.ts:19 tombol layanan dipilih lewat username PPPoE"
     },
-    "apps/web/src/routes/kasir/index.tsx:360": {
+    "apps/web/src/routes/kasir/index.tsx:361": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop /kasir form 111111: \"Ganti pelanggan\" kembali ke pencarian kosong, form bayar hilang, fokus di \"Cari pelanggan\" [evidence-kasir-kasir.json FORM-002; kasir 390: evidence-kasir-mobile.json MOB-001, 129x44]"
     },
-    "apps/web/src/routes/kasir/index.tsx:379": {
+    "apps/web/src/routes/kasir/index.tsx:380": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop /kasir form 111111: \"Lihat riwayat tagihan pelanggan\" -> /customers/:id?tab=tagihan, tab Tagihan aria-selected=true [evidence-kasir-kasir.json FORM-001; kasir 390: evidence-kasir-mobile.json MOB-001, 204x44]"
     },
-    "apps/web/src/routes/kasir/index.tsx:491": {
+    "apps/web/src/routes/kasir/index.tsx:492": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop /kasir form 111111 Transfer: setelah memilih bukti-uji.png, \"Hapus file\" menghapus nama file, label kembali dari \"Ganti file\" ke \"Pilih file\" [evidence-kasir-kasir.json FORM-004; kasir 390: evidence-kasir-mobile.json MOB-001, 44x44; keyboard: evidence-extras.json KBD-001]"
     },
-    "apps/web/src/routes/kasir/index.tsx:549": {
+    "apps/web/src/routes/kasir/index.tsx:551": {
       "via": "e2e",
       "ref": "03-kasir-bayar-pelanggan-isolir.spec.ts:23 /^Proses Rp/ membuka Konfirmasi pembayaran"
     },
-    "apps/web/src/routes/kasir/index.tsx:558": {
+    "apps/web/src/routes/kasir/index.tsx:560": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop /kasir form 111111: \"Batal\" di bawah Proses kembali ke pencarian tanpa permintaan tulis, fokus di \"Cari pelanggan\" [evidence-kasir-kasir.json FORM-003; kasir 390: evidence-kasir-mobile.json MOB-001, 316x44]"
     },
-    "apps/web/src/routes/kasir/index.tsx:575": {
+    "apps/web/src/routes/kasir/index.tsx:581": {
+      "via": "crawler",
+      "ref": "gerbang akhir perbaikan 1 (24 Des 2026), kasir/mobile390 /kasir?customer=<Aktif A>: bilah kaca bawah \"Proses Rp 120.000\" terlihat, aktif, 358x44 dan tetap di layar setelah menggulir; ketuk membuka \"Konfirmasi pembayaran\", \"Kembali\" menutup dan fokus kembali ke tombol Proses, tanpa permintaan tulis (Playwright verify/results-kasir.json, kasir2.mjs); desktop: bilah lg:hidden, tombol di kartu 372x44 (E2E 03 :23)"
+    },
+    "apps/web/src/routes/kasir/index.tsx:595": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop /kasir: dialog \"Konfirmasi pembayaran\" > \"Kembali\" menutup tanpa POST /api/payments, fokus kembali ke \"Proses Rp ...\", form tetap terisi [evidence-kasir-kasir.json FORM-005; kasir 390: evidence-kasir-mobile.json MOB-002, 0 target kecil]"
     },
-    "apps/web/src/routes/kasir/index.tsx:734": {
+    "apps/web/src/routes/kasir/index.tsx:754": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop panel sukses KW-2612-0008: \"Struk 58 mm\" membuka tab baru /kuitansi/:id?layout=58mm&print=1, window.print dipanggil 1x, @page 58mm 96mm margin 2mm [evidence-kasir-kasir.json OK-007; kasir 390: evidence-kasir-mobile.json MOB-003, 163x44]"
     },
-    "apps/web/src/routes/kasir/index.tsx:737": {
+    "apps/web/src/routes/kasir/index.tsx:757": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 kasir/desktop panel sukses: \"Pembayaran baru\" menutup panel dan kembali ke pencarian kosong, fokus di \"Cari pelanggan\" [evidence-kasir-kasir.json OK-011; kasir 390: evidence-kasir-mobile.json MOB-003, 159x44]"
     },
@@ -2245,7 +2249,7 @@
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/gate/closure/network/evidence-leads.json EVIDEN-009 (admin/desktop /leads/new): breadcrumb 'Lead & Sales' -> /leads; crawl-klik/evidence.json baris 10, 54, 120, 185"
     },
-    "apps/web/src/routes/login.tsx:106": {
+    "apps/web/src/routes/login.tsx:99": {
       "via": "crawler",
       "ref": "s4-login.json + s5-focus.json: publik desktop/mobile/mobile360 /login \"Masuk\" kosong -> validasi native :invalid; salah -> 401 \"Email atau password salah\"; owner -> \"/\", teknisi mobile -> /teknisi \"Tugas Saya\", kasir mobile360 -> \"/\""
     },
@@ -2361,75 +2365,75 @@
       "via": "crawler",
       "ref": "klik terarah owner Tulis pesan: kandidat terpilih -> 'Ganti' kembali ke pencarian"
     },
-    "apps/web/src/routes/messages.tsx:408": {
+    "apps/web/src/routes/messages.tsx:410": {
       "via": "crawler",
       "ref": "klik terarah owner Tulis pesan: cari 'Contoh' -> kandidat 'Pelanggan Contoh Aktif A' terpilih"
     },
-    "apps/web/src/routes/messages.tsx:517": {
+    "apps/web/src/routes/messages.tsx:519": {
       "via": "crawler",
       "ref": "klik terarah owner /messages: dialog 'Tulis pesan WhatsApp' (template, tujuan, pratinjau)"
     },
-    "apps/web/src/routes/messages.tsx:526": {
+    "apps/web/src/routes/messages.tsx:528": {
       "via": "crawler",
       "ref": "klik terarah (POST /api/messages dijawab palsu): 'Tulis pesan lain' kembali ke formulir"
     },
-    "apps/web/src/routes/messages.tsx:530": {
+    "apps/web/src/routes/messages.tsx:532": {
       "via": "crawler",
       "ref": "klik terarah hasil: 'Tandai terkirim' -> POST /api/messages/<id>/mark-sent (diblokir)"
     },
-    "apps/web/src/routes/messages.tsx:534": {
+    "apps/web/src/routes/messages.tsx:536": {
       "via": "crawler",
       "ref": "klik terarah hasil: 'Selesai' menutup dialog"
     },
-    "apps/web/src/routes/messages.tsx:542": {
+    "apps/web/src/routes/messages.tsx:544": {
       "via": "crawler",
       "ref": "klik terarah Tulis pesan: 'Salin' -> POST /api/messages mode=manual (jawaban palsu) -> layar hasil, notifikasi 'Teks pesan disalin'"
     },
-    "apps/web/src/routes/messages.tsx:545": {
+    "apps/web/src/routes/messages.tsx:547": {
       "via": "crawler",
       "ref": "klik terarah Tulis pesan: 'Buka WhatsApp' -> POST /api/messages (jawaban palsu) lalu wa.me (host luar diblokir)"
     },
-    "apps/web/src/routes/messages.tsx:556": {
+    "apps/web/src/routes/messages.tsx:558": {
       "via": "crawler",
       "ref": "klik terarah Tulis pesan: 'Antrekan via WAHA' aktif setelah pratinjau lengkap; mutasi send('auto') sama dengan Salin (mode manual, terbukti)"
     },
-    "apps/web/src/routes/messages.tsx:702": {
+    "apps/web/src/routes/messages.tsx:704": {
       "via": "crawler",
       "ref": "klik terarah hasil: 'Salin lagi' -> papan klip berisi teks pesan"
     },
-    "apps/web/src/routes/messages.tsx:706": {
+    "apps/web/src/routes/messages.tsx:708": {
       "via": "crawler",
       "ref": "klik terarah hasil: 'Buka WhatsApp' -> wa.me/6281200001001 (host luar diblokir)"
     },
-    "apps/web/src/routes/messages.tsx:744": {
+    "apps/web/src/routes/messages.tsx:746": {
       "via": "crawler",
       "ref": "klik terarah owner tab Grup tujuan: 'Ubah' -> dialog 'Ubah Grup NOC'"
     },
-    "apps/web/src/routes/messages.tsx:751": {
+    "apps/web/src/routes/messages.tsx:753": {
       "via": "crawler",
       "ref": "klik terarah: Batal menutup dialog grup"
     },
-    "apps/web/src/routes/messages.tsx:754": {
+    "apps/web/src/routes/messages.tsx:756": {
       "via": "crawler",
       "ref": "klik terarah: Simpan -> PATCH /api/wa-targets/<id> (diblokir)"
     },
-    "apps/web/src/routes/messages.tsx:778": {
+    "apps/web/src/routes/messages.tsx:780": {
       "via": "crawler",
       "ref": "klik terarah: 'Pilih' memuat daftar grup WAHA (GET dijawab palsu, WAHA tidak dihubungi); tombol 'Ambil daftar grup dari WAHA' untuk memuat ulang memakai query yang sama"
     },
-    "apps/web/src/routes/messages.tsx:794": {
+    "apps/web/src/routes/messages.tsx:796": {
       "via": "crawler",
       "ref": "klik terarah: memilih 'Grup Contoh NOC' mengisi chat ID 120363000000000001@g.us"
     },
-    "apps/web/src/routes/messages.tsx:863": {
+    "apps/web/src/routes/messages.tsx:865": {
       "via": "crawler",
       "ref": "klik terarah owner tab Grup tujuan: 'Ubah' membuka dialog"
     },
-    "apps/web/src/routes/messages.tsx:867": {
+    "apps/web/src/routes/messages.tsx:869": {
       "via": "crawler",
       "ref": "ikon 'Hapus <nama grup>' hanya untuk grup buatan sendiri; seed hanya grup bawaan. Kode: useConfirm destruktif lalu DELETE"
     },
-    "apps/web/src/routes/messages.tsx:939": {
+    "apps/web/src/routes/messages.tsx:941": {
       "via": "crawler",
       "ref": "owner/mobile /messages: tab 'Log pesan' dan 'Grup tujuan' aria-selected=true (c-klik)"
     },
@@ -2529,27 +2533,27 @@
       "via": "crawler",
       "ref": "owner, super_admin, admin, noc di 5 viewport, /noc seed 3 alarm akar mayor/kritis: pita Kondisi jaringan navigasi ke /noc/alarms (crawl --click=safe run1)"
     },
-    "apps/web/src/routes/noc.tsx:128": {
+    "apps/web/src/routes/noc.tsx:130": {
       "via": "crawler",
       "ref": "owner, super_admin, admin, noc di 5 viewport, /noc poller nonaktif (seed): link Pengaturan > Poller NOC navigasi ke /settings (crawl --click=safe run1)"
     },
-    "apps/web/src/routes/noc.tsx:241": {
+    "apps/web/src/routes/noc.tsx:243": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc dengan ONU bermasalah distub (data fiktif): link nama pelanggan navigasi ke /customers/:id?tab=jaringan"
     },
-    "apps/web/src/routes/noc.tsx:292": {
+    "apps/web/src/routes/noc.tsx:294": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc dengan ONU bermasalah distub: Grafik membuka panel di bawah tabel, aria-expanded=true, fokus ke h2 panel"
     },
-    "apps/web/src/routes/noc.tsx:345": {
+    "apps/web/src/routes/noc.tsx:347": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc panel Grafik terbuka: Tutup grafik menutup panel dan fokus kembali ke tombol Grafik"
     },
-    "apps/web/src/routes/noc.tsx:481": {
+    "apps/web/src/routes/noc.tsx:483": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc dengan perubahan status distub: link pelanggan di Perubahan status ONU navigasi ke /customers/:id"
     },
-    "apps/web/src/routes/noc.tsx:522": {
+    "apps/web/src/routes/noc.tsx:524": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc penyegaran ringkasan gagal (500 disuntik): chip Pembaruan tertunda muncul, data lama tetap; Perbarui sekarang menghilangkan chip setelah berhasil"
     },
@@ -2803,22 +2807,22 @@
       "via": "crawler",
       "ref": "klik terarah D:/Projects/OMVI-qa-out/w7b-technician/part2-check.json baris 28 (@390, kamera palsu): \"Pindai barcode SN\" membuka <dialog> modal, fokus awal \"Tutup pemindai\""
     },
-    "apps/web/src/routes/teknisi/fields.tsx:451": {
+    "apps/web/src/routes/teknisi/fields.tsx:456": {
       "via": "uat",
       "date": "2026-12-19",
       "ref": "docs/uat/05-teknisi.md B7: baris material dihapus lewat \"Hapus baris n\". Inspeksi kode: onClick -> onChange(filter j!==i)"
     },
-    "apps/web/src/routes/teknisi/fields.tsx:461": {
+    "apps/web/src/routes/teknisi/fields.tsx:469": {
       "via": "uat",
       "date": "2026-12-19",
       "ref": "docs/uat/05-teknisi.md B7: tombol Kurangi menurunkan jumlah (minimal 1)"
     },
-    "apps/web/src/routes/teknisi/fields.tsx:465": {
+    "apps/web/src/routes/teknisi/fields.tsx:473": {
       "via": "uat",
       "date": "2026-12-19",
       "ref": "docs/uat/05-teknisi.md B7: tombol Tambah menaikkan jumlah"
     },
-    "apps/web/src/routes/teknisi/fields.tsx:472": {
+    "apps/web/src/routes/teknisi/fields.tsx:480": {
       "via": "e2e",
       "ref": "apps/e2e/tests/02-psb-lead-sampai-validasi.spec.ts:106 (\"Tambah material\")"
     },
@@ -2875,20 +2879,20 @@
       "date": "2026-12-19",
       "ref": "docs/uat/05-teknisi.md B10: di tinjauan, ketuk baris isian -> pindah ke langkah isian itu. Inspeksi kode: onClick -> jump(c.key) -> setStep"
     },
-    "apps/web/src/routes/teknisi/layout.tsx:52": {
+    "apps/web/src/routes/teknisi/layout.tsx:53": {
       "via": "uat",
       "date": "2026-12-18",
       "ref": "Tombol 'Perbarui' di bilah status hanya muncul saat service worker baru menunggu; diuji di gerbang akhir dengan tools/qa/pwa-update.mjs (nama tombol 'Perbarui' dan teks 'Versi baru tersedia.' dipertahankan). Inspeksi kode: onClick -> handle.apply()"
     },
-    "apps/web/src/routes/teknisi/layout.tsx:57": {
+    "apps/web/src/routes/teknisi/layout.tsx:58": {
       "via": "crawler",
       "ref": "teknisi/mobile --click=safe /teknisi/wo/:in_progress: link '1 menunggu sinyal Lihat antrean' -> navigasi ke /teknisi/antrean; klik terarah 360px: kiriman ditolak -> bilah '1 ditolak Lihat antrean' -> /teknisi/antrean"
     },
-    "apps/web/src/routes/teknisi/layout.tsx:97": {
+    "apps/web/src/routes/teknisi/layout.tsx:98": {
       "via": "crawler",
       "ref": "teknisi/mobile --click=safe: tab 'Tugas' tetap di /teknisi, 'Antrean' -> /teknisi/antrean, 'Akun' -> /teknisi/akun; klik terarah: aria-current=page di halaman tab, nama 'Antrean 1' dengan CountBadge, Tab+Enter ke 'Akun' membuka /teknisi/akun; tidak ada di /teknisi/wo/:id/isi (mode fokus)"
     },
-    "apps/web/src/routes/teknisi/layout.tsx:144": {
+    "apps/web/src/routes/teknisi/layout.tsx:145": {
       "via": "crawler",
       "ref": "teknisi/mobile --click=safe /teknisi header: link 'Aplikasi lengkap' -> navigasi ke / (Dashboard); 48x48 di 360/390 (tap 48 lulus)"
     },
@@ -3081,31 +3085,31 @@
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 300, 319, 334 (super_admin/mobile /tickets/:id): link kode dan nama pelanggan -> /customers/:id"
     },
-    "apps/web/src/routes/tickets/detail.tsx:439": {
+    "apps/web/src/routes/tickets/detail.tsx:441": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop TKT-2612-0001: \"Kirim\" nonaktif saat kosong; isi -> POST /api/tickets/:id/comments 201, toast \"Komentar ditambahkan\", komentar di timeline, kotak dikosongkan [evidence-tickets.json TKT-009]; HP 390 44px [evidence-mobile.json MOB-003]"
     },
-    "apps/web/src/routes/tickets/detail.tsx:481": {
+    "apps/web/src/routes/tickets/detail.tsx:483": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop tiket baru TKT-2612-0006 (TIKET_DIBUAT Menunggu kirim manual; template diset manual di clone): \"Salin teks\" -> clipboard berisi isi pesan, toast \"Teks pesan disalin\" [evidence-tickets.json TKT-018]; HP 390 44px [evidence-mobile.json MOB-003]"
     },
-    "apps/web/src/routes/tickets/detail.tsx:484": {
+    "apps/web/src/routes/tickets/detail.tsx:486": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop TKT-2612-0006: \"Buka WhatsApp\" href wa.me/<nomor pelanggan>?text=..., target _blank rel noopener noreferrer, klik membuka tab baru (host luar diblokir, tidak ada kontak) [evidence-tickets.json TKT-019]; HP 390 44px [evidence-mobile.json MOB-003]"
     },
-    "apps/web/src/routes/tickets/detail.tsx:489": {
+    "apps/web/src/routes/tickets/detail.tsx:491": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop TKT-2612-0006: \"Tandai terkirim\" -> POST /api/messages/:id/mark-sent 200, toast \"Ditandai sudah terkirim\", status \"Menunggu kirim manual\" menjadi \"Terkirim manual\", tombol hilang [evidence-tickets.json TKT-020]; HP 390 tap 200 [evidence-mobile.json MOB-003]"
     },
-    "apps/web/src/routes/tickets/detail.tsx:512": {
+    "apps/web/src/routes/tickets/detail.tsx:514": {
       "via": "e2e",
       "ref": "05-tiket-wo-gangguan.spec.ts:29; juga D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 295 (super_admin/mobile): membuka dialog Buat WO gangguan, Escape, fokus kembali"
     },
-    "apps/web/src/routes/tickets/detail.tsx:517": {
+    "apps/web/src/routes/tickets/detail.tsx:519": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop TKT-2612-0005 (tanpa pelanggan, Baru): tombol langkah berikutnya \"Selesaikan\" (44px, cincin fokus) membuka dialog \"Selesaikan\" [evidence-tickets.json TKT-014]"
     },
-    "apps/web/src/routes/tickets/detail.tsx:541": {
+    "apps/web/src/routes/tickets/detail.tsx:543": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop TKT-2612-0001: breadcrumb \"Tiket\" -> /tickets [evidence-tickets.json TKT-004]"
     },
@@ -3401,7 +3405,7 @@
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop /work-orders/new jenis Gangguan: \"Ganti pelanggan\" mengosongkan pilihan, kotak \"Cari pelanggan\" tampil lagi, status \"Pilih pelanggan\" [evidence-wo.json WO-004]"
     },
-    "apps/web/src/routes/work-orders/payload-forms.tsx:216": {
+    "apps/web/src/routes/work-orders/payload-forms.tsx:220": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop /work-orders/new jenis Gangguan: cari \"Aktif\" -> list \"Hasil pencarian pelanggan\" 4 tombol (44px); klik -> kartu terpilih \"111122 · Pelanggan Contoh Aktif D ... Ganti pelanggan\" [evidence-wo.json WO-003, WO-005]"
     },
@@ -3413,15 +3417,15 @@
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop WO-GGN-2612-0006: \"Pakai foto lain 1 untuk foto perbaikan\" (44x44) menambah foto ke list \"Foto perbaikan terpilih\" (1 gambar) [evidence-wo.json WO-020]; HP 390 tap, sama [evidence-mobile.json MOB-007]"
     },
-    "apps/web/src/routes/work-orders/submission-form.tsx:351": {
+    "apps/web/src/routes/work-orders/submission-form.tsx:364": {
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop WO-GGN-2612-0006: \"Tambah material\" lalu \"Hapus baris material 1\" menghapus baris (Barang 1 -> 0) [evidence-wo.json WO-018]; HP 390 44x44, tap sama [evidence-mobile.json MOB-007]"
     },
-    "apps/web/src/routes/work-orders/submission-form.tsx:357": {
+    "apps/web/src/routes/work-orders/submission-form.tsx:370": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 142 dan 238 (super_admin/mobile, WO dikerjakan): \"Tambah material\" menambah baris material"
     },
-    "apps/web/src/routes/work-orders/submission-form.tsx:560": {
+    "apps/web/src/routes/work-orders/submission-form.tsx:573": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-workflow/crawl-klik/evidence.json baris 143 dan 239 (super_admin/mobile): \"Simpan sementara\" -> PATCH /api/work-orders/:id/submission diblokir"
     },

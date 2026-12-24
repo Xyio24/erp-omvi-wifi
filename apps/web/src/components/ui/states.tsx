@@ -6,6 +6,7 @@
 import { type ReactNode, type SelectHTMLAttributes } from "react";
 import { errorMessage, isForbidden } from "../../lib/api";
 import { cn } from "../../lib/cn";
+import { usePageTitle } from "../../lib/page-title";
 import { Button, Spinner } from "./button";
 import { Select } from "./form";
 import { StatusGlyph } from "./status-tag";
@@ -24,9 +25,16 @@ export interface EmptyStateProps {
   /** Keadaan hasil filter: tampilkan tombol "Hapus filter". */
   onClearFilter?: () => void;
   className?: string;
+  /**
+   * Dipakai sebagai isi satu halaman penuh tanpa PageHeader (mis. "Lead tidak ditemukan"): judulnya menjadi h1
+   * halaman dan judul tab, bukan judul daftar induknya (R-39: satu h1 dan judul unik per dokumen).
+   */
+  page?: boolean;
 }
 
-export function EmptyState({ icon, title, children, action, onClearFilter, className }: EmptyStateProps) {
+export function EmptyState({ icon, title, children, action, onClearFilter, className, page }: EmptyStateProps) {
+  usePageTitle(page && typeof title === "string" ? title : undefined);
+  const Title = page ? "h1" : "p";
   return (
     <div className={cn("flex flex-col items-center justify-center gap-2 rounded-control border border-dashed border-outline-strong bg-surface px-6 py-12 text-center", className)}>
       {icon && (
@@ -34,7 +42,7 @@ export function EmptyState({ icon, title, children, action, onClearFilter, class
           {icon}
         </div>
       )}
-      <p className="text-base font-semibold text-ink">{title}</p>
+      <Title className="text-base font-semibold text-ink">{title}</Title>
       {children && <div className="max-w-md text-sm text-ink-muted">{children}</div>}
       {(action || onClearFilter) && (
         <div className="mt-2 flex flex-wrap justify-center gap-2">

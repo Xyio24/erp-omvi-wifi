@@ -467,6 +467,7 @@ function WoDetailView({ wo, onValidated }: { wo: WoDetail; onValidated: (r: WoVa
           </Link>,
         ]}
         title={wo.title}
+        pageTitle={`${wo.code} ${wo.title}`}
         meta={
           <>
             <span className="rounded-chip bg-surface-sunken px-2 py-0.5 font-mono text-sm text-ink">{wo.code}</span>
@@ -592,6 +593,7 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
       <Page>
         {wo.error instanceof ApiError && (wo.error.status === 404 || wo.error.status === 403) ? (
           <EmptyState
+            page
             title="Work order tidak ditemukan"
             action={
               <Link to="/work-orders" search={{}} className={TEXT_LINK}>

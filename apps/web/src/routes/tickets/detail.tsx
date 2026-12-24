@@ -424,7 +424,9 @@ function TicketTimeline({ t, canComment }: { t: TicketDetail; canComment: boolea
       <CardContent className="space-y-5">
         {canComment && (
           <Panel className="space-y-3">
-            <Textarea ref={commentRef} aria-label="Komentar" rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />
+            <Field label="Komentar">
+              {(id) => <Textarea id={id} ref={commentRef} rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />}
+            </Field>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SegmentedControl
                 label="Jenis komentar"
@@ -667,6 +669,7 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
       <Page>
         {ticket.error instanceof ApiError && (ticket.error.status === 404 || ticket.error.status === 403) ? (
           <EmptyState
+            page
             title="Tiket tidak ditemukan"
             action={
               <Link to="/tickets" search={{}} className={TEXT_LINK}>

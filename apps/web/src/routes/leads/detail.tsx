@@ -381,6 +381,7 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
       <Page>
         {notFound ? (
           <EmptyState
+            page
             title="Lead tidak ditemukan"
             action={
               <Link to="/leads" className={TEXT_LINK}>

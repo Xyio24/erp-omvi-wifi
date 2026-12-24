@@ -85,7 +85,8 @@ export function buildPages(seed) {
     wo("in_progress") && `/teknisi/wo/${wo("in_progress")}/isi`,
   ].filter(Boolean);
 
-  const publicPages = ["/login", "/isolir", "/cek-tagihan", "/portal", "/halaman-tidak-ada"];
+  // /portal/masuk: halaman masuk portal dibuka langsung (tanpa sesi)
+  const publicPages = ["/login", "/isolir", "/cek-tagihan", "/portal", "/portal/masuk", "/halaman-tidak-ada"];
   const portalSignedIn = ["/portal", "/portal/bayar", "/portal/pembayaran", "/portal/gangguan", "/portal/wifi", "/portal/profil"];
 
   return { staff, tabs, print, technician, publicPages, portalSignedIn };
@@ -96,6 +97,8 @@ export function pagesForRole(role, pages, filt) {
   if (role === "teknisi") return [...filt(pages.technician), ...filt(pages.staff).slice(0, 3)];
   if (role === "owner") return [...filt(pages.staff), ...filt(pages.tabs), ...filt(pages.print), ...filt(pages.technician)];
   if (role === "super_admin" || role === "admin") return [...filt(pages.staff), ...filt(pages.tabs).slice(0, 8), ...filt(pages.print)];
+  // Kasir juga membuka kuitansi A5 dan struk 58mm dari riwayat dan layar sukses pembayaran
+  if (role === "kasir") return [...firstPerPattern(filt(pages.staff)), ...filt(pages.print).filter((p) => p.startsWith("/kuitansi/"))];
   // Role lain: satu contoh per pola halaman rinci (detail WO, tiket, pelanggan); keadaan lain dicakup owner
   return firstPerPattern(filt(pages.staff));
 }

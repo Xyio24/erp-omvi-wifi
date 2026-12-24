@@ -214,7 +214,7 @@ async function injectCheck(page, mode, injectedCount) {
       alertText: alerts.map((a) => (a.innerText || "").trim().slice(0, 50)).join("|"),
       retry: retry.length,
       boundary: /Terjadi kesalahan|Application error|Unexpected Application Error/i.test(text),
-      emptyMarker: Boolean(main.querySelector("[data-empty], [data-state=empty], [data-empty-state]")) || /belum ada|tidak ada|kosong|belum tersedia|tidak ditemukan/i.test(text),
+      emptyMarker: Boolean(main.querySelector("[data-empty], [data-state=empty], [data-empty-state]")) || /belum (ada|tersedia|dibaca|diaktifkan|dipasang)|tidak ada|kosong|tidak ditemukan/i.test(text),
       blank: text.trim().length < 20,
     };
   });
@@ -318,7 +318,21 @@ async function visit(context, state, { role, vpName, path, group }) {
     entry.finalUrl = u.pathname + u.search;
     entry.facts = await page.evaluate(pageFacts);
 
-    add(await page.evaluate(basicChecks, { mobile: vpName.startsWith("mobile") && !isPrint, landmarks: appShell ? "app" : group === "teknisi" || isPrint ? false : "main" }));
+    // Landmark per jenis dokumen (R-39): kerangka staf, PWA teknisi dan portal memakai set penuh (banner, nav, main, footer;
+    // formulir hasil kerja teknisi menyembunyikan bilah tab, jadi navnya tidak diwajibkan di sana), halaman publik
+    // (masuk, isolir, cek tagihan) banner, main dan footer, lembar cetak tidak diperiksa.
+    const landmarks = isPrint
+      ? false
+      : appShell || group === "portal"
+        ? "app"
+        : group === "teknisi"
+          ? /\/isi$/.test(path)
+            ? "public"
+            : "app"
+          : group === "public"
+            ? "public"
+            : "main";
+    add(await page.evaluate(basicChecks, { mobile: vpName.startsWith("mobile") && !isPrint, landmarks }));
     if (!isPrint) add(await page.evaluate(scrollPaddingCheck));
     add(await page.evaluate(glassCheck, { expectSolid: flags.reducedTransparency || flags.glass === "mati" }));
     if (flags.reducedMotion) add(await page.evaluate(motionCheck));

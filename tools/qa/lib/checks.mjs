@@ -96,10 +96,13 @@ export function basicChecks({ mobile, landmarks }) {
   if (landmarks) {
     const count = (sel) => document.querySelectorAll(sel).length;
     if (count("main, [role=main]") !== 1) add("landmark-main", `jumlah main = ${count("main, [role=main]")}`, "warn");
-    if (landmarks === "app") {
+    // "app": banner, nav, footer. "public": banner dan footer (halaman publik dan formulir fokus tanpa bilah tab).
+    // Dihitung dari pohon aksesibilitas bila bisa: footer di dalam <main> bukan landmark contentinfo.
+    if (landmarks === "app" || landmarks === "public") {
+      const outsideMain = (sel) => [...document.querySelectorAll(sel)].filter((el) => !el.closest("main, article, section, aside, nav")).length;
       if (!count("header, [role=banner]")) add("landmark-banner", "tidak ada header/banner", "warn");
-      if (!count("nav, [role=navigation]")) add("landmark-nav", "tidak ada nav", "warn");
-      if (!count("footer, [role=contentinfo]")) add("landmark-footer", "tidak ada footer/contentinfo", "warn");
+      if (landmarks === "app" && !count("nav, [role=navigation]")) add("landmark-nav", "tidak ada nav", "warn");
+      if (!outsideMain("footer") && !count("[role=contentinfo]")) add("landmark-footer", "tidak ada footer/contentinfo", "warn");
     }
   }
   if (!document.title.trim()) add("judul-kosong", "document.title kosong", "warn");

@@ -146,7 +146,7 @@ function Children({ id, alarmId, now, onOpen }: { id: string; alarmId: string; n
   );
 }
 
-function AlarmRow({ a, now, history, onOpen }: { a: AlarmItem; now: number; history?: boolean; onOpen: (id: string) => void }) {
+function AlarmRow({ a, now, history, gutter, onOpen }: { a: AlarmItem; now: number; history?: boolean; gutter: boolean; onOpen: (id: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const [acking, setAcking] = useState(false);
   const childrenId = `alarm-anak-${a.id}`;
@@ -167,8 +167,9 @@ function AlarmRow({ a, now, history, onOpen }: { a: AlarmItem; now: number; hist
             {expanded ? <ChevronDown className="size-5" aria-hidden /> : <ChevronRight className="size-5" aria-hidden />}
           </Button>
         ) : (
-          // Ruang yang sama supaya judul semua baris sejajar; tidak ada tombol mati untuk alarm tanpa anak
-          <span aria-hidden className="size-11 shrink-0 max-sm:hidden" />
+          // Ruang yang sama supaya judul semua baris sejajar; tidak ada tombol mati untuk alarm tanpa anak. Hanya ada
+          // bila salah satu baris di daftar punya anak: tanpa tombol buka di mana pun, lorong kosong itu tidak memisahkan apa pun
+          gutter && <span aria-hidden className="size-11 shrink-0 max-sm:hidden" />
         )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -226,11 +227,12 @@ function ActiveTab({ filters, onClearFilters, onOpen }: { filters: AlarmFilters;
       </EmptyState>
     );
   }
+  const gutter = q.data.items.some((a) => a.childCount > 0);
   return (
     <Card>
       <ul aria-label="Alarm aktif" className="divide-y divide-outline">
         {q.data.items.map((a) => (
-          <AlarmRow key={a.id} a={a} now={now} onOpen={onOpen} />
+          <AlarmRow key={a.id} a={a} now={now} gutter={gutter} onOpen={onOpen} />
         ))}
       </ul>
     </Card>
@@ -249,12 +251,13 @@ function HistoryTab({ filters, onClearFilters, onOpen }: { filters: AlarmFilters
     if (activeFilterCount(filters) > 0) return <FilteredEmptyState onClearFilter={onClearFilters} />;
     return <EmptyState title="Belum ada riwayat alarm">Alarm yang sudah pulih tampil di sini.</EmptyState>;
   }
+  const gutter = q.data.items.some((a) => a.childCount > 0);
   return (
     <div>
       <Card>
         <ul aria-label="Riwayat alarm" className="divide-y divide-outline">
           {q.data.items.map((a) => (
-            <AlarmRow key={a.id} a={a} now={now} history onOpen={onOpen} />
+            <AlarmRow key={a.id} a={a} now={now} history gutter={gutter} onOpen={onOpen} />
           ))}
         </ul>
       </Card>

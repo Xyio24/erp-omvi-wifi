@@ -230,8 +230,10 @@ function ChargesPanel() {
       </StatRow>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <FilterBar
-          className="min-w-0 flex-1"
-          search={{ label: "Cari tagihan online", value: q, onChange: setQ, placeholder: "Kode atau nama pelanggan, referensi, nomor VA" }}
+          // HP: bilah memakai satu baris penuh dan "Buat QR / VA" turun ke baris sendiri; berdampingan hanya dari sm
+          // (di 360px kolom cari tersisa 125px dan placeholder terbaca "Kode ata"; gerbang v3)
+          className="w-full sm:w-auto sm:min-w-0 sm:flex-1"
+          search={{ label: "Cari tagihan online", value: q, onChange: setQ, placeholder: "Kode, nama, referensi" }}
           activeCount={activeCount}
           resultCount={list.data ? `${list.data.total} tagihan` : undefined}
           onClear={() => {

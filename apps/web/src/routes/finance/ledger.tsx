@@ -374,8 +374,9 @@ function DetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
 // Persamaan saldo (titik fokus)
 // ---------------------------------------------------------------------------
 /**
- * Di HP tiap suku satu kolom dari tiga (lebar tetap, tidak bergantung panjang angka) dan saldo akhir satu baris
- * penuh; dari sm ke atas satu baris mengalir. Bentuknya sama saat memuat dan sesudahnya (tanpa CLS).
+ * Di HP suku disusun dua kolom (lebar tetap, tidak bergantung panjang angka; tiga kolom di 360px menyisakan 80px per
+ * angka jutaan sehingga operator menempel ke digit) dan saldo akhir satu baris penuh; dari sm ke atas satu baris
+ * mengalir. Bentuknya sama saat memuat dan sesudahnya (tanpa CLS).
  */
 function Term({ label, children, op }: { label: string; children: ReactNode; op?: string }) {
   return (
@@ -393,7 +394,7 @@ function Term({ label, children, op }: { label: string; children: ReactNode; op?
   );
 }
 
-const EQUATION_ROW = "grid grid-cols-3 items-end gap-x-3 gap-y-3 sm:flex sm:flex-wrap";
+const EQUATION_ROW = "grid grid-cols-2 items-end gap-x-3 gap-y-3 sm:flex sm:flex-wrap";
 
 /**
  * Saat memuat, bentuk yang sama digambar dengan angka contoh tak terlihat (lebar nominal jutaan) supaya
@@ -423,7 +424,7 @@ function LedgerEquation({ list, narrowed }: { list: LedgerList | undefined; narr
           <Term label="Keluar" op="−">
             {money(b.totalOut, undefined)}
           </Term>
-          <div className="col-span-3 flex min-w-0 items-end gap-3">
+          <div className="col-span-2 flex min-w-0 items-end gap-3">
             <span aria-hidden className="pb-1.5 text-xl text-ink-muted">
               =
             </span>
@@ -435,14 +436,14 @@ function LedgerEquation({ list, narrowed }: { list: LedgerList | undefined; narr
         </div>
       ) : (
         <div className={cn(EQUATION_ROW, "sm:gap-x-8")}>
-          <div className="col-span-3 min-w-0">
+          <div className="col-span-2 min-w-0">
             <p className="text-sm font-medium text-ink-muted">Saldo akhir periode (semua transaksi)</p>
             <p className="text-display text-ink tabular-nums [overflow-wrap:anywhere]">{money(b.closing)}</p>
           </div>
           <Term label="Saldo awal periode">{money(b.opening)}</Term>
           <Term label="Masuk (hasil filter)">{money(b.totalIn, undefined)}</Term>
           <Term label="Keluar (hasil filter)">{money(b.totalOut, undefined)}</Term>
-          <p className="col-span-3 w-full text-xs text-ink-muted">Filter kategori, arah, pencarian, atau perlu dicek hanya menampilkan sebagian transaksi, jadi masuk dan keluar di sini tidak menjumlah ke saldo akhir.</p>
+          <p className="col-span-2 w-full text-xs text-ink-muted">Filter kategori, arah, pencarian, atau perlu dicek hanya menampilkan sebagian transaksi, jadi masuk dan keluar di sini tidak menjumlah ke saldo akhir.</p>
         </div>
       )}
     </section>
@@ -569,7 +570,7 @@ export function LedgerTab({ initialAccountId, initialReview }: { initialAccountI
 
       {/* Tidak lengket: filter lengkap di tablet setinggi ~150px dan menutupi baris yang difokus; kepala tabel yang lengket */}
       <FilterBar
-        search={{ label: "Cari transaksi", value: qInput, onChange: setQInput, placeholder: "Cari keterangan, pelanggan, pegawai…" }}
+        search={{ label: "Cari transaksi", value: qInput, onChange: setQInput, placeholder: "Keterangan, pelanggan" }}
         chips={[{ key: "review", label: "Perlu dicek", pressed: filters.needsReview === "1", onToggle: () => set({ needsReview: filters.needsReview === "1" ? undefined : "1" }) }]}
         activeCount={activeCount}
         // Selalu terisi (juga saat memuat) supaya baris jumlah hasil tidak muncul belakangan dan menggeser tabel

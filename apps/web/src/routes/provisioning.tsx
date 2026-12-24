@@ -101,6 +101,8 @@ function QueueTab({ canReveal }: { canReveal: boolean }) {
       key: "customer",
       header: "Pelanggan",
       mobile: "title",
+      // Selalu di baris sendiri di bawah kode WO: tanpa ini nama pendek ikut sebaris dan nama panjang turun, kartu tidak seragam
+      mobileClassName: "basis-full",
       cell: (r) => (
         <div className="min-w-0">
           <p className="font-medium text-ink">{r.customerName}</p>
@@ -260,7 +262,7 @@ function RotationTab({ canReveal }: { canReveal: boolean }) {
   return (
     <div className="space-y-3">
       <FilterBar
-        search={{ label: "Cari layanan untuk rotasi", value: search, onChange: setSearch, placeholder: "Cari ID, nama, atau username PPPoE" }}
+        search={{ label: "Cari layanan untuk rotasi", value: search, onChange: setSearch, placeholder: "ID, nama, atau PPPoE" }}
         filters={
           <SegmentedControl
             label="Cakupan layanan"

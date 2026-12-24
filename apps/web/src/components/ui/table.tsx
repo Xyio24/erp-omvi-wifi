@@ -67,6 +67,8 @@ export interface Column<T> {
   numeric?: boolean;
   /** Tampilan di bawah 768px: title = baris pertama, meta (bawaan) = baris kedua, hidden = tidak tampil. */
   mobile?: "title" | "meta" | "hidden";
+  /** Kelas tambahan untuk sel di daftar kartu HP (mis. "basis-full" supaya kolom selalu di barisnya sendiri). */
+  mobileClassName?: string;
   className?: string;
   headerClassName?: string;
 }
@@ -139,7 +141,7 @@ export function DataTable<T>({
             >
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm font-medium text-ink">
                 {title.map((c) => (
-                  <div key={c.key} className={cn("min-w-0", c.numeric && "tabular-nums")}>
+                  <div key={c.key} className={cn("min-w-0", c.numeric && "tabular-nums", c.mobileClassName)}>
                     {c.cell(row)}
                   </div>
                 ))}
@@ -147,7 +149,7 @@ export function DataTable<T>({
               {meta.length > 0 && (
                 <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
                   {meta.map((c) => (
-                    <span key={c.key} className={cn("min-w-0", c.numeric && "tabular-nums")}>
+                    <span key={c.key} className={cn("min-w-0", c.numeric && "tabular-nums", c.mobileClassName)}>
                       {c.cell(row)}
                     </span>
                   ))}

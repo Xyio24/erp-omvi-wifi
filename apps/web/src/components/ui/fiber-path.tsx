@@ -45,7 +45,6 @@ export function FiberPath({ hops, highlight, tone = "accent", compact, portStrip
           const on = i === target;
           return (
             <li key={`${h.label}-${i}`} className="flex items-end gap-2 max-[25rem]:flex-col max-[25rem]:items-start max-[25rem]:gap-0">
-              {i > 0 && <span aria-hidden className="mb-2.5 h-px w-4 bg-surface-pressed max-[25rem]:mb-0 max-[25rem]:ml-3 max-[25rem]:h-3 max-[25rem]:w-px" />}
               <span className="flex min-w-0 flex-col">
                 <span className={cn("text-xs text-ink-muted", compact && "sr-only")}>{h.label}</span>
                 <span
@@ -61,6 +60,8 @@ export function FiberPath({ hops, highlight, tone = "accent", compact, portStrip
                   {h.value}
                 </span>
               </span>
+              {/* Penghubung menempel di akhir hop sebelumnya: saat rantai membungkus, baris baru tidak diawali garis yatim */}
+              {i < hops.length - 1 && <span aria-hidden className="mb-2.5 h-px w-4 bg-surface-pressed max-[25rem]:mb-0 max-[25rem]:ml-3 max-[25rem]:h-3 max-[25rem]:w-px" />}
             </li>
           );
         })}
@@ -118,8 +119,8 @@ export function fiberPathHtml(hops: readonly FiberHop[], opts: { highlight?: num
           ? "font-mono text-sm font-semibold tabular-nums text-danger"
           : "font-mono text-sm font-semibold tabular-nums text-primary-ink border-b-2 border-primary"
         : "font-mono text-sm tabular-nums text-ink";
-      const connector = i > 0 ? '<span aria-hidden="true" class="mb-2.5 h-px w-4 bg-surface-pressed"></span>' : "";
-      return `<li class="flex items-end gap-2">${connector}<span class="flex flex-col"><span class="text-xs text-ink-muted">${escapeHtml(h.label)}</span><span class="${valueClass}">${escapeHtml(h.value)}</span></span></li>`;
+      const connector = i < hops.length - 1 ? '<span aria-hidden="true" class="mb-2.5 h-px w-4 bg-surface-pressed"></span>' : "";
+      return `<li class="flex items-end gap-2"><span class="flex flex-col"><span class="text-xs text-ink-muted">${escapeHtml(h.label)}</span><span class="${valueClass}">${escapeHtml(h.value)}</span></span>${connector}</li>`;
     })
     .join("");
   return `<ol aria-label="Jalur serat" class="flex flex-wrap items-end gap-x-2 gap-y-1">${items}</ol>`;

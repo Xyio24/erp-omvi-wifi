@@ -12,7 +12,9 @@ import { AlarmDuration, AlarmStateTag, AlarmTypeBadge, SeverityBadge, useNow } f
 import { alarmFiberHops } from "./fiber-hops";
 
 /** Kelas tautan kecil di teks/tabel: 44px di pointer kasar tanpa mengubah kepadatan desktop. */
-const SMALL_LINK = "font-mono text-xs font-medium text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center";
+// Kode pendek (6 karakter mono) lebarnya 42px: min-w-11 menjaga sasaran sentuh 44x44 (gerbang v2b F3)
+const SMALL_LINK =
+  "font-mono text-xs font-medium text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center";
 
 export function AckDialog({ alarm, open, onClose }: { alarm: AlarmItem; open: boolean; onClose: () => void }) {
   const [note, setNote] = useState("");
@@ -171,7 +173,8 @@ export function AlarmDetailDialog({ alarmId, onClose }: { alarmId: string | null
                     <Link to="/customers/$customerId" params={{ customerId: c.customerId }} className={SMALL_LINK}>
                       {c.code}
                     </Link>
-                    <span className="min-w-0 flex-1 truncate text-ink">{c.name}</span>
+                    {/* basis-40: nama punya dasar lebar sendiri, jadi baris membungkus (status turun) dan nama tidak diperas jadi "Pe..." */}
+                    <span className="min-w-0 flex-1 basis-40 truncate text-ink">{c.name}</span>
                     {c.odpCode && <span className="font-mono text-xs text-ink-muted">{c.odpCode}</span>}
                     <span className="text-xs text-ink-muted">{c.state ? (ONU_STATE_LABELS[c.state as OnuState] ?? c.state) : "status ONU belum ada"}</span>
                   </li>

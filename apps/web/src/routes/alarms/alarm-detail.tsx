@@ -3,12 +3,13 @@ import { ALARM_SCOPE_LABELS, ONU_STATE_LABELS, type OnuState } from "@omvi/core"
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, ErrorBlock, FactList, Field, LoadingState, Textarea } from "../../components/ui";
+import { Button, Dialog, ErrorBlock, FactList, Field, FiberPath, LoadingState, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 import { formatDateTime } from "../../lib/utils";
 import { alarmDetailQuery, type AlarmItem } from "./api";
 import { AlarmDuration, AlarmStateTag, AlarmTypeBadge, SeverityBadge, useNow } from "./common";
+import { alarmFiberHops } from "./fiber-hops";
 
 /** Kelas tautan kecil di teks/tabel: 44px di pointer kasar tanpa mengubah kepadatan desktop. */
 const SMALL_LINK = "font-mono text-xs font-medium text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center";
@@ -80,6 +81,12 @@ function Section({ title, children }: { title: ReactNode; children: ReactNode })
   );
 }
 
+function AlarmFiberPath({ alarm, parent }: { alarm: AlarmItem; parent: AlarmItem | null }) {
+  const hops = alarmFiberHops(alarm, parent);
+  if (hops.length === 0) return null;
+  return <FiberPath hops={hops} tone="danger" />;
+}
+
 export function AlarmDetailDialog({ alarmId, onClose }: { alarmId: string | null; onClose: () => void }) {
   const q = useQuery({ ...alarmDetailQuery(alarmId ?? ""), enabled: alarmId !== null });
   const now = useNow();
@@ -110,6 +117,8 @@ export function AlarmDetailDialog({ alarmId, onClose }: { alarmId: string | null
             <AlarmTypeBadge type={q.data.alarm.type} />
           </div>
           {q.data.alarm.detail && <p className="text-ink">{q.data.alarm.detail}</p>}
+          {/* Hop yang gagal tampil merah (rencana bagian 4); hanya hop dari data nyata. */}
+          <AlarmFiberPath alarm={q.data.alarm} parent={q.data.parent} />
           <FactList
             facts={[
               { label: "Mulai", value: formatDateTime(q.data.alarm.startedAt) },

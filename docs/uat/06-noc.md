@@ -85,7 +85,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | H1 | Buka **Status Server** | Backup malam, uji restore, dan reboot tampil | [ ] Lulus [ ] Gagal | |
-| H2 | Bila ada permintaan reboot (banner di atas): baca paket pemicu dan jendela waktu | Tombol **Setujui reboot malam ini** hanya untuk NOC/owner/super admin; admin hanya melihat | [ ] Lulus [ ] Gagal | |
+| H2 | Bila ada permintaan reboot (chip kuning "Server perlu reboot" di bilah atas): baca paket pemicu dan jendela waktu | Tombol **Setujui reboot malam ini** hanya untuk NOC/owner/super admin; admin hanya melihat | [ ] Lulus [ ] Gagal | |
 | H3 | **Jangan** menyetujui reboot di server produksi selama UAT (server benar-benar restart). Uji setujui/batalkan hanya di server uji | Di server uji: status berpindah Disetujui lalu kembali Menunggu; tercatat di audit. Di produksi: tulis "N/A" | [ ] Lulus [ ] Gagal | |
 
 ## Hasil

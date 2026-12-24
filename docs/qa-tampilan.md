@@ -99,11 +99,24 @@ Catatan baca hasil:
 - Temuan crawler berasal dari pemeriksaan nyata: periksa dulu apakah halaman memang bermasalah sebelum mengubah alat.
 - "Peringatan" bukan kegagalan, tetapi harus ditinjau. Isu `info` (kaca-jumlah, axe-incomplete, inject) dicatat untuk laporan.
 - Metrik CLS dan tugas panjang adalah ukuran LAB di mesin ini. Web Vitals lapangan: tidak diukur.
-- Pengecualian landmark: peringatan `landmark-footer` di `mobile360` dan `mobile` pada kerangka staf diterima. Di bawah
-  1024px kaki (nama perusahaan dan versi build) ada di laci menu dan hanya terpasang saat laci dibuka. `<main>` adalah wadah gulir,
-  jadi `<footer>` di dalamnya bukan landmark contentinfo, dan footer di luarnya akan memakan tinggi layar HP terus-menerus.
-  Landmark nav di layar kecil ada: "Navigasi bilah atas" (tombol Buka menu dan tautan beranda). Peringatan `landmark-nav` di
-  layar kecil tetap harus nol.
+- Landmark: tidak ada lagi pengecualian untuk `landmark-footer`. `<main>` adalah wadah gulir dan `<footer>` di dalam
+  `main`, `article`, `section`, `aside`, atau `nav` bukan landmark contentinfo, jadi pemeriksaan hanya menerima `<footer>` di
+  luar elemen itu atau `[role=contentinfo]`. Di bawah 1024px kerangka staf memasang kaki `sr-only` (nama perusahaan dan versi
+  build) di luar `<main>`, PWA teknisi memasang kaki `sr-only` setelah bilah tab, dan /login punya `<header>`, `<main>`, dan
+  `<footer>` sendiri. Landmark nav di layar kecil: "Navigasi bilah atas" (tombol Buka menu dan tautan beranda). Peringatan
+  `landmark-footer` dan `landmark-nav` harus nol di semua viewport.
+- Mode landmark per dokumen (`crawl.mjs`): cetak tidak diperiksa; kerangka staf dan grup portal memakai "app" (banner, nav,
+  footer); teknisi memakai "app" kecuali jalur `.../isi` (mode fokus form menyembunyikan bilah tab) yang memakai "public";
+  grup publik memakai "public" (banner dan footer, tanpa nav); selain itu "main".
+- Halaman yang ikut dirayapi sejak gerbang akhir: `/kuitansi/...` (A5 dan 58 mm) untuk peran kasir, `/portal/masuk` di
+  halaman publik. Penanda kosong (`emptyMarker`) mengenal "belum ada/tersedia/dibaca/diaktifkan/dipasang", "tidak ada",
+  "kosong", dan "tidak ditemukan".
+- Pemindaian kelas Tailwind: `styles.css` mengecualikan `apps/web/tools` dan berkas uji (`@source not`), karena fixture di
+  sana memuat string kelas yang tidak boleh ikut menjadi CSS produksi dan memicu peringatan "Invalid state" saat build.
+- Validator palet grafik (skill dataviz, `scripts/validate_palette.js`): `node validate_palette.js "#0071E3,#0D9488,#A21CAF"
+  --mode light`. Hasil terakhir: semua lolos (lightness, chroma, CVD terburuk 13,6 deutan, lantai penglihatan normal 19,2,
+  kontras terhadap putih). Lokasi skrip bergantung versi harness; cari dengan `Glob **/dataviz/**/validate_palette.js`.
+  Tritan 4,5 dilaporkan dan dibenarkan oleh pola garis dan legenda (identitas seri tidak pernah warna saja).
 
 ## 4. Klik aman dan penutupan R-35
 

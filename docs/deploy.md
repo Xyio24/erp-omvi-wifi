@@ -894,16 +894,17 @@ beberapa menit, jadi reboot hanya dilakukan setelah NOC menyetujui:
 1. Update kernel terpasang → Ubuntu membuat `/var/run/reboot-required`.
 2. Pemantau di host (`omvi-reboot-watch.timer`, tiap 5 menit) mendeteksinya dan menulis status
    `/srv/omvi/host-status/reboot-status.json` (dibaca aplikasi lewat mount read-only).
-3. Aplikasi menampilkan banner **"Server perlu reboot"** kepada NOC, owner, dan super admin (juga di
-   menu **Status Server**) dan mengantrekan pesan WhatsApp **ALARM_NOC** ke grup NOC lewat layanan
-   pesan yang ada. Selama pengiriman otomatis WhatsApp mati (default), pesan **ditahan** (terlihat di
-   menu **Pesan WhatsApp**) dan banner tetap tampil. Pastikan grup tujuan `noc_group` punya chat ID.
+3. Aplikasi menampilkan chip kuning **"Server perlu reboot"** di bilah atas kepada NOC, owner, dan super admin
+   (di bawah lebar `sm` hanya ikonnya; juga di menu **Status Server**) dan mengantrekan pesan WhatsApp
+   **ALARM_NOC** ke grup NOC lewat layanan pesan yang ada. Selama pengiriman otomatis WhatsApp mati (default),
+   pesan **ditahan** (terlihat di menu **Pesan WhatsApp**) dan chip tetap tampil. Pastikan grup tujuan
+   `noc_group` punya chat ID.
 4. Pengguna NOC menekan **"Setujui reboot malam ini"** (tercatat di audit log). Aplikasi menulis
    `/srv/omvi/host-approval/reboot-approval.txt`.
 5. Pemantau memvalidasi persetujuan, lalu me-reboot server pada **jendela pemeliharaan**
    (default mulai **02:30 WIB selama 150 menit**), **setelah backup malam selesai** (reboot ditunda
    selama `omvi-backup`/`omvi-restore-test` berjalan). Setelah boot, container menyala otomatis
-   (`restart: unless-stopped`) dan banner hilang.
+   (`restart: unless-stopped`) dan chip hilang.
 
 NOC dapat membatalkan persetujuan dari menu **Status Server** sebelum jendela reboot dimulai.
 
@@ -942,7 +943,7 @@ Pengaturan di `/etc/omvi/host.env`: `REBOOT_WINDOW_START` (default `02:30`), `RE
 (150), `APPROVAL_MAX_AGE_HOURS` (48), `REBOOT_BLOCKING_UNITS`. Jendela yang terlalu mepet dengan
 backup (02:00) tetap aman karena reboot menunggu backup selesai.
 
-Uji tanpa reboot sungguhan: `sudo touch /var/run/reboot-required` memunculkan banner dalam ±5
+Uji tanpa reboot sungguhan: `sudo touch /var/run/reboot-required` memunculkan chip "Server perlu reboot" di bilah atas dalam ±5
 menit; **jangan** menyetujui di server produksi saat mencoba. Hapus lagi dengan
 `sudo rm /var/run/reboot-required` (pemantau mengembalikan status ke `none`). Log:
 `journalctl -u omvi-reboot-watch -n 50`.
@@ -1026,7 +1027,7 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 | Jam/tanggal salah | `timedatectl`; `chronyc tracking` |
 | Backup gagal | Menu **Status Server** atau `journalctl -u omvi-backup -n 100`. "NAS belum ter-mount": `mount /mnt/nas-omvi`, cek kabel/NAS menyala. SFTP: `sudo ssh nas-omvi true`. Repo terkunci → `restic unlock`. rclone → `rclone lsd gdrive: --config /etc/omvi/rclone.conf` |
 | Menu Status Server: "belum terpasang" / data kosong | `/srv/omvi/host-status` belum ada atau `OMVI_HOST_STATUS_DIR` salah (jalankan `setup.sh`, `./infra/prod.sh up -d`); backup belum pernah jalan |
-| Banner reboot ada tetapi tombol setujui gagal 503 | Pemantau reboot mati (`systemctl status omvi-reboot-watch.timer`) atau folder `host-approval` tidak bisa ditulis (`ls -ld /srv/omvi/host-approval` harus milik uid 10001) |
+| Chip "Server perlu reboot" ada tetapi tombol setujui gagal 503 | Pemantau reboot mati (`systemctl status omvi-reboot-watch.timer`) atau folder `host-approval` tidak bisa ditulis (`ls -ld /srv/omvi/host-approval` harus milik uid 10001) |
 | Sudah disetujui tetapi server tidak reboot | Reboot hanya di jendela pemeliharaan (default 02:30-05:00 WIB) dan menunggu backup selesai; lihat `blocked_by` di `reboot-status.json` & `journalctl -u omvi-reboot-watch` |
 | Uji restore: tabel `BEDA` / `HILANG` | Backup tidak utuh: jalankan backup manual, ulangi uji; bila tetap, periksa log `pg_dump` |
 | SSH terblokir fail2ban | Dari konsol server: `sudo fail2ban-client set sshd unbanip <IP>` |

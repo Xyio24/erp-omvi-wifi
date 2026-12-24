@@ -34,9 +34,9 @@ Langkah ini dipakai setiap kali pelanggan membayar di loket, lewat transfer, ata
    - **Transfer**: pilih akun di **Rekening tujuan**, isi **Tanggal bukti transfer** (tidak boleh setelah hari ini), dan bila ada tekan **Pilih file** di **Bukti transfer (opsional)** untuk melampirkan foto atau PDF.
 8. Isi **Catatan (opsional)** bila perlu.
 9. Biarkan kotak **Buat pesan konfirmasi WhatsApp ke pelanggan** tercentang agar teks konfirmasi disiapkan.
-10. Tekan **Proses Rp ...** di bawah ringkasan pembayaran. Jendela **Konfirmasi pembayaran** menampilkan ringkasan; periksa sekali lagi lalu tekan **Simpan pembayaran**. Tombol **Kembali** untuk mengoreksi.
+10. Tekan **Proses Rp ...** di bawah ringkasan pembayaran (di HP tombol ini ada di bilah bawah layar, bersama **Total bayar**, dan tetap terlihat saat Anda menggulir). Jendela **Konfirmasi pembayaran** menampilkan ringkasan; periksa sekali lagi lalu tekan **Simpan pembayaran**. Tombol **Kembali** untuk mengoreksi.
 
-    Tombol **Proses** tetap abu-abu (nonaktif) sampai semuanya lengkap: total sudah selesai dihitung (setelah mengganti jumlah periode, tunggu angkanya berubah), akun kas sudah dipilih, untuk transfer **Tanggal bukti transfer** sudah terisi, dan bila admin memakai nominal manual, nominal dan alasannya terisi. Alasan yang masih kurang tertulis di bawah tombol, dengan awalan **Proses belum aktif**.
+    Tombol **Proses** tetap pudar (nonaktif) sampai semuanya lengkap: total sudah selesai dihitung (setelah mengganti jumlah periode, tunggu angkanya berubah), akun kas sudah dipilih, untuk transfer **Tanggal bukti transfer** sudah terisi, dan bila admin memakai nominal manual, nominal dan alasannya terisi. Alasan yang masih kurang tertulis di bawah ringkasan pembayaran (di HP, di atas bilah bawah), dengan awalan **Proses belum aktif**.
 
 Hasilnya muncul di panel **Pembayaran berhasil** dengan nomor kuitansi dan **Total diterima**.
 

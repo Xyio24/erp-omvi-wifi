@@ -268,3 +268,29 @@ Titik awal (sebelum gelombang 7, build gelombang 6): dua berkas CSS, `styles` 59
 (tidak dikompresi), 49 berkas JS di `assets/`. Pengukuran ini dilakukan dengan `wc -c` pada salinan build
 (`prod-check.mjs` pada build ini menghasilkan `prod-check.json` sebagai baseline pembanding untuk build setelah paket tampilan selesai). Angka kompresi gzip dan CPU nyata di perangkat
 belum diukur; jangan menyatakan efek kaca "ringan" tanpa menjalankan dua pengukuran di atas pada perangkat sasaran.
+
+### Jalur publik, gerbang akhir gelombang 7 (lab, tanpa kompresi, cache kosong)
+
+`prod-check.mjs --baseline` terhadap build gelombang 6 (batas +5%). Dua putaran: build di commit `5bda19a`, lalu build
+setelah perbaikan gerbang (impor kit langsung, pemindaian Tailwind dipersempit).
+
+| Jalur | JS gel. 6 | JS `5bda19a` | JS sesudah perbaikan | CSS gel. 6 | CSS `5bda19a` | CSS sesudah perbaikan |
+|---|---|---|---|---|---|---|
+| /login | 1.136.552 B | 1.240.337 B (+9,1%) | 1.241.041 B (+9,2%) | 59.552 B | 75.048 B (+26%) | 71.537 B (+20,1%) |
+| /isolir dan /cek-tagihan | 283.149 B | 331.016 B (+16,9%) | 310.159 B (+9,5%) | 59.552 B | 75.048 B | 71.537 B (+20,1%) |
+| /portal | 317.122 B | 373.251 B (+17,7%) | 352.448 B (+11,1%) | 59.552 B | 75.048 B | 71.537 B (+20,1%) |
+
+- Penyebab pertumbuhan JS yang sudah dihilangkan: halaman publik mengimpor barel `components/ui`, sehingga modul khusus staf
+  (bilah, kartu, tabel, tab, menu, jalur serat, segmented, header halaman) masuk ke potongan `styles` bersama. Sekarang
+  impor langsung per modul, dijaga `apps/web/tools/public-bundle-guard.test.ts`.
+- Penyebab CSS yang sudah dihilangkan: Tailwind ikut memindai `apps/web/tools` dan berkas uji (kelas fixture); sekarang
+  dikecualikan lewat `@source not` di `styles.css`.
+- Sisa pertumbuhan JS di /login (+9,2%) hampir seluruhnya `app-main` (seluruh aplikasi staf, 909 kB): /login berada di
+  dalam aplikasi staf, jadi pertumbuhan itu adalah pertumbuhan aplikasi, bukan jalur publik.
+- Sisa pertumbuhan di /isolir, /cek-tagihan, dan /portal (+9,5% sampai +11,1%) adalah isi gelombang 7 yang memang dipakai
+  halaman itu: BrandLogo, `status.ts` (glyph status), kaca CSS, dialog dan konfirmasi dengan pengelolaan fokus baru.
+  Sisa pertumbuhan CSS (+20,1%) adalah token dan kelas baru yang dipakai bersama aplikasi staf.
+- Batas +5% belum terpenuhi: ini keputusan owner yang masih terbuka di ROADMAP (#175). Memisahkan stylesheet publik
+  (`@import "tailwindcss" source(none)` plus daftar `@source`) dianalisis dan belum dikerjakan, karena menyentuh
+  `theme.css`, `palette.test.ts`, `styles.contrast.test.ts`, dan pola nama berkas di `pwa-update.mjs`.
+- Angka gzip dan Web Vitals lapangan tidak diukur.

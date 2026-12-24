@@ -3,7 +3,7 @@
 Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
 [riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
 
-**Terakhir diperbarui:** 17 Desember 2026
+**Terakhir diperbarui:** 24 Desember 2026
 
 Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
@@ -58,10 +58,12 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 168 | Redaman RK/ODP dari migrasi topologi (sumber install, tanpa WO) juga dilabeli "migration"? | Tidak diubah: tetap "install"; hanya redaman ONU dari migrasi pelanggan yang menjadi "migration" |
 | 169 | Aksi OLT yang berjalan sah lebih dari 5 menit ikut disapu sebagai macet (tanpa heartbeat). Perlu heartbeat selama aksi berjalan? | Tidak ditambah; batas 5 menit dipakai apa adanya |
 | 170 | Tombol Panduan di aplikasi teknisi membuka Bantuan aplikasi lengkap tanpa tombol kembali ke /teknisi selain tombol Kembali browser. Perlu halaman panduan khusus? | Tidak; memakai halaman Bantuan yang ada (#150) |
-| 171 | Di dialog tindakan berisiko, fokus awal di tombol setuju (Enter menyetujui). Mau fokus awal di Batal untuk tindakan destruktif? | Fokus awal di tombol setuju |
+| 171 | Di dialog tindakan berisiko, fokus awal di tombol setuju (Enter menyetujui). Mau fokus awal di Batal untuk tindakan destruktif? | Sejak gelombang 7: konfirmasi tindakan merusak (hapus, batalkan, tak bisa dibalik) memfokuskan Batal lebih dulu, jadi Enter tidak langsung menghapus; konfirmasi biasa tetap di tombol setuju |
 | 172 | Versi image WAHA yang dikunci: versi dan digest diisi saat deploy dari `docker pull`. Perlu versi tertentu? | Default compose tetap `:latest` hanya untuk uji; docs mewajibkan `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` saat deploy |
 | 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
+| 175 | Tampilan baru (gelombang 7) membuat jalur publik melewati batas +5% dari gelombang 6: JS /isolir dan /cek-tagihan +9,5%, /portal +11,1%, CSS +20,1% (lab, tanpa kompresi; sebelum perbaikan gerbang +16,9%, +17,7%, +26%). Diterima, atau stylesheet publik dipisah dan dipangkas lagi? | Diterima sementara; angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8. Pemisahan stylesheet publik belum dikerjakan |
+| 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
 
 ### Sudah diputuskan
 
@@ -210,6 +212,17 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 152 | Panduan diperbarui pengembang tiap rilis | 17 Des 2026 |
 | 154 | Lazy-load halaman besar tidak dikerjakan | 17 Des 2026 |
 | 155 | E2E tidak wajib di GitHub; langkah update server wajib cek CI hijau dulu | 17 Des 2026 |
+| W7-A1 | Tampilan baru (gelombang 7): kontras warna aksen diserahkan ke desainer ("atur seenak mungkin"); isian tombol #0071E3, #0A84FF hanya aksen non-teks, tepi kontrol minimal 3:1 | 17 Des 2026 |
+| W7-A2 | Kaca ala Apple dipakai luas lewat model liquidglass, hanya di lapisan navigasi dan kontrol; lapisan isi tetap padat | 17 Des 2026 |
+| W7-A3 | Tema terang saja; mode gelap tidak dikerjakan dulu (hanya token semantik supaya bisa ditambah nanti) | 17 Des 2026 |
+| W7-A4 | Logo prototipe "OMVI NET" dibuat dan bisa diganti lewat unggah logo di Pengaturan | 17 Des 2026 |
+| W7-Q1 | Teks 16px di PWA teknisi dan portal, menu samping 14px, judul 20px di halaman kerja padat dan 32px di detail, portal, publik | 18 Des 2026 |
+| W7-Q2 | Warna status merah/kuning dengan glyph, biru hanya aksi, ungu bukan status, isolir abu tua bergembok, grafik biru/teal/magenta | 18 Des 2026 |
+| W7-Q3 | Bilah bawah portal di HP; Pengaturan delapan bagian dengan daftar isi | 18 Des 2026 |
+| W7-Q4 | Penanda merah "LIVE" di bagian atas untuk admin dan NOC | 18 Des 2026 |
+| W7-Q5 | Portal bisa dipasang sebagai aplikasi "OMVI NET" dengan ikon prototipe | 18 Des 2026 |
+| W7-Q6 | Kotak "Perlu tindakan" di dashboard dan pita "Kondisi jaringan" di NOC | 18 Des 2026 |
+| W7-D | Keputusan tanpa pertanyaan (D5, D6b, D10, D16, D18, D19a, D20, D-outline, D-bp, D-ignored, D-alarm-path, D-pathless): daftar dan alasannya di [docs/design-system.md](docs/design-system.md) bagian 5 | 18 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
@@ -407,3 +420,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 17 Des 2026 | Gelombang 6 - UX: dialog konfirmasi/prompt aplikasi menggantikan semua kotak bawaan browser, label "Ubah jalur kabel", tombol Panduan di PWA teknisi, pemindai SN di Safari iOS |
 | 17 Des 2026 | Gelombang 6 - Infra: Postgres/Valkey/WAHA dikeraskan, password Valkey, WAHA dikunci versi + digest, Actions dikunci per SHA, panduan deploy & cutover diperbarui |
 | 17 Des 2026 | Gelombang 6 - Ditutup: tes lulus (api 1134, worker 225, poller 46, migrasi 222, load-test 18), tanpa migrasi baru; sisa pertanyaan terbuka #46, #94 dan #156-#174 |
+| 24 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir: label bidang terlihat dan FilterBar membungkus, landmark kaki di semua layar (HP, teknisi, login), kepala kuitansi A5 tanpa tabrakan logo, atribusi peta, bilah Proses kasir di HP, h1 halaman tidak ditemukan, Jalur serat di detail alarm, registri ikon, halaman publik tanpa barel kit (JS /isolir +16,9% menjadi +9,5%, CSS +26% menjadi +20,1%); pertanyaan terbuka baru #175 dan #176 |

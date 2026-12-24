@@ -47,13 +47,19 @@ gelap bisa ditambah nanti tanpa menyentuh halaman.
 
 **Aksen adalah gestur, bukan hanya warna: garis atau cincin Vivid Blue (#0A84FF) 2px pada satu item yang sedang
 aktif.** #0A84FF dan #0071E3 hanya berjarak ΔE76 8,2 (kontras 1,29:1), jadi warna saja hampir tidak terbaca sebagai
-aksen. Gestur ini dipakai di lima tempat saja:
+aksen. Peran aksen ada enam dan hanya enam:
 
 - cincin fokus (`:focus-visible`, 2px dengan jarak 2px dan cincin putih di dalam);
 - garis bawah tab aktif;
+- ikon item menu yang sedang aktif (teksnya `primary-ink`);
 - garis bawah hop terakhir jalur serat ("di sini");
 - sel port milik layanan ini;
 - halo pilihan di peta.
+
+Di luar enam peran itu, `primary` tidak dipakai: ikon hiasan, tepi saat hover atau ditekan, dan penanda
+"yang sedang dipilih" selain item aktif memakai `ink`, `ink-soft`, atau `ink-muted` (mis. tepi hover miniatur
+foto `border-ink-muted`, tepi tekan kartu tugas `border-ink-muted`, ikon kunci portal `ink-soft`). Aksi tetap biru
+lewat `primary-strong` (tombol) dan `primary-ink` (tautan), yang bukan aksen.
 
 ### Status (sistem semantik terpisah)
 
@@ -120,9 +126,16 @@ dihitung ulang terhadap warna daratan basemap itu sebelum dipakai.
 | `max-w-page` / `max-w-form` / `max-w-read` | 1248 / 768 / 720px | DESIGN; form dan bacaan lebih sempit |
 
 - Input 16px di pointer kasar (mencegah zoom iOS saat fokus).
-- Transisi 150ms `ease`, hanya warna, latar, tepi, bayangan, opasitas. Di `prefers-reduced-motion`: transisi
-  0,01ms, animasi berhenti kecuali spinner, `active:scale` dihapus, denyut skeleton berhenti.
+- Transisi 150ms `ease`, hanya warna, latar, tepi, bayangan, opasitas. Di `prefers-reduced-motion` (lapisan dasar di
+  `styles.css`): `transition-duration: 0s` (bukan 0,01ms: `transition-property` bawaan `all`, jadi durasi kecil
+  tetap membuat transisi sesaat di setiap elemen), animasi 0,01ms dengan satu iterasi, spinner pemuatan tetap
+  berputar (1s), denyut skeleton berhenti, `active:scale` dihapus, `scroll-behavior: auto`. Peta memakai
+  `jumpTo` sebagai ganti `flyTo` (`components/map/maplibre.ts`, `prefersReducedMotion`).
 - Kartu di alur isi: tepi 1px `outline`, tanpa bayangan.
+- **Pudar tepi gulir** (`.scroll-fade-x`, tabel dan daftar yang bisa digeser mendatar): bayangan tepi 6px pada
+  alfa 0,06, semula 8px pada 0,12. Alfa awal menggelapkan piksel pertama teks yang menyentuh tepi; nilai baru
+  memperkecil penggelapan itu dan petunjuk "masih bisa digeser" tetap terlihat. Kontras piksel pertama di tepi
+  tidak dihitung otomatis oleh uji (hanya diperiksa lewat crawler), jadi angkanya tidak diklaim di sini.
 
 ## 3. Kaca
 
@@ -194,8 +207,15 @@ tanda rantai serat (dua hop putih, simpul akhir biru) di atas ubin ink. Geometri
 | D5 | Tombol pil dan jalur segmented; tag 8px; isian dan kartu 12px; lembar 18/22 | DESIGN memakai pil hanya untuk tombol; R-11 melarang semua elemen berbentuk pil |
 | D6b | Risiko "Sterile Default" disebut | Penyeimbang: motif jalur serat, gestur aksen, lapisan kaca, logo |
 | D10 | Monospace sistem hanya untuk pengenal | Tanpa font baru diunduh |
+| D16 | Manajemen paket tetap bagian di Pengaturan | Tidak menambah item menu (R-24) |
+| D18 | "Bayar online" disembunyikan di listener isolir | Perbaikan Hard Gate R-26: `/portal` di `:8082` dialihkan kembali ke `/isolir`, jadi tombolnya mati di sana. Dikerjakan di API (`onlinePayUrl: null` untuk pemanggil isolir), tanpa perubahan Caddy |
+| D19a | Tautan manifest teknisi dan judul Apple "OMVI Teknisi" dicabut saat runtime di `main.tsx` untuk jalur portal dan publik | Perbaikan R-26: tanpa ini pelanggan memasang aplikasi "OMVI Teknisi" yang membuka login staf (lihat bagian 7, kepala dokumen per jalur) |
+| D20 | DESIGN.md tetap tidak di-commit | Berkas milik owner; agen membacanya lewat jalur absolut |
 | D-outline | Tombol outline = isian putih + `shadow-raised`, tanpa tepi | Mengikuti DESIGN |
 | D-bp | Breakpoint Tailwind dipertahankan | 800/900 di DESIGN hasil ukur satu halaman |
+| D-ignored | Diabaikan sebagai artefak ukur: `button-secondary` (isian #0A84FF, teks hitam 13,33px), `section` 64px, label "Get started" dan "Explore components" (R-15) | Bukan niat desain |
+| D-alarm-path | Detail alarm menampilkan `FiberPath` (hop gagal merah) dari induk alarm dan lingkup alarm itu sendiri | Rencana bagian 4. Hanya hop yang datanya ada (R-17): lingkup tanpa label dan lingkup "system" dilewati. Diuji di `routes/alarms/fiber-hops.test.ts` |
+| D-pathless | `FiberPath` terpasang di profil pelanggan, detail work order, detail tiket, detail WO teknisi, dan detail alarm. Belum di alur provisioning dan topologi/area, dan pemilih port ODP memakai ringkasan teks `portStripText`, bukan komponen visual `PortStrip` | Belum dikerjakan di gelombang 7 (peta jalur penuh di layar-layar itu butuh data hop yang belum diverifikasi di sini). Dicatat sebagai pekerjaan lanjutan supaya tidak menjadi lubang yang tersembunyi |
 
 ## 6. Migrasi kelas lama
 
@@ -272,4 +292,85 @@ penuh (halaman publik ikut memakainya).
 | `table.tsx` | `DataTable`, `Table`, `TableScroll`, `THead`, `Th`, `Tr`, `Td`, `STRETCHED_LINK` | Navigasi baris lewat tautan atau tombol yang direntangkan |
 | `glass.tsx` | `GlassSurface` | Satu-satunya jalan ke kaca |
 | `toaster.tsx` | `AppToaster` | Tidak diekspor dari `index.tsx` (sonner menyisipkan CSS) |
-| `icons.ts` | ikon menu | Setiap ikon punya alasan relevansi |
+| `icons.ts` | `NAV_ICONS`, `ICON_RELEVANCE` | Setiap ikon punya alasan relevansi (bagian 12) |
+
+### Aturan impor kit untuk halaman publik
+
+Jalur publik (`public/entry.tsx`, `portal/app.tsx` dan semua yang dijangkau impor statisnya) mengimpor modul kit
+langsung (`components/ui/button`, `form`, `states`, `status-tag`, `glass`), **bukan** barel `components/ui`. Barel
+menarik modul khusus staf (bars, card, data-display, fiber-path, menu, page-header, segmented, table, tabs) ke
+potongan gaya bersama sehingga /isolir, /cek-tagihan, dan /portal ikut mengunduhnya. Aturan ini dijaga
+`apps/web/tools/public-bundle-guard.test.ts`, yang menelusuri impor statis dari kedua pintu masuk dan gagal bila
+barel, modul khusus staf, react-router, atau react-query terjangkau.
+
+## 9. Design Read dan dial per permukaan
+
+Dial: ENERGY (seberapa keras tampilan menarik perhatian), RHYTHM (seberapa beragam komposisi antar halaman), MOTION
+(seberapa banyak gerak). Skala 1 sampai 3.
+
+| Permukaan | Design Read singkat | Dial | Alasan |
+|---|---|---|---|
+| ERP staf (39 rute di AppShell) | Back-office padat, dipakai seharian di desktop, kadang di HP. Bahasa terang system-ui DESIGN, kaca di lapisan navigasi dan kontrol, lapisan isi padat | E1 / R2 / M1 | Entri data berulang butuh layar tenang tempat hanya status dan aksi berikut yang menonjol. Daftar, detail, form, kasir, buku kas, dan pengaturan sengaja berkomposisi beda. DESIGN menetapkan 0,15 detik |
+| Konsol NOC (noc, alarm, peta, topologi, provisioning, jaringan, acs, hotspot) | Konsol pantau dan tulis ke perangkat, dipindai berjam-jam; status jaringan adalah elemen terkeras | E2 / R1 / M1 | Gangguan harus terlihat sekilas; grid tetap supaya mata tahu letak tiap metrik; tanpa denyut dan tanpa grafik beranimasi (alarm baru berlabel "Baru") |
+| PWA teknisi | Alat lapangan luring, satu tangan, di luar ruangan, HP Android murah. Palet DESIGN diperbesar untuk silau; kaca hanya di bilah tab, bawaan Ringan | E1 / R1 / M1 | Perhatian teknisi ada di tiang, bukan layar; kartu WO dan langkah seragam supaya memori otot bekerja; gerak memakan baterai dan perhatian |
+| Portal pelanggan dan halaman publik (isolir, cek tagihan) | Layanan mandiri tagihan dan bantuan untuk pelanggan rumah di HP murah dan koneksi lambat; jumlah tagihan sebagai titik fokus tunggal | E2 / R1 / M1 (isolir E1) | Harus terasa halaman ISP sendiri (logo, nama perusahaan, jumlah jelas) tanpa pemasaran. Isolir E1: pelanggan sudah tertekan, tanpa banjir merah. Publik hanya kaca CSS karena mesin kaca menambah bundel kecil |
+| Cetak (kuitansi A5, struk 58 mm, voucher A4, rekap setoran) | Dokumen bukti bayar dan voucher untuk printer laser dan termal | E1 / R1 / M1 (gerak tidak berlaku) | Hanya keluarga huruf DESIGN dan grid 4px yang terbawa. Teks dan garis hitam-abu karena termal mencetak 1-bit dan kuitansi adalah bukti. Tanpa kaca |
+
+Dua tempat pembaca tidak sepakat: ENERGY NOC dipilih 2 (bukan 1) karena status harus keras; MOTION 1 di semua
+permukaan karena DESIGN menetapkan 0,15 detik dan tidak ada yang butuh koreografi (pegas mesin kaca tidak dipakai).
+
+## 10. Tata letak per jenis halaman dan titik fokus
+
+Kit sama, komposisi sengaja berbeda (RHYTHM 2). Setiap jenis halaman punya satu titik fokus.
+
+| Jenis | Titik fokus | Komposisi |
+|---|---|---|
+| Daftar (pelanggan, lead, WO, tiket, staf, inventaris, riwayat kasir, log pesan, pembayaran online) | Tabel hasil | h1 ringkas dengan jumlah dan satu pil utama; FilterBar kaca; DataTable lebar penuh; tanpa strip statistik kecuali memicu aksi. Kanban memakai `components/board/`, lajur #F8F9FA, kartu putih datar; HP bawaan tampilan daftar |
+| Dashboard | Panel "Perlu tindakan" (hitungan nyata, baris hanya untuk tujuan yang bisa dibuka perannya, nol disembunyikan) | Angka kunci sebagai baris biasa tanpa kotak ikon, lalu grafik |
+| Detail / profil (pelanggan, WO, tiket, lead) | Blok identitas: nama 32px, StatusTag, chip ID mono, FiberPath, satu pil langkah berikut | 2/3 isi utama plus 1/3 rel fakta lengket di #F8F9FA; aksi lain di "Aksi lain"; garis waktu dengan titik netral |
+| Form | Pil kirim | Satu kolom 720px; bagian dipisah ruang kosong dan h2, bukan kartu bertumpuk; label di atas isian; StickyActionBar kaca |
+| Kasir | "Total bayar" 32px tabular dengan "Proses Rp X" tepat di bawahnya | Dua panel: fakta pelanggan kiri, pembayaran kanan (lengket). Di HP, StickyActionBar memuat total dan tombol; tombol di dalam kartu disembunyikan di bawah lg supaya hanya ada satu tombol "Proses" per layar |
+| Buku kas | Saldo akhir | Satu baris persamaan menggantikan empat kartu statistik; DataTable padat 40px, jumlah bertanda |
+| Laporan | Tabel laporan | Bilah periode dan filter kaca lengket; angka kunci sebaris; `tfoot` total; XLSX dan CSV tetap `<a href>` |
+| Pengaturan | Bagian yang sedang diubah | Delapan bagian dengan indeks kiri lengket; blok form datar; zona bahaya untuk sakelar LIVE dengan konfirmasi merusak; bilah simpan per bagian |
+| Ikhtisar NOC | Pita "Kondisi jaringan" | KPI, satu batang bertumpuk keadaan ONU, daftar kerja; refetch gagal mempertahankan data terakhir dengan chip basi; h1 ringkas |
+| Peta | Kanvas | Layar penuh; panel kaca (desktop) atau lembar bawah (HP); satu panel kaca terbuka sekali; h1 tersembunyi visual |
+| Alur kerja teknisi | Satu aksi berikutnya | Satu kolom dan satu aksi per layar; kepala putih 56px dengan BrandLogo; aksi bawah lengket; mode fokus form menyembunyikan bilah tab; tombol pil 48px |
+| Portal | Jumlah di BillCard (32px tabular, StatusTag di bawahnya) | h1 di setiap halaman; bilah bawah kaca di HP dan bilah atas di desktop (satu elemen DOM yang sama, hanya dipindah CSS); rekening membungkus, bukan `truncate` |
+| Publik (isolir, cek tagihan) | Satu kalimat status plus jumlah | Header kaca CSS ringan dengan BrandLogo dan nama perusahaan; satu kartu pesan putih; satu `role="alert"` bertulisan persis |
+| Kuitansi | Jumlah dan terbilang | Satu `receipt-document.tsx` presentasional (tanpa router atau query) dipakai kasir dan portal |
+
+## 11. Jarak, kartu, dan Panel
+
+- **Jarak:** basis 4px, langkah 4 / 8 / 16 / 24, jarak bawaan 8. Margin halaman 24px di desktop dan 16px di bawah
+  640px. Jarak antarbagian 24px dan 32px di bawah kepala halaman. 64px DESIGN adalah nilai halaman pendaratan dan
+  tidak dipakai. Lebar: `max-w-page` 1248, `max-w-form` 768, `max-w-read` 720.
+- **Kartu vs Panel:** `Card` adalah wadah lapisan isi tingkat atas (tepi 1px `outline`, putih, tanpa bayangan).
+  **Jangan menaruh Card di dalam Card.** Pengelompokan di dalam isi memakai `Panel` (tonal #F8F9FA, tanpa tepi,
+  `p-4`): rel fakta, lajur kanban, kelompok bidang.
+- **Label bidang** selalu terlihat (`Field`, atau `<label>` / `aria-labelledby` ke teks yang terlihat). Placeholder
+  bukan label: `FilterBar` menampilkan label pencarian di atas isian dan baris filter membungkus sebelum kolom
+  pencarian menyusut. Pengecualian kecil: kotak centang pemilih baris yang dinamai oleh barisnya (`aria-label`).
+
+## 12. Ikon, huruf, panah, dan gelembung WhatsApp
+
+- **Ikon:** hanya lucide-react, satu ikon per konsep. Setiap ikon yang diimpor harus ada di `NAV_ICONS` (menu) atau
+  `ICON_RELEVANCE` (satu kalimat alasan relevansi per ikon) di `components/ui/icons.ts`. Nama alias lucide
+  (`CheckCircle2`, `AlertTriangle`, dan sejenisnya) dilarang; pakai nama kanonik (`CircleCheck`, `TriangleAlert`).
+  `apps/web/tools/icon-registry-guard.test.ts` gagal bila ada ikon diimpor tanpa entri, entri usang, duplikat dengan
+  `NAV_ICONS`, kalimat tanpa titik, atau alias.
+- **Huruf kapital:** teks UI memakai kapitalisasi kalimat. Pengecualian: (1) nomor seri ONT dan awalan model
+  (`font-mono uppercase`, ditulis kapital seperti di label perangkat); (2) dokumen cetak: judul "KUITANSI",
+  "KUITANSI PEMBAYARAN", cap "DIBATALKAN" dan pita batal tetap kapital karena fungsinya cap dokumen.
+- **Pengecualian cetak:** kuitansi dan struk memakai hitam dan abu karena termal mencetak 1-bit. Logo A5 menjaga
+  warna, logo 58 mm grayscale. Kepala A5 `flex-wrap` dan pembungkus logo `shrink-0` supaya logo tidak menimpa kolom
+  nama perusahaan.
+- **Panah:** ikon panah (`ArrowLeft`, `ArrowRight`, `ChevronRight`) hanya untuk arah navigasi (Kembali, Lanjut, ke
+  halaman lain). Panah teks "→" hanya untuk perubahan nilai "dari ke" (status lama → baru, sebelum → sesudah) dan
+  `aria-hidden` bila dekoratif; tidak dipakai sebagai hiasan atau pengganti kata.
+- **Gerak peta:** `flyTo` menjadi `jumpTo` di bawah `prefers-reduced-motion` (bagian 2). Atribusi peta di pointer
+  kasar diberi `padding-right: 48px` supaya tidak menimpa tombol kontrol 44px.
+- **Gelembung WhatsApp** (`components/whatsapp-text.tsx`, pratinjau pesan): bingkai `rounded-control bg-surface-sunken
+  p-3`, gelembung dalam `rounded-control rounded-tl-none bg-surface px-3 py-2 text-sm leading-relaxed text-ink` tanpa
+  bayangan, penanda cari `rounded-chip bg-warning-tint px-0.5 text-warning-strong`. Hanya token semantik, tanpa
+  heksadesimal. Hijau WhatsApp tidak ditiru: pratinjau adalah isi pesan, bukan tiruan aplikasi.

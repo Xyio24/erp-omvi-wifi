@@ -14,7 +14,7 @@ import { ListChecks, RefreshCw } from "lucide-react";
 import { useId } from "react";
 import { Page } from "../components/layout/app-shell";
 import { settingsAnchorFor } from "../components/settings/anchors";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, ErrorBlock, ForbiddenState, LoadingState, PageHeader, Stat, StatRow, StatusTag } from "../components/ui";
+import { Badge, Button, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, ForbiddenState, LoadingState, PageHeader, Stat, StatRow, StatusTag } from "../components/ui";
 import { goLiveQuery, meQuery } from "../lib/queries";
 import { cn, formatDateTime } from "../lib/utils";
 import { goLiveVerdict, READINESS_STATUS } from "./go-live-verdict";
@@ -93,6 +93,11 @@ export function GoLivePage() {
             </div>
           </section>
 
+          {groups.length === 0 && (
+            <EmptyState icon={<ListChecks className="size-8" aria-hidden />} title="Belum ada pemeriksaan">
+              Server tidak mengirim daftar pemeriksaan. Tekan Periksa ulang; bila tetap kosong, hubungi pengembang.
+            </EmptyState>
+          )}
           {groups.map((g) => (
             <Card key={g.group}>
               <CardHeader className="flex flex-wrap items-center justify-between gap-3">

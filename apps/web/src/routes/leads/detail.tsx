@@ -392,7 +392,11 @@ export function LeadDetailPage({ leadId }: { leadId: string }) {
             Lead mungkin sudah dihapus, atau bukan lead milik Anda.
           </EmptyState>
         ) : (
-          <ErrorBlock error={lead.error} onRetry={() => void lead.refetch()} />
+          <>
+            {/* Judul tetap ada saat galat server: satu h1 dan judul tab yang menyebut jenis halaman (gerbang v2a V2A-ERR-H1) */}
+            <PageHeader title="Detail lead" />
+            <ErrorBlock error={lead.error} onRetry={() => void lead.refetch()} />
+          </>
         )}
       </Page>
     );

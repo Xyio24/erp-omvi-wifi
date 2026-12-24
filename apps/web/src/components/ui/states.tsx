@@ -208,7 +208,9 @@ export function QuerySelect<T>({ query, placeholder, optionValue, optionLabel, e
         ))}
       </Select>
       {failed && (
-        <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+        // contain inline-size: teks galat tidak ikut menentukan lebar kolom (kolom filter bergaya auto-width melebar dan
+        // baris filter membungkus ulang, CLS lab 0.047 sampai 0.294 di /customers saat galat; gerbang v2a V2A-CLS-03)
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger [contain:inline-size]">
           <StatusGlyph shape="square" /> {errorMessage(query.error)}
           <button
             type="button"

@@ -680,7 +680,10 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
             Tiket mungkin tidak ada, atau tidak terhubung ke work order Anda.
           </EmptyState>
         ) : (
-          <ErrorBlock error={ticket.error} onRetry={() => void ticket.refetch()} />
+          <>
+            <PageHeader title="Detail tiket" />
+            <ErrorBlock error={ticket.error} onRetry={() => void ticket.refetch()} />
+          </>
         )}
       </Page>
     );

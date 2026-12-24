@@ -273,14 +273,13 @@ function AcsWorkspace({ isSuper }: { isSuper: boolean }) {
         {status.isPending ? (
           <LoadingState label="Memuat status GenieACS…" className="py-2" />
         ) : status.isError ? (
-          <>
-            <ModeStrip devices={undefined} />
-            <ErrorState title="Status GenieACS gagal dimuat" error={status.error} onRetry={() => void status.refetch()} />
-          </>
+          // Hanya ErrorState, tanpa strip "Mode tidak diketahui": strip menambah ~56px tinggi (tab dan tabel turun 145px,
+          // CLS lab 0.103 di 360px; gerbang v2b F2) dan tidak memberi informasi di samping galatnya.
+          <ErrorState title="Status GenieACS gagal dimuat" error={status.error} onRetry={() => void status.refetch()} />
         ) : (
           <>
             {/* Integrasi nonaktif: tidak ada perintah yang bisa terkirim, jadi tidak ada mode untuk ditampilkan. Pemberitahuan
-                "Integrasi GenieACS belum diaktifkan" di bawah yang menjelaskan; "Mode tidak diketahui" terbaca seperti galat. */}
+                "Integrasi GenieACS belum diaktifkan" di bawah yang menjelaskan; strip mode yang netral terbaca seperti galat. */}
             {s!.settings.enabled && <ModeStrip devices={[acsModeEntry(s!.writeMode)]} />}
             {s!.settings.enabled && (
               <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
@@ -315,7 +314,7 @@ function AcsWorkspace({ isSuper }: { isSuper: boolean }) {
           <Tabs items={tabs} value={scope} onChange={setScope} idBase={ID_BASE} label="Kelompok perangkat ACS" />
           <TabPanel idBase={ID_BASE} tabKey={scope} className="space-y-3">
             <FilterBar
-              search={{ label: "Cari perangkat ACS", placeholder: "Cari SN, model, ID/nama pelanggan, atau username PPPoE", value: term, onChange: setTerm }}
+              search={{ label: "Cari perangkat ACS", placeholder: "SN, model, atau PPPoE", value: term, onChange: setTerm }}
               activeCount={term ? 1 : 0}
               onClear={term ? () => setTerm("") : undefined}
             />

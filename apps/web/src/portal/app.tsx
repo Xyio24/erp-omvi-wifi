@@ -63,7 +63,23 @@ function Authed({ path }: { path: string }) {
   else if (ticketMatch) page = <TicketsPage home={home.data} ticketId={ticketMatch[1] ?? null} />;
   else if (path === "/portal/wifi") page = <WifiPage home={home.data} />;
   else if (path === "/portal/profil") page = <ProfilePage />;
-  else page = <HomePage home={home.data} />;
+  else if (path === "/portal") page = <HomePage home={home.data} />;
+  else
+    // Alamat yang tidak dikenal: jangan menampilkan Beranda di alamat itu (R-39: halaman yang tidak ada harus terbaca tidak ada)
+    page = (
+      <PortalPage title="Halaman tidak ditemukan">
+        <EmptyState
+          title="Halaman ini tidak ada di portal"
+          action={
+            <a {...linkProps("/portal")} className={buttonClass("outline", "md", TOUCH_WRAP)}>
+              Kembali ke Beranda
+            </a>
+          }
+        >
+          Periksa alamat yang dibuka.
+        </EmptyState>
+      </PortalPage>
+    );
 
   return <PortalFrameProvider value={{ path, companyName: home.data?.company.name ?? null }}>{page}</PortalFrameProvider>;
 }

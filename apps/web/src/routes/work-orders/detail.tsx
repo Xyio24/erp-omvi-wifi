@@ -604,7 +604,10 @@ export function WorkOrderDetailPage({ woId }: { woId: string }) {
             Work order mungkin tidak ada, atau tidak ditugaskan kepada Anda.
           </EmptyState>
         ) : (
-          <ErrorBlock error={wo.error} onRetry={() => void wo.refetch()} />
+          <>
+            <PageHeader title="Detail work order" />
+            <ErrorBlock error={wo.error} onRetry={() => void wo.refetch()} />
+          </>
         )}
       </Page>
     );

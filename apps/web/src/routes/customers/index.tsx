@@ -269,6 +269,9 @@ export function CustomersPage({ search }: { search: CustomerListSearch }) {
               {(id) => (
                 <QuerySelect
                   id={id}
+                  // Lebar tetap: teks pilihan ("Memuat pilihan…", "Semua area", "Pilihan gagal dimuat") dan nama area
+                  // tidak mengubah lebar kolom, jadi baris filter tidak membungkus ulang saat data atau galat tiba
+                  className="w-48"
                   query={areas}
                   placeholder="Semua area"
                   emptyLabel="Belum ada area"

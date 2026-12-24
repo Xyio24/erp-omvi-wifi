@@ -240,12 +240,26 @@ export function StaffPage() {
           )
         }
       />
-      {total > 0 && (
-        <FilterBar
-          search={{ label: "Cari pegawai", placeholder: "Cari nama, email, WhatsApp, atau role", value: search, onChange: setSearch }}
-          resultCount={search.trim() ? `${rows?.length ?? 0} dari ${total} pegawai` : `${total} pegawai`}
-        />
-      )}
+      {/* Selalu terpasang: bilah yang baru muncul setelah daftar tiba mendorong tabel turun 169px di 360px (CLS lab 0.137;
+          gerbang v3 dan v2a). Selama memuat, jumlah hasil diganti contoh tak terlihat selebar "00 pegawai" (pembaca layar
+          mendengar "Memuat pegawai"): baris membungkus sama sebelum dan sesudah data tiba, seperti persamaan Ledger. */}
+      <FilterBar
+        search={{ label: "Cari pegawai", placeholder: "Nama, email, atau role", value: search, onChange: setSearch }}
+        resultCount={
+          list.isPending ? (
+            <>
+              <span className="sr-only">Memuat pegawai…</span>
+              <span aria-hidden className="invisible">
+                00 pegawai
+              </span>
+            </>
+          ) : list.isError ? undefined : search.trim() ? (
+            `${rows?.length ?? 0} dari ${total} pegawai`
+          ) : (
+            `${total} pegawai`
+          )
+        }
+      />
       <DataTable
         label="Daftar pegawai"
         columns={columns}

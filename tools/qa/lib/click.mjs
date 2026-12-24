@@ -219,6 +219,9 @@ async function exercise(ctx, d) {
     const sel2 = await page.evaluate((s) => document.querySelector(s)?.getAttribute("aria-selected"), sel);
     if (sel2 !== "true") return { status: "fail", effect: effects.join("; ") || "tab diklik", detail: `aria-selected=${sel2}` };
     effects.push("aria-selected=true");
+    // Panel tab berganti tanpa mengubah jalur: muat ulang ke keadaan awal supaya kontrol panel pertama yang masih
+    // antre (mis. tombol Ack di tab Aktif) tidak hilang dan berakhir "dilewati" (gerbang v2b M2: 472 kontrol)
+    ctx.needRestore = true;
   }
   if (after.aria !== before.aria) effects.push(`status ARIA ${before.aria || "-"} menjadi ${after.aria || "-"}`);
   if (after.blocked > before.blocked) effects.push(`permintaan tulis diblokir (${state.blockedWrites.slice(-1)[0]})`);

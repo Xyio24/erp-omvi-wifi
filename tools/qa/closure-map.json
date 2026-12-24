@@ -85,15 +85,15 @@
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#40 dan evidence/mobile/evidence.json id mobile#42 (owner, lightbox pada foto HEIC unggahan): pesan \"Foto tidak bisa ditampilkan di browser ini.\" dan link \"Buka atau unduh file\" target _blank, GET 200 image/heic, klik membuka tab baru"
     },
-    "apps/web/src/components/attachments/attachment-gallery.tsx:243": {
+    "apps/web/src/components/attachments/attachment-gallery.tsx:247": {
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#38 dan evidence/mobile/evidence.json id mobile#40 (owner, lightbox 5 foto): \"Foto sebelumnya\" 2 / 5 menjadi 1 / 5; ArrowRight dan ArrowLeft memberi hasil yang sama"
     },
-    "apps/web/src/components/attachments/attachment-gallery.tsx:251": {
+    "apps/web/src/components/attachments/attachment-gallery.tsx:255": {
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#37 dan evidence/mobile/evidence.json id mobile#39 (owner, lightbox 5 foto): \"Foto berikutnya\" 1 / 5 menjadi 2 / 5"
     },
-    "apps/web/src/components/attachments/attachment-gallery.tsx:345": {
+    "apps/web/src/components/attachments/attachment-gallery.tsx:349": {
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#47 dan evidence/mobile/evidence.json id mobile#49 (owner, tab Ringkasan, GET /api/attachments pelanggan dijawab 500 lewat page.route): role=alert \"Gagal memuat foto: ...\" dengan \"Coba lagi\"; klik -> GET 200, alert hilang, tile tampil"
     },
@@ -489,7 +489,7 @@
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop/mobile /customers GET distub 500 ErrorState \"Coba lagi\" (stub dilepas) -> GET 200, alert hilang, 15 baris"
     },
-    "apps/web/src/components/ui/states.tsx:213": {
+    "apps/web/src/components/ui/states.tsx:215": {
       "via": "crawler",
       "ref": "s2-kit-IJKLT.json: owner desktop/mobile QuerySelect area (GET /api/topology/areas distub 500) \"Coba lagi\" -> refetch, opsi 1 -> 3 (51x18 desktop, 51x44 mobile)"
     },
@@ -513,7 +513,11 @@
       "via": "crawler",
       "ref": "--inject=error portal/publik /portal, /portal/bayar, /portal/pembayaran, /portal/gangguan, /portal/wifi, /portal/profil x5 viewport: 'ErrorState ok: Data akun tidak dapat dimuat' dengan Coba lagi"
     },
-    "apps/web/src/portal/app.tsx:111": {
+    "apps/web/src/portal/app.tsx:74": {
+      "via": "crawler",
+      "ref": "portal Aktif A /portal/halaman-tidak-ada (mobile360 dan desktop, --click=safe): 'Kembali ke Beranda' -> navigasi ke /portal, Halo Pelanggan Contoh Aktif A (jalur ditambahkan ke pages.portalSignedIn)"
+    },
+    "apps/web/src/portal/app.tsx:127": {
       "via": "crawler",
       "ref": "tautan Bayar Rp ... memakai linkProps yang sama dengan Menu portal; tampil hanya bila ada tagihan (pelanggan contoh lunas, tidak diklik), tujuan /portal/bayar diklik lewat Menu portal"
     },
@@ -685,39 +689,39 @@
       "via": "crawler",
       "ref": "klik-terarah.json: integrasi aktif distub, 'Sinkron sekarang' -> POST /api/acs/sync (diblokir); seed: nonaktif"
     },
-    "apps/web/src/routes/acs.tsx:304": {
+    "apps/web/src/routes/acs.tsx:303": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: owner desktop /noc/acs link 'Pengaturan' -> /settings"
     },
-    "apps/web/src/routes/acs.tsx:315": {
+    "apps/web/src/routes/acs.tsx:314": {
       "via": "crawler",
       "ref": "klik-terarah.json: Tabs 'Kelompok perangkat ACS' memilih 'Tertaut'"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:29": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:31": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms seed alarm aktif: Ack dari baris dan dari detail membuka dialog \"Ack alarm\" (klik-tembus w7b-noc)"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:36": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:38": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms dialog Ack alarm terbuka: Batal menutup dialog ack, detail tetap terbuka"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:39": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:41": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms dialog Ack alarm: kirim mengirim POST /api/alarms/:id/ack (diblokir 503), dialog tetap terbuka dan toast galat tampil"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:55": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:57": {
       "via": "e2e",
       "ref": "apps/e2e/tests/09-alarm-noc.spec.ts:53"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:96": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:98": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms seed alarm \"LOS massal di QAAA 1.1.1.1.1\": judul membuka dialog detail berjudul alarm, Escape menutup dan fokus kembali ke judul"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:171": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:173": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms detail alarm ODP seed: 3 tautan kode pelanggan di bagian Pelanggan di bawah lingkup ini"
     },
-    "apps/web/src/routes/alarms/alarm-detail.tsx:185": {
+    "apps/web/src/routes/alarms/alarm-detail.tsx:188": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms detail alarm belum di-ack: Ack alarm membuka dialog ack di atas detail"
     },
@@ -729,15 +733,15 @@
       "via": "e2e",
       "ref": "apps/e2e/tests/09-alarm-noc.spec.ts:37"
     },
-    "apps/web/src/routes/alarms/alarms-page.tsx:176": {
+    "apps/web/src/routes/alarms/alarms-page.tsx:177": {
       "via": "e2e",
       "ref": "apps/e2e/tests/09-alarm-noc.spec.ts:33"
     },
-    "apps/web/src/routes/alarms/alarms-page.tsx:204": {
+    "apps/web/src/routes/alarms/alarms-page.tsx:205": {
       "via": "crawler",
       "ref": "noc 1366 dan 390, /noc/alarms seed alarm aktif belum di-ack: Ack di baris membuka dialog Ack alarm, aria-describedby ke judul alarm"
     },
-    "apps/web/src/routes/alarms/alarms-page.tsx:333": {
+    "apps/web/src/routes/alarms/alarms-page.tsx:336": {
       "via": "crawler",
       "ref": "owner, super_admin, admin, noc di 5 viewport, /noc/alarms: link Ringkasan NOC navigasi ke /noc (crawl --click=safe run1)"
     },
@@ -909,7 +913,7 @@
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#1 dan evidence/mobile/evidence.json id mobile#1 (owner, /customers): link \"Tambah pelanggan\" -> /customers/new (h1 \"Tambah pelanggan\"); desktop#4 dan mobile#4: tidak tampil untuk kasir"
     },
-    "apps/web/src/routes/customers/index.tsx:347": {
+    "apps/web/src/routes/customers/index.tsx:350": {
       "via": "crawler",
       "ref": "skrip klik terarah evidence/desktop/evidence.json id desktop#3 dan evidence/mobile/evidence.json id mobile#3 (owner, /customers dengan GET /api/customers distub items [] total 0 lewat page.route): EmptyState \"Belum ada pelanggan\" > link \"Tambah pelanggan\" -> /customers/new"
     },
@@ -1217,43 +1221,43 @@
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop Detail transaksi manual belum dikoreksi: \"Koreksi (balik)\" membuka dialog \"Koreksi transaksi\" (Buat koreksi nonaktif tanpa alasan); Batal kembali ke Detail; konfirmasi -> POST /api/finance/transactions/:id/reverse 201, toast \"Koreksi dicatat\", kedua dialog tertutup [evidence-desktop.json KAS-029, KAS-030]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:518": {
+    "apps/web/src/routes/finance/ledger.tsx:519": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop /finance?tab=kas: tombol keterangan \"Beli konektor (data uji)\" membuka dialog \"Detail transaksi kas\" (tag Perlu dicek), Escape menutup, fokus kembali; HP 390 tinggi 44 [evidence-desktop.json KAS-031; evidence-mobile-kasir.json MOB-004]; crawl-1/evidence.json owner/desktop dialog Detail transaksi kas, fokus kembali"
     },
-    "apps/web/src/routes/finance/ledger.tsx:564": {
+    "apps/web/src/routes/finance/ledger.tsx:565": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
-    "apps/web/src/routes/finance/ledger.tsx:571": {
+    "apps/web/src/routes/finance/ledger.tsx:572": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop: chip \"Perlu dicek\" -> GET ...needsReview=1, aria-pressed=true, 12 transaksi menjadi 1; \"Hapus filter\" -> aria-pressed=false, 12 transaksi; cari \"konektor\" -> GET ...q=konektor, 1 transaksi [evidence-desktop.json KAS-032]; HP 390: tombol \"Filter\" membuka lembar \"Filter\", chip 97x44, \"Tampilkan hasil\" -> \"Filter (1)\" [evidence-mobile-kasir.json MOB-004]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:605": {
+    "apps/web/src/routes/finance/ledger.tsx:606": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop, stub GET /api/finance/categories 500: teks \"Kategori gagal dimuat.\" + \"Coba lagi\"; setelah stub dilepas, klik -> GET /api/finance/categories 200, pesan galat hilang, 18 opsi kategori [evidence-desktop.json KAS-036]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:629": {
+    "apps/web/src/routes/finance/ledger.tsx:630": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop: centang \"Pilih Biaya pasang baru (data uji)\" -> region \"Aksi baris terpilih\" (1 dipilih); \"Tandai perlu dicek\" -> POST /api/finance/transactions/review 200, toast \"Tanda diperbarui\", pilihan dikosongkan [evidence-desktop.json KAS-033]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:632": {
+    "apps/web/src/routes/finance/ledger.tsx:633": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop: baris dicentang lagi, \"Hapus tanda\" -> POST /api/finance/transactions/review 200, toast \"Tanda diperbarui\", region pilihan hilang [evidence-desktop.json KAS-034]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:635": {
+    "apps/web/src/routes/finance/ledger.tsx:636": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop: \"Batalkan pilihan\" menghapus region \"Aksi baris terpilih\" dan centang, tanpa permintaan tulis [evidence-desktop.json KAS-035]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:641": {
+    "apps/web/src/routes/finance/ledger.tsx:642": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop, stub GET /api/finance/transactions rows [] total 0: DataTable menampilkan EmptyState \"Belum ada transaksi kas\" dengan tombol \"Catat transaksi\" [evidence-desktop.json KAS-037, sama dengan ledger.tsx:661]; tabel baru terpindai setelah inventaris mengabaikan komentar di dalam tag"
     },
-    "apps/web/src/routes/finance/ledger.tsx:661": {
+    "apps/web/src/routes/finance/ledger.tsx:662": {
       "via": "crawler",
       "ref": "klik terarah gate-c1 19 Des 2026 owner/desktop, stub GET /api/finance/transactions rows [] total 0: EmptyState \"Belum ada transaksi kas\" dengan teks penjelas dan tombol \"Catat transaksi\" yang membuka dialog Catat transaksi kas, fokus kembali setelah Escape [evidence-desktop.json KAS-037]"
     },
-    "apps/web/src/routes/finance/ledger.tsx:665": {
+    "apps/web/src/routes/finance/ledger.tsx:666": {
       "via": "crawler",
       "ref": "klik aman 18 Des 2026 super_admin/desktop /finance?tab=kas: Button \"Catat transaksi\" -> dialog \"Catat transaksi kas\" dialog, ditutup dengan Escape, fokus kembali: ya"
     },
@@ -2625,11 +2629,11 @@
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 owner/desktop /finance?tab=online: ikon mata bernama \"Detail tagihan 111112\" (36x36, cincin fokus terlihat) membuka dialog \"Tagihan online 111112\"; fokus kembali setelah Tutup [evidence-online-owner.json DET-001; admin 390: evidence-online-mobile.json MOB-001, 44x44]"
     },
-    "apps/web/src/routes/online-payments/index.tsx:276": {
+    "apps/web/src/routes/online-payments/index.tsx:278": {
       "via": "crawler",
       "ref": "klik terarah gate-c5 19 Des 2026 owner/desktop /finance?tab=online: \"Buat QR / VA\" membuka dialog \"Buat QR / VA untuk pelanggan\"; alur lengkap membuat tagihan baru 111121 Menunggu bayar [evidence-online-owner.json NEW-006, NEW-007; admin 390: evidence-online-mobile.json MOB-001, 165x44]"
     },
-    "apps/web/src/routes/online-payments/index.tsx:327": {
+    "apps/web/src/routes/online-payments/index.tsx:329": {
       "via": "crawler",
       "ref": "D:/Projects/OMVI-qa-out/w7b-cashier/klik2/evidence.json baris 114 (admin/desktop /finance?tab=online): tab \"Tinjauan 1\" aria-selected=true"
     },
@@ -2665,43 +2669,43 @@
       "via": "crawler",
       "ref": "klik-terarah.json: owner /noc/provisioning tab Antrean, link WO-PSB-… -> /work-orders/:id"
     },
-    "apps/web/src/routes/provisioning.tsx:145": {
+    "apps/web/src/routes/provisioning.tsx:147": {
       "via": "crawler",
       "ref": "klik-terarah.json: 'Proses provisioning <nama>' (antrean distub hasPppoePassword) membuka ProvisionFlow; Scan + Pratinjau dijawab stub browser"
     },
-    "apps/web/src/routes/provisioning.tsx:170": {
+    "apps/web/src/routes/provisioning.tsx:172": {
       "via": "crawler",
       "ref": "klik-terarah.json: dialog ProvisionFlow dari antrean, Escape menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:251": {
+    "apps/web/src/routes/provisioning.tsx:253": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2 (pppoe.mode unique distub): tab Rotasi, 'Rotasi password <nama>' membuka dialog"
     },
-    "apps/web/src/routes/provisioning.tsx:306": {
+    "apps/web/src/routes/provisioning.tsx:308": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 2: dialog 'Rotasi password · <nama>' berisi OnuRemotePanel, Escape menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:333": {
+    "apps/web/src/routes/provisioning.tsx:335": {
       "via": "crawler",
       "ref": "klik-terarah.json: tab Riwayat (run distub), 'Lihat hasil: <run>' -> dialog Hasil aksi OLT, Tutup menutup"
     },
-    "apps/web/src/routes/provisioning.tsx:392": {
+    "apps/web/src/routes/provisioning.tsx:394": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: kasir+admin+owner+noc desktop/mobile link 'Topologi FTTH' -> /topology"
     },
-    "apps/web/src/routes/provisioning.tsx:415": {
+    "apps/web/src/routes/provisioning.tsx:417": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3 (CLI OLT lengkap distub): 'Tes koneksi' -> POST /api/olt/olts/:id/test (diblokir); seed: nonaktif dengan alasan 'username belum diisi'"
     },
-    "apps/web/src/routes/provisioning.tsx:421": {
+    "apps/web/src/routes/provisioning.tsx:423": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3: 'Matikan live' tanpa konfirmasi -> PUT /api/olt/olts/:id/live (diblokir); live-stub.json: kelas outline"
     },
-    "apps/web/src/routes/provisioning.tsx:425": {
+    "apps/web/src/routes/provisioning.tsx:427": {
       "via": "crawler",
       "ref": "klik-terarah.json fase 3: 'Aktifkan live' -> konfirmasi 'Aktifkan live (LIVE)' disetujui -> PUT /api/olt/olts/:id/live (diblokir); live-stub.json: saklar global simulasi -> tombol tanpa LIVE, Batal"
     },
-    "apps/web/src/routes/provisioning.tsx:506": {
+    "apps/web/src/routes/provisioning.tsx:508": {
       "via": "crawler",
       "ref": "crawl-click/evidence.json: tab Antrean PSB / Riwayat aksi OLT / OLT & mode aria-selected=true (owner, admin, noc)"
     },
@@ -2925,7 +2929,7 @@
       "via": "crawler",
       "ref": "klik terarah D:/Projects/OMVI-qa-out/w7b-technician/part2-check.json baris 30/34: \"Tutup pemindai\" 48x48, menutup dialog"
     },
-    "apps/web/src/routes/teknisi/scanner.tsx:186": {
+    "apps/web/src/routes/teknisi/scanner.tsx:187": {
       "via": "crawler",
       "ref": "klik terarah D:/Projects/OMVI-qa-out/w7b-technician/part2-check.json baris 33: \"Ketik manual\" menutup dialog, fokus kembali ke \"Pindai barcode SN\""
     },

@@ -229,8 +229,12 @@ async function injectCheck(page, mode, injectedCount) {
   return [{ kind: "inject-empty", detail: "EmptyState terdeteksi", severity: "info" }];
 }
 
-/** Buka dialog "buat/tambah" (maks 3) dan ambil gambar; untuk HP juga laci menu. Dipakai dengan --dialogs. */
-async function dialogShots(page, shotBase, vpName) {
+/**
+ * Buka dialog "buat/tambah" (maks 3) dan ambil gambar; untuk HP juga laci menu. Dipakai dengan --dialogs. Selagi dialog
+ * terbuka diperiksa juga luapan lebar, ukuran sentuh (opts.tap, layar sentuh dengan --tap) dan axe (opts.axe), karena
+ * pemeriksaan halaman biasa tidak pernah melihat isi dialog (gerbang v2b M2: tautan 42px di dialog alarm lolos).
+ */
+async function dialogShots(page, shotBase, vpName, opts = {}) {
   const issues = [];
   const CREATE_BTN = /^(\+\s*)?(Tambah|Buat|Baru|Catat|Input|Ubah|Edit|Atur|Kelola)\b/i;
   const buttons = page.locator("main button:visible, main a:visible[role=button]");
@@ -249,6 +253,11 @@ async function dialogShots(page, shotBase, vpName) {
     if (await page.locator("[role=dialog]:visible, dialog[open]").count()) {
       opened++;
       await page.screenshot({ path: `${shotBase}__dialog${opened}.png` });
+      const where = `dialog "${label}"`;
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 1) issues.push({ kind: "overflow-dialog", detail: `${where}: dokumen melebihi viewport ${overflow}px`, severity: "fail" });
+      if (opts.tap) for (const i of await page.evaluate(tapCheck, { min: 44 })) issues.push({ ...i, kind: `${i.kind}-dialog`, detail: `${where}: ${i.detail}` });
+      if (opts.axe) for (const i of await runAxe(page)) issues.push({ ...i, kind: `${i.kind}-dialog`, detail: `${where}: ${i.detail}` });
       await page.keyboard.press("Escape");
       await page.waitForTimeout(300);
       if (await page.locator("[role=dialog]:visible, dialog[open]").count()) issues.push({ kind: "dialog-tak-tutup-dengan-Escape", detail: `"${label}"`, severity: "fail" });
@@ -278,6 +287,8 @@ async function visit(context, state, { role, vpName, path, group }) {
   const page = await context.newPage();
   const consoleErrors = [];
   const badResponses = [];
+  const clickAnswers = [];
+  let phase = "muat";
   page.on("console", (msg) => {
     if (msg.type() !== "error") return;
     const t = msg.text();
@@ -296,6 +307,12 @@ async function visit(context, state, { role, vpName, path, group }) {
     if (flags.inject === "error" && u.pathname.startsWith("/api/")) return;
     // Tanpa sesi, 401 memang jawaban yang benar: beranda portal, dan /api/me saat jalur staf mengarahkan ke /login
     if (st === 401 && ["/api/portal/home", "/api/me"].includes(u.pathname) && ["publik"].includes(role)) return;
+    // Jawaban validasi (400, 409, 422) untuk GET yang dipicu klik (mis. "Baca router" pada router seed tanpa kredensial API)
+    // adalah akibat yang memang diamati dari kontrol itu, bukan isu berat: dicatat sebagai info (gerbang v2b M1)
+    if (phase === "klik" && res.request().method() === "GET" && [400, 409, 422].includes(st)) {
+      clickAnswers.push(`${st} GET ${u.pathname}`);
+      return;
+    }
     badResponses.push(`${st} ${res.request().method()} ${u.pathname}`);
   });
 
@@ -304,7 +321,7 @@ async function visit(context, state, { role, vpName, path, group }) {
   mkdirSync(dir, { recursive: true });
   const shotBase = join(dir, slug(path));
   const injectedBefore = state.injected.length;
-  const isPrint = /^\/(kuitansi|voucher-hotspot\/cetak)/.test(path);
+  const isPrint = /^\/(kuitansi|portal\/kuitansi|voucher-hotspot\/cetak)/.test(path);
   const appShell = group === "staff" && !isPrint && !path.startsWith("/halaman-tidak-ada");
   const add = (list) => entry.issues.push(...list);
 
@@ -380,8 +397,9 @@ async function visit(context, state, { role, vpName, path, group }) {
         await page.setViewportSize({ width: vp.width, height: vp.height });
       }
     }
-    if (flags.dialogs && !isPrint && group === "staff") add(await dialogShots(page, shotBase, vpName));
+    if (flags.dialogs && !isPrint && group === "staff") add(await dialogShots(page, shotBase, vpName, { tap: flags.tap && touch, axe: flags.axe }));
     if (flags.click === "safe" && !isPrint) {
+      phase = "klik";
       const key = `${role}|${vpName}`;
       if (!sharedSeen.has(key)) sharedSeen.set(key, new Set());
       const ev = await clickSafe({ page, base: BASE, role, viewport: vpName, path, state, seenShared: sharedSeen.get(key), maxPerPage: flags.clickMax });
@@ -394,6 +412,7 @@ async function visit(context, state, { role, vpName, path, group }) {
     entry.issues.push({ kind: "gagal-memuat", detail: String(e.message).slice(0, 200), severity: "fail" });
   }
   await page.close().catch(() => {});
+  for (const a of new Set(clickAnswers)) entry.issues.push({ kind: "jawaban-validasi-klik", detail: `${a}: jawaban validasi untuk GET hasil klik, halaman menampilkannya sebagai pesan`, severity: "info" });
 
   const seen = new Set();
   entry.issues = entry.issues.filter((i) => {
@@ -406,9 +425,9 @@ async function visit(context, state, { role, vpName, path, group }) {
   console.log(`${nFail ? "!!" : nWarn ? "~~" : "ok"} ${role.padEnd(11)} ${vpName.padEnd(9)} ${path}${nFail || nWarn ? `  (${nFail} berat, ${nWarn} peringatan)` : ""}`);
 }
 
-async function loginPortal(browser, ownerCred, vpName) {
+async function loginPortal(browser, ownerCred, vpName, custKey = "Aktif A") {
   // Staf pemilik membuat tautan masuk satu kali; konteks pelanggan baru membukanya (tidak ada pengaturan yang diubah)
-  const cust = seed.subscriptions?.["Aktif A"]?.customerId;
+  const cust = seed.subscriptions?.[custKey]?.customerId;
   if (!cust || !ownerCred) return null;
   const staffCtx = await browser.newContext();
   try {
@@ -428,13 +447,15 @@ async function loginPortal(browser, ownerCred, vpName) {
  * Satu sesi portal per run: tautan masuk dibuat dan dibuka SEKALI, lalu cookie pelanggan dipakai ulang oleh semua
  * pekerjaan portal. Sebelumnya tiap pekerjaan membuat tautan sendiri (balapan batas 20 tautan per 15 menit) dan
  * menutup halaman 800ms setelah load, sebelum /api/portal/link/consume selesai bila API lambat.
- * @type {Promise<import("playwright").Cookie[] | null> | null}
+ * Satu sesi per pelanggan contoh ("Aktif A" untuk halaman umum, "Aktif B" untuk kuitansi dan tiketnya). Percobaan yang
+ * gagal TIDAK disimpan: pekerjaan berikutnya mencoba lagi (dulu satu kegagalan menonaktifkan portal untuk seluruh run).
+ * @type {Map<string, Promise<import("playwright").Cookie[] | null>>}
  */
-let portalCookies = null;
-async function portalSession(context, vpName) {
-  if (!portalCookies) {
-    portalCookies = (async () => {
-      const link = await loginPortal(context.browser(), seed.credentials.owner, vpName);
+const portalCookies = new Map();
+async function portalSession(context, vpName, custKey = "Aktif A") {
+  if (!portalCookies.has(custKey)) {
+    const attempt = (async () => {
+      const link = await loginPortal(context.browser(), seed.credentials.owner, vpName, custKey);
       if (!link) return null;
       const p = await context.newPage();
       try {
@@ -450,9 +471,12 @@ async function portalSession(context, vpName) {
       const cookies = (await context.cookies()).filter((c) => c.name.endsWith("omvi_portal"));
       return cookies.length ? cookies : null;
     })();
-    return portalCookies;
+    portalCookies.set(custKey, attempt);
+    const got = await attempt;
+    if (!got) portalCookies.delete(custKey);
+    return got;
   }
-  const cookies = await portalCookies;
+  const cookies = await portalCookies.get(custKey);
   if (cookies) await context.addCookies(cookies);
   return cookies;
 }
@@ -466,7 +490,11 @@ async function main() {
   const jobs = [];
   for (const vp of viewportNames) {
     if (!args["no-public"] && wantedRoles.includes("publik")) jobs.push({ role: "publik", vp, cred: null, list: filt(pages.publicPages), group: "public" });
-    if (wantedRoles.includes("portal") && seed.credentials?.owner) jobs.push({ role: "portal", vp, cred: null, list: filt(pages.portalSignedIn), group: "portal", portal: true });
+    if (wantedRoles.includes("portal") && seed.credentials?.owner) {
+      jobs.push({ role: "portal", vp, cred: null, list: filt(pages.portalSignedIn), group: "portal", portal: "Aktif A" });
+      // Kuitansi dan tiket "Aktif B": kuitansi seed milik Aktif B (milik Aktif A dibatalkan, jadi tidak tampil di portal)
+      if (pages.portalSignedInB.length) jobs.push({ role: "portal", vp, cred: null, list: filt(pages.portalSignedInB), group: "portal", portal: "Aktif B" });
+    }
     for (const role of ALL_ROLES) {
       if (!wantedRoles.includes(role) || !seed.credentials?.[role]) continue;
       const list = pagesForRole(role, pages, filt);
@@ -481,7 +509,7 @@ async function main() {
       let made;
       try {
         made = await newContext(browser, { base: BASE, viewportName: job.vp, flags, csp, stubs, cred: job.cred });
-        if (job.portal && !(await portalSession(made.context, job.vp))) {
+        if (job.portal && !(await portalSession(made.context, job.vp, job.portal))) {
           console.warn("portal: sesi pelanggan tidak bisa dibuat (portal belum aktif?), dilewati");
           await made.context.close();
           continue;

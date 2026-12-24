@@ -87,9 +87,13 @@ export function buildPages(seed) {
 
   // /portal/masuk: halaman masuk portal dibuka langsung (tanpa sesi)
   const publicPages = ["/login", "/isolir", "/cek-tagihan", "/portal", "/portal/masuk", "/halaman-tidak-ada"];
-  const portalSignedIn = ["/portal", "/portal/bayar", "/portal/pembayaran", "/portal/gangguan", "/portal/wifi", "/portal/profil"];
+  // Tiket pertama seed milik "Aktif A" dan tiket kedua milik "Aktif B" (urutan seed-qa: open, in_progress, ...)
+  // /portal/halaman-tidak-ada: jalur yang tidak dikenal di sesi portal (Halaman tidak ditemukan dengan tombol ke Beranda)
+  const portalSignedIn = ["/portal", "/portal/bayar", "/portal/pembayaran", "/portal/gangguan", seed.tickets?.[0] && `/portal/gangguan/${seed.tickets[0]}`, "/portal/wifi", "/portal/profil", "/portal/halaman-tidak-ada"].filter(Boolean);
+  // Kuitansi seed milik "Aktif B": halaman cetak portal dan detail tiketnya, di sesi pelanggan itu
+  const portalSignedInB = [seed.paymentId && `/portal/kuitansi/${seed.paymentId}`, seed.tickets?.[1] && `/portal/gangguan/${seed.tickets[1]}`].filter(Boolean);
 
-  return { staff, tabs, print, technician, publicPages, portalSignedIn };
+  return { staff, tabs, print, technician, publicPages, portalSignedIn, portalSignedInB };
 }
 
 /** Halaman untuk satu role. Owner mendapat semua tab dan lembar cetak; teknisi mendapat PWA. */

@@ -109,7 +109,7 @@ function InboxContent({ conversationId, onSelect }: InboxPageProps) {
         <section aria-label="Daftar percakapan" className={cn("min-w-0 lg:flex lg:h-[calc(100dvh-6rem)] lg:min-h-[26rem] lg:flex-col", conversationId && "hidden lg:flex")}>
           <FilterBar
             className="lg:shrink-0"
-            search={{ label: "Cari percakapan", value: filters.q, onChange: (q) => setFilters((f) => ({ ...f, q })), placeholder: "Cari nama, ID pelanggan, atau nomor" }}
+            search={{ label: "Cari percakapan", value: filters.q, onChange: (q) => setFilters((f) => ({ ...f, q })), placeholder: "Nama, ID, atau nomor" }}
             chips={[
               { key: "unread", label: "Belum dibaca", pressed: filters.unread, onToggle: () => setFilters((f) => ({ ...f, unread: !f.unread })) },
               { key: "mine", label: "Milik saya", pressed: filters.mine, onToggle: () => setFilters((f) => ({ ...f, mine: !f.mine })) },

@@ -256,7 +256,7 @@ function MessageLog() {
   return (
     <div className="space-y-4">
       <FilterBar
-        search={{ label: "Cari pesan", value: search, onChange: setSearch, placeholder: "Cari tujuan, nomor, atau isi pesan…" }}
+        search={{ label: "Cari pesan", value: search, onChange: setSearch, placeholder: "Tujuan, nomor, atau isi" }}
         chips={[
           { key: "semua", label: withCount("Semua", allCount), pressed: !status, onToggle: () => setStatus(undefined) },
           ...STATUS_ORDER.map((s) => ({

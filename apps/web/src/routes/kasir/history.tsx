@@ -212,7 +212,7 @@ export function PaymentHistoryPage() {
       <CashierTabs active="riwayat" />
 
       <FilterBar
-        search={{ label: "Cari pembayaran", value: q, onChange: setQ, placeholder: "Nomor kuitansi, ID, atau nama pelanggan" }}
+        search={{ label: "Cari pembayaran", value: q, onChange: setQ, placeholder: "Kuitansi, ID, atau nama" }}
         chips={[
           { key: "hari", label: "Hari ini", pressed: from === today && to === today, onToggle: () => update({ from: today, to: today }) },
           { key: "bulan", label: "Bulan ini", pressed: from === monthStart && to === today, onToggle: () => update({ from: monthStart, to: today }) },

@@ -207,7 +207,7 @@ export function WorkOrdersPage({ search }: { search: WoSearch }) {
       />
 
       <FilterBar
-        search={{ label: "Cari work order", value: q, onChange: setQ, placeholder: "Cari nomor WO, judul, pelanggan…" }}
+        search={{ label: "Cari work order", value: q, onChange: setQ, placeholder: "Nomor, judul, pelanggan" }}
         chips={chips}
         activeCount={filterCount}
         onClear={clearFilters}

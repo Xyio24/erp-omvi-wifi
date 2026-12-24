@@ -153,7 +153,7 @@ export function CashierPage() {
                 autoFocus
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="ID pelanggan, nama, nomor HP, atau username PPPoE"
+                placeholder="ID, nama, HP, atau PPPoE"
                 className="h-12 pl-12 text-base"
                 autoComplete="off"
               />

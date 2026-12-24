@@ -121,7 +121,7 @@ export function ItemsTab() {
         </div>
       )}
       <FilterBar
-        search={{ label: "Cari barang", value: q, onChange: setQ, placeholder: "Cari nama, SKU, merek…" }}
+        search={{ label: "Cari barang", value: q, onChange: setQ, placeholder: "Nama, SKU, merek" }}
         filters={
           <Field label="Kategori" className="w-full sm:w-48">
             {(id) => (

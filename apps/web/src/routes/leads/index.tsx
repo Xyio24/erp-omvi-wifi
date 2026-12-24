@@ -253,7 +253,7 @@ export function LeadsPage({ search }: { search: LeadSearch }) {
       />
 
       <FilterBar
-        search={{ label: "Cari lead", value: q, onChange: setQ, placeholder: "Cari nama, alamat, no. WA…" }}
+        search={{ label: "Cari lead", value: q, onChange: setQ, placeholder: "Nama, alamat, no. WA" }}
         chips={chips}
         activeCount={filterCount}
         onClear={clearFilters}

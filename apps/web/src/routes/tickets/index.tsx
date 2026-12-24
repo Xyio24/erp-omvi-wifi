@@ -206,7 +206,7 @@ export function TicketsPage({ search }: { search: TicketSearch }) {
       />
 
       <FilterBar
-        search={{ label: "Cari tiket", value: q, onChange: setQ, placeholder: "Cari nomor tiket, subjek, pelanggan…" }}
+        search={{ label: "Cari tiket", value: q, onChange: setQ, placeholder: "Nomor, subjek, pelanggan" }}
         chips={chips}
         activeCount={filterCount}
         onClear={clearFilters}

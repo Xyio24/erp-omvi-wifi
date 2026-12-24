@@ -115,7 +115,7 @@ export function PurchaseTab({ openId }: { openId?: string }) {
         </Button>
       </div>
       <FilterBar
-        search={{ label: "Cari RAB", value: q, onChange: setQ, placeholder: "Cari kode atau judul RAB…" }}
+        search={{ label: "Cari RAB", value: q, onChange: setQ, placeholder: "Kode atau judul RAB" }}
         filters={
           <Field label="Status" className="w-full sm:w-44">
             {(id) => (

@@ -139,7 +139,7 @@ export function OnuTab({ openId }: { openId?: string }) {
             setQ(v);
             setPage(1);
           },
-          placeholder: "Cari SN, kode aset, ID pelanggan…",
+          placeholder: "SN, kode aset, ID",
         }}
         chips={ONU_STATUSES.map((s) => ({
           key: s,

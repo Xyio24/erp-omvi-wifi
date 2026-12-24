@@ -140,10 +140,10 @@ function ShellBrand({ trailing }: { trailing?: ReactNode }) {
 }
 
 /** Kaki menu: info dukungan nyata (nama perusahaan dan versi build), landmark footer (R-39). */
-function ShellFooter() {
+function ShellFooter({ srOnly }: { srOnly?: boolean }) {
   const brand = useBrand();
   return (
-    <footer className="shrink-0 border-t border-outline px-6 py-3 text-xs text-ink-soft">
+    <footer className={srOnly ? "sr-only" : "shrink-0 border-t border-outline px-6 py-3 text-xs text-ink-soft"}>
       <p className="truncate font-medium">{brand?.companyName || "OMVI NET"}</p>
       <p>
         Versi <span className="font-mono">{BUILD_ID}</span>
@@ -388,6 +388,11 @@ export function AppShell() {
         >
           <Outlet />
         </main>
+        {/* Di bawah 1024px kaki yang terlihat ada di laci (hanya terpasang saat dibuka): landmark contentinfo (R-39) tetap
+            ada di halaman lewat footer khusus pembaca layar di luar <main> (footer di dalam <main> bukan landmark).
+            sr-only = tanpa tinggi: layar HP tidak kehilangan satu piksel pun. Hanya satu footer di pohon aksesibilitas:
+            laci terbuka bersifat modal, jadi halaman di belakangnya inert. */}
+        {!desktop && <ShellFooter srOnly />}
       </div>
     </div>
   );

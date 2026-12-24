@@ -13,6 +13,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import { BrandLogo } from "../../components/brand/brand-logo";
 import { CountBadge, GlassSurface } from "../../components/ui";
 import { useBrand } from "../../lib/brand";
+import { BUILD_ID } from "../../lib/build-info";
 import { TITLE_PRIORITY_FALLBACK, usePageTitle } from "../../lib/page-title";
 import { cn } from "../../lib/utils";
 import { useOnline, useOutboxAutoFlush, useOutboxItems } from "../../pwa/hooks";
@@ -163,6 +164,13 @@ export function TeknisiLayout() {
       </main>
 
       {!focus && <TabBar pathname={pathname} summary={summary} />}
+
+      {/* Landmark contentinfo (R-39): seluruh dokumen PWA punya banner, main, nav, dan footer. Khusus pembaca layar:
+          layar HP teknisi tidak kehilangan tinggi, dan tidak ada tombol palsu di sampingnya. Tetap ada di mode fokus. */}
+      <footer className="sr-only">
+        <p>{brand?.companyName || "OMVI NET"}</p>
+        <p>Versi {BUILD_ID}</p>
+      </footer>
     </div>
   );
 }

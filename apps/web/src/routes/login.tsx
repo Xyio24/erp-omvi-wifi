@@ -7,6 +7,7 @@ import { useConfirm } from "../components/ui/confirm-dialog";
 import { NETWORK_ERROR_MESSAGE } from "../lib/api";
 import { authClient } from "../lib/auth";
 import { useBrand } from "../lib/brand";
+import { BUILD_ID } from "../lib/build-info";
 import { usePageTitle } from "../lib/page-title";
 import { meQuery } from "../lib/queries";
 import { landingPath } from "../pwa/landing";
@@ -69,46 +70,46 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
 
   // Permukaan terang tanpa gradien (R-01): satu fokus, yaitu formulir masuk. Logo unggahan perusahaan dipakai
   // bila ada, selain itu logo prototipe (A4).
+  // Landmark lengkap seperti halaman publik lain (R-39): banner (logo), main (formulir), contentinfo (nama dan versi).
   return (
-    <main className="flex min-h-full items-center justify-center bg-surface-raised px-4 py-12">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 flex flex-col items-center gap-1 text-center">
-          <BrandLogo variant="header" logoUrl={brand?.logoUrl} name={brand?.companyName} />
-          <p className="text-sm text-ink-muted">Sistem manajemen ISP FTTH</p>
+    <div className="flex min-h-full flex-col bg-surface-raised">
+      <div className="flex flex-1 items-center justify-center px-4 py-12">
+        <div className="w-full max-w-sm">
+          <header className="mb-6 flex flex-col items-center gap-1 text-center">
+            <BrandLogo variant="header" logoUrl={brand?.logoUrl} name={brand?.companyName} />
+            <p className="text-sm text-ink-muted">Sistem manajemen ISP FTTH</p>
+          </header>
+          <main>
+            <form onSubmit={onSubmit} aria-labelledby="judul-masuk" className="space-y-4 rounded-sheet border border-outline bg-surface p-6">
+              <h1 id="judul-masuk" className="text-xl font-semibold text-ink">
+                Masuk ke OMVI ERP
+              </h1>
+              <Field label="Email">
+                {(id) => <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}
+              </Field>
+              <Field label="Password">
+                {(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
+              </Field>
+              {error && (
+                <p role="alert" className="flex items-start gap-2 rounded-control bg-danger-tint px-3 py-2 text-sm text-danger-strong">
+                  <StatusGlyph shape="square" className="mt-1.5" />
+                  <span>{error}</span>
+                </p>
+              )}
+              <Button type="submit" loading={loading} className="w-full justify-center">
+                Masuk
+              </Button>
+              <p className="text-center text-xs text-ink-muted">Akun dibuat oleh Owner atau Super Admin.</p>
+            </form>
+          </main>
         </div>
-        <form onSubmit={onSubmit} aria-labelledby="judul-masuk" className="space-y-4 rounded-sheet border border-outline bg-surface p-6">
-          <h1 id="judul-masuk" className="text-xl font-semibold text-ink">
-            Masuk ke OMVI ERP
-          </h1>
-          <Field label="Email">
-            {(id) => (
-              <Input id={id} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-            )}
-          </Field>
-          <Field label="Password">
-            {(id) => (
-              <Input
-                id={id}
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            )}
-          </Field>
-          {error && (
-            <p role="alert" className="flex items-start gap-2 rounded-control bg-danger-tint px-3 py-2 text-sm text-danger-strong">
-              <StatusGlyph shape="square" className="mt-1.5" />
-              <span>{error}</span>
-            </p>
-          )}
-          <Button type="submit" loading={loading} className="w-full justify-center">
-            Masuk
-          </Button>
-          <p className="text-center text-xs text-ink-muted">Akun dibuat oleh Owner atau Super Admin.</p>
-        </form>
       </div>
-    </main>
+      <footer className="px-4 pb-8 text-center text-xs text-ink-muted">
+        <p>{brand?.companyName || "OMVI NET"}</p>
+        <p>
+          Versi <span className="font-mono">{BUILD_ID}</span>
+        </p>
+      </footer>
+    </div>
   );
 }

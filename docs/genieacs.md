@@ -128,8 +128,9 @@ memuat, gagal (dengan "Coba lagi"), atau tidak ada kandidat.
 ## Mode tugas tulis di layar
 
 Di bawah judul **Perangkat ACS** ada strip **Mode perangkat** untuk GenieACS: "Simulasi" (isian abu bertepi putus-putus)
-selama `liveWrites` mati, "LIVE" (chip merah padat) bila menyala, dan "Mode tidak diketahui" bila integrasi mati atau
-status belum termuat. Kartu ACS di profil pelanggan memakai label yang sama pada tombolnya: **Simulasikan reboot ONT** dan
+selama `liveWrites` mati dan "LIVE" (chip merah padat) bila menyala. Strip hanya tampil selama integrasi menyala: bila
+integrasi mati halaman menulis "Integrasi GenieACS belum diaktifkan" tanpa strip, dan bila status gagal dimuat halaman
+hanya menampilkan galat dengan tombol "Coba lagi" (tanpa strip "Mode tidak diketahui"). Kartu ACS di profil pelanggan memakai label yang sama pada tombolnya: **Simulasikan reboot ONT** dan
 **Simulasikan ganti WiFi** (biru) saat simulasi, **Reboot ONT (LIVE)** dan **Ganti WiFi (LIVE)** (merah) saat live.
 Riwayat tugas memakai status "Diantrekan", "Simulasi", "Berhasil", "Gagal", dan seterusnya, dengan chip mode per tugas.
 

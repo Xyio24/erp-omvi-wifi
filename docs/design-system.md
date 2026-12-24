@@ -47,19 +47,22 @@ gelap bisa ditambah nanti tanpa menyentuh halaman.
 
 **Aksen adalah gestur, bukan hanya warna: garis atau cincin Vivid Blue (#0A84FF) 2px pada satu item yang sedang
 aktif.** #0A84FF dan #0071E3 hanya berjarak ΔE76 8,2 (kontras 1,29:1), jadi warna saja hampir tidak terbaca sebagai
-aksen. Peran aksen ada enam dan hanya enam:
+aksen. Peran aksen ada delapan dan hanya delapan (jawaban pemilik A1: "penanda terpilih/aktif, progres"):
 
 - cincin fokus (`:focus-visible`, 2px dengan jarak 2px dan cincin putih di dalam);
 - garis bawah tab aktif;
 - ikon item menu yang sedang aktif (teksnya `primary-ink`);
 - garis bawah hop terakhir jalur serat ("di sini");
 - sel port milik layanan ini;
-- halo pilihan di peta.
+- halo pilihan di peta;
+- penanda pilihan pada satu kontrol yang sedang terpilih: cincin chip filter yang ditekan, titik radio menu, tepi
+  kartu pilihan (pilihan role di Pegawai & Akses, pilihan di formulir work order, layanan atau port ODP yang dipilih);
+- isian bilah progres unggah foto.
 
-Di luar enam peran itu, `primary` tidak dipakai: ikon hiasan, tepi saat hover atau ditekan, dan penanda
-"yang sedang dipilih" selain item aktif memakai `ink`, `ink-soft`, atau `ink-muted` (mis. tepi hover miniatur
-foto `border-ink-muted`, tepi tekan kartu tugas `border-ink-muted`, ikon kunci portal `ink-soft`). Aksi tetap biru
-lewat `primary-strong` (tombol) dan `primary-ink` (tautan), yang bukan aksen.
+Di luar delapan peran itu, `primary` tidak dipakai: ikon hiasan dan tepi saat hover atau ditekan memakai `ink`,
+`ink-soft`, atau `ink-muted` (mis. tepi hover miniatur foto `border-ink-muted`, tepi tekan kartu tugas
+`border-ink-muted`, ikon kunci portal `ink-soft`). Baris tabel yang terpilih memakai tint `primary-subtle`, bukan garis
+aksen. Aksi tetap biru lewat `primary-strong` (tombol) dan `primary-ink` (tautan), yang bukan aksen.
 
 ### Status (sistem semantik terpisah)
 
@@ -355,16 +358,19 @@ Kit sama, komposisi sengaja berbeda (RHYTHM 2). Setiap jenis halaman punya satu 
 ## 12. Ikon, huruf, panah, dan gelembung WhatsApp
 
 - **Ikon:** hanya lucide-react, satu ikon per konsep. Setiap ikon yang diimpor harus ada di `NAV_ICONS` (menu) atau
-  `ICON_RELEVANCE` (satu kalimat alasan relevansi per ikon) di `components/ui/icons.ts`. Nama alias lucide
-  (`CheckCircle2`, `AlertTriangle`, dan sejenisnya) dilarang; pakai nama kanonik (`CircleCheck`, `TriangleAlert`).
-  `apps/web/tools/icon-registry-guard.test.ts` gagal bila ada ikon diimpor tanpa entri, entri usang, duplikat dengan
-  `NAV_ICONS`, kalimat tanpa titik, atau alias.
+  `ICON_RELEVANCE` (satu kalimat alasan relevansi per ikon) di `components/ui/icons.ts`. Tiga alias lama dari
+  rencana 7.4 dilarang: `CheckCircle2`, `AlertTriangle`, `XCircle`; pakai nama kanonik (`CircleCheck`, `TriangleAlert`,
+  `CircleX`). Alias lucide lain tidak dijaga uji: lucide-react 1.x mengganti nama banyak ikon dan nama yang kini
+  dipakai (mis. `Trash2`, `Home`) mengikuti ekspor paketnya. `apps/web/tools/icon-registry-guard.test.ts` gagal bila ada
+  ikon diimpor tanpa entri, entri usang, duplikat dengan `NAV_ICONS`, kalimat tanpa titik, atau satu dari tiga alias itu.
 - **Huruf kapital:** teks UI memakai kapitalisasi kalimat. Pengecualian: (1) nomor seri ONT dan awalan model
   (`font-mono uppercase`, ditulis kapital seperti di label perangkat); (2) dokumen cetak: judul "KUITANSI",
   "KUITANSI PEMBAYARAN", cap "DIBATALKAN" dan pita batal tetap kapital karena fungsinya cap dokumen.
 - **Pengecualian cetak:** kuitansi dan struk memakai hitam dan abu karena termal mencetak 1-bit. Logo A5 menjaga
   warna, logo 58 mm grayscale. Kepala A5 `flex-wrap` dan pembungkus logo `shrink-0` supaya logo tidak menimpa kolom
-  nama perusahaan.
+  nama perusahaan. Logo unggahan memakai kotak tetap (A5 112x64, 58 mm 30mm x 36px, `object-contain`), bukan `w-auto`:
+  lebar kepala sama sebelum dan sesudah gambar tiba, jadi blok KUITANSI di kanan tidak berpindah baris dan isi
+  kuitansi tidak turun (CLS lab 0,155 di 390px sebelum perbaikan).
 - **Panah:** ikon panah (`ArrowLeft`, `ArrowRight`, `ChevronRight`) hanya untuk arah navigasi (Kembali, Lanjut, ke
   halaman lain). Panah teks "→" hanya untuk perubahan nilai "dari ke" (status lama → baru, sebelum → sesudah) dan
   `aria-hidden` bila dekoratif; tidak dipakai sebagai hiasan atau pengganti kata.
@@ -374,3 +380,28 @@ Kit sama, komposisi sengaja berbeda (RHYTHM 2). Setiap jenis halaman punya satu 
   p-3`, gelembung dalam `rounded-control rounded-tl-none bg-surface px-3 py-2 text-sm leading-relaxed text-ink` tanpa
   bayangan, penanda cari `rounded-chip bg-warning-tint px-0.5 text-warning-strong`. Hanya token semantik, tanpa
   heksadesimal. Hijau WhatsApp tidak ditiru: pratinjau adalah isi pesan, bukan tiruan aplikasi.
+
+## 13. Alasan ukuran kontrol dan perilaku lapisan (R-31)
+
+Angka di kit bukan selera; tiap satu punya alasan yang bisa diperiksa di kode.
+
+- **Tombol dan target sentuh:** `md` 44px (`h-11`) dan `sm` 36px (`h-9`) yang naik ke 44px di layar sentuh
+  (`pointer-coarse:`). 44px adalah batas rencana R-03 untuk jempol; 36px dipertahankan hanya di penunjuk halus karena
+  tabel padat dan bilah alat butuh kepadatan di desktop, dan tidak ada jempol di sana. PWA teknisi memakai 48px karena
+  dipakai dengan sarung tangan dan satu tangan. Tautan sebaris dalam kalimat dikecualikan (WCAG 2.5.8, pengecualian
+  inline); tautan yang berdiri sendiri memakai `TAP_LINK` atau `SMALL_LINK` dengan `min-h-11` dan, untuk kode pendek,
+  `min-w-11`.
+- **Baris tabel 40 dan 44px:** `compact` 40px untuk tabel padat (log, riwayat), bawaan 44px supaya baris yang bisa
+  diketuk di HP tidak lebih kecil dari target sentuh.
+- **Sidebar 248px dan bilah atas 56px:** 248px memuat nama menu terpanjang ("Menunggu Validasi" dengan lencana)
+  tanpa terpotong di 1024px dan menyisakan kolom isi 1248px di 1440px; 56px (`h-14`) memuat logo 28px, chip LIVE dan
+  menu akun, dan sama dengan `scroll-padding-top` (`scroll-pt-16` memberi napas) supaya fokus papan ketik tidak
+  berhenti di bawah bilah.
+- **Dialog menjadi lembar bawah di bawah 640px:** jempol menjangkau tepi bawah, dan tombol utama ada paling bawah.
+  Latar hanya menutup dialog bila `dismissOnBackdrop` (konfirmasi dan dialog baca saja): form panjang tidak boleh
+  hilang karena klik meleset. Lembar tanpa pegangan seret karena memang tidak bisa diseret (R-26).
+- **Toast:** maksimal 3 tampil, kanan atas di desktop dan tengah bawah di HP (di atas bilah bawah dan area aman),
+  memakai kaca renderer css bukan mesin karena toast hidup singkat dan banyak. Kesalahan yang perlu tindakan memakai
+  `ErrorState` di halaman, bukan toast yang hilang sendiri.
+- **Kotak media tetap (R-40):** gambar dan video membawa `width` dan `height`; logo kuitansi memakai kotak tetap supaya
+  lebar kepala tidak berubah saat gambar tiba. Bilah filter selalu terpasang supaya tabel tidak turun saat data tiba.

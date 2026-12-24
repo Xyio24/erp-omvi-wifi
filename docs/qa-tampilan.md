@@ -85,7 +85,7 @@ yang dibuat owner; tidak ada pengaturan yang diubah). `--roles a,b` untuk memili
 | `--clock` (atau `--clock=<ISO>`) | jam tetap (`context.clock.setFixedTime`); bawaan 2026-12-18T10:00:00+07:00 | untuk gambar yang bisa dibandingkan |
 | `--block-external` | host selain `--base` dibatalkan; tile OSM diganti PNG kosong | peta tetap tergambar tanpa menghubungi dunia luar; otomatis aktif pada `--click=safe` (tab wa.me dan tile asli tidak pernah dimuat, asal yang diblokir dicatat sebagai bukti) |
 | `--shots=full\|fold\|both\|none` | gambar penuh (viewport sementara diperbesar karena isi menggulir di `main`), layar pertama (`--fold`), keduanya atau tanpa gambar | - |
-| `--dialogs` | buka dialog "Tambah/Buat/Ubah" (maks 3) dan laci menu di HP, ambil gambar | dialog harus tertutup dengan Escape |
+| `--dialogs` | buka dialog "Tambah/Buat/Ubah" (maks 3) dan laci menu di HP, ambil gambar; selagi dialog terbuka juga luapan lebar, ukuran sentuh (bersama `--tap`, layar sentuh) dan axe (bersama `--axe`) | dialog harus tertutup dengan Escape; luapan, target di bawah 44px dan pelanggaran axe di dalam dialog gagal (jenis `*-dialog`) |
 | `--stub-live` | jawaban `/api/system/device-modes` palsu dengan satu OLT dan satu router LIVE | untuk melihat penanda LIVE tanpa mengubah pengaturan atau menyambung perangkat |
 | `--stub-isolir` | jawaban `/api/public/isolir` "pelanggan dikenali" disusun dari `cek-tagihan` nyata | meniru pemanggil dari jaringan isolir (`:8082`) |
 | `--only /a,/b` | batasi ke jalur berawalan itu (`/` hanya beranda) | - |
@@ -109,7 +109,11 @@ Catatan baca hasil:
   footer); teknisi memakai "app" kecuali jalur `.../isi` (mode fokus form menyembunyikan bilah tab) yang memakai "public";
   grup publik memakai "public" (banner dan footer, tanpa nav); selain itu "main".
 - Halaman yang ikut dirayapi sejak gerbang akhir: `/kuitansi/...` (A5 dan 58 mm) untuk peran kasir, `/portal/masuk` di
-  halaman publik. Penanda kosong (`emptyMarker`) mengenal "belum ada/tersedia/dibaca/diaktifkan/dipasang", "tidak ada",
+  halaman publik, serta `/portal/gangguan/<id>` (tiket "Aktif A" dan "Aktif B") dan `/portal/kuitansi/<id>` (kuitansi seed
+  milik "Aktif B"; yang milik "Aktif A" dibatalkan sehingga tidak tampil di portal) di sesi portal masing-masing pelanggan.
+  Sesi portal yang gagal dibuat tidak lagi menonaktifkan portal untuk sisa run: pekerjaan berikutnya mencoba lagi.
+  Jawaban 400, 409 atau 422 untuk GET yang dipicu klik (mis. "Baca router" pada router seed tanpa kredensial API) tidak
+  dihitung berat; dicatat sebagai isu `info` `jawaban-validasi-klik`. Penanda kosong (`emptyMarker`) mengenal "belum ada/tersedia/dibaca/diaktifkan/dipasang", "tidak ada",
   "kosong", dan "tidak ditemukan".
 - Pemindaian kelas Tailwind: `styles.css` mengecualikan `apps/web/tools` dan berkas uji (`@source not`), karena fixture di
   sana memuat string kelas yang tidak boleh ikut menjadi CSS produksi dan memicu peringatan "Invalid state" saat build.
@@ -223,7 +227,7 @@ bukan analisis piksel PDF. Cetak ke printer A5 dan thermal 58mm sungguhan tetap 
 node tools/qa/pwa-update.mjs --old-dist <dist-lama> --new-dist <dist-baru> --api http://127.0.0.1:<api> --api-origin <WEB_ORIGIN API> --creds <creds.json> --port <port> --out <folder>
 ```
 
-Build lama disajikan di `/teknisi`; setelah service worker aktif dan ada draf serta antrean di IndexedDB, build baru menggantikan. Diperiksa: banner
+Build lama disajikan di `/teknisi`; setelah service worker aktif dan ada draf serta antrean di IndexedDB, build baru menggantikan. Diperiksa: bilah status
 "Versi baru tersedia", tombol "Perbarui" memuat CSS baru, draf dan antrean selamat, chunk lazy `/finance` termuat. `--simulate-new` membuat build baru tiruan dari build
 lama (hanya untuk menguji alat ini; laporan menandainya).
 

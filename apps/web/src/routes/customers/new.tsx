@@ -88,15 +88,6 @@ export function NewCustomerPage() {
     <Page className="max-w-form">
       <PageHeader title="Tambah pelanggan" breadcrumb={breadcrumb} description="Isi data pelanggan, pilih paket dan port ODP. ID pelanggan dibuat otomatis." />
 
-      {failed.length > 0 && (
-        <ErrorState
-          className="mb-6"
-          title="Sebagian pilihan gagal dimuat"
-          message={`Pilihan ${failed.map((o) => o.name).join(", ")} belum tersedia. Formulir bisa diisi setelah dimuat ulang.`}
-          onRetry={() => failed.forEach((o) => void o.q.refetch())}
-        />
-      )}
-
       <form
         ref={formRef}
         noValidate
@@ -147,6 +138,17 @@ export function NewCustomerPage() {
           </h2>
           <CodePreviewBox odpPortId={sub.port.odpPortId} manualCode={manualCode} onManualCode={setManualCode} canManual={perms.canManualCode} />
         </section>
+
+        {/* Ringkasan galat pilihan ada DI BAWAH isian (tepat di atas bilah aksi), bukan di atas formulir: galat pilihan tiba
+            belakangan (setelah percobaan ulang kueri), dan blok di atas mendorong seluruh formulir ke bawah (CLS lab
+            0,14 di HP, gerbang v2a). Tiap pilihan yang gagal juga menampilkan galat dan "Coba lagi" di tempatnya. */}
+        {failed.length > 0 && (
+          <ErrorState
+            title="Sebagian pilihan gagal dimuat"
+            message={`Pilihan ${failed.map((o) => o.name).join(", ")} belum tersedia. Formulir bisa diisi setelah dimuat ulang.`}
+            onRetry={() => failed.forEach((o) => void o.q.refetch())}
+          />
+        )}
 
         <StickyActionBar className="-mx-4 sm:-mx-6" summary={<span className="text-ink-soft">ID dibuat dari port ODP yang dipilih</span>}>
           <Link to="/customers" className={buttonClass("outline")}>

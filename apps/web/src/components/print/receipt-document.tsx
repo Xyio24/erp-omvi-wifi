@@ -86,7 +86,7 @@ function DefinitionRows({ rows }: { rows: readonly (readonly [string, string])[]
 export function ReceiptA5Document({ d, children }: { d: ReceiptA5Data; children?: ReactNode }) {
   return (
     <article className="p-6 text-[13px] leading-snug text-ink print:p-0">
-      <header className="flex items-start justify-between gap-4 border-b-2 border-ink pb-3">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 border-b-2 border-ink pb-3">
         <div className="flex min-w-0 items-start gap-3">
           <BrandLogo variant="receipt-a5" logoUrl={d.company.logoUrl ?? null} name={d.company.name} />
           <div className="min-w-0">

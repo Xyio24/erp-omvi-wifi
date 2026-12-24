@@ -43,6 +43,7 @@ import {
   Select,
   Spinner,
   StatusGlyph,
+  StickyActionBar,
   Textarea,
 } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
@@ -546,7 +547,8 @@ function PaymentForm({
             <CardContent className="space-y-4 py-5">
               <PaymentSummary preview={preview.data} loading={preview.isFetching} error={preview.error} onRetry={() => void preview.refetch()} manualAmount={manualAmount} />
               <div className="flex flex-col gap-2">
-                <Button className="w-full" disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
+                {/* Di HP tombol Proses ada di bilah kaca bawah (di bawah); di sini hanya dari layar lebar (lg) */}
+                <Button className="w-full max-lg:hidden" disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
                   {/* Banknote: menerima uang (aksi utama kasir) */}
                   <Banknote className="size-5" aria-hidden /> Proses {formatRupiah(finalAmount)}
                 </Button>
@@ -562,6 +564,24 @@ function PaymentForm({
             </CardContent>
           </Card>
         </section>
+      )}
+
+      {/* HP (rencana 6, kasir): bilah kaca lengket di bawah memegang total dan tombol Proses, jadi angka kunci dan aksinya
+          selalu terlihat tanpa menggulir ke ringkasan. Dari layar lebar (lg) ringkasan di atas yang menempel. */}
+      {sub.payable && (
+        <StickyActionBar
+          className="-mx-4 sm:-mx-6 lg:hidden"
+          summary={
+            <>
+              <span className="block text-xs text-ink-soft">Total bayar</span>
+              <span className="block text-xl font-semibold text-ink tabular-nums">{formatRupiah(finalAmount)}</span>
+            </>
+          }
+        >
+          <Button disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
+            <Banknote className="size-5" aria-hidden /> Proses {formatRupiah(finalAmount)}
+          </Button>
+        </StickyActionBar>
       )}
 
       {confirming && preview.data && !previewStale && (

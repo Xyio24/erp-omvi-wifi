@@ -76,7 +76,9 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
   if (logoUrl && failedUrl !== logoUrl) {
     const size = MARK_SIZE[variant];
     return (
-      <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+      // receipt-a5: wadah tidak boleh mengecil di bawah gambar (min-w-0 memungkinkannya), kalau tidak gambar yang
+      // shrink-0 meluap ke kolom nama perusahaan di sebelahnya (gerbang v2b F2: menimpa 13px di 360px)
+      <span className={cn("inline-flex min-w-0 items-center gap-2", variant === "receipt-a5" && "shrink-0", className)}>
         <img
           src={logoUrl}
           alt={isReceipt || !showWordmark ? `Logo ${label}` : ""}
@@ -92,7 +94,7 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
   }
 
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-2", variant === "receipt-58" && "mx-auto grayscale", className)}>
+    <span className={cn("inline-flex min-w-0 items-center gap-2", variant === "receipt-58" && "mx-auto grayscale", variant === "receipt-a5" && "shrink-0", className)}>
       <BrandMark size={MARK_SIZE[variant]} title={showWordmark ? undefined : `Logo ${label}`} />
       {showWordmark && <Wordmark variant={variant} text={label} />}
     </span>
@@ -101,7 +103,13 @@ export function BrandLogo({ variant = "shell", logoUrl, name, markOnly, classNam
 
 function Wordmark({ variant, text }: { variant: BrandLogoVariant; text: string }) {
   return (
-    // min-w-0 + truncate: nama perusahaan panjang tidak keluar dari bilah 248px atau bilah atas HP
-    <span className={cn("min-w-0 truncate font-semibold tracking-tight text-ink", variant === "header" ? "text-xl" : "text-base")}>{text}</span>
+    // min-w-0: nama perusahaan panjang tidak keluar dari bilah 248px atau bilah atas HP. Bilah menu boleh dua baris
+    // (nama lengkap tetap terbaca di sidebar 248px; gerbang v3), kepala publik satu baris dengan elipsis; title memuat nama penuh.
+    <span
+      title={text}
+      className={cn("min-w-0 font-semibold tracking-tight text-ink", variant === "header" ? "truncate text-xl" : "line-clamp-2 text-base leading-tight [overflow-wrap:anywhere]")}
+    >
+      {text}
+    </span>
   );
 }

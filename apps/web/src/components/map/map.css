@@ -47,6 +47,12 @@
   .maplibregl-ctrl-attrib.maplibregl-compact {
     min-height: 44px;
   }
+  /* MapLibre menyisakan 24-28px di kanan untuk tombol "i" 24px. Tombolnya kini 44px (absolut di kanan), jadi sisakan
+     48px: tautan OpenStreetMap berhenti sebelum tombol, dua target sentuh tidak saling menimpa (gerbang v3, v2b M4). */
+  .maplibregl-ctrl-attrib.maplibregl-compact,
+  .maplibregl-ctrl-attrib.maplibregl-compact-show {
+    padding-right: 48px;
+  }
   /* Tautan sumber peta (OpenStreetMap) 44px tinggi di layar sentuh: atribusi ringkas terbuka saat peta dimuat */
   .maplibregl-ctrl-attrib a {
     display: inline-flex;

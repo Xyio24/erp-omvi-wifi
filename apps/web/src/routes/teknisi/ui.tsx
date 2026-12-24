@@ -3,7 +3,7 @@
  * Dial PWA: ENERGY 1 / RHYTHM 1 / MOTION 1 (rencana redesain bagian 1). Target sentuh 48px, teks 16px (Q1a).
  * Bentuk pil = bertindak, persegi 18px = membaca (R-11). Hanya token semantik (docs/design-system.md).
  */
-import { AlertTriangle, CircleCheck, Info, RotateCcw, WifiOff } from "lucide-react";
+import { CircleCheck, Info, RotateCcw, TriangleAlert, WifiOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { StatusGlyph } from "../../components/ui";
 import { useGlassPref, type GlassRenderer } from "../../lib/glass-pref";
@@ -31,8 +31,8 @@ export const BIG_INPUT = "h-12 text-base";
 /** Nada pemberitahuan: teks selalu ink di atas tint (≥ 16:1), ikon berwarna hanya penanda. */
 const TONES = {
   info: { box: "bg-primary-subtle", icon: Info, iconClass: "text-primary-ink" },
-  warn: { box: "bg-warning-tint", icon: AlertTriangle, iconClass: "text-warning-strong" },
-  danger: { box: "bg-danger-tint", icon: AlertTriangle, iconClass: "text-danger-strong" },
+  warn: { box: "bg-warning-tint", icon: TriangleAlert, iconClass: "text-warning-strong" },
+  danger: { box: "bg-danger-tint", icon: TriangleAlert, iconClass: "text-danger-strong" },
   ok: { box: "bg-success-tint", icon: CircleCheck, iconClass: "text-success" },
   offline: { box: "bg-surface-sunken", icon: WifiOff, iconClass: "text-ink-soft" },
 } as const;

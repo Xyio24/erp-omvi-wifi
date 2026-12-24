@@ -2,7 +2,7 @@
 import { formatRupiah, REVIEW_REASON_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2 } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useState } from "react";
 import { Button, DataTable, EmptyState, ErrorBlock, focusWhenLost, LoadingState, StatusTag, type Column } from "../../components/ui";
 import { api } from "../../lib/api";
@@ -55,7 +55,7 @@ export function ReviewPanel({ canAct, panelId }: { canAct: boolean; panelId: str
   const { charges, unknownEvents } = q.data;
   if (charges.length === 0 && unknownEvents.length === 0) {
     return (
-      <EmptyState icon={<CheckCircle2 className="size-8" />} title="Tidak ada yang perlu ditinjau">
+      <EmptyState icon={<CircleCheck className="size-8" />} title="Tidak ada yang perlu ditinjau">
         Pembayaran online yang tidak cocok dengan tagihan akan muncul di sini.
       </EmptyState>
     );

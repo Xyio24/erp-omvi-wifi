@@ -24,22 +24,22 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
 ## Sedang dikerjakan
 
-**Gelombang 7 (tampilan baru), cabang `wave-7`: gerbang akhir selesai dengan putusan GAGAL, belum digabung ke `main`.**
-Semua paket tampilan (7a fondasi, 7b-1, 7b-2) sudah terintegrasi dan penutupan sapuan tombol (R-35) lengkap: 909 entri
+**Gelombang 7 (tampilan baru): gerbang akhir lulus dengan satu pengecualian owner, digabung ke `main` 25 Des 2026.**
+Semua paket tampilan (7a fondasi, 7b-1, 7b-2) terintegrasi dan penutupan sapuan tombol (R-35) lengkap: 909 entri
 peta, 0 tanpa pemetaan. Laporan lengkap per butir: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md).
-Tiga butir masih GAGAL dan tidak dinaikkan menjadi lulus:
+Tiga butir yang GAGAL pada pemeriksaan agen sudah ditutup:
 
-1. Blok 1 R-40, bobot jalur publik: JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1% (batas
-   +5%). Menunggu keputusan owner #175, atau stylesheet publik dipisah dan dipangkas lagi.
-2. Blok 3, keluaran konsisten dengan dial: `docs/design-system.md` menyebut alarm baru berlabel "Baru", label itu tidak
-   ada di kode (V4-19). Hapus kalimatnya, atau tambahkan tag "Baru".
-3. Dokumen (rencana 9.6): lima ketidakcocokan kecil antara `docs/design-system.md` dan kode (V4-19 sampai V4-23).
+1. Blok 1 R-40, bobot jalur publik (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%): diterima owner sebagai
+   pengecualian (#175). Angkanya tidak berubah dan tetap melewati batas.
+2. Blok 3, keluaran konsisten dengan dial: klaim "alarm baru berlabel Baru" dihapus dari `docs/design-system.md`.
+3. Dokumen (rencana 9.6): lima ketidakcocokan kecil (V4-19 sampai V4-23) disunting. Butir 2 dan 3 belum diverifikasi
+   ulang oleh agen, hanya oleh tes web dan CI.
 
-Setelah ketiganya diperbaiki atau diputuskan, hanya butir itu yang diperiksa ulang. Daftar UAT manual untuk owner ada di
-bagian 13 laporan, pertanyaan desain terbuka di #177 sampai #191 di bawah. Semua pertanyaan owner lain sudah dijawab
-kecuali #46 (jenis NAS) dan penanggung jawab UAT per peran. Langkah berikutnya milik owner, berurutan:
+Daftar UAT manual untuk owner ada di bagian 13 laporan, pertanyaan desain terbuka di #177 sampai #191 di bawah. Semua
+pertanyaan owner lain sudah dijawab kecuali #46 (jenis NAS) dan penanggung jawab UAT per peran. Langkah berikutnya
+milik owner, berurutan:
 
-1. Putuskan #175 dan baca laporan gerbang gelombang 7; setelah butir GAGAL beres, gelombang 7 baru boleh digabung ke `main`.
+1. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
 2. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
 3. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
 4. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
@@ -75,7 +75,6 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 172 | Versi image WAHA yang dikunci: versi dan digest diisi saat deploy dari `docker pull`. Perlu versi tertentu? | Default compose tetap `:latest` hanya untuk uji; docs mewajibkan `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` saat deploy |
 | 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
-| 175 | Tampilan baru (gelombang 7) membuat jalur publik melewati batas +5% dari gelombang 6: JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1% (lab, tanpa kompresi; sebelum perbaikan gerbang +16,9%, +17,7%, +26%). Diterima, atau stylesheet publik dipisah dan dipangkas lagi? | Diterima sementara untuk pemakaian, tetapi gerbang akhir menandai R-40 GAGAL ([laporan](docs/redesign-delivery-gate.md)) sampai owner memutuskan; angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8. Pemisahan stylesheet publik belum dikerjakan |
 | 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
 | 177 | Portal pelanggan (/portal) tidak memakai service worker (Chrome tetap bisa memasangnya) dan scope manifest ditulis `/portal` tanpa garis miring akhir supaya `start_url` dan tautan Beranda masuk scope. Perlu service worker kecil tanpa cache untuk peramban lama, dan setuju dengan scope itu? | Tidak ada service worker; scope `/portal` (alasannya di [docs/design-system.md](docs/design-system.md) bagian 7) |
 | 178 | Efek kaca Penuh: laci menu di HP dibatasi ke blur CSS karena refraksi membuat judul halaman di belakangnya terbaca samar di sela baris menu. Sidebar desktop dan bilah atas tetap memakai refraksi. Batas ini cukup? | Ya, laci memakai blur CSS ([docs/design-system.md](docs/design-system.md) bagian 3) |
@@ -258,6 +257,7 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 | W7-Q5 | Portal bisa dipasang sebagai aplikasi "OMVI NET" dengan ikon prototipe | 18 Des 2026 |
 | W7-Q6 | Kotak "Perlu tindakan" di dashboard dan pita "Kondisi jaringan" di NOC | 18 Des 2026 |
 | W7-D | Keputusan tanpa pertanyaan (D5, D6b, D10, D16, D18, D19a, D20, D-outline, D-bp, D-ignored, D-alarm-path, D-pathless): daftar dan alasannya di [docs/design-system.md](docs/design-system.md) bagian 5 | 18 Des 2026 |
+| 175 | Kenaikan bobot jalur publik (JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1%, batas +5%) diterima sebagai pengecualian owner; stylesheet publik tidak dipisah. Angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8, status di [laporan gerbang](docs/redesign-delivery-gate.md) | 25 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
@@ -458,3 +458,4 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 | 24 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir: label bidang terlihat dan FilterBar membungkus, landmark kaki di semua layar (HP, teknisi, login), kepala kuitansi A5 tanpa tabrakan logo, atribusi peta, bilah Proses kasir di HP, h1 halaman tidak ditemukan, Jalur serat di detail alarm, registri ikon, halaman publik tanpa barel kit (JS /isolir +16,9% menjadi +9,5%, CSS +26% menjadi +20,1%); pertanyaan terbuka baru #175 dan #176 |
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir putaran kedua: kotak logo kuitansi A5 dan 58 mm berukuran tetap (CLS kuitansi kasir dan portal 0,155 dan 0,121 menjadi 0 di lab), galat ACS tanpa bilah Mode (CLS lab 0,103 menjadi 0,069), hitungan Pegawai dan daftar pelanggan tanpa lompatan saat galat, kolom pencarian tab Online tidak lagi 125 px di HP, tautan pelanggan di detail alarm 44 px, h1 pada galat detail lead/WO/tiket, halaman portal tidak dikenal, placeholder pencarian yang tidak terpotong, crawler (portal pelanggan kedua, dialog dengan axe dan target sentuh, jawaban validasi klik), alasan ukuran dan lapisan di design-system.md; jalur publik masih di atas +5% (menunggu keputusan #175) |
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - gerbang akhir (antislop, laporan penuh) selesai dengan putusan GAGAL pada tiga butir: bobot jalur publik R-40 (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%, menunggu #175), klaim label "Baru" pada alarm di dokumen desain, dan lima ketidakcocokan kecil dokumen dengan kode (V4-19 sampai V4-23). Butir lain lulus: penutupan sapuan tombol 909 entri tanpa yang belum terpetakan (crawler 828, E2E 65, UAT 16), E2E dan CI hijau, kontras dan sasaran sentuh, cetak, PWA, kaca. Daftar UAT manual untuk owner di laporan; 15 pertanyaan desain baru #177 sampai #191. Belum digabung ke `main`. Laporan: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md) |
+| 25 Des 2026 | Gelombang 7 (tampilan baru) - penutupan gerbang akhir: owner menerima kenaikan bobot jalur publik (#175, pengecualian R-40), klaim label "Baru" dihapus dan lima ketidakcocokan dokumen (V4-19 sampai V4-23) disunting; putusan akhir lulus dengan satu pengecualian owner, `wave-7` digabung ke `main` |

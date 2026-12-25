@@ -73,7 +73,7 @@ Setiap status tampil sebagai glyph + label teks + warna, tidak pernah warna saja
 |---|---|---|---|---|---|
 | success | #1E7B34 (5,33) | #1E7B34 5,33 | #1E7B34 di #F0FDF4: 5,09 | #34C759 dengan teks ink 7,99, hanya pita "Normal" NOC | lingkaran penuh |
 | warning | #F59E0B + tepi ink 1,5px (isian saja 2,15) | #B45309 5,02 | #92400E di #FFFBEB: 6,84 | #F59E0B dengan ink 8,26 | segitiga |
-| danger | #DC2626 (4,83) | #DC2626 4,83 | #B91C1C di #FEF2F2: 5,91 | #B91C1C dengan putih 6,47, hanya chip LIVE dan penghitung peringatan | persegi |
+| danger | #DC2626 (4,83) | #DC2626 4,83 | #B91C1C di #FEF2F2: 5,91 | #B91C1C dengan putih 6,47, hanya chip LIVE, penghitung peringatan, dan tag tingkat Kritis | persegi |
 | neutral | #6B7280; isolir #374151 | #4B5563 7,56 | Ink di #F3F4F6: 16,12 | #374151 dengan putih 10,31 | lingkaran kosong (isolir: gembok) |
 | info (bukan status) | | #0066CC | #0066CC di #EBF5FF: 5,05 | | i |
 
@@ -83,8 +83,8 @@ Setiap status tampil sebagai glyph + label teks + warna, tidak pernah warna saja
 
 **Bahasa mode perangkat** (terpisah dari kesehatan): Simulasi (isian #F3F4F6, tepi putus-putus, ikon labu),
 LIVE (merah padat #B91C1C, teks putih 600, nama perangkat, ikon siaran), Mode tidak diketahui (putih, tepi #858D9C,
-segitiga). LIVE adalah satu-satunya chip merah padat; tag gangguan berupa tint. Chip mode tidak pernah langsung
-di atas kaca.
+segitiga). LIVE adalah satu-satunya chip mode merah padat; tag gangguan berupa tint, kecuali tingkat Kritis yang
+berisi penuh. Chip mode tidak pernah langsung di atas kaca.
 
 ### Seri grafik
 
@@ -314,7 +314,7 @@ Dial: ENERGY (seberapa keras tampilan menarik perhatian), RHYTHM (seberapa berag
 | Permukaan | Design Read singkat | Dial | Alasan |
 |---|---|---|---|
 | ERP staf (39 rute di AppShell) | Back-office padat, dipakai seharian di desktop, kadang di HP. Bahasa terang system-ui DESIGN, kaca di lapisan navigasi dan kontrol, lapisan isi padat | E1 / R2 / M1 | Entri data berulang butuh layar tenang tempat hanya status dan aksi berikut yang menonjol. Daftar, detail, form, kasir, buku kas, dan pengaturan sengaja berkomposisi beda. DESIGN menetapkan 0,15 detik |
-| Konsol NOC (noc, alarm, peta, topologi, provisioning, jaringan, acs, hotspot) | Konsol pantau dan tulis ke perangkat, dipindai berjam-jam; status jaringan adalah elemen terkeras | E2 / R1 / M1 | Gangguan harus terlihat sekilas; grid tetap supaya mata tahu letak tiap metrik; tanpa denyut dan tanpa grafik beranimasi (alarm baru berlabel "Baru") |
+| Konsol NOC (noc, alarm, peta, topologi, provisioning, jaringan, acs, hotspot) | Konsol pantau dan tulis ke perangkat, dipindai berjam-jam; status jaringan adalah elemen terkeras | E2 / R1 / M1 | Gangguan harus terlihat sekilas; grid tetap supaya mata tahu letak tiap metrik; tanpa denyut dan tanpa grafik beranimasi; alarm yang aktif dikenali dari lencana jumlah di menu dan kolom lama alarm, bukan dari gerak atau label |
 | PWA teknisi | Alat lapangan luring, satu tangan, di luar ruangan, HP Android murah. Palet DESIGN diperbesar untuk silau; kaca hanya di bilah tab, bawaan Ringan | E1 / R1 / M1 | Perhatian teknisi ada di tiang, bukan layar; kartu WO dan langkah seragam supaya memori otot bekerja; gerak memakan baterai dan perhatian |
 | Portal pelanggan dan halaman publik (isolir, cek tagihan) | Layanan mandiri tagihan dan bantuan untuk pelanggan rumah di HP murah dan koneksi lambat; jumlah tagihan sebagai titik fokus tunggal | E2 / R1 / M1 (isolir E1) | Harus terasa halaman ISP sendiri (logo, nama perusahaan, jumlah jelas) tanpa pemasaran. Isolir E1: pelanggan sudah tertekan, tanpa banjir merah. Publik hanya kaca CSS karena mesin kaca menambah bundel kecil |
 | Cetak (kuitansi A5, struk 58 mm, voucher A4, rekap setoran) | Dokumen bukti bayar dan voucher untuk printer laser dan termal | E1 / R1 / M1 (gerak tidak berlaku) | Hanya keluarga huruf DESIGN dan grid 4px yang terbawa. Teks dan garis hitam-abu karena termal mencetak 1-bit dan kuitansi adalah bukti. Tanpa kaca |
@@ -331,7 +331,7 @@ Kit sama, komposisi sengaja berbeda (RHYTHM 2). Setiap jenis halaman punya satu 
 | Daftar (pelanggan, lead, WO, tiket, staf, inventaris, riwayat kasir, log pesan, pembayaran online) | Tabel hasil | h1 ringkas dengan jumlah dan satu pil utama; FilterBar kaca; DataTable lebar penuh; tanpa strip statistik kecuali memicu aksi. Kanban memakai `components/board/`, lajur #F8F9FA, kartu putih datar; HP bawaan tampilan daftar |
 | Dashboard | Panel "Perlu tindakan" (hitungan nyata, baris hanya untuk tujuan yang bisa dibuka perannya, nol disembunyikan) | Angka kunci sebagai baris biasa tanpa kotak ikon, lalu grafik |
 | Detail / profil (pelanggan, WO, tiket, lead) | Blok identitas: nama 32px, StatusTag, chip ID mono, FiberPath, satu pil langkah berikut | 2/3 isi utama plus 1/3 rel fakta lengket di #F8F9FA; aksi lain di "Aksi lain"; garis waktu dengan titik netral |
-| Form | Pil kirim | Satu kolom 720px; bagian dipisah ruang kosong dan h2, bukan kartu bertumpuk; label di atas isian; StickyActionBar kaca |
+| Form | Pil kirim | Satu kolom 720 sampai 768px (`max-w-read` untuk form pendek seperti work order, `max-w-form` untuk form pelanggan); bagian dipisah ruang kosong dan h2, bukan kartu bertumpuk; label di atas isian; StickyActionBar kaca |
 | Kasir | "Total bayar" 32px tabular dengan "Proses Rp X" tepat di bawahnya | Dua panel: fakta pelanggan kiri, pembayaran kanan (lengket). Di HP, StickyActionBar memuat total dan tombol; tombol di dalam kartu disembunyikan di bawah lg supaya hanya ada satu tombol "Proses" per layar |
 | Buku kas | Saldo akhir | Satu baris persamaan menggantikan empat kartu statistik; DataTable padat 40px, jumlah bertanda |
 | Laporan | Tabel laporan | Bilah periode dan filter kaca lengket; angka kunci sebaris; `tfoot` total; XLSX dan CSV tetap `<a href>` |
@@ -365,7 +365,10 @@ Kit sama, komposisi sengaja berbeda (RHYTHM 2). Setiap jenis halaman punya satu 
   ikon diimpor tanpa entri, entri usang, duplikat dengan `NAV_ICONS`, kalimat tanpa titik, atau satu dari tiga alias itu.
 - **Huruf kapital:** teks UI memakai kapitalisasi kalimat. Pengecualian: (1) nomor seri ONT dan awalan model
   (`font-mono uppercase`, ditulis kapital seperti di label perangkat); (2) dokumen cetak: judul "KUITANSI",
-  "KUITANSI PEMBAYARAN", cap "DIBATALKAN" dan pita batal tetap kapital karena fungsinya cap dokumen.
+  "KUITANSI PEMBAYARAN", cap "DIBATALKAN" dan pita batal tetap kapital karena fungsinya cap dokumen; (3) nama
+  modul di menu dan judul halaman yang sama (Work Order, Menunggu Validasi, Voucher Hotspot, Tugas Saya, Status
+  Server, Template Pesan, dan sejenisnya) memakai huruf kapital tiap kata karena itu nama tetap yang dirujuk panduan,
+  UAT, dan uji E2E.
 - **Pengecualian cetak:** kuitansi dan struk memakai hitam dan abu karena termal mencetak 1-bit. Logo A5 menjaga
   warna, logo 58 mm grayscale. Kepala A5 `flex-wrap` dan pembungkus logo `shrink-0` supaya logo tidak menimpa kolom
   nama perusahaan. Logo unggahan memakai kotak tetap (A5 112x64, 58 mm 30mm x 36px, `object-contain`), bukan `w-auto`:

@@ -26,7 +26,7 @@ export const FAMILY_GLYPH: Record<StatusFamily, StatusGlyph> = {
 
 /**
  * Kelas token per keluarga. tag = teks gelap di atas tint (StatusTag), text = teks status di atas putih,
- * mark = warna glyph/titik, solid = isian padat (hanya pita "Normal" NOC, LIVE, dan penghitung peringatan).
+ * mark = warna glyph/titik, solid = isian padat (hanya pita "Normal" NOC, LIVE, penghitung peringatan, dan tag tingkat Kritis).
  */
 export const FAMILY_CLASSES: Record<StatusFamily, { tag: string; text: string; mark: string; solid: string }> = {
   success: { tag: "bg-success-tint text-success", text: "text-success", mark: "text-success", solid: "bg-success-fill text-ink" },

@@ -266,7 +266,7 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
               <Panel className="text-xs text-ink-soft sm:col-span-2">
                 URL webhook untuk dashboard provider: <span className="font-mono break-all text-ink">{webhookUrl}</span>
                 <br />
-                Harus bisa dijangkau dari internet (Cloudflare → Nginx Proxy Manager). Lihat docs/payment-gateway.md.
+                Harus bisa dijangkau dari internet (lewat Cloudflare lalu Nginx Proxy Manager). Lihat docs/payment-gateway.md.
               </Panel>
             )}
           </>

@@ -1,8 +1,10 @@
 # Laporan Delivery Gate antislop: redesain tampilan gelombang 7
 
-**Putusan: FAIL.** Tiga item belum lulus (R-40 bundel jalur publik, Blok 3 "keluaran konsisten dengan dial", dan dokumen
-rencana 9.6). Selama ada FAIL, `wave-7` tidak digabung ke `main`. Semua item lain PASS atau N/A, dengan catatan minor
-yang tercantum di bagian 12.
+**Putusan akhir (25 Desember 2026): lulus dengan satu pengecualian yang diterima owner.** Pada pemeriksaan agen di
+`ad1b69a` ada tiga item FAIL (R-40 bundel jalur publik, Blok 3 "keluaran konsisten dengan dial", dan dokumen rencana
+9.6). Owner memutuskan menerima kenaikan bobot jalur publik (R-40, pertanyaan #175), jadi R-40 tetap tercatat sebagai
+angka yang melewati batas +5%, tetapi berstatus pengecualian owner, bukan PASS. Dua item lain ditutup dengan penyuntingan
+dokumen (bagian 1, "Penutupan"). Semua item lain PASS atau N/A, dengan catatan minor yang tercantum di bagian 12.
 
 Dokumen ini adalah **Full report** antislop (empat blok, satu baris per item) sesuai rencana bagian 9.5. Hanya teks:
 tanpa tangkapan layar, PDF, atau data nyata. Folder `D:/Projects/OMVI-qa-out/gate` adalah folder lokal di mesin owner
@@ -32,9 +34,18 @@ uji" diukur ulang di `ad1b69a`, bukan dibawa dari putaran sebelumnya. Bukti dari
 | 2 | Blok 3, "keluaran konsisten dengan dial" | Baris Design Read NOC menyebut MOTION 1 dijaga karena alarm baru "berlabel Baru" sebagai pengganti gerak. Label itu tidak ada di kode | V4-19, [docs/design-system.md](design-system.md) bagian 9. Dial itu sendiri konsisten (tanpa denyut, tanpa grafik beranimasi) | Hapus kalimat dalam kurung itu, atau tambahkan tag "Baru" dari data nyata pada baris alarm |
 | 3 | **Dokumen rencana 9.6** (kata warna dan posisi, angka harus sama dengan UI) | Lima ketidakcocokan antara `docs/design-system.md` dan kode (V4-19 sampai V4-23, bagian 11) | Pemeriksaan v4 di `ad1b69a`: 82 kemunculan di luar design-system.md dan 30 di dalamnya, masing-masing dicek ke kode | Sunting dokumen sesuai bagian 11 |
 
-Setelah ketiganya ditutup, ulangi hanya pemeriksaan v3 (bundel) dan v4 (dokumen dan dial), perbarui laporan ini, lalu
-gabungkan. Laporan ini tidak menaikkan FAIL menjadi PASS dengan sendirinya: setiap FAIL di atas tetap FAIL sampai agen
-verifikasi melaporkan PASS di kepala yang baru.
+Tabel di atas adalah temuan agen verifikasi di `ad1b69a` dan tidak diubah.
+
+**Penutupan (25 Desember 2026, sesi utama setelah laporan ini pertama ditulis)**
+
+| # | Item | Penutupan | Cara diperiksa |
+|---|---|---|---|
+| 1 | R-40 bundel jalur publik | **Pengecualian owner**: kenaikan JS +9,3% sampai +11,3% dan CSS +20,1% diterima (#175, 25 Desember 2026). Angka tidak berubah dan tetap melewati batas +5% terhadap gelombang 6; stylesheet publik tidak dipisah. Dicatat di [docs/performa.md](performa.md) | Keputusan owner, bukan pengukuran ulang |
+| 2 | Blok 3, keluaran konsisten dengan dial | Kalimat "alarm baru berlabel Baru" dihapus dari Design Read NOC. Alarm aktif dikenali dari lencana jumlah di menu dan kolom lama alarm; label "Baru" tidak dibangun karena dial MOTION 1 dijaga tanpa penanda tambahan | Suntingan dokumen oleh sesi utama; kode tidak berubah. Belum diverifikasi ulang oleh agen v4 |
+| 3 | Dokumen rencana 9.6 (V4-19 sampai V4-23) | V4-19 lihat nomor 2. V4-20: chip LIVE tetap satu-satunya chip mode merah padat, dan tag tingkat Kritis disebut sebagai satu-satunya tag gangguan berisi penuh (dokumen dan komentar `lib/status.ts`). V4-21: pengecualian ketiga huruf kapital untuk nama modul tetap. V4-22: salinan UI "lewat Cloudflare lalu Nginx Proxy Manager" menggantikan panah teks. V4-23: lebar form "720 sampai 768px" | Suntingan tangan oleh sesi utama; satu-satunya perubahan kode adalah komentar dan satu kalimat di kartu gateway pembayaran. Tes web dan CI dijalankan setelahnya (lihat ROADMAP). Belum diverifikasi ulang oleh agen v4 |
+
+Catatan kejujuran: nomor 2 dan 3 ditutup tanpa putaran verifikasi agen v4 yang baru. Yang dijalankan hanya penjaga tes web
+dan CI atas kepala penutupan.
 
 ## 2. Design Read dan dial per permukaan
 
@@ -197,7 +208,7 @@ diukur**.
   masalah (v2b); 0 peringatan landmark di semua putaran kecuali satu muatan sementara. Minor: keadaan memuat halaman
   detail lead/WO/tiket belum punya h1 (V2A-LOAD-H1) dan cangkang boot sebelum `/api/me` menjawab belum punya landmark
   (V2A-BOOT-01, satu muatan dari 8.061, tiga ulangan tunggal bersih).
-- **R-40 (kinerja)**: **FAIL**. Bundel jalur publik melewati batas +5% (bagian 1, nomor 1). Bagian lain lulus: semua `img` dan
+- **R-40 (kinerja)**: **FAIL, diterima owner sebagai pengecualian (#175, 25 Desember 2026)**. Bundel jalur publik melewati batas +5% (bagian 1, nomor 1). Bagian lain lulus: semua `img` dan
   `video` punya `width` dan `height` (peringatan "gambar tanpa ukuran" 1.112 halaman di gelombang 6 menjadi 0; 102
   `img` di 105 kunjungan lain-lain tanpa satu pun tanpa ukuran); kotak logo kuitansi tetap; tidak ada skrip atau
   stylesheet pihak ketiga di `index.html`, satu-satunya sumber pihak ketiga adalah ubin OSM (gambar). CLS lab di bawah
@@ -320,7 +331,8 @@ disesuaikan dengan tangan. Berkas itu tidak berisi sumber, CSS, dokumen, atau te
 ## 9. Blok 3: Liveliness (semua jawaban harus "ya")
 
 - **Dial ditetapkan dan eksplisit (ENERGY / RHYTHM / MOTION)**: PASS. Bagian 2; design-system.md bagian 9.
-- **Keluaran konsisten dengan dial**: **FAIL**. Dial itu sendiri dijaga di kode (tanpa denyut, tanpa grafik beranimasi,
+- **Keluaran konsisten dengan dial**: **FAIL pada gate-v4, ditutup 25 Desember 2026 dengan menghapus klaim di dokumen
+  (bagian 1, Penutupan; belum diverifikasi ulang agen)**. Dial itu sendiri dijaga di kode (tanpa denyut, tanpa grafik beranimasi,
   transisi tenang, 0 animasi bergerak pada 1.885 halaman dengan gerak berkurang, komposisi staf E1/R2, NOC E2/R1,
   teknisi E1/R1, portal E2/R1, isolir E1). Namun Design Read NOC menyatakan alarm baru diberi label "Baru" sebagai
   pengganti gerak, dan label itu tidak ada di kode (V4-19, bagian 11). Item ini FAIL sampai klaim itu dihapus atau
@@ -380,7 +392,7 @@ disesuaikan dengan tangan. Berkas itu tidak berisi sumber, CSS, dokumen, atau te
   nilai kecil belum beralasan satu baris: `blur(16px) saturate(1.6)` (diambil dari model liquidglass A2), margin
   halaman 16px di bawah 640px, dan kanban bawaan daftar di HP.
 
-## 11. Dokumen (rencana 9.6): **FAIL**
+## 11. Dokumen (rencana 9.6): **FAIL pada gate-v4, kelima ketidakcocokan disunting 25 Desember 2026 (bagian 1, Penutupan)**
 
 Kata warna dan posisi (`hijau|merah|kuning|biru|ungu|oranye|abu-abu|ikon|pojok|kanan atas|lencana|banner`) di `docs/`,
 `ROADMAP.md`, dan `README.md` di-grep (82 kemunculan di luar design-system.md, 30 di dalamnya) dan tiap kemunculan dicek

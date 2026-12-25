@@ -1,5 +1,6 @@
 /** Badge jumlah WO yang menunggu validasi untuk menu samping (berdiri sendiri supaya tidak mengimpor app-shell). */
 import { queryOptions, useQuery } from "@tanstack/react-query";
+import { CountBadge } from "../../components/ui";
 import { api } from "../../lib/api";
 
 export const pendingValidationCountQuery = queryOptions({
@@ -9,9 +10,23 @@ export const pendingValidationCountQuery = queryOptions({
   retry: false,
 });
 
-/** Tersembunyi bila 0 atau pengguna tidak berhak (API menjawab 403). */
-export function ValidationNavBadge() {
+/**
+ * Tersembunyi bila 0 atau pengguna tidak berhak (API menjawab 403). `descriptionId`: rincian untuk
+ * aria-describedby tautan menu, supaya nama tautan tetap "Menunggu Validasi N".
+ */
+export function ValidationNavBadge({ descriptionId }: { descriptionId?: string } = {}) {
   const q = useQuery(pendingValidationCountQuery);
-  if (!q.data?.count) return null;
-  return <span className="ml-auto rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">{q.data.count}</span>;
+  const count = q.data?.count ?? 0;
+  const hidden = descriptionId ? (
+    <span id={descriptionId} hidden>
+      {count ? `${count} work order menunggu validasi` : ""}
+    </span>
+  ) : null;
+  if (!count) return hidden;
+  return (
+    <>
+      <CountBadge count={count} />
+      {hidden}
+    </>
+  );
 }

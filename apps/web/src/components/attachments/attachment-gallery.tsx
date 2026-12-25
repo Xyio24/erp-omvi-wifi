@@ -17,7 +17,7 @@ import { api, errorMessage } from "../../lib/api";
 import { attachmentsKey, attachmentsQuery, formatBytes, type Attachment } from "../../lib/attachments";
 import { meQuery, useApiMutation } from "../../lib/queries";
 import { cn } from "../../lib/utils";
-import { Button, Spinner } from "../ui";
+import { Button, focusWhenLost, Spinner, StatusGlyph } from "../ui";
 import { useConfirm } from "../ui/confirm-dialog";
 import { PhotoUpload } from "./photo-upload";
 
@@ -43,26 +43,29 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
   if (a.restricted) {
     // Data pribadi (mis. KTP): hanya admin yang bisa membuka isinya
     body = (
-      <div className={cn(tileInner, "bg-slate-50 text-slate-500")} title="Berisi data pribadi, hanya admin yang bisa membuka">
-        <Lock className="size-5" />
+      <div className={cn(tileInner, "bg-surface-raised text-ink-muted")} title="Berisi data pribadi, hanya admin yang bisa membuka">
+        <Lock className="size-5" aria-hidden />
         <span className="text-xs font-medium">Hanya admin</span>
       </div>
     );
   } else if (a.source === "external") {
+    const drive = Boolean(a.externalUrl && isGoogleDriveUrl(a.externalUrl));
     body = a.externalUrl ? (
       <a
         href={a.externalUrl}
         target="_blank"
         rel="noopener noreferrer"
         title="Buka di tab baru"
-        className={cn(tileInner, "bg-slate-50 text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-800")}
+        // Nama memuat jenis lampiran: beberapa ubin Drive di satu galeri tidak boleh bernama sama (WCAG 2.4.4)
+        aria-label={drive ? `Buka ${label} di Google Drive (tab baru)` : `Buka ${label} (tautan luar, tab baru)`}
+        className={cn(tileInner, "bg-surface-raised text-ink-soft transition-colors hover:bg-primary-subtle hover:text-primary-ink active:bg-surface-sunken")}
       >
-        <ExternalLink className="size-5" />
-        <span className="text-xs font-medium">{isGoogleDriveUrl(a.externalUrl) ? "Google Drive" : "Link eksternal"}</span>
+        <ExternalLink className="size-5" aria-hidden />
+        <span className="text-xs font-medium">{drive ? "Google Drive" : "Link eksternal"}</span>
       </a>
     ) : (
-      <div className={cn(tileInner, "bg-slate-50 text-slate-400")}>
-        <ImageOff className="size-5" />
+      <div className={cn(tileInner, "bg-surface-raised text-ink-muted")}>
+        <ImageOff className="size-5" aria-hidden />
         <span className="text-xs">Link tidak valid</span>
       </div>
     );
@@ -72,10 +75,12 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
         <img
           src={a.fileUrl}
           alt={label}
+          width={160}
+          height={160}
           loading="lazy"
           decoding="async"
           onError={() => setBroken(true)}
-          className="size-full object-cover transition-transform group-hover:scale-[1.02]"
+          className="size-full object-cover"
         />
       </button>
     );
@@ -87,29 +92,34 @@ function Tile({ a, onOpen, onDelete }: { a: Attachment; onOpen: () => void; onDe
         href={a.fileUrl ?? undefined}
         target="_blank"
         rel="noopener"
-        className={cn(tileInner, "bg-slate-50 text-slate-600 transition-colors hover:bg-brand-50 hover:text-brand-800")}
+        aria-label={pdf ? `Buka ${label} (PDF, tab baru)` : `Buka file ${label} (tab baru)`}
+        className={cn(tileInner, "bg-surface-raised text-ink-soft transition-colors hover:bg-primary-subtle hover:text-primary-ink active:bg-surface-sunken")}
       >
-        {pdf ? <FileText className="size-5" /> : <ImageOff className="size-5" />}
+        {pdf ? <FileText className="size-5" aria-hidden /> : <ImageOff className="size-5" aria-hidden />}
         <span className="text-xs font-medium">{pdf ? "PDF" : "Buka file"}</span>
       </a>
     );
   }
 
   return (
-    <li className="group relative aspect-square overflow-hidden rounded-lg border border-slate-200 bg-white" title={describeAttachment(a)}>
+    <li className="relative aspect-square overflow-hidden rounded-control border border-outline bg-surface" title={describeAttachment(a)}>
       {body}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-slate-900/75 to-transparent px-1.5 pb-1 pt-5 text-[11px] font-medium text-white">
+      {/* Keterangan di strip padat ink 85% (bukan gradien): teks putih 12px minimal 11,24:1 di atas foto apa pun */}
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-ink/85 px-2 py-1 text-xs font-medium text-on-primary">
         {label}
       </span>
       {onDelete && (
         <button
           type="button"
           onClick={onDelete}
-          className="absolute right-1 top-1 rounded-md bg-white/90 p-1 text-slate-500 shadow-sm transition-colors hover:text-red-600"
+          className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-bl-control rounded-tr-control text-ink-soft transition-colors hover:text-danger-strong active:text-danger-deep"
           aria-label={`Hapus lampiran ${label}`}
           title="Hapus"
         >
-          <Trash2 className="size-3.5" />
+          {/* Area sentuh 44px; tanda yang terlihat tetap kecil di atas pelat putih padat */}
+          <span className="flex size-8 items-center justify-center rounded-chip bg-surface shadow-raised">
+            <Trash2 className="size-4" aria-hidden />
+          </span>
         </button>
       )}
     </li>
@@ -158,7 +168,9 @@ function Lightbox({
     else if (start - end > 50) next();
   };
 
-  const iconBtn = "rounded-md p-2 text-white/80 transition-colors hover:bg-white/10 hover:text-white";
+  // Penampil foto gelap (foto lebih terbaca di latar gelap); semua tombol 44px
+  const iconBtn =
+    "flex size-11 items-center justify-center rounded-chip text-on-primary/85 transition-colors hover:bg-on-primary/10 hover:text-on-primary active:bg-on-primary/20";
 
   return (
     <dialog
@@ -174,25 +186,27 @@ function Lightbox({
         if (e.key === "ArrowLeft" && many) prev();
         if (e.key === "ArrowRight" && many) next();
       }}
-      className="m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-slate-950/95 p-0 text-white backdrop:bg-slate-950/70"
+      className="m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-ink/95 p-0 text-on-primary backdrop:bg-ink/70"
     >
-      <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex h-full flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+        <div className="flex items-center justify-between gap-3 px-4 py-2">
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{attachmentKindLabel(a.kind)}</p>
-            <p className="truncate text-xs text-white/60">{describeAttachment(a)}</p>
+            <p className="truncate text-xs text-on-primary/70">{describeAttachment(a)}</p>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <a href={a.fileUrl} target="_blank" rel="noopener" className={iconBtn} title="Buka ukuran penuh di tab baru" aria-label="Buka ukuran penuh">
-              <ExternalLink className="size-5" />
+              <ExternalLink className="size-5" aria-hidden />
             </a>
             {onDelete && (
-              <button type="button" className={cn(iconBtn, "hover:text-red-300")} onClick={() => onDelete(a)} title="Hapus foto" aria-label="Hapus foto">
-                <Trash2 className="size-5" />
+              <button type="button" className={iconBtn} onClick={() => onDelete(a)} title="Hapus foto" aria-label="Hapus foto">
+                <Trash2 className="size-5" aria-hidden />
               </button>
             )}
-            <button type="button" className={iconBtn} onClick={onClose} title="Tutup" aria-label="Tutup">
-              <X className="size-5" />
+            {/* Tutup lewat close() bawaan, sama dengan Escape: browser mengembalikan fokus ke ubin pembuka, lalu
+                event close memanggil onClose. Melepas dialog langsung membuat fokus jatuh ke <body>. */}
+            <button type="button" className={iconBtn} onClick={() => ref.current?.close()} title="Tutup" aria-label="Tutup">
+              <X className="size-5" aria-hidden />
             </button>
           </div>
         </div>
@@ -200,7 +214,7 @@ function Lightbox({
         <div
           className="relative flex min-h-0 flex-1 items-center justify-center px-2 pb-2"
           onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (e.target === e.currentTarget) ref.current?.close();
           }}
           onTouchStart={(e) => {
             touchX.current = e.touches[0]?.clientX ?? null;
@@ -208,11 +222,11 @@ function Lightbox({
           onTouchEnd={onTouchEnd}
         >
           {failed === a.id ? (
-            <div className="flex flex-col items-center gap-2 text-sm text-white/70">
-              <ImageOff className="size-8" />
+            <div className="flex flex-col items-center gap-2 text-sm text-on-primary/85">
+              <ImageOff className="size-8" aria-hidden />
               Foto tidak bisa ditampilkan di browser ini.
-              <a href={a.fileUrl} target="_blank" rel="noopener" className="text-brand-200 underline">
-                Buka / unduh file
+              <a href={a.fileUrl} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center font-semibold text-on-primary underline underline-offset-2">
+                Buka atau unduh file
               </a>
             </div>
           ) : (
@@ -221,7 +235,11 @@ function Lightbox({
               src={a.fileUrl}
               alt={attachmentKindLabel(a.kind)}
               onError={() => setFailed(a.id)}
-              className="max-h-full max-w-full select-none object-contain"
+              // width/height hanya petunjuk rasio (R-40: setiap gambar bernilai dimensi); w-auto membuat ukuran akhirnya
+              // tetap rasio asli foto, dibatasi wadah layar penuh, sehingga area klik di luar foto (menutup) tetap ada
+              width={1600}
+              height={1200}
+              className="h-auto max-h-full w-auto max-w-full select-none object-contain"
             />
           )}
           {many && (
@@ -229,24 +247,24 @@ function Lightbox({
               <button
                 type="button"
                 onClick={prev}
-                className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+                className="absolute top-1/2 left-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-on-primary hover:bg-ink/80 active:bg-ink"
                 aria-label="Foto sebelumnya"
               >
-                <ChevronLeft className="size-6" />
+                <ChevronLeft className="size-6" aria-hidden />
               </button>
               <button
                 type="button"
                 onClick={next}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/40 p-2 text-white hover:bg-black/60"
+                className="absolute top-1/2 right-2 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-ink/60 text-on-primary hover:bg-ink/80 active:bg-ink"
                 aria-label="Foto berikutnya"
               >
-                <ChevronRight className="size-6" />
+                <ChevronRight className="size-6" aria-hidden />
               </button>
             </>
           )}
         </div>
         {many && (
-          <p className="pb-3 text-center text-xs text-white/60">
+          <p className="pb-3 text-center text-xs text-on-primary/70">
             {index + 1} / {items.length}
           </p>
         )}
@@ -280,6 +298,10 @@ export function AttachmentGallery({
   const list = useQuery({ ...attachmentsQuery(ownerType, ownerId), enabled: canView });
   const [viewingId, setViewingId] = useState<string | null>(null);
   const { confirm } = useConfirm();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLUListElement>(null);
+  /** Kontrol pertama ubin ke-i (foto, tautan, atau hapus). */
+  const tileControl = (i: number) => (i >= 0 ? gridRef.current?.children[i]?.querySelector<HTMLElement>("a[href], button") : null);
 
   const remove = useApiMutation({
     fn: (a: Attachment) => api(`/attachments/${a.id}`, { method: "DELETE" }),
@@ -288,7 +310,7 @@ export function AttachmentGallery({
   });
 
   if (me.isPending) return <Spinner />;
-  if (!canView) return <p className={cn("text-sm text-slate-500", className)}>Anda tidak punya akses untuk melihat foto ini.</p>;
+  if (!canView) return <p className={cn("text-sm text-ink-muted", className)}>Anda tidak punya akses untuk melihat foto ini.</p>;
 
   const items = list.data ?? [];
   const images = items.filter((a) => a.isImage && a.fileUrl);
@@ -296,34 +318,44 @@ export function AttachmentGallery({
 
   async function confirmDelete(a: Attachment) {
     const what = a.source === "external" ? "link foto ini" : "lampiran ini";
-    if (!(await confirm({ title: `Hapus ${what}?`, message: "File yang dihapus tidak bisa dikembalikan.", confirmLabel: "Ya, hapus", destructive: true }))) return;
+    const confirmLabel = a.source === "external" ? "Hapus link" : "Hapus lampiran";
+    if (!(await confirm({ title: `Hapus ${what}?`, message: "File yang dihapus tidak bisa dikembalikan.", confirmLabel, destructive: true }))) return;
     // Di lightbox: pindah ke foto berikutnya (atau tutup bila tinggal satu)
     const idx = images.findIndex((x) => x.id === a.id);
     const after = images.length > 1 && idx >= 0 ? images[(idx + 1) % images.length]!.id : null;
+    const pos = items.findIndex((x) => x.id === a.id);
     remove.mutate(a, {
-      onSuccess: () => setViewingId((cur) => (cur === a.id ? after : cur)),
+      onSuccess: () => {
+        setViewingId((cur) => (cur === a.id ? after : cur));
+        // Ubin dan tombol hapusnya hilang: fokus ke ubin yang kini di posisi itu, ubin sebelumnya, atau tombol unggah
+        focusWhenLost(
+          () => tileControl(pos),
+          () => tileControl(pos - 1),
+          () => wrapRef.current?.querySelector<HTMLElement>("button"),
+        );
+      },
     });
   }
 
   return (
-    <div className={cn("space-y-4", className)}>
+    <div ref={wrapRef} className={cn("space-y-4", className)}>
       {list.isPending ? (
-        <div className="flex items-center gap-2 text-sm text-slate-500">
-          <Spinner className="size-4" /> Memuat foto…
+        <div role="status" className="flex items-center gap-2 text-sm text-ink-muted">
+          <Spinner className="size-4" decorative /> Memuat foto…
         </div>
       ) : list.isError ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-red-700">
-          Gagal memuat foto: {errorMessage(list.error)}
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-control bg-danger-tint px-3 py-2 text-sm text-danger-strong">
+          <StatusGlyph shape="square" /> Gagal memuat foto: {errorMessage(list.error)}
           <Button size="sm" variant="outline" onClick={() => void list.refetch()}>
             Coba lagi
           </Button>
         </div>
       ) : items.length === 0 ? (
-        <p className="flex items-center gap-2 text-sm text-slate-500">
-          <Images className="size-4" /> {emptyText}
+        <p className="flex items-center gap-2 text-sm text-ink-muted">
+          <Images className="size-4" aria-hidden /> {emptyText}
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        <ul ref={gridRef} className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {items.map((a) => (
             <Tile key={a.id} a={a} onOpen={() => setViewingId(a.id)} onDelete={canDelete ? () => confirmDelete(a) : undefined} />
           ))}

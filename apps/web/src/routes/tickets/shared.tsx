@@ -13,45 +13,39 @@ import {
   type TicketStatus,
 } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { Clock } from "lucide-react";
-import type { ComponentProps } from "react";
-import { Badge } from "../../components/ui";
+import { PriorityTag } from "../../components/board/priority-tag";
+import { StatusTag } from "../../components/ui";
 import { meQuery } from "../../lib/queries";
+import { TICKET_STATUS, type StatusMeta } from "../../lib/status";
 import type { TicketListItem } from "../../lib/types";
 
-type BadgeTone = NonNullable<ComponentProps<typeof Badge>["tone"]>;
+/** Status tiket sebagai StatusMeta (keluarga dari lib/status, label dari @omvi/core). */
+export function ticketStatusMeta(status: TicketStatus): StatusMeta {
+  return { ...TICKET_STATUS[status]!, label: TICKET_STATUS_LABELS[status] };
+}
 
-export const TICKET_STATUS_TONE: Record<TicketStatus, BadgeTone> = {
-  open: "blue",
-  in_progress: "amber",
-  waiting_customer: "purple",
-  resolved: "green",
-  closed: "slate",
-  cancelled: "red",
+export function TicketStatusBadge({ status, size }: { status: TicketStatus; size?: "sm" | "md" }) {
+  return <StatusTag meta={ticketStatusMeta(status)} size={size} />;
+}
+
+/** Prioritas normal tidak ditampilkan supaya kartu tetap bersih (kecuali `always`, di halaman detail). */
+export function TicketPriorityBadge({ priority, always, size }: { priority: TicketPriority; always?: boolean; size?: "sm" | "md" }) {
+  return <PriorityTag priority={priority} label={TICKET_PRIORITY_LABELS[priority]} always={always} size={size} />;
+}
+
+/**
+ * SLA: sisa waktu (netral, glyph jam), hampir habis (peringatan), terlambat (bahaya). Sisa waktu bukan "sukses":
+ * hijau dipakai hanya untuk tiket yang selesai. Tidak tampil bila SLA tidak berlaku.
+ */
+const SLA_META: Record<Exclude<TicketListItem["sla"]["tone"], "none">, Omit<StatusMeta, "label">> = {
+  ok: { family: "neutral", glyph: "clock" },
+  warn: { family: "warning" },
+  breach: { family: "danger" },
 };
 
-const TICKET_PRIORITY_TONE: Record<TicketPriority, BadgeTone> = { low: "slate", normal: "slate", high: "amber", urgent: "red" };
-
-export function TicketStatusBadge({ status }: { status: TicketStatus }) {
-  return <Badge tone={TICKET_STATUS_TONE[status]}>{TICKET_STATUS_LABELS[status]}</Badge>;
-}
-
-/** Prioritas normal tidak ditampilkan supaya kartu tetap bersih. */
-export function TicketPriorityBadge({ priority, always }: { priority: TicketPriority; always?: boolean }) {
-  if (priority === "normal" && !always) return null;
-  return <Badge tone={TICKET_PRIORITY_TONE[priority]}>{TICKET_PRIORITY_LABELS[priority]}</Badge>;
-}
-
-const SLA_TONE: Record<TicketListItem["sla"]["tone"], BadgeTone> = { ok: "green", warn: "amber", breach: "red", none: "slate" };
-
-/** Badge SLA: "Sisa 3 j 20 m" / "Terlambat 1 h 2 j". Tidak tampil bila SLA tidak berlaku. */
-export function SlaBadge({ sla }: { sla: TicketListItem["sla"] }) {
+export function SlaBadge({ sla, size }: { sla: TicketListItem["sla"]; size?: "sm" | "md" }) {
   if (sla.tone === "none") return null;
-  return (
-    <Badge tone={SLA_TONE[sla.tone]}>
-      <Clock className="size-3" /> {sla.label}
-    </Badge>
-  );
+  return <StatusTag meta={{ ...SLA_META[sla.tone], label: sla.label }} size={size} />;
 }
 
 export const categoryLabel = (c: TicketCategory) => TICKET_CATEGORY_LABELS[c];

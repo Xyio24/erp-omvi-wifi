@@ -2,7 +2,7 @@
 import { STOCK_MOVEMENT_LABELS, STOCK_MOVEMENT_TYPES, type StockMovementType } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
+import { Button, Dialog, Field, Input, QuerySelect, SegmentedControl, Textarea } from "../../components/ui";
 import { api } from "../../lib/api";
 import { INVENTORY_KEYS, itemsQuery, suppliersQuery, type InventoryItem } from "../../lib/inventory";
 import { useApiMutation } from "../../lib/queries";
@@ -86,31 +86,33 @@ export function MovementDialog({
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Jenis" className="sm:col-span-2">
-          {(id) => (
-            <div id={id} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {STOCK_MOVEMENT_TYPES.map((t) => (
-                <Button key={t} size="sm" variant={form.type === t ? "primary" : "outline"} onClick={() => setForm({ ...form, type: t })}>
-                  {STOCK_MOVEMENT_LABELS[t]}
-                </Button>
-              ))}
-            </div>
-          )}
-        </Field>
+        <div className="space-y-1.5 sm:col-span-2">
+          <p aria-hidden className="text-sm font-medium text-ink">
+            Jenis
+          </p>
+          <SegmentedControl
+            label="Jenis mutasi"
+            options={STOCK_MOVEMENT_TYPES.map((t) => ({ value: t, label: STOCK_MOVEMENT_LABELS[t] }))}
+            value={form.type}
+            onChange={(type) => setForm({ ...form, type })}
+          />
+        </div>
         <Field label="Barang" className="sm:col-span-2" hint={item ? `Saldo sekarang ${formatQty(item.balance)} ${item.unit}` : undefined}>
-          {(id) =>
+          {(id, describedBy) =>
             fixedItem ? (
-              <Input id={id} value={`${fixedItem.name}${fixedItem.brand ? ` (${fixedItem.brand})` : ""}`} disabled />
+              <Input id={id} aria-describedby={describedBy} value={`${fixedItem.name}${fixedItem.brand ? ` (${fixedItem.brand})` : ""}`} disabled />
             ) : (
-              <Select id={id} value={form.itemId} onChange={(e) => setForm({ ...form, itemId: e.target.value })}>
-                <option value="">– Pilih barang –</option>
-                {(items.data ?? []).map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.name}
-                    {i.brand ? ` (${i.brand})` : ""} · {formatQty(i.balance)} {i.unit}
-                  </option>
-                ))}
-              </Select>
+              <QuerySelect
+                id={id}
+                aria-describedby={describedBy}
+                query={items}
+                placeholder="Pilih barang"
+                emptyLabel="Belum ada barang aktif"
+                optionValue={(i) => i.id}
+                optionLabel={(i) => `${i.name}${i.brand ? ` (${i.brand})` : ""} · ${formatQty(i.balance)} ${i.unit}`}
+                value={form.itemId}
+                onChange={(e) => setForm({ ...form, itemId: e.target.value })}
+              />
             )
           }
         </Field>
@@ -119,7 +121,7 @@ export function MovementDialog({
           hint={after !== null ? `Saldo setelah mutasi: ${formatQty(after)} ${item!.unit}` : undefined}
           error={after !== null && after < 0 && form.type === "out" ? "Stok tidak cukup" : undefined}
         >
-          {(id) => <Input id={id} inputMode="decimal" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} />}
+          {(id, describedBy) => <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} />}
         </Field>
         <Field label="Tanggal">
           {(id) => <Input id={id} type="date" max={todayLocal()} value={form.movedOn} onChange={(e) => setForm({ ...form, movedOn: e.target.value })} />}
@@ -127,7 +129,7 @@ export function MovementDialog({
         {needsRecipient && (
           <>
             <Field label={form.type === "out" ? "Dibawa teknisi" : "Dikembalikan oleh"}>
-              {(id) => <StaffSelect id={id} value={form.staffId} onChange={(staffId) => setForm({ ...form, staffId })} placeholder="– Tidak ada –" />}
+              {(id) => <StaffSelect id={id} value={form.staffId} onChange={(staffId) => setForm({ ...form, staffId })} placeholder="Tidak ada" />}
             </Field>
             <Field label="Pelanggan" hint="Opsional bila sudah memilih teknisi">
               {(id) => <CustomerPicker id={id} value={form.customer} onChange={(customer) => setForm({ ...form, customer })} />}
@@ -135,16 +137,18 @@ export function MovementDialog({
           </>
         )}
         {form.type === "in" && (
-          <Field label="Supplier" className="sm:col-span-2">
+          <Field label="Supplier (opsional)" className="sm:col-span-2">
             {(id) => (
-              <Select id={id} value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}>
-                <option value="">– Tidak dicatat –</option>
-                {(suppliers.data ?? []).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.name}
-                  </option>
-                ))}
-              </Select>
+              <QuerySelect
+                id={id}
+                query={suppliers}
+                placeholder="Tidak dicatat"
+                emptyLabel="Belum ada supplier"
+                optionValue={(s) => s.id}
+                optionLabel={(s) => s.name}
+                value={form.supplierId}
+                onChange={(e) => setForm({ ...form, supplierId: e.target.value })}
+              />
             )}
           </Field>
         )}

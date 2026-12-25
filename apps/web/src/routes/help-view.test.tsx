@@ -16,7 +16,10 @@ describe("halaman Bantuan", () => {
   it("menampilkan judul halaman, daftar panduan, daftar isi, dan isi panduan", () => {
     const html = render(["kasir"], { slug: "kasir" });
     expect(html).toContain("Bantuan");
-    expect(html).toContain('aria-label="Cari panduan"');
+    // kolom cari punya label yang terlihat (R-39), bukan aria-label tersembunyi
+    const label = html.match(/<label for="([^"]+)"[^>]*>Cari panduan<\/label>/);
+    expect(label).not.toBeNull();
+    expect(html).toContain(`id="${label![1]}"`);
     expect(html).toContain('aria-label="Daftar panduan"');
     expect(html).toContain('aria-label="Daftar isi"');
     // judul panduan di daftar dan di isi, bagian dengan id jangkar
@@ -60,6 +63,29 @@ describe("halaman Bantuan", () => {
     expect(none).toContain("Tidak ada yang cocok");
     // owner melihat bagian di panduan NOC
     expect(render(["owner"], { initialQuery: "rotasi password" })).toContain("Rotasi password PPPoE");
+  });
+
+  it("satu h1 per halaman: judul panduan menjadi h2, id bagian tetap", () => {
+    const html = render(["kasir"], { slug: "kasir" });
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1[^>]*>Bantuan<\/h1>/);
+    expect(html).toMatch(new RegExp(`<h2[^>]*>${title("kasir")}</h2>`));
+    expect(html).toMatch(/<h3 id="bantuan-mencatat-pembayaran"/);
+  });
+
+  it("daftar isi: tautan ke setiap bagian, tombol lipat untuk layar kecil, bagian yang dituju ditandai", () => {
+    const html = render(["kasir"], { slug: "kasir", section: "mencatat-pembayaran" });
+    expect(html).toContain('href="#bantuan-mencatat-pembayaran"');
+    expect(html).toMatch(/aria-current="location"[^>]*>[^<]*<\/a>/);
+    expect(html).toMatch(/Isi panduan \(\d+ bagian\)/);
+    expect(html).toContain('aria-expanded="false"');
+  });
+
+  it("di HP daftar panduan dilipat di balik tombol, tetapi tetap satu daftar di DOM", () => {
+    const html = render(["kasir"], { slug: "kasir" });
+    expect(html).toContain("Pilih panduan lain");
+    expect(html.match(/aria-label="Daftar panduan"/g)).toHaveLength(1);
+    expect(html.match(/aria-label="Daftar isi"/g)).toHaveLength(1);
   });
 
   it("panduan Kasir menyebut tombol sebenarnya di aplikasi", () => {
@@ -112,6 +138,21 @@ describe("penampil markdown", () => {
     const denied = md("[Owner](owner.md)");
     expect(denied).not.toContain("<a ");
     expect(denied).toContain("tidak tersedia untuk peran Anda");
+  });
+
+  it("judul markdown diturunkan satu tingkat (# menjadi h2) tanpa mengubah id", () => {
+    const html = md("# Judul\n\n## Bagian satu\n\n### Sub\n\n#### Rinci");
+    expect(html).not.toContain("<h1");
+    expect(html).toContain('<h2 id="bantuan-judul"');
+    expect(html).toContain('<h3 id="bantuan-bagian-satu"');
+    expect(html).toContain('<h4 id="bantuan-sub"');
+    expect(html).toContain('<h5 id="bantuan-rinci"');
+  });
+
+  it("badan panduan 16px pada lebar baca 720px", () => {
+    const html = md("Paragraf biasa.");
+    expect(html).toContain("max-w-read");
+    expect(html).toMatch(/<p class="[^"]*text-base/);
   });
 
   it("gambar tidak dirender", () => {

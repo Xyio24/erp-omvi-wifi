@@ -34,6 +34,14 @@ Hal penting:
   lewat ERP (manual atau otomatis sesuai pengaturan *Isolir*); halaman ini hanya menampilkan informasi.
 - **Cek tagihan** (`/cek-tagihan`): pelanggan memasukkan ID pelanggan + 4 digit terakhir nomor HP.
   Dapat dibuka dari domain ERP biasa, juga dari listener isolir.
+- **Tanpa tombol "Bayar online"** di listener isolir: `/portal` tidak terjangkau dari sana (dialihkan kembali ke
+  `/isolir`), jadi API mengembalikan `onlinePayUrl: null` bagi setiap permintaan dari rentang PPPoE
+  (`PUBLIC_ISOLIR_TRUSTED_NETS`), baik di `/api/public/isolir` maupun `/api/public/cek-tagihan`. Dari domain ERP
+  biasa tombolnya tetap tampil bila portal dan payment gateway aktif. Pelanggan isolir membayar lewat rekening
+  atau e-wallet yang tertera di halaman.
+- **Nama dan logo perusahaan** di kepala halaman berasal dari `GET /api/public/brand` (`companyName`, `logoUrl`) dan
+  `GET /api/public/company/logo`. Logo diunggah owner di **Pengaturan → Perusahaan**; tanpa logo, halaman memakai
+  tanda bawaan. Dua endpoint ini boleh di-cache 5 menit dan terjangkau lewat `/api/public/*` di listener isolir.
 
 ## 2. Pengaturan di ERP
 
@@ -164,7 +172,9 @@ Yang perlu disampaikan ke pelanggan (contoh pesan WhatsApp/pengumuman):
 ## 6. Keamanan & privasi
 
 - Respons publik **tanpa** UUID internal, alamat, NIK, atau nomor HP. Nama disamarkan
-  (`Bu*i S.`). Tidak di-cache (`Cache-Control: no-store`) dan tidak diindeks.
+  (`Bu*i S.`). Tidak di-cache (`Cache-Control: no-store`) dan tidak diindeks. Pengecualian: merek
+  (`/api/public/brand`, `/api/public/company/logo`) hanya memuat nama perusahaan dan logo, sehingga boleh
+  di-cache publik 5 menit.
 - **Cek tagihan** memakai satu pesan error generik untuk semua kegagalan (ID tidak ada, 4 digit salah,
   tanpa layanan), pembanding waktu-konstan, batas laju per IP, dan batas tebakan salah per ID
   pelanggan. Kegagalan dicatat di log API **tanpa** IP, ID, maupun nomor HP.

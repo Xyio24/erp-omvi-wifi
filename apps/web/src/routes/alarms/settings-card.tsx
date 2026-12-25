@@ -1,18 +1,42 @@
-/** Kartu Pengaturan › Alarm NOC: debounce, korelasi, tiket otomatis, dan notifikasi grup NOC. */
+/**
+ * Blok Pengaturan › Jaringan & pengaman › Alarm NOC: debounce, korelasi, tiket otomatis, dan notifikasi grup NOC.
+ * Memakai SettingsBlock (judul h3 di bawah h2 bagian) dan bilah simpan per blok yang hanya tampil bila ada perubahan.
+ */
 import { ALARM_ACTION_SCOPES, ALARM_SCOPE_LABELS, DEFAULT_ALARM_SETTINGS, type AlarmSettings } from "@omvi/core";
-import { Save } from "lucide-react";
 import { useState } from "react";
-import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Field, Input } from "../../components/ui";
+import { blockDomId } from "../../components/settings/anchors";
+import { SaveBar, SettingsBlock } from "../../components/settings/settings-layout";
+import { Checkbox, Field, Input, StatusTag } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
 
 type Scope = (typeof ALARM_ACTION_SCOPES)[number];
 
-function ScopeChecks({ label, hint, value, onChange, disabled }: { label: string; hint: string; value: Scope[]; onChange: (v: Scope[]) => void; disabled: boolean }) {
+/** Batas setiap isian angka (sama dengan skema setting "alarms" di API). */
+const NUMBER_LIMITS: Partial<Record<keyof AlarmSettings, { label: string; min: number; max: number; hint: string }>> = {
+  debounceCycles: { label: "Siklus sebelum alarm muncul", min: 1, max: 10, hint: "Sampel baru berturut-turut yang bermasalah (bawaan 2)." },
+  clearCycles: { label: "Siklus sebelum alarm padam", min: 1, max: 10, hint: "Sampel baik berturut-turut (bawaan 2)." },
+  correlationPercent: { label: "Ambang korelasi (%)", min: 50, max: 100, hint: "Persentase ONU aktif yang LOS bersamaan agar ODP/RK/PON dinyatakan putus (bawaan 80)." },
+  minOnus: { label: "Minimal ONU aktif", min: 2, max: 50, hint: "Di bawah jumlah ini tidak ada korelasi, hanya alarm ONU." },
+  autoTicketDelayMinutes: { label: "Tunda tiket (menit)", min: 0, max: 1440, hint: "Alarm harus terbuka selama ini sebelum tiket dibuat." },
+  notifyMinIntervalMinutes: { label: "Jeda minimal pesan per lokasi (menit)", min: 1, max: 1440, hint: "Satu lokasi (mis. satu ODP) paling banyak satu pesan per jeda ini." },
+  digestThreshold: { label: "Ringkasan bila alarm sekaligus ≥", min: 2, max: 50, hint: "Banyak alarm dalam satu siklus dikirim sebagai satu pesan ringkasan." },
+};
+
+/** Alasan Simpan belum bisa dipakai (angka di luar batas). Murni. */
+export function alarmSettingsProblem(d: AlarmSettings): string | null {
+  for (const [key, lim] of Object.entries(NUMBER_LIMITS) as [keyof AlarmSettings, { label: string; min: number; max: number }][]) {
+    const v = d[key] as number;
+    if (!Number.isInteger(v) || v < lim.min || v > lim.max) return `${lim.label}: isi bilangan bulat ${lim.min} sampai ${lim.max}`;
+  }
+  return null;
+}
+
+function ScopeChecks({ legend, hint, value, onChange, disabled }: { legend: string; hint: string; value: Scope[]; onChange: (v: Scope[]) => void; disabled: boolean }) {
   return (
-    <div className="space-y-1.5 sm:col-span-2">
-      <p className="text-sm font-medium text-slate-700">{label}</p>
-      <div className="flex flex-wrap gap-x-5 gap-y-2">
+    <fieldset className="space-y-1.5 sm:col-span-2">
+      <legend className="text-sm font-medium text-ink">{legend}</legend>
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
         {ALARM_ACTION_SCOPES.map((s) => (
           <Checkbox
             key={s}
@@ -23,8 +47,8 @@ function ScopeChecks({ label, hint, value, onChange, disabled }: { label: string
           />
         ))}
       </div>
-      <p className="text-xs text-slate-500">{hint}</p>
-    </div>
+      <p className="text-xs text-ink-muted">{hint}</p>
+    </fieldset>
   );
 }
 
@@ -37,48 +61,66 @@ export function AlarmSettingsCard({ value, canEdit }: { value: Partial<AlarmSett
     invalidate: [["settings"], ["alarms"]],
     success: "Pengaturan alarm disimpan",
   });
-  const num = (key: keyof AlarmSettings, label: string, min: number, max: number, hint?: string) => (
-    <Field label={label} hint={hint}>
-      {(id) => (
-        <Input
-          id={id}
-          type="number"
-          min={min}
-          max={max}
-          disabled={!canEdit}
-          value={draft[key] as number}
-          onChange={(e) => setDraft((d) => ({ ...d, [key]: Number(e.target.value) }))}
-        />
-      )}
-    </Field>
-  );
+  const num = (key: keyof AlarmSettings) => {
+    const lim = NUMBER_LIMITS[key]!;
+    return (
+      <Field label={lim.label} hint={lim.hint}>
+        {(id, describedBy) => (
+          <Input
+            id={id}
+            type="number"
+            min={lim.min}
+            max={lim.max}
+            aria-describedby={describedBy}
+            disabled={!canEdit}
+            value={draft[key] as number}
+            onChange={(e) => setDraft((d) => ({ ...d, [key]: Number(e.target.value) }))}
+          />
+        )}
+      </Field>
+    );
+  };
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Alarm NOC</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">
-            Mesin alarm membaca data poller NOC (aktifkan di kartu Poller NOC). Alarm ONU baru muncul setelah beberapa siklus poll berturut-turut dan padam setelah beberapa siklus baik, supaya
-            gangguan putus-nyambung tidak membanjiri NOC. Bila banyak ONU di satu ODP/RK/PON LOS bersamaan, yang muncul satu alarm lokasi, bukan puluhan alarm ONU.
-          </p>
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-4 sm:grid-cols-2">
+    <SettingsBlock
+      id={blockDomId("alarms")}
+      title="Alarm NOC"
+      status={<StatusTag meta={initial.enabled ? { label: "Mesin alarm aktif", family: "success" } : { label: "Mesin alarm mati", family: "neutral" }} />}
+      description={
+        <>
+          Mesin alarm membaca data poller NOC (aktifkan di blok Poller NOC). Alarm ONU baru muncul setelah beberapa siklus poll berturut-turut dan padam setelah beberapa siklus baik,
+          supaya gangguan putus-nyambung tidak membanjiri NOC. Bila banyak ONU di satu ODP/RK/PON LOS bersamaan, yang muncul satu alarm lokasi, bukan puluhan alarm ONU.
+        </>
+      }
+      saveBar={
+        canEdit && (
+          <SaveBar
+            blockKey="alarms"
+            dirty={dirty}
+            saving={save.isPending}
+            problem={alarmSettingsProblem(draft)}
+            saveLabel="Simpan alarm"
+            onSave={() => save.mutate(undefined)}
+            onReset={() => setDraft(initial)}
+          />
+        )
+      }
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Checkbox label="Mesin alarm aktif" disabled={!canEdit} checked={draft.enabled} onChange={(e) => setDraft((d) => ({ ...d, enabled: e.target.checked }))} />
         </div>
-        {num("debounceCycles", "Siklus sebelum alarm muncul", 1, 10, "Sampel baru berturut-turut yang bermasalah (bawaan 2).")}
-        {num("clearCycles", "Siklus sebelum alarm padam", 1, 10, "Sampel baik berturut-turut (bawaan 2).")}
-        {num("correlationPercent", "Ambang korelasi (%)", 50, 100, "Persentase ONU aktif yang LOS bersamaan agar ODP/RK/PON dinyatakan putus (bawaan 80).")}
-        {num("minOnus", "Minimal ONU aktif", 2, 50, "Di bawah jumlah ini tidak ada korelasi, hanya alarm ONU.")}
+        {num("debounceCycles")}
+        {num("clearCycles")}
+        {num("correlationPercent")}
+        {num("minOnus")}
         <ScopeChecks
-          label="Tiket otomatis untuk lingkup"
+          legend="Tiket otomatis untuk lingkup"
           hint="Satu tiket per gangguan (alarm akar). Alarm ONU di bawahnya ikut tiket yang sama. Alarm dalam pemeliharaan terencana tidak dibuatkan tiket."
           value={draft.autoTicketScopes}
           onChange={(v) => setDraft((d) => ({ ...d, autoTicketScopes: v }))}
           disabled={!canEdit}
         />
-        {num("autoTicketDelayMinutes", "Tunda tiket (menit)", 0, 1440, "Alarm harus terbuka selama ini sebelum tiket dibuat.")}
+        {num("autoTicketDelayMinutes")}
         <div className="flex items-end pb-1">
           <Checkbox
             label="Selesaikan tiket otomatis saat semua alarm pulih"
@@ -88,22 +130,15 @@ export function AlarmSettingsCard({ value, canEdit }: { value: Partial<AlarmSett
           />
         </div>
         <ScopeChecks
-          label="Umumkan ke grup WhatsApp NOC untuk lingkup"
+          legend="Umumkan ke grup WhatsApp NOC untuk lingkup"
           hint="Pesan ALARM_NOC / ALARM_NOC_PULIH. Selama kirim otomatis WhatsApp mati, pesan menunggu di menu Pesan WhatsApp (status ditahan)."
           value={draft.notifyScopes}
           onChange={(v) => setDraft((d) => ({ ...d, notifyScopes: v }))}
           disabled={!canEdit}
         />
-        {num("notifyMinIntervalMinutes", "Jeda minimal pesan per lokasi (menit)", 1, 1440, "Satu lokasi (mis. satu ODP) paling banyak satu pesan per jeda ini.")}
-        {num("digestThreshold", "Ringkasan bila alarm sekaligus ≥", 2, 50, "Banyak alarm dalam satu siklus dikirim sebagai satu pesan ringkasan.")}
-        {canEdit && (
-          <div className="flex justify-end sm:col-span-2">
-            <Button size="sm" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-              <Save className="size-3.5" /> Simpan
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+        {num("notifyMinIntervalMinutes")}
+        {num("digestThreshold")}
+      </div>
+    </SettingsBlock>
   );
 }

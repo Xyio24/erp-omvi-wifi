@@ -3,10 +3,10 @@
  * bisa diubah di sini tanpa menyentuh kode. Variabel {{...}} diisi otomatis saat pesan dikirim.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { MessageSquareText, Plus, RotateCcw, Save, TriangleAlert } from "lucide-react";
+import { ChevronDown, MessageSquareText, Plus, RotateCcw, Save } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Page } from "../components/layout/app-shell";
-import { WhatsAppText } from "../components/whatsapp-text";
+import { WhatsAppBubble } from "../components/whatsapp-text";
 import {
   Badge,
   Button,
@@ -15,12 +15,16 @@ import {
   Dialog,
   EmptyState,
   ErrorBlock,
+  ErrorState,
   Field,
   Input,
   LoadingBlock,
+  LoadingState,
   PageHeader,
   Select,
   Spinner,
+  StatusGlyph,
+  StatusTag,
   Textarea,
 } from "../components/ui";
 import { api } from "../lib/api";
@@ -103,11 +107,15 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-sm font-semibold text-brand-800">{template.key}</span>
+          <h2 className="text-xl font-semibold text-ink">{template.name}</h2>
+          <span className="font-mono text-sm text-ink-muted">{template.key}</span>
+        </div>
+        {/* Label (tujuan, asal) memakai Badge netral; hanya keadaan nyata yang memakai StatusTag (R-09) */}
+        <div className="flex flex-wrap items-center gap-2">
           <Badge tone="slate">{AUDIENCE_LABEL[template.audience]}</Badge>
-          {template.isBuiltIn ? <Badge tone="brand">bawaan</Badge> : <Badge tone="purple">kustom</Badge>}
-          {template.isModified && <Badge tone="amber">diubah dari bawaan</Badge>}
-          {!template.active && <Badge tone="red">nonaktif</Badge>}
+          <Badge tone="slate">{template.isBuiltIn ? "Bawaan" : "Kustom"}</Badge>
+          {template.isModified && <StatusTag meta={{ label: "Diubah dari bawaan", family: "warning" }} />}
+          <StatusTag meta={template.active ? { label: "Aktif", family: "success" } : { label: "Nonaktif", family: "neutral" }} />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -134,7 +142,7 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
               id={id}
               ref={bodyRef}
               rows={16}
-              className="font-mono text-[13px]"
+              className="font-mono text-sm"
               value={draft.body}
               disabled={!canEdit}
               onChange={(e) => setDraft({ ...draft, body: e.target.value })}
@@ -144,36 +152,48 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
         </Field>
 
         {unknown.length > 0 && (
-          <p className="flex items-start gap-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" />
-            Variabel tidak dikenal: {unknown.map((u) => `{{${u}}}`).join(", ")} — periksa ejaan. Template tidak bisa disimpan sebelum diperbaiki.
+          <p className="flex items-start gap-2 rounded-control bg-danger-tint px-3 py-2 text-sm text-danger-strong">
+            <StatusGlyph shape="square" className="mt-1" />
+            Variabel tidak dikenal: {unknown.map((u) => `{{${u}}}`).join(", ")}. Periksa ejaan. Template tidak bisa disimpan sebelum diperbaiki.
           </p>
         )}
 
-        <div>
-          <p className="mb-1.5 text-sm font-medium text-slate-700">Variabel</p>
-          <div className="flex flex-wrap gap-1.5">
-            {sortedVars.map((v) => (
-              <button
-                key={v.key}
-                type="button"
-                disabled={!canEdit}
-                onClick={() => insertVariable(v.key)}
-                title={`${v.label} — contoh: ${v.example}`}
-                className={cn(
-                  "rounded-md border px-2 py-1 font-mono text-xs transition-colors disabled:opacity-50",
-                  suggested.has(v.key)
-                    ? "border-brand-200 bg-brand-50 text-brand-800 hover:bg-brand-100"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
-                )}
-              >
-                {`{{${v.key}}}`}
-              </button>
-            ))}
-          </div>
+        {/* Variabel yang disarankan dipisah dengan judul teks, bukan hanya warna */}
+        <div className="space-y-3">
+          {variables.isError ? (
+            <ErrorState title="Daftar variabel gagal dimuat" error={variables.error} onRetry={() => void variables.refetch()} />
+          ) : variables.isPending ? (
+            <LoadingState label="Memuat variabel…" className="py-3" />
+          ) : (
+            [
+              { title: "Variabel yang disarankan untuk template ini", items: sortedVars.filter((v) => suggested.has(v.key)) },
+              { title: suggested.size > 0 ? "Variabel lain" : "Variabel", items: sortedVars.filter((v) => !suggested.has(v.key)) },
+            ]
+              .filter((g) => g.items.length > 0)
+              .map((g) => (
+                <div key={g.title}>
+                  <p className="mb-1.5 text-sm font-medium text-ink">{g.title}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {g.items.map((v) => (
+                      <button
+                        key={v.key}
+                        type="button"
+                        disabled={!canEdit}
+                        onClick={() => insertVariable(v.key)}
+                        title={`${v.label}, contoh: ${v.example}`}
+                        aria-label={`Sisipkan {{${v.key}}}: ${v.label}`}
+                        className="inline-flex min-h-8 items-center rounded-chip bg-surface-sunken px-2 font-mono text-xs text-ink transition-colors not-disabled:hover:bg-outline not-disabled:active:bg-surface-pressed disabled:opacity-50 pointer-coarse:min-h-11"
+                      >
+                        {`{{${v.key}}}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))
+          )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-outline pt-4">
           <Checkbox label="Template aktif" checked={draft.active} disabled={!canEdit} onChange={(e) => setDraft({ ...draft, active: e.target.checked })} />
           <div className="flex gap-2">
             {template.isBuiltIn && template.isModified && (
@@ -188,21 +208,32 @@ function Editor({ template, canEdit }: { template: MessageTemplate; canEdit: boo
         </div>
       </div>
 
-      <div className="xl:sticky xl:top-4 xl:self-start">
-        <p className="mb-2 flex items-center gap-2 text-sm font-medium text-slate-700">
-          Pratinjau (data contoh) {preview.isFetching && <Spinner className="size-3.5" />}
-        </p>
-        <div className="rounded-xl bg-[#e5ddd5] p-3">
-          <div className="whitespace-pre-wrap break-words rounded-lg rounded-tl-none bg-white px-3 py-2 text-[13px] leading-relaxed text-slate-900 shadow-sm">
-            {preview.data ? <WhatsAppText text={preview.data.text} /> : <span className="text-slate-400">Memuat…</span>}
-          </div>
-        </div>
-        {preview.data && preview.data.missing.length > 0 && (
-          <p className="mt-2 text-xs text-slate-500">
-            Tanpa nilai contoh (disorot kuning): {preview.data.missing.map((m) => `{{${m}}}`).join(", ")}
-          </p>
+      {/* Pratinjau menempel di bawah bilah atas (top-20) supaya tetap terlihat saat mengetik isi pesan yang panjang */}
+      <section aria-labelledby="pratinjau-template" className="xl:sticky xl:top-20 xl:self-start">
+        <h3 id="pratinjau-template" className="mb-2 flex items-center gap-2 text-sm font-medium text-ink">
+          Pratinjau (data contoh) {preview.isFetching && preview.data && <Spinner className="size-3.5" label="Memperbarui pratinjau" />}
+        </h3>
+        {preview.isError && !preview.data ? (
+          <ErrorState title="Pratinjau gagal dimuat" error={preview.error} onRetry={() => void preview.refetch()} />
+        ) : preview.data ? (
+          <>
+            <WhatsAppBubble text={preview.data.text} />
+            {preview.isError && (
+              <p className="mt-2 flex items-start gap-1.5 text-xs text-danger">
+                <StatusGlyph shape="square" className="mt-[3px]" /> Pratinjau terbaru gagal dimuat; yang tampil versi sebelumnya.
+                <button type="button" onClick={() => void preview.refetch()} className="font-semibold text-primary-ink underline underline-offset-2 pointer-coarse:min-h-11">
+                  Coba lagi
+                </button>
+              </p>
+            )}
+            {preview.data.missing.length > 0 && (
+              <p className="mt-2 text-xs text-ink-muted">Tanpa nilai contoh (disorot): {preview.data.missing.map((m) => `{{${m}}}`).join(", ")}</p>
+            )}
+          </>
+        ) : (
+          <LoadingState label="Menyiapkan pratinjau…" className="py-6" />
         )}
-      </div>
+      </section>
     </div>
   );
 }
@@ -247,7 +278,7 @@ function NewTemplateDialog({ open, onClose, onCreated }: { open: boolean; onClos
           )}
         </Field>
         <Field label="Nama">{(id) => <Input id={id} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />}</Field>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Tujuan">
             {(id) => (
               <Select id={id} value={form.audience} onChange={(e) => setForm({ ...form, audience: e.target.value as TemplateAudience })}>
@@ -281,6 +312,7 @@ export function TemplatesPage() {
   const me = useQuery(meQuery);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const canEdit = Boolean(me.data?.roles.some((r) => r === "owner" || r === "super_admin" || r === "admin"));
 
   useEffect(() => {
@@ -297,7 +329,7 @@ export function TemplatesPage() {
     <Page>
       <PageHeader
         title="Template Pesan"
-        description="Teks WhatsApp yang dipakai sistem. Ubah di sini — perubahan langsung berlaku untuk pesan berikutnya."
+        description="Teks WhatsApp yang dipakai sistem. Ubah di sini; perubahan langsung berlaku untuk pesan berikutnya."
         actions={
           canEdit && (
             <Button variant="outline" onClick={() => setCreating(true)}>
@@ -315,31 +347,58 @@ export function TemplatesPage() {
           Jalankan seed database untuk memuat template bawaan.
         </EmptyState>
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-          <Card className="h-fit p-2">
-            {grouped.map(
-              (g) =>
-                g.items.length > 0 && (
-                  <div key={g.aud} className="mb-2 last:mb-0">
-                    <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{AUDIENCE_LABEL[g.aud]}</p>
-                    {g.items.map((t) => (
-                      <button
-                        key={t.key}
-                        onClick={() => setSelected(t.key)}
-                        className={cn(
-                          "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm",
-                          t.key === selected ? "bg-brand-50 font-medium text-brand-900" : "text-slate-700 hover:bg-slate-50",
-                        )}
-                      >
-                        <span className={cn("truncate", !t.active && "text-slate-400 line-through")}>{t.name}</span>
-                        {t.isModified && <span className="size-1.5 shrink-0 rounded-full bg-amber-500" title="Diubah dari bawaan" />}
-                      </button>
-                    ))}
-                  </div>
-                ),
-            )}
-          </Card>
-          <Card className="p-5">{current ? <Editor key={`${current.key}:${current.updatedAt}`} template={current} canEdit={canEdit} /> : null}</Card>
+        // Titik fokus: editor template yang dipilih. Di HP daftar template dilipat supaya editor langsung terlihat.
+        <div className="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+          <div className="min-w-0 space-y-3">
+            <Button variant="outline" className="w-full justify-between lg:hidden" aria-expanded={listOpen} aria-controls="daftar-template" onClick={() => setListOpen((o) => !o)}>
+              <span className="min-w-0 truncate">{listOpen ? "Tutup daftar template" : `Pilih template lain (${list.data.length})`}</span>
+              <ChevronDown className={cn("size-4 shrink-0", listOpen && "rotate-180")} aria-hidden />
+            </Button>
+            <nav id="daftar-template" aria-label="Daftar template" className={cn("h-fit rounded-control border border-outline bg-surface p-2", !listOpen && "max-lg:hidden")}>
+              {grouped.map(
+                (g) =>
+                  g.items.length > 0 && (
+                    <div key={g.aud} className="mb-2 last:mb-0">
+                      <p className="px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted">{AUDIENCE_LABEL[g.aud]}</p>
+                      <ul>
+                        {g.items.map((t) => {
+                          const isCurrent = t.key === selected;
+                          return (
+                            <li key={t.key}>
+                              <button
+                                type="button"
+                                aria-current={isCurrent ? "true" : undefined}
+                                onClick={() => {
+                                  setSelected(t.key);
+                                  setListOpen(false);
+                                }}
+                                className={cn(
+                                  "flex min-h-10 w-full items-center justify-between gap-2 rounded-chip px-2 py-1.5 text-left text-sm text-ink transition-colors pointer-coarse:min-h-11",
+                                  isCurrent ? "bg-primary-subtle font-semibold" : "hover:bg-surface-raised",
+                                )}
+                              >
+                                {/* Nonaktif: dicoret plus kata, bukan abu-abu saja (7.6) */}
+                                <span className={cn("min-w-0 truncate", !t.active && "line-through")}>{t.name}</span>
+                                <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium">
+                                  {!t.active && <span className={isCurrent ? "text-ink-soft" : "text-ink-muted"}>nonaktif</span>}
+                                  {t.isModified && (
+                                    <span className="inline-flex items-center gap-1 text-warning-ink" title="Diubah dari bawaan">
+                                      <StatusGlyph shape="triangle" />
+                                      <span className="sr-only">diubah dari bawaan</span>
+                                    </span>
+                                  )}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ),
+              )}
+            </nav>
+          </div>
+          <Card className="min-w-0 p-5">{current ? <Editor key={`${current.key}:${current.updatedAt}`} template={current} canEdit={canEdit} /> : null}</Card>
         </div>
       )}
       {creating && <NewTemplateDialog open onClose={() => setCreating(false)} onCreated={setSelected} />}

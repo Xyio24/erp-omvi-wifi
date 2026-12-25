@@ -22,8 +22,9 @@ export function QrCode({ text, size = 72, label }: { text: string; size?: number
   }, [text]);
   return (
     <svg role="img" aria-label={label} width={size} height={size} viewBox={`0 0 ${path.n} ${path.n}`} shapeRendering="crispEdges">
-      <rect width={path.n} height={path.n} fill="#fff" />
-      <path d={path.d} fill="#000" />
+      {/* Token, bukan heksadesimal: putih + ink (#111827, 17,74:1) tetap terbaca pemindai QR dan pencetak */}
+      <rect width={path.n} height={path.n} className="fill-surface" />
+      <path d={path.d} className="fill-ink" />
     </svg>
   );
 }

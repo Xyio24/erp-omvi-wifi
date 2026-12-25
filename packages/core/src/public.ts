@@ -3,7 +3,7 @@
  * berat (tanpa zod), supaya paket halaman isolir tetap kecil untuk pelanggan di jaringan lambat.
  */
 export { formatDateId } from "./dates";
-export { formatRupiah } from "./money";
+export { formatRupiah, terbilangRupiah } from "./money";
 export * from "./public-billing";
 export * from "./portal";
 export { TICKET_CATEGORY_LABELS, type TicketCategory } from "./tickets";

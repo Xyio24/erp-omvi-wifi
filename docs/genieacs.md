@@ -84,8 +84,9 @@ paket npm resmi `genieacs` dengan versi dikunci (`GENIEACS_VERSION`, bawaan 1.2.
 4. Uji **satu ONT milik kantor** (bukan pelanggan) dengan urutan di bagian "Verifikasi di lapangan": arahkan ACS URL ONT itu, uji hanya-baca,
    lalu dry-run ganti WiFi, dan **baru sesudah itu** owner menyalakan `liveWrites`. ONT pelanggan baru dihubungkan setelah uji ini berhasil.
 
-5. Di ERP: **Pengaturan > GenieACS**: isi alamat NBI (tombol saran server mengisi `GENIEACS_NBI_URL`), centang
-   **Aktifkan integrasi**, simpan, lalu **Tes koneksi** dan **Sinkron sekarang**.
+5. Di ERP: **Pengaturan > Jaringan & pengaman > GenieACS (TR-069) untuk ONT**: isi alamat NBI (tombol saran server
+   mengisi `GENIEACS_NBI_URL`), centang **Aktifkan integrasi**, simpan, lalu **Tes koneksi** dan **Sinkron sekarang**.
+   Saklar `liveWrites` ada di blok **Saklar perangkat live** di bagian yang sama, bersama saklar router dan OLT.
 6. Antarmuka web GenieACS (opsional, untuk membuat preset/provision dan melihat parameter mentah): profile `acs-ui`, hanya di
    `127.0.0.1:3300`. Isi `GENIEACS_JWT_SECRET` (min. 32 karakter acak: `openssl rand -hex 32`), jalankan
    `COMPOSE_PROFILES=acs,acs-ui`, akses lewat SSH tunnel (`ssh -L 3300:127.0.0.1:3300 server`). Buat pengguna admin
@@ -119,6 +120,19 @@ Setiap sinkron mencocokkan perangkat ACS ke layanan **aktif (belum berhenti)**:
 Aturan: satu layanan paling banyak satu perangkat. Bila SN dan PPPoE menunjuk layanan berbeda, atau satu kunci cocok ke lebih
 dari satu layanan, perangkat **tidak ditautkan otomatis** dan ditandai konflik (tautkan manual di NOC > Perangkat ACS). Tautan
 manual tidak pernah ditimpa sinkron; perangkat yang dilepas manual tidak ditautkan ulang otomatis.
+
+Di halaman **Perangkat ACS**, tombol **Lepas tautan** (bertulisan, bukan ikon saja) meminta konfirmasi lebih dulu; yang
+berubah hanya tautan di ERP, ONT tidak disentuh. Dialog **Tautkan** punya kolom cari berlabel dan menulis keadaannya:
+memuat, gagal (dengan "Coba lagi"), atau tidak ada kandidat.
+
+## Mode tugas tulis di layar
+
+Di bawah judul **Perangkat ACS** ada strip **Mode perangkat** untuk GenieACS: "Simulasi" (isian abu bertepi putus-putus)
+selama `liveWrites` mati dan "LIVE" (chip merah padat) bila menyala. Strip hanya tampil selama integrasi menyala: bila
+integrasi mati halaman menulis "Integrasi GenieACS belum diaktifkan" tanpa strip, dan bila status gagal dimuat halaman
+hanya menampilkan galat dengan tombol "Coba lagi" (tanpa strip "Mode tidak diketahui"). Kartu ACS di profil pelanggan memakai label yang sama pada tombolnya: **Simulasikan reboot ONT** dan
+**Simulasikan ganti WiFi** (biru) saat simulasi, **Reboot ONT (LIVE)** dan **Ganti WiFi (LIVE)** (merah) saat live.
+Riwayat tugas memakai status "Diantrekan", "Simulasi", "Berhasil", "Gagal", dan seterusnya, dengan chip mode per tugas.
 
 ## Pengaturan
 
@@ -158,7 +172,7 @@ Pemetaan parameter (`packages/genieacs/src/maps.ts`) mengikuti TR-098 (`Internet
 menyalakan `liveWrites`:
 
 1. Hubungkan satu ONT uji, buka dokumen perangkat di UI GenieACS dan cocokkan dengan kartu **Perangkat (ACS)** di profil.
-2. Jalankan **Ganti WiFi** dalam dry-run dan periksa daftar parameter yang akan ditulis.
+2. Jalankan **Simulasikan ganti WiFi** (dry-run) dan periksa daftar parameter yang akan ditulis.
 3. Nyalakan `liveWrites` hanya setelah satu ONT uji berhasil diganti WiFi-nya dan terverifikasi (SSID dibaca ulang).
 
 ## Pemecahan masalah

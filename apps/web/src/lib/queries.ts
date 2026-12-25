@@ -1,4 +1,4 @@
-import { keepPreviousData, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, partialMatchKey, queryOptions, useMutation, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import type { GoLiveReport } from "@omvi/core";
 import { toast } from "sonner";
 import { api, errorMessage, shouldRetryQuery } from "./api";
@@ -210,12 +210,22 @@ export const leadHistoryQuery = (id: string) =>
   queryOptions({ queryKey: ["leads", "detail", id, "history"], queryFn: () => api<LeadHistoryEntry[]>(`/leads/${id}/history`) });
 
 /**
+ * Murni (diuji): query yang ikut disegarkan, yaitu semua di bawah prefix `invalidate` kecuali prefix `skip`.
+ * Dipakai untuk detail rekaman yang baru dihapus: menyegarkannya selagi dialog atau halamannya masih terpasang
+ * hanya menghasilkan 404 dan galat konsol sebelum ditutup.
+ */
+export function refetchUnless(skip: readonly QueryKey[] = []) {
+  return (query: { queryKey: QueryKey }) => !skip.some((key) => partialMatchKey(query.queryKey, key));
+}
+
+/**
  * Mutasi standar: toast sukses/gagal lalu segarkan query terkait.
- * `invalidate` berisi prefix query key yang perlu dimuat ulang.
+ * `invalidate` berisi prefix query key yang perlu dimuat ulang; `skipRefetch` prefix di dalamnya yang dilewati.
  */
 export function useApiMutation<TInput, TResult = unknown>(opts: {
   fn: (input: TInput) => Promise<TResult>;
   invalidate?: QueryKey[];
+  skipRefetch?: QueryKey[];
   success?: string | ((r: TResult) => string);
   onSuccess?: (r: TResult) => void;
 }) {
@@ -223,7 +233,8 @@ export function useApiMutation<TInput, TResult = unknown>(opts: {
   return useMutation({
     mutationFn: opts.fn,
     onSuccess: async (r) => {
-      await Promise.all((opts.invalidate ?? []).map((queryKey) => qc.invalidateQueries({ queryKey })));
+      const predicate = refetchUnless(opts.skipRefetch);
+      await Promise.all((opts.invalidate ?? []).map((queryKey) => qc.invalidateQueries({ queryKey, predicate })));
       if (opts.success) toast.success(typeof opts.success === "function" ? opts.success(r) : opts.success);
       opts.onSuccess?.(r);
     },

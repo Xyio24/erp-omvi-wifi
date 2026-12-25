@@ -11,7 +11,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| A1 | Buka **Menunggu Validasi** (WO PSB uji sudah dikirim teknisi, lihat [05-teknisi.md](05-teknisi.md)) | Daftar menampilkan WO berstatus **Menunggu validasi**; lencana angka di menu sama dengan jumlah baris | [ ] Lulus [ ] Gagal | |
+| A1 | Buka **Menunggu Validasi** (WO PSB uji sudah dikirim teknisi, lihat [05-teknisi.md](05-teknisi.md)) | Daftar menampilkan WO berstatus **Menunggu validasi**; angka penghitung di samping menu sama dengan jumlah baris | [ ] Lulus [ ] Gagal | |
 | A2 | Buka detail WO; baca **Kelengkapan hasil** dan **Hasil kerja** | Foto, SN ONT, redaman, dan material tampil; bagian yang kurang ditandai | [ ] Lulus [ ] Gagal | |
 | A3 | Pada panel validasi, baca **Yang akan terjadi saat divalidasi** | Pratinjau menyebut: aktivasi layanan, pembayaran pertama, fee yang dicatat, perangkat & topologi, router MikroTik (setelah simpan), pesan aktivasi | [ ] Lulus [ ] Gagal | |
 | A4 | Ubah **Paket** atau **Jatuh tempo pertama** di panel lalu cek pratinjau | Pratinjau ikut berubah | [ ] Lulus [ ] Gagal | |
@@ -26,11 +26,12 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| B1 | Buka **Pengaturan > Work order**; periksa **Role validator** | Bawaan super admin dan admin (owner selalu boleh); admin dapat dicabut di sini | [ ] Lulus [ ] Gagal | |
-| B2 | Ubah grup teknisi/kirim otomatis dispatch lalu Simpan, lalu kembalikan | Perubahan tersimpan dan tercatat di audit log | [ ] Lulus [ ] Gagal | |
+| B1 | Buka **Pengaturan** lalu pilih bagian **Jaringan & pengaman** di daftar bagian (di HP: **Lompat ke bagian**); di blok **Work order** periksa **Role validator** | Halaman melompat ke bagian itu; bawaan super admin dan admin (owner selalu boleh); admin dapat dicabut di sini | [ ] Lulus [ ] Gagal | |
+| B2 | Ubah grup teknisi/kirim otomatis dispatch di blok **Work order** | Bilah simpan muncul di bawah blok itu saja ("Perubahan belum disimpan") dan bagian ditandai **Belum disimpan** di daftar bagian; **Simpan** menyimpan dan tercatat di audit log; ulangi lalu **Urungkan** mengembalikan isian | [ ] Lulus [ ] Gagal | |
 | B3 | Buka **Router MikroTik** > detail router; coba nyalakan **mode live** pada router uji, lalu matikan lagi | Ditolak bila TLS belum aktif; bila diterima, saklar dry-run global tetap menahan perintah. Kembalikan ke mati | [ ] Lulus [ ] Gagal | |
 | B4 | Buka **Provisioning ONU**; lihat tombol **Aktifkan live** / **Matikan live** | Tombol ada untuk super admin; jangan dinyalakan selama UAT | [ ] Lulus [ ] Gagal | |
 | B5 | Login sebagai admin lalu coba nyalakan mode live router | Ditolak: hanya owner/super admin | [ ] Lulus [ ] Gagal | |
+| B6 | Buka **Pengaturan > Jaringan & pengaman > Saklar perangkat live** | Ketiga saklar (MikroTik, OLT ZTE, GenieACS) menyebut keadaannya dengan kata, misalnya **Router TIDAK diubah**; tombol pembuka saklar (mis. **Izinkan tulis ke router**) meminta konfirmasi bertanda LIVE. Tekan **Batal**, jangan dinyalakan selama UAT | [ ] Lulus [ ] Gagal | |
 
 ## C. Akun dan keamanan
 

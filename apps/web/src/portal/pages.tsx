@@ -1,4 +1,8 @@
-/** Halaman-halaman portal pelanggan (selain beranda dan masuk). */
+/**
+ * Halaman-halaman portal pelanggan (selain beranda dan masuk). Setiap halaman memanggil PortalPage sekali:
+ * judul tab sendiri, satu h1, menu portal. Setiap muatan data punya status memuat, kosong, dan galat dengan
+ * "Coba lagi"; kontrol 48px dengan teks 16px (Q1a).
+ */
 import {
   PORTAL_TICKET_CATEGORIES,
   PORTAL_TICKET_LIMITS,
@@ -7,52 +11,46 @@ import {
   formatDateTimeId,
   formatRupiah,
   portalWifiProblems,
+  terbilangRupiah,
   type TicketCategory,
 } from "@omvi/core/public";
-import { Check, Copy, ExternalLink, Eye, EyeOff, FileText, LifeBuoy, LogOut, Printer, QrCode, Send, Wifi } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Badge, Button, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../components/ui";
+import { ArrowLeft, ExternalLink, Eye, EyeOff, FileText, LifeBuoy, LogOut, MessageSquare, Printer, QrCode as QrCodeIcon, Send, Wifi } from "lucide-react";
+import { lazy, Suspense, useEffect, useState, type FormEvent } from "react";
+import { PrintPage } from "../components/print/print-page";
+import { receiptPageCss } from "../components/print/page-css";
+import { ReceiptA5Document, type ReceiptA5Data } from "../components/print/receipt-document";
+import { Button, buttonClass } from "../components/ui/button";
+import { Field, Input, Select, Textarea } from "../components/ui/form";
+import { EmptyState, ErrorState, LoadingState } from "../components/ui/states";
+import { StatusTag } from "../components/ui/status-tag";
 import { useConfirm } from "../components/ui/confirm-dialog";
+import { useBrand } from "../lib/brand";
 import { cn } from "../lib/cn";
-import { PaymentCard, WhatsappButton } from "../public/components";
-import { portalApi, type GatewayCheckout, type PortalHome, type PortalWifiRun } from "./client";
+import { TICKET_STATUS, type StatusMeta } from "../lib/status";
+import { CopyButton, FormAlert, Notice, Panel, PaymentCard, TOUCH, TOUCH_WRAP, WhatsappButton } from "../public/components";
+import { portalApi, type GatewayCheckout, type PortalHome, type PortalReceipt, type PortalWifiRun } from "./client";
 import { LOGIN_PATH, errorText, linkProps, navigate, useLoad } from "./hooks";
+import { PortalPage } from "./layout";
 
 const dateTime = (iso: string) => formatDateTimeId(new Date(iso));
 
-function Section({ title, children, className }: { title?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={cn("rounded-xl border border-slate-200 bg-white p-4 shadow-xs", className)}>
-      {title && <h2 className="mb-2 text-sm font-semibold text-slate-900">{title}</h2>}
-      {children}
-    </section>
-  );
+/** Gambar QR dimuat terpisah (hanya sesudah pembayaran QRIS dibuat), supaya paket portal tetap kecil. */
+const QrCode = lazy(() =>
+  import("../routes/online-payments/qr-code")
+    .then((m) => ({ default: m.QrCode }))
+    .catch(() => ({ default: QrUnavailable })),
+);
+
+function QrUnavailable() {
+  return <p className="text-base text-ink">Gambar QR tidak dapat dimuat. Salin kode QRIS lalu tempel di aplikasi pembayaran.</p>;
 }
 
-function Alert({ tone, children }: { tone: "red" | "green" | "amber"; children: ReactNode }) {
-  const cls = { red: "bg-red-50 text-red-700", green: "bg-green-50 text-green-800", amber: "bg-amber-50 text-amber-800" }[tone];
+/** Tautan kembali 48px (ikon panah, bukan karakter "←"). */
+function BackLink({ to, children }: { to: string; children: string }) {
   return (
-    <p className={cn("rounded-md px-3 py-2 text-sm", cls)} role={tone === "red" ? "alert" : "status"}>
-      {children}
-    </p>
-  );
-}
-
-function CopyValue({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-      onClick={() => {
-        void navigator.clipboard?.writeText(value).then(() => {
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-    >
-      {copied ? <Check className="size-3.5 text-green-600" aria-hidden /> : <Copy className="size-3.5" aria-hidden />} {copied ? "Tersalin" : label}
-    </button>
+    <a {...linkProps(to)} className="inline-flex min-h-12 items-center gap-2 rounded-chip text-base font-medium text-primary-ink underline-offset-4 hover:underline">
+      <ArrowLeft className="size-5" aria-hidden /> {children}
+    </a>
   );
 }
 
@@ -61,12 +59,16 @@ function CopyValue({ value, label }: { value: string; label: string }) {
 // ---------------------------------------------------------------------------
 export function PayPage({ home }: { home: PortalHome }) {
   const payable = home.services.filter((s) => !s.isFasum);
+  const online = home.gateway.enabled && payable.length > 0;
   return (
-    <>
-      {home.gateway.enabled && payable.length > 0 && <OnlinePay home={home} />}
+    <PortalPage
+      title="Bayar tagihan"
+      intro={online ? "Bayar online dengan QRIS atau virtual account, atau transfer ke rekening di bawah." : "Transfer ke salah satu rekening di bawah, lalu konfirmasi lewat WhatsApp."}
+    >
+      {online && <OnlinePay home={home} />}
       <PaymentCard payment={home.payment} />
       <WhatsappButton url={home.whatsappUrl} />
-    </>
+    </PortalPage>
   );
 }
 
@@ -97,12 +99,12 @@ function OnlinePay({ home }: { home: PortalHome }) {
   }
 
   return (
-    <Section title="Bayar online">
-      <form onSubmit={submit} className="space-y-3">
+    <Panel title="Bayar online">
+      <form onSubmit={submit} className="space-y-4">
         {payable.length > 1 && (
           <Field label="Layanan">
             {(id) => (
-              <Select id={id} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
+              <Select id={id} className={TOUCH} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
                 {payable.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.packageName}
@@ -112,10 +114,10 @@ function OnlinePay({ home }: { home: PortalHome }) {
             )}
           </Field>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-4 min-[400px]:grid-cols-2">
           <Field label="Jumlah bulan">
             {(id) => (
-              <Select id={id} value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
+              <Select id={id} className={TOUCH} value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
                 {[1, 2, 3, 6, 12].map((n) => (
                   <option key={n} value={n}>
                     {n} bulan
@@ -126,7 +128,7 @@ function OnlinePay({ home }: { home: PortalHome }) {
           </Field>
           <Field label="Metode">
             {(id) => (
-              <Select id={id} value={channel} onChange={(e) => setChannel(e.target.value as "qris" | "va")}>
+              <Select id={id} className={TOUCH} value={channel} onChange={(e) => setChannel(e.target.value as "qris" | "va")}>
                 {channels.includes("qris") && <option value="qris">QRIS</option>}
                 {channels.includes("va") && <option value="va">Virtual account</option>}
               </Select>
@@ -136,7 +138,7 @@ function OnlinePay({ home }: { home: PortalHome }) {
         {channel === "va" && (
           <Field label="Bank">
             {(id) => (
-              <Select id={id} value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
+              <Select id={id} className={TOUCH} value={bankCode} onChange={(e) => setBankCode(e.target.value)}>
                 {banks.map((b) => (
                   <option key={b.code} value={b.code}>
                     {b.name}
@@ -146,41 +148,46 @@ function OnlinePay({ home }: { home: PortalHome }) {
             )}
           </Field>
         )}
-        {service && <p className="text-xs text-slate-500">Harga paket per bulan {formatRupiah(service.bill.price)}. Nominal akhir ditentukan saat pembayaran dibuat.</p>}
-        {error && <Alert tone="red">{error}</Alert>}
-        <Button type="submit" className="w-full" loading={busy} disabled={!subscriptionId || (channel === "va" && !bankCode)}>
-          <QrCode className="size-4" aria-hidden /> Buat pembayaran
+        {service && <p className="text-sm text-ink-muted">Harga paket per bulan {formatRupiah(service.bill.price)}. Nominal akhir ditentukan saat pembayaran dibuat.</p>}
+        {error && <FormAlert>{error}</FormAlert>}
+        <Button type="submit" className={cn("w-full", TOUCH)} loading={busy} disabled={!subscriptionId || (channel === "va" && !bankCode)}>
+          <QrCodeIcon className="size-5" aria-hidden /> Buat pembayaran
         </Button>
       </form>
       {result && <CheckoutResult r={result} />}
-    </Section>
+    </Panel>
   );
 }
 
 function CheckoutResult({ r }: { r: GatewayCheckout }) {
   const safePayUrl = r.payUrl && /^https:\/\//i.test(r.payUrl) ? r.payUrl : null;
   return (
-    <div className="mt-4 space-y-2 rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm">
-      <p className="font-semibold text-slate-900">Total {formatRupiah(r.amount)}</p>
-      <p className="text-xs text-slate-600">Bayar sebelum {dateTime(r.expiresAt)}. Layanan diperpanjang otomatis setelah pembayaran diterima.</p>
+    <div className="mt-4 space-y-3 rounded-control bg-primary-subtle p-4">
+      <p className="text-lg font-semibold text-ink tabular-nums">Total {formatRupiah(r.amount)}</p>
+      <p className="text-sm text-ink-soft">Bayar sebelum {dateTime(r.expiresAt)}. Layanan diperpanjang otomatis setelah pembayaran diterima.</p>
       {r.vaNumber && (
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-mono text-base">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="min-w-0 font-mono text-lg break-all text-ink">
             {r.bankCode ? `${r.bankCode} ` : ""}
             {r.vaNumber}
           </p>
-          <CopyValue value={r.vaNumber} label="Salin" />
+          <CopyButton value={r.vaNumber} name={`Salin nomor virtual account ${r.vaNumber}`} />
         </div>
       )}
       {r.qrString && (
-        <div className="space-y-1">
-          <p className="break-all rounded bg-white px-2 py-1 font-mono text-[11px] text-slate-600">{r.qrString.slice(0, 120)}…</p>
-          <CopyValue value={r.qrString} label="Salin kode QRIS" />
+        <div className="space-y-3">
+          <Suspense fallback={<LoadingState label="Menyiapkan kode QR…" className="py-6" />}>
+            <div className="flex justify-center">
+              <QrCode text={r.qrString} size={224} />
+            </div>
+          </Suspense>
+          <p className="text-sm text-ink-soft">Pindai dengan aplikasi bank atau dompet digital, atau salin kodenya.</p>
+          <CopyButton value={r.qrString} label="Salin kode QRIS" className="w-full" />
         </div>
       )}
       {safePayUrl && (
-        <a href={safePayUrl} rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand-700 underline">
-          <ExternalLink className="size-4" aria-hidden /> Buka halaman pembayaran
+        <a href={safePayUrl} rel="noopener noreferrer" className="inline-flex min-h-12 items-center gap-2 text-base font-medium text-primary-ink underline">
+          <ExternalLink className="size-5" aria-hidden /> Buka halaman pembayaran
         </a>
       )}
     </div>
@@ -192,131 +199,118 @@ function CheckoutResult({ r }: { r: GatewayCheckout }) {
 // ---------------------------------------------------------------------------
 export function PaymentsPage() {
   const list = useLoad(() => portalApi.payments(), []);
-  if (list.loading) return <LoadingBlock />;
-  if (list.error || !list.data) return <ErrorBlock error={new Error(list.error ?? "")} onRetry={list.reload} />;
-  if (!list.data.items.length) {
-    return (
-      <EmptyState icon={<FileText className="size-8" />} title="Belum ada pembayaran">
-        Pembayaran Anda akan muncul di sini setelah dicatat.
-      </EmptyState>
-    );
-  }
   return (
-    <Section title="Riwayat pembayaran">
-      <ul className="divide-y divide-slate-100">
-        {list.data.items.map((p) => (
-          <li key={p.id} className="flex items-center justify-between gap-3 py-3">
-            <div className="min-w-0 text-sm">
-              <p className="font-semibold text-slate-900">{formatRupiah(p.amount)}</p>
-              <p className="text-xs text-slate-500">
-                {dateTime(p.paidAt)} · {p.methodLabel}
-              </p>
-              <p className="text-xs text-slate-500">
-                {p.packageName ?? "Layanan"} · {p.periods} bulan{p.periodEnd ? ` · s/d ${formatDateId(p.periodEnd)}` : ""}
-              </p>
-            </div>
-            <a
-              {...linkProps(`/portal/kuitansi/${p.id}`)}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border border-slate-300 bg-white px-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <FileText className="size-3.5" aria-hidden /> Kuitansi
-            </a>
-          </li>
-        ))}
-      </ul>
-    </Section>
+    <PortalPage title="Riwayat pembayaran">
+      {list.error ? (
+        <ErrorState title="Riwayat tidak dapat dimuat" error={new Error(list.error)} onRetry={list.reload} />
+      ) : list.loading || !list.data ? (
+        <LoadingState label="Memuat riwayat pembayaran…" />
+      ) : !list.data.items.length ? (
+        <EmptyState icon={<FileText className="size-8" />} title="Belum ada pembayaran">
+          Pembayaran Anda akan muncul di sini setelah dicatat.
+        </EmptyState>
+      ) : (
+        <Panel>
+          <ul className="-my-3 divide-y divide-outline">
+            {list.data.items.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-lg font-semibold text-ink tabular-nums">{formatRupiah(p.amount)}</p>
+                  <p className="text-sm text-ink-muted">
+                    {dateTime(p.paidAt)} · {p.methodLabel}
+                  </p>
+                  <p className="text-sm text-ink-muted">
+                    {p.packageName ?? "Layanan"} · {p.periods} bulan{p.periodEnd ? ` · s/d ${formatDateId(p.periodEnd)}` : ""}
+                  </p>
+                </div>
+                <a {...linkProps(`/portal/kuitansi/${p.id}`)} aria-label={`Kuitansi ${p.code}`} className={buttonClass("outline", "sm", cn("px-4", TOUCH))}>
+                  <FileText className="size-4" aria-hidden /> Kuitansi
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </PortalPage>
   );
+}
+
+/** Kuitansi portal: dokumen A5 yang sama dengan kuitansi kasir (logo, label abu tua mark-neutral, tanpa isian latar). */
+export function portalReceiptData(p: PortalReceipt, logoUrl: string | null): ReceiptA5Data {
+  return {
+    code: p.code,
+    paidAtText: dateTime(p.paidAt),
+    company: { name: p.company.name, phone: p.company.phone, logoUrl },
+    rows: [
+      ["ID pelanggan", p.customerCode],
+      ["Nama", p.customerName],
+      ["Paket", `${p.packageName ?? "-"}${p.speedMbps ? ` (${p.speedMbps} Mbps)` : ""}`],
+      ["Jumlah periode", `${p.periods} bulan`],
+      ["Jatuh tempo sebelumnya", p.periodStart ? formatDateId(p.periodStart) : "-"],
+      ["Jatuh tempo baru", p.periodEnd ? formatDateId(p.periodEnd) : "-"],
+      ["Metode bayar", p.methodLabel],
+    ],
+    amount: p.amount,
+    terbilang: terbilangRupiah(p.amount),
+    thanks: "Terima kasih atas pembayaran Anda. Simpan kuitansi ini sebagai bukti pembayaran.",
+  };
 }
 
 export function ReceiptPage({ id }: { id: string }) {
   const r = useLoad(() => portalApi.receipt(id), [id]);
+  const brand = useBrand();
   useEffect(() => {
-    if (r.data) document.title = `Kuitansi ${r.data.code}`;
+    document.title = r.data ? `Kuitansi ${r.data.code}` : "Kuitansi";
   }, [r.data]);
-  if (r.loading) {
-    return (
-      <div className="p-6">
-        <LoadingBlock />
-      </div>
-    );
-  }
-  if (r.error || !r.data) {
-    return (
-      <div className="mx-auto max-w-lg space-y-3 p-6">
-        <Alert tone="red">{r.error ?? "Kuitansi tidak ditemukan"}</Alert>
-        <Button variant="outline" onClick={() => navigate("/portal/pembayaran")}>
-          Kembali
+
+  const toolbar = (
+    <>
+      <a {...linkProps("/portal/pembayaran")} className={buttonClass("outline", "sm", cn("px-4", TOUCH))}>
+        <ArrowLeft className="size-4" aria-hidden /> Kembali
+      </a>
+      {r.data && (
+        <Button className={cn("ml-auto", TOUCH)} onClick={() => window.print()}>
+          <Printer className="size-5" aria-hidden /> Cetak atau simpan PDF
         </Button>
-      </div>
-    );
-  }
-  const p = r.data;
-  const rows: [string, string][] = [
-    ["ID pelanggan", p.customerCode],
-    ["Nama", p.customerName],
-    ["Paket", `${p.packageName ?? "-"}${p.speedMbps ? ` (${p.speedMbps} Mbps)` : ""}`],
-    ["Jumlah periode", `${p.periods} bulan`],
-    ["Jatuh tempo sebelumnya", p.periodStart ? formatDateId(p.periodStart) : "-"],
-    ["Jatuh tempo baru", p.periodEnd ? formatDateId(p.periodEnd) : "-"],
-    ["Metode bayar", p.methodLabel],
-  ];
+      )}
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-slate-100 print:bg-white">
-      <style>{"@page { size: A5 portrait; margin: 10mm; }"}</style>
-      <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3 print:hidden">
-        <Button variant="outline" size="sm" onClick={() => navigate("/portal/pembayaran")}>
-          Kembali
-        </Button>
-        <Button size="sm" className="ml-auto" onClick={() => window.print()}>
-          <Printer className="size-4" aria-hidden /> Cetak / simpan PDF
-        </Button>
-      </div>
-      <article className="mx-auto w-[148mm] max-w-full bg-white p-6 text-[13px] leading-snug text-slate-900 shadow-sm print:p-0 print:shadow-none">
-        <header className="flex items-start justify-between gap-4 border-b-2 border-slate-800 pb-3">
-          <div>
-            <h1 className="text-lg font-bold">{p.company.name}</h1>
-            {p.company.phone && <p className="text-xs text-slate-600">Telp/WA {p.company.phone}</p>}
-          </div>
-          <div className="text-right">
-            <p className="text-base font-bold tracking-wide">KUITANSI</p>
-            <p className="font-mono text-xs">{p.code}</p>
-            <p className="text-xs text-slate-600">{dateTime(p.paidAt)}</p>
-          </div>
-        </header>
-        <dl className="mt-3 grid grid-cols-[9.5rem_1fr] gap-x-3 gap-y-1">
-          {rows.map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt className="text-slate-600">{k}</dt>
-              <dd className="font-medium">{v}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="mt-4 rounded border border-slate-800 px-3 py-2">
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="font-semibold">Jumlah dibayar</span>
-            <span className="text-xl font-bold tabular-nums">{formatRupiah(p.amount)}</span>
-          </div>
+    <PrintPage pageCss={receiptPageCss("a5")} toolbar={toolbar} paperClassName={r.data ? "w-[148mm] max-w-full" : undefined}>
+      {r.error ? (
+        <div className="mx-auto max-w-lg space-y-3 px-4">
+          <h1 className="text-2xl font-semibold text-ink">Kuitansi</h1>
+          <ErrorState title="Kuitansi tidak dapat dimuat" error={new Error(r.error)} onRetry={r.reload} />
         </div>
-        <p className="mt-6 text-xs text-slate-600">Terima kasih atas pembayaran Anda. Simpan kuitansi ini sebagai bukti pembayaran.</p>
-      </article>
-    </div>
+      ) : r.loading || !r.data ? (
+        <div className="mx-auto max-w-lg px-4">
+          <h1 className="text-2xl font-semibold text-ink">Kuitansi</h1>
+          <LoadingState label="Memuat kuitansi…" />
+        </div>
+      ) : (
+        <ReceiptA5Document d={portalReceiptData(r.data, brand?.logoUrl ?? null)} />
+      )}
+    </PrintPage>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Lapor gangguan
 // ---------------------------------------------------------------------------
-const STATUS_TONE: Record<string, "green" | "amber" | "blue" | "slate"> = {
-  open: "amber",
-  in_progress: "blue",
-  waiting_customer: "amber",
-  resolved: "green",
-  closed: "slate",
-  cancelled: "slate",
-};
+function FeatureOff({ title, what, home }: { title: string; what: string; home: PortalHome }) {
+  return (
+    <PortalPage title={title}>
+      <Notice tone="info" live={false}>
+        {what} lewat portal sedang tidak tersedia. Silakan hubungi admin.
+      </Notice>
+      <WhatsappButton url={home.whatsappUrl} label="Hubungi admin lewat WhatsApp" />
+    </PortalPage>
+  );
+}
 
 export function TicketsPage({ home, ticketId }: { home: PortalHome; ticketId: string | null }) {
-  if (!home.features.ticket) return <Alert tone="amber">Lapor gangguan lewat portal sedang tidak tersedia. Silakan hubungi admin.</Alert>;
+  if (!home.features.ticket) return <FeatureOff title="Lapor gangguan" what="Lapor gangguan" home={home} />;
   return ticketId ? <TicketDetail id={ticketId} /> : <TicketList home={home} />;
 }
 
@@ -348,13 +342,13 @@ function TicketList({ home }: { home: PortalHome }) {
   }
 
   return (
-    <>
-      <Section title="Lapor gangguan">
-        <form onSubmit={submit} className="space-y-3">
+    <PortalPage title="Lapor gangguan" intro="Ceritakan masalahnya, tim kami akan menghubungi Anda lewat WhatsApp.">
+      <Panel title="Laporan baru">
+        <form onSubmit={submit} className="space-y-4">
           {services.length > 1 && (
             <Field label="Layanan">
               {(id) => (
-                <Select id={id} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
+                <Select id={id} className={TOUCH} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
                   {services.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.packageName}
@@ -366,7 +360,7 @@ function TicketList({ home }: { home: PortalHome }) {
           )}
           <Field label="Jenis masalah">
             {(id) => (
-              <Select id={id} value={category} onChange={(e) => setCategory(e.target.value as TicketCategory)}>
+              <Select id={id} className={TOUCH} value={category} onChange={(e) => setCategory(e.target.value as TicketCategory)}>
                 {PORTAL_TICKET_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {TICKET_CATEGORY_LABELS[c]}
@@ -376,42 +370,53 @@ function TicketList({ home }: { home: PortalHome }) {
             )}
           </Field>
           <Field label="Ceritakan masalahnya" hint={`Minimal ${PORTAL_TICKET_LIMITS.descriptionMin} karakter. Sebutkan sejak kapan dan lampu ONT yang menyala.`}>
-            {(id) => <Textarea id={id} rows={4} required maxLength={PORTAL_TICKET_LIMITS.descriptionMax} value={description} onChange={(e) => setDescription(e.target.value)} />}
+            {(id, describedBy) => (
+              <Textarea
+                id={id}
+                aria-describedby={describedBy}
+                rows={4}
+                required
+                className="text-base"
+                maxLength={PORTAL_TICKET_LIMITS.descriptionMax}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            )}
           </Field>
-          {error && <Alert tone="red">{error}</Alert>}
-          {notice && <Alert tone="green">{notice}</Alert>}
-          <Button type="submit" className="w-full" loading={busy} disabled={!subscriptionId || description.trim().length < PORTAL_TICKET_LIMITS.descriptionMin}>
-            <LifeBuoy className="size-4" aria-hidden /> Kirim laporan
+          {error && <FormAlert>{error}</FormAlert>}
+          {notice && <Notice tone="success">{notice}</Notice>}
+          <Button type="submit" className={cn("w-full", TOUCH)} loading={busy} disabled={!subscriptionId || description.trim().length < PORTAL_TICKET_LIMITS.descriptionMin}>
+            <LifeBuoy className="size-5" aria-hidden /> Kirim laporan
           </Button>
         </form>
-      </Section>
+      </Panel>
 
-      <Section title="Laporan saya">
-        {list.loading ? (
-          <LoadingBlock />
-        ) : list.error || !list.data ? (
-          <ErrorBlock error={new Error(list.error ?? "")} onRetry={list.reload} />
+      <Panel title="Laporan saya">
+        {list.error ? (
+          <ErrorState title="Daftar laporan tidak dapat dimuat" error={new Error(list.error)} onRetry={list.reload} />
+        ) : list.loading || !list.data ? (
+          <LoadingState label="Memuat laporan…" />
         ) : !list.data.items.length ? (
-          <p className="text-sm text-slate-500">Belum ada laporan.</p>
+          <p className="text-base text-ink-muted">Belum ada laporan.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="-mx-2 divide-y divide-outline">
             {list.data.items.map((t) => (
               <li key={t.id}>
-                <a {...linkProps(`/portal/gangguan/${t.id}`)} className="flex items-center justify-between gap-3 py-3 hover:bg-slate-50">
-                  <div className="min-w-0 text-sm">
-                    <p className="font-medium text-slate-900">{t.categoryLabel}</p>
-                    <p className="text-xs text-slate-500">
+                <a {...linkProps(`/portal/gangguan/${t.id}`)} className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-chip px-2 py-3 hover:bg-surface-raised">
+                  <span className="min-w-0">
+                    <span className="block text-base font-medium text-ink">{t.categoryLabel}</span>
+                    <span className="block text-sm text-ink-muted">
                       {t.code} · {dateTime(t.createdAt)}
-                    </p>
-                  </div>
-                  <Badge tone={STATUS_TONE[t.status] ?? "slate"}>{t.statusLabel}</Badge>
+                    </span>
+                  </span>
+                  <StatusTag map={TICKET_STATUS} value={t.status} label={t.statusLabel} />
                 </a>
               </li>
             ))}
           </ul>
         )}
-      </Section>
-    </>
+      </Panel>
+    </PortalPage>
   );
 }
 
@@ -436,72 +441,93 @@ function TicketDetail({ id }: { id: string }) {
     }
   }
 
-  if (t.loading) return <LoadingBlock />;
-  if (t.error || !t.data) {
+  if (!t.data) {
     return (
-      <>
-        <Alert tone="red">{t.error ?? "Laporan tidak ditemukan"}</Alert>
-        <a {...linkProps("/portal/gangguan")} className="text-sm font-medium text-brand-700 underline">
-          Kembali ke daftar laporan
-        </a>
-      </>
+      <PortalPage title="Detail laporan">
+        <BackLink to="/portal/gangguan">Semua laporan</BackLink>
+        {t.error ? <ErrorState title="Laporan tidak dapat dimuat" error={new Error(t.error)} onRetry={t.reload} /> : <LoadingState label="Memuat laporan…" />}
+      </PortalPage>
     );
   }
   const d = t.data;
   return (
-    <>
-      <a {...linkProps("/portal/gangguan")} className="text-sm text-slate-500 hover:text-slate-800">
-        ← Semua laporan
-      </a>
-      <Section>
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">{d.categoryLabel}</h2>
-            <p className="text-xs text-slate-500">
-              {d.code} · {dateTime(d.createdAt)}
-            </p>
-          </div>
-          <Badge tone={STATUS_TONE[d.status] ?? "slate"}>{d.statusLabel}</Badge>
-        </div>
-        {d.description && <p className="mt-3 whitespace-pre-line rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">{d.description}</p>}
-      </Section>
-      <Section title="Perkembangan">
+    <PortalPage
+      title={`Laporan ${d.code}`}
+      heading={d.categoryLabel}
+      intro={
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            {d.code} · {dateTime(d.createdAt)}
+          </span>
+          <StatusTag map={TICKET_STATUS} value={d.status} label={d.statusLabel} size="md" />
+        </span>
+      }
+    >
+      <BackLink to="/portal/gangguan">Semua laporan</BackLink>
+      {d.description && (
+        <Panel title="Cerita Anda">
+          <p className="text-base whitespace-pre-line text-ink">{d.description}</p>
+        </Panel>
+      )}
+      <Panel title="Perkembangan">
         <ol className="space-y-3">
           {d.timeline.map((e) => (
             <li
               key={e.id}
-              className={cn("rounded-lg px-3 py-2 text-sm", e.by === "customer" ? "ml-6 bg-brand-50" : e.by === "staff" ? "mr-6 bg-slate-100" : "bg-white ring-1 ring-slate-200")}
+              className={cn(
+                "rounded-control px-3 py-2",
+                e.by === "customer" ? "ml-6 bg-primary-subtle" : e.by === "staff" ? "mr-6 bg-surface-sunken" : "border border-outline bg-surface",
+              )}
             >
-              <p className="whitespace-pre-line text-slate-800">{e.text}</p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="text-base whitespace-pre-line text-ink">{e.text}</p>
+              <p className={cn("mt-0.5 text-xs", e.by === "system" ? "text-ink-muted" : "text-ink-soft")}>
                 {e.by === "customer" ? "Anda" : e.by === "staff" ? "Tim kami" : "Status"} · {dateTime(e.at)}
               </p>
             </li>
           ))}
         </ol>
-      </Section>
+      </Panel>
       {d.active && (
-        <Section title="Tambah keterangan">
-          <form onSubmit={send} className="space-y-2">
-            <Textarea rows={3} required maxLength={PORTAL_TICKET_LIMITS.commentMax} value={text} onChange={(e) => setText(e.target.value)} aria-label="Keterangan tambahan" />
-            {error && <Alert tone="red">{error}</Alert>}
-            <Button type="submit" loading={busy} disabled={!text.trim()}>
-              <Send className="size-4" aria-hidden /> Kirim
+        <Panel title="Tambah keterangan" labelledBy="portal-keterangan-judul">
+          <form onSubmit={send} className="space-y-3">
+            {/* Nama kolom = judul panel yang terlihat (bukan hanya aria-label) */}
+            <Textarea
+              rows={3}
+              required
+              className="text-base"
+              maxLength={PORTAL_TICKET_LIMITS.commentMax}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-labelledby="portal-keterangan-judul"
+            />
+            {error && <FormAlert>{error}</FormAlert>}
+            <Button type="submit" className={TOUCH} loading={busy} disabled={!text.trim()}>
+              <Send className="size-5" aria-hidden /> Kirim
             </Button>
           </form>
-        </Section>
+        </Panel>
       )}
-    </>
+    </PortalPage>
   );
 }
 
 // ---------------------------------------------------------------------------
 // WiFi
 // ---------------------------------------------------------------------------
-const WIFI_TONE: Record<PortalWifiRun["state"], "amber" | "green" | "blue" | "red"> = { pending: "amber", applied: "green", recorded: "blue", failed: "red" };
-const WIFI_SHORT: Record<PortalWifiRun["state"], string> = { pending: "Diproses", applied: "Berhasil", recorded: "Diterima", failed: "Gagal" };
+/** Status permintaan ganti WiFi. "Diproses" memakai jam (menunggu), bukan warna saja. */
+const WIFI_RUN: Record<PortalWifiRun["state"], StatusMeta> = {
+  pending: { label: "Diproses", family: "neutral", glyph: "clock" },
+  applied: { label: "Berhasil", family: "success" },
+  recorded: { label: "Diterima", family: "neutral" },
+  failed: { label: "Gagal", family: "danger" },
+};
 
 export function WifiPage({ home }: { home: PortalHome }) {
+  if (!home.features.wifi) return <FeatureOff title="Ganti WiFi" what="Ganti WiFi" home={home} />;
+  return <WifiForm home={home} />;
+}
+
+function WifiForm({ home }: { home: PortalHome }) {
   const runs = useLoad(() => portalApi.wifiRuns(), [], { refreshMs: (d) => (d?.items.some((r) => r.state === "pending") ? 5000 : null) });
   const [subscriptionId, setSubscriptionId] = useState(home.services.find((s) => s.status === "active")?.id ?? home.services[0]?.id ?? "");
   const [ssid, setSsid] = useState("");
@@ -511,7 +537,6 @@ export function WifiPage({ home }: { home: PortalHome }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  if (!home.features.wifi) return <Alert tone="amber">Ganti WiFi lewat portal sedang tidak tersedia. Silakan hubungi admin.</Alert>;
   const problems = ssid || password ? portalWifiProblems({ ssid, password }) : [];
 
   async function submit(e: FormEvent) {
@@ -533,13 +558,13 @@ export function WifiPage({ home }: { home: PortalHome }) {
   }
 
   return (
-    <>
-      <Section title="Ganti nama / password WiFi">
-        <form onSubmit={submit} className="space-y-3">
+    <PortalPage title="Ganti WiFi" intro="Ganti nama atau password WiFi di rumah Anda.">
+      <Panel title="Nama dan password WiFi">
+        <form onSubmit={submit} className="space-y-4">
           {home.services.length > 1 && (
             <Field label="Layanan">
               {(id) => (
-                <Select id={id} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
+                <Select id={id} className={TOUCH} value={subscriptionId} onChange={(e) => setSubscriptionId(e.target.value)}>
                   {home.services.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.packageName}
@@ -550,58 +575,79 @@ export function WifiPage({ home }: { home: PortalHome }) {
             </Field>
           )}
           <Field label="Nama WiFi baru (opsional)" hint="Huruf, angka, dan tanda _ . - @ + tanpa spasi, maksimal 32 karakter.">
-            {(id) => <Input id={id} maxLength={32} autoComplete="off" value={ssid} onChange={(e) => setSsid(e.target.value)} />}
+            {(id, describedBy) => (
+              <Input id={id} aria-describedby={describedBy} className={TOUCH} maxLength={32} autoComplete="off" value={ssid} onChange={(e) => setSsid(e.target.value)} />
+            )}
           </Field>
           <Field label="Password WiFi baru (opsional)" hint="8 sampai 63 karakter, tanpa spasi.">
-            {(id) => (
+            {(id, describedBy) => (
               <div className="flex gap-2">
-                <Input id={id} type={show ? "text" : "password"} maxLength={63} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-                <Button type="button" variant="outline" size="icon" aria-label={show ? "Sembunyikan password" : "Tampilkan password"} onClick={() => setShow((v) => !v)}>
-                  {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  className={TOUCH}
+                  type={show ? "text" : "password"}
+                  maxLength={63}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="size-12 pointer-coarse:size-12"
+                  aria-label={show ? "Sembunyikan password" : "Tampilkan password"}
+                  aria-pressed={show}
+                  onClick={() => setShow((v) => !v)}
+                >
+                  {show ? <EyeOff className="size-5" aria-hidden /> : <Eye className="size-5" aria-hidden />}
                 </Button>
               </div>
             )}
           </Field>
-          {problems.length > 0 && <Alert tone="amber">{problems[0]}</Alert>}
-          {error && <Alert tone="red">{error}</Alert>}
-          {notice && <Alert tone="green">{notice}</Alert>}
-          <p className="text-xs text-slate-500">Perangkat yang tersambung ke WiFi lama perlu disambungkan ulang setelah perubahan diterapkan.</p>
-          <Button type="submit" className="w-full" loading={busy} disabled={!subscriptionId || (!ssid.trim() && !password) || problems.length > 0}>
-            <Wifi className="size-4" aria-hidden /> Kirim permintaan
+          {problems.length > 0 && <Notice tone="warning">{problems[0]}</Notice>}
+          {error && <FormAlert>{error}</FormAlert>}
+          {notice && <Notice tone="success">{notice}</Notice>}
+          <p className="text-sm text-ink-muted">Perangkat yang tersambung ke WiFi lama perlu disambungkan ulang setelah perubahan diterapkan.</p>
+          <Button type="submit" className={cn("w-full", TOUCH)} loading={busy} disabled={!subscriptionId || (!ssid.trim() && !password) || problems.length > 0}>
+            <Wifi className="size-5" aria-hidden /> Kirim permintaan
           </Button>
         </form>
-      </Section>
-      <Section title="Permintaan terakhir">
-        {runs.loading ? (
-          <LoadingBlock />
-        ) : !runs.data?.items.length ? (
-          <p className="text-sm text-slate-500">Belum ada permintaan.</p>
+      </Panel>
+      <Panel title="Permintaan terakhir">
+        {runs.error ? (
+          <ErrorState title="Riwayat permintaan tidak dapat dimuat" error={new Error(runs.error)} onRetry={runs.reload} />
+        ) : runs.loading || !runs.data ? (
+          <LoadingState label="Memuat permintaan…" />
+        ) : !runs.data.items.length ? (
+          <p className="text-base text-ink-muted">Belum ada permintaan.</p>
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {runs.data.items.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                <div className="min-w-0">
-                  <p className="text-slate-800">
-                    {r.ssid ? `Nama WiFi: ${r.ssid}` : "Nama WiFi tetap"}
-                    {r.passwordChanged ? " · password diganti" : ""}
-                  </p>
-                  <p className="text-xs text-slate-500">{dateTime(r.requestedAt)}</p>
-                </div>
-                <Badge tone={WIFI_TONE[r.state]} title={r.label}>
-                  {WIFI_SHORT[r.state]}
-                </Badge>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="-my-2 divide-y divide-outline">
+              {runs.data.items.map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                  <div className="min-w-0">
+                    <p className="text-base break-words text-ink">
+                      {r.ssid ? `Nama WiFi: ${r.ssid}` : "Nama WiFi tetap"}
+                      {r.passwordChanged ? " · password diganti" : ""}
+                    </p>
+                    <p className="text-sm text-ink-muted">{dateTime(r.requestedAt)}</p>
+                  </div>
+                  <StatusTag meta={WIFI_RUN[r.state]} title={r.label} />
+                </li>
+              ))}
+            </ul>
+            {runs.data.items[0] && <p className="mt-3 text-sm text-ink-muted">{runs.data.items[0].label}</p>}
+          </>
         )}
-        {runs.data?.items[0] && <p className="mt-2 text-xs text-slate-500">{runs.data.items[0].label}</p>}
-      </Section>
-    </>
+      </Panel>
+    </PortalPage>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Profil
+// Akun
 // ---------------------------------------------------------------------------
 export function ProfilePage() {
   const p = useLoad(() => portalApi.profile(), []);
@@ -610,7 +656,7 @@ export function ProfilePage() {
   const [error, setError] = useState<string | null>(null);
 
   async function leave(all: boolean) {
-    if (all && !(await confirm({ title: "Keluar dari semua perangkat?", message: "Anda perlu masuk lagi di setiap perangkat.", confirmLabel: "Ya, keluar", destructive: true }))) return;
+    if (all && !(await confirm({ title: "Keluar dari semua perangkat?", message: "Anda perlu masuk lagi di setiap perangkat.", confirmLabel: "Keluar dari semua perangkat", destructive: true }))) return;
     setBusy(true);
     setError(null);
     try {
@@ -622,8 +668,26 @@ export function ProfilePage() {
     }
   }
 
-  if (p.loading) return <LoadingBlock />;
-  if (p.error || !p.data) return <ErrorBlock error={new Error(p.error ?? "")} onRetry={p.reload} />;
+  const leaveButtons = (
+    <div className="flex flex-col gap-3 sm:flex-row print:hidden">
+      <Button variant="outline" className={TOUCH} loading={busy} onClick={() => void leave(false)}>
+        <LogOut className="size-5" aria-hidden /> Keluar
+      </Button>
+      <Button variant="outline" className={TOUCH_WRAP} loading={busy} onClick={() => void leave(true)}>
+        Keluar dari semua perangkat
+      </Button>
+    </div>
+  );
+
+  if (!p.data) {
+    return (
+      <PortalPage title="Akun saya">
+        {p.error ? <ErrorState title="Profil tidak dapat dimuat" error={new Error(p.error)} onRetry={p.reload} /> : <LoadingState label="Memuat profil…" />}
+        {/* Keluar tetap bisa walau profil gagal dimuat */}
+        {p.error && leaveButtons}
+      </PortalPage>
+    );
+  }
   const d = p.data;
   const rows: [string, string][] = [
     ["ID pelanggan", d.code],
@@ -632,37 +696,33 @@ export function ProfilePage() {
     ["Nomor WhatsApp", d.phoneMasked ?? "-"],
   ];
   return (
-    <>
-      <Section title="Profil saya">
-        <dl className="divide-y divide-slate-100 text-sm">
+    <PortalPage title="Akun saya">
+      <Panel title="Profil">
+        <dl className="-my-2 divide-y divide-outline">
           {rows.map(([k, v]) => (
-            <div key={k} className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-slate-500">{k}</dt>
-              <dd className="text-right font-medium text-slate-900">{v}</dd>
+            <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5">
+              <dt className="text-sm text-ink-muted">{k}</dt>
+              <dd className="min-w-0 text-right text-base font-medium break-words text-ink">{v}</dd>
             </div>
           ))}
           {d.services.map((s) => (
-            <div key={s.id} className="flex items-baseline justify-between gap-3 py-2">
-              <dt className="text-slate-500">Layanan</dt>
-              <dd className="text-right font-medium text-slate-900">
+            <div key={s.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2.5">
+              <dt className="text-sm text-ink-muted">Layanan</dt>
+              <dd className="min-w-0 text-right text-base font-medium break-words text-ink">
                 {s.packageName}
                 {s.speedMbps ? ` (${s.speedMbps} Mbps)` : ""} · {s.statusLabel}
               </dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-xs text-slate-600">Untuk mengubah nama, alamat, atau nomor WhatsApp, hubungi admin. Nomor disamarkan demi keamanan.</p>
-      </Section>
+        <p className="mt-4 flex items-start gap-2 rounded-control bg-surface-raised px-3 py-2 text-sm text-ink-soft">
+          <MessageSquare className="mt-0.5 size-4 shrink-0" aria-hidden />
+          Untuk mengubah nama, alamat, atau nomor WhatsApp, hubungi admin. Nomor disamarkan demi keamanan.
+        </p>
+      </Panel>
       <WhatsappButton url={d.whatsappUrl} label="Hubungi admin lewat WhatsApp" />
-      {error && <Alert tone="red">{error}</Alert>}
-      <div className="flex flex-wrap justify-center gap-2 print:hidden">
-        <Button variant="outline" loading={busy} onClick={() => void leave(false)}>
-          <LogOut className="size-4" aria-hidden /> Keluar
-        </Button>
-        <Button variant="outline" loading={busy} onClick={() => void leave(true)}>
-          Keluar dari semua perangkat
-        </Button>
-      </div>
-    </>
+      {error && <FormAlert>{error}</FormAlert>}
+      {leaveButtons}
+    </PortalPage>
   );
 }

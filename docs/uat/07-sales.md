@@ -19,8 +19,8 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| B1 | **Lead & Sales** > **Tambah lead**: nama "UJI Calon Dua", nomor HP penguji, alamat, **Paket**, **Rencana pasang**, titik rumah | Lead tersimpan berstatus **Baru**; sumber default **Form sales** | [ ] Lulus [ ] Gagal | |
-| B2 | Pilih **Sumber lead** | Hanya **Form sales** dan **Form AE** yang bisa dipilih (bukan Admin/Website/Migrasi) | [ ] Lulus [ ] Gagal | |
+| B1 | **Lead & Sales** > **Tambah lead**: nama "UJI Calon Dua", nomor HP penguji, alamat, **Paket**, **Rencana tanggal pasang**, titik rumah; **Simpan lead** | Lead tersimpan berstatus **Baru**; sumber default **Form sales** | [ ] Lulus [ ] Gagal | |
+| B2 | Pilih **Sumber** | Hanya **Form sales** dan **Form AE** yang bisa dipilih (bukan Admin/Website/Migrasi) | [ ] Lulus [ ] Gagal | |
 | B3 | Unggah **Foto rumah** dan foto KTP pada lead | Foto tersimpan. Isi foto KTP **tidak dapat dibuka** oleh sales (hanya owner, super admin, admin, kasir) | [ ] Lulus [ ] Gagal | |
 | B4 | Isi nomor HP salah (huruf) | Ditolak dengan pesan "nomor tidak valid" | [ ] Lulus [ ] Gagal | |
 | B5 | Isi titik rumah dengan format lapangan (mis. salin dari Google Maps) | Koordinat diterima dan dinormalisasi; di luar Indonesia ditolak | [ ] Lulus [ ] Gagal | |
@@ -33,7 +33,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | C1 | Buka daftar lead | Hanya lead milik sales ini yang tampil; lead sales lain tidak terlihat | [ ] Lulus [ ] Gagal | |
 | C2 | Ubah data lead milik sendiri yang masih **Baru** | Tersimpan | [ ] Lulus [ ] Gagal | |
 | C3 | Admin memproses lead (jadi **Dijadwalkan**), lalu sales mencoba mengubah | Tidak bisa diubah (hanya saat Baru); tidak ada tombol hapus | [ ] Lulus [ ] Gagal | |
-| C4 | **Batalkan** lead milik sendiri yang masih Baru | Status **Dibatalkan** | [ ] Lulus [ ] Gagal | |
+| C4 | **Aksi lain** > **Batalkan lead** milik sendiri yang masih Baru | Status **Dibatalkan** | [ ] Lulus [ ] Gagal | |
 | C5 | Buka detail lead milik sales lain lewat alamat langsung | Ditolak / tidak ditemukan | [ ] Lulus [ ] Gagal | |
 
 ## D. Membaca pelanggan dan WO

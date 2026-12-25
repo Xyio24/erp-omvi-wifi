@@ -5,11 +5,31 @@ Panduan singkat untuk siapa pun yang baru memakai OMVI ERP. Panduan lengkap per 
 ## Masuk ke aplikasi
 
 1. Buka alamat ERP yang diberikan owner di browser (Chrome disarankan).
-2. Isi **Email** dan **Password**, lalu tekan **Masuk**. Akun dibuat di menu **Pegawai & Akses** oleh Admin, Super Admin, atau Owner; tidak ada pendaftaran sendiri.
+2. Di halaman **Masuk ke OMVI ERP**, isi **Email** dan **Password**, lalu tekan **Masuk**. Akun dibuat di menu **Pegawai & Akses** oleh Admin, Super Admin, atau Owner; tidak ada pendaftaran sendiri.
 3. Setelah masuk, Anda diarahkan ke **Dashboard**. Teknisi yang masuk dari HP otomatis diarahkan ke aplikasi teknisi (`/teknisi`).
-4. Untuk keluar, tekan ikon pintu di pojok kanan atas (tooltip **Keluar**).
+4. Untuk keluar, tekan tombol akun di kanan atas (lingkaran berisi inisial nama Anda; di layar lebar namanya ikut tampil), lalu pilih **Keluar**.
 
-Satu orang boleh memegang beberapa peran. Menu yang tampil di sisi kiri mengikuti peran Anda: bila sebuah menu tidak ada, berarti peran Anda memang tidak memerlukannya.
+Satu orang boleh memegang beberapa peran. Menu utama mengikuti peran Anda: bila sebuah menu tidak ada, berarti peran Anda memang tidak memerlukannya.
+
+## Tata letak layar
+
+- **Menu utama.** Di komputer dan layar lebar, menu utama selalu tampil di sisi kiri. Di HP dan tablet, tekan tombol **Buka menu** (tiga garis) di kiri atas; menu muncul dari kiri dan tertutup sendiri setelah Anda memilih halaman, atau dengan tombol **Tutup menu**, tombol Esc, atau ketukan di luar menu.
+- **Halaman yang sedang dibuka** ditandai di menu dengan baris putih dan teks biru. Angka kecil di samping **Menunggu Validasi**, **Tiket**, **Inbox WhatsApp**, dan **Alarm** adalah jumlah yang menunggu; latar merah berarti ada yang terlambat (tiket lewat SLA) atau alarm mayor/kritis.
+- **Bagian bawah menu** menampilkan nama perusahaan dan **Versi** aplikasi. Sebutkan versi ini saat melaporkan masalah.
+- **Bilah atas** bisa menampilkan dua penanda di kanan:
+  - **Server perlu reboot** (kuning, hanya NOC, Owner, dan Super Admin): buka untuk melihat rincian dan menyetujui reboot di halaman **Status Server**.
+  - **LIVE** (merah, hanya Owner, Super Admin, Admin, dan NOC): ada OLT atau router yang sedang diubah sungguhan, bukan simulasi. Di HP hanya tulisan **LIVE** yang tampil; nama perangkatnya ada di halaman perangkat masing-masing.
+- **Tautan "Lewati ke konten"** muncul saat Anda menekan Tab pertama kali, untuk melompati menu bila memakai papan ketik.
+
+## Efek kaca
+
+Menu, bilah atas, dan jendela dialog memakai efek kaca. Pilihannya ada di tombol akun (kanan atas), bagian **Efek kaca**, dan berlaku untuk perangkat yang sedang dipakai saja:
+
+- **Penuh**: kaca membiaskan isi di belakangnya (Chrome dan Edge); peramban lain memakai blur.
+- **Ringan**: hanya blur, lebih hemat baterai. Ini pilihan awal di perangkat dengan memori atau prosesor kecil (termasuk banyak HP) dan di aplikasi teknisi.
+- **Mati**: permukaan putih padat, tanpa efek.
+
+Bila HP terasa lambat saat menggulir, pilih **Ringan** atau **Mati**. Isi halaman (tabel, formulir, angka) selalu tampil padat dan tidak terpengaruh pilihan ini.
 
 ## Peran dan menu utamanya
 
@@ -27,8 +47,9 @@ Satu orang boleh memegang beberapa peran. Menu yang tampil di sisi kiri mengikut
 
 - **Dashboard**: ringkasan sesuai peran. Kasir melihat pendapatan tetapi tidak laba dan saldo kas; NOC melihat hitungan pelanggan dan jaringan tanpa nominal uang.
 - **Topologi FTTH** dan **Peta Jaringan**: pohon OLT sampai pelanggan dan peta lokasinya (hanya baca untuk sebagian besar peran).
-- **Template Pesan**: teks WhatsApp yang dipakai sistem.
 - **Bantuan**: halaman ini.
+
+**Template Pesan**, **Pegawai & Akses**, dan **Pengaturan** hanya tampil untuk Owner, Super Admin, Admin, dan NOC.
 
 ## Yang perlu Anda tahu sejak awal
 

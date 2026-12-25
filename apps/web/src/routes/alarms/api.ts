@@ -158,5 +158,3 @@ export const maintenanceQuery = queryOptions({
   queryKey: ["alarms", "maintenance"],
   queryFn: () => api<{ items: MaintenanceWindowItem[] }>("/alarms/maintenance"),
 });
-
-export const SEVERITY_TONE: Record<AlarmSeverity, "red" | "amber" | "blue" | "slate"> = { critical: "red", major: "red", minor: "amber", info: "slate" };

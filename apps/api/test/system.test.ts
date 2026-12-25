@@ -4,8 +4,8 @@
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { auditLogs, eq, like, and } from "@omvi/db";
-import { messageOutbox, waTargets } from "@omvi/db/schema";
+import { auditLogs, eq, inArray, like, and } from "@omvi/db";
+import { messageOutbox, networkDevices, olts, settings, waTargets } from "@omvi/db/schema";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { env } from "../src/env";
@@ -371,5 +371,84 @@ describe("pemberitahuan reboot ke grup NOC (ALARM_NOC)", () => {
     expect(vars.detail).not.toContain("f, g");
     expect(vars.detail).toContain("03:00 WIB");
     expect(vars.waktu_mulai).toMatch(/WIB$/);
+  });
+});
+
+describe("GET /api/system/device-modes (penanda LIVE di bilah atas)", () => {
+  const createdOlts: string[] = [];
+  const createdRouters: string[] = [];
+  let savedSettings: { key: string; value: unknown }[] = [];
+  const setSetting = (key: string, value: unknown) =>
+    db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } });
+  const mine = <T extends { id: string }>(rows: T[], ids: string[]) => rows.filter((r) => ids.includes(r.id));
+
+  beforeAll(async () => {
+    savedSettings = await db.select({ key: settings.key, value: settings.value }).from(settings).where(inArray(settings.key, ["zte", "mikrotik"]));
+    const [a, b] = await db
+      .insert(olts)
+      .values([
+        { name: "OLT-MODE-A", liveMode: true },
+        { name: "OLT-MODE-B", liveMode: false },
+      ])
+      .returning();
+    createdOlts.push(a!.id, b!.id);
+    const [r1, r2, r3] = await db
+      .insert(networkDevices)
+      .values([
+        { name: "RTR-MODE-1", host: "192.0.2.21", liveMode: true },
+        { name: "RTR-MODE-2", host: "192.0.2.22", liveMode: false },
+        { name: "RTR-MODE-3", host: "192.0.2.23", liveMode: true, active: false },
+      ])
+      .returning();
+    createdRouters.push(r1!.id, r2!.id, r3!.id);
+  });
+
+  afterAll(async () => {
+    await db.delete(olts).where(inArray(olts.id, createdOlts));
+    await db.delete(networkDevices).where(inArray(networkDevices.id, createdRouters));
+    await db.delete(settings).where(inArray(settings.key, ["zte", "mikrotik"]));
+    for (const row of savedSettings) await setSetting(row.key, row.value);
+  });
+
+  it("tanpa sesi 401; hanya owner, super admin, admin, noc (kasir, sales, teknisi 403)", async () => {
+    expect((await (await import("../src/app")).app.request("/api/system/device-modes")).status).toBe(401);
+    for (const [name, client] of Object.entries({ teknisi, kasir, sales })) {
+      expect((await client("/api/system/device-modes")).status, name).toBe(403);
+    }
+    for (const [name, client] of Object.entries({ admin, noc, owner })) {
+      expect((await client("/api/system/device-modes")).status, name).toBe(200);
+    }
+  });
+
+  it("saklar global dry-run menang: semua perangkat dry_run / liveMode false, anyLive false", async () => {
+    await setSetting("zte", { dryRun: true });
+    await setSetting("mikrotik", { dryRun: true });
+    const body = await j(noc("/api/system/device-modes"));
+    expect(body.anyLive).toBe(false);
+    expect(mine(body.olts, createdOlts).map((o: any) => o.effectiveMode)).toEqual(["dry_run", "dry_run"]);
+    expect(mine(body.routers, createdRouters).map((r: any) => r.liveMode)).toEqual([false, false, false]);
+  });
+
+  it("OLT live hanya bila zte.dryRun mati DAN OLT itu live; bentuk respons sesuai kontrak, tanpa rahasia", async () => {
+    await setSetting("zte", { dryRun: false });
+    await setSetting("mikrotik", { dryRun: true });
+    const body = await j(admin("/api/system/device-modes"));
+    expect(Object.keys(body).sort()).toEqual(["anyLive", "olts", "routers"]);
+    const [a, b] = mine(body.olts, createdOlts) as any[];
+    expect(a).toEqual({ id: createdOlts[0], name: "OLT-MODE-A", effectiveMode: "live" });
+    expect(b).toEqual({ id: createdOlts[1], name: "OLT-MODE-B", effectiveMode: "dry_run" });
+    expect(body.anyLive).toBe(true);
+    expect(JSON.stringify(body)).not.toMatch(/Enc|password|community|mgmtHost|host/i);
+  });
+
+  it("router live hanya bila mikrotik.dryRun mati, flag live menyala, dan router aktif", async () => {
+    await setSetting("zte", { dryRun: true });
+    await setSetting("mikrotik", { dryRun: false });
+    const body = await j(owner("/api/system/device-modes"));
+    const [r1, r2, r3] = mine(body.routers, createdRouters) as any[];
+    expect(r1).toEqual({ id: createdRouters[0], name: "RTR-MODE-1", liveMode: true });
+    expect(r2.liveMode).toBe(false);
+    expect(r3.liveMode).toBe(false); // router nonaktif tidak menulis
+    expect(body.anyLive).toBe(true);
   });
 });

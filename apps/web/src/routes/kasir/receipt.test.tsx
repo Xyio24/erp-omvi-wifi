@@ -38,7 +38,9 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     const html = renderToStaticMarkup(<ReceiptA5 p={payment(full)} />);
     expect(html).toContain("Jl. Perusahaan Contoh No. 9");
     expect(html).toContain('src="/api/company/logo?v=1"');
-    expect(html).toContain("max-h-16");
+    // Kotak tetap 112x64 (bukan w-auto): kepala tidak berubah lebar saat gambar tiba (gerbang v2b F1)
+    expect(html).toContain("h-16 w-28");
+    expect(html).not.toContain("w-auto");
     expect(html).not.toContain("grayscale");
   });
 
@@ -46,7 +48,7 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     const html = renderToStaticMarkup(<ReceiptThermal p={payment(full)} />);
     expect(html).toContain("Jl. Perusahaan Contoh No. 9");
     expect(html).toContain('src="/api/company/logo?v=1"');
-    expect(html).toContain("max-h-9");
+    expect(html).toContain("h-9 w-[30mm]");
     expect(html).toContain("grayscale");
   });
 
@@ -54,7 +56,23 @@ describe("kuitansi: alamat dan logo perusahaan (#54)", () => {
     for (const html of [renderToStaticMarkup(<ReceiptA5 p={payment(bare)} />), renderToStaticMarkup(<ReceiptThermal p={payment(bare)} />)]) {
       expect(html).toContain("OMVI Contoh");
       expect(html).not.toContain("<img");
+      // Cadangan: tanda logo prototipe (owner A4) sebagai SVG inline bernama, bukan berkas gambar
+      expect(html).toMatch(/<svg[^>]*role="img"[^>]*aria-label="Logo OMVI Contoh"/);
     }
+    // Struk 58 mm: tanda prototipe juga hitam-putih
+    expect(renderToStaticMarkup(<ReceiptThermal p={payment(bare)} />)).toContain("grayscale");
+    expect(renderToStaticMarkup(<ReceiptA5 p={payment(bare)} />)).not.toContain("grayscale");
+  });
+
+  it("cetak hanya hitam dan abu tua: label #374151, stempel batal tanpa merah", () => {
+    const voided = { ...payment(full), voidedAt: "2026-12-18T02:00:00.000Z", voidReason: "Salah input" } as PaymentDetail;
+    const html = renderToStaticMarkup(<ReceiptA5 p={voided} />);
+    expect(html).toContain('class="text-mark-neutral">ID pelanggan</dt>');
+    expect(html).toContain("Dibatalkan");
+    expect(html).toContain("Salah input");
+    expect(html).toContain("Terbilang: Seratus lima puluh ribu rupiah");
+    expect(html).not.toMatch(/(red|green|amber|blue|slate|brand)-\d/);
+    expect(renderToStaticMarkup(<ReceiptThermal p={voided} />)).not.toMatch(/(red|green|amber|blue|slate|brand)-\d/);
   });
 
   it("teks alamat di-escape (bukan HTML mentah)", () => {

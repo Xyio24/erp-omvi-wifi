@@ -28,21 +28,30 @@ Daftar pertanyaan yang menunggu keputusan owner ada di berkas `ROADMAP.md` bagia
 
 ### Dashboard
 
-Menu **Dashboard** (pembagian bulan mengikuti zona waktu Asia/Jakarta) menampilkan, sesuai hak akses owner, semua bagian: pelanggan (aktif, isolir, baru, berhenti), pendapatan dan MRR, tunggakan, saldo kas dan laba, kinerja teknisi, serta jaringan (ONU, PPPoE, grafik traffic live). Tiap peran lain hanya melihat bagiannya (kasir tanpa laba dan saldo kas; NOC tanpa nominal uang).
+Menu **Dashboard** (pembagian bulan mengikuti zona waktu Asia/Jakarta) dibuka dengan dua blok:
+
+- **Perlu tindakan**: daftar pendek hal yang menunggu Anda, misalnya "2 alarm kritis aktif", "1 tiket lewat SLA", "5 kandidat isolir hari ini", atau "3 work order menunggu validasi". Setiap baris adalah tautan ke halaman yang menanganinya. Baris berangka nol tidak tampil; bila semuanya nol tertulis "Tidak ada yang perlu ditindak sekarang."
+- **Kondisi jaringan**: "Normal" bila tidak ada alarm akar mayor atau kritis yang aktif (dengan jumlah ONU online bila poller NOC menyala), atau jumlah gangguan aktif dan pelanggan terdampak. Bila sebagian lingkup alarm tidak diketahui (mis. alarm router), jumlahnya ditulis "minimal N".
+
+Di bawahnya ada satu baris angka (pelanggan aktif, isolir, baru, berhenti, pendapatan dan MRR, tunggakan, saldo kas dan laba) lalu grafik: PSB baru dan berhenti, pendapatan, MRR per paket, tunggakan menurut umur, utilisasi PON, pengisian ODP, laba kas, saldo per akun, kinerja teknisi, dan jaringan (ONU, PPPoE, grafik traffic live). Setiap grafik punya tombol **Tabel** untuk melihat angka yang sama dalam bentuk tabel. Tiap peran lain hanya melihat bagiannya (kasir tanpa laba dan saldo kas; NOC tanpa nominal uang).
 
 ### Laporan
 
-Menu **Laporan** berisi enam kelompok: **Pendapatan**, **Piutang & umur tunggakan**, **Pelanggan**, **Operasional**, **Keuangan**, dan **Inventaris**. Pilih periode (bulan penuh), lihat tabel dan grafik, lalu ekspor CSV atau XLSX; setiap ekspor tercatat di audit. Tunggakan dihitung satu periode harga paket per layanan, bukan akumulasi bulan yang terlewat.
+Menu **Laporan** berisi enam kelompok: **Pendapatan**, **Piutang & umur tunggakan**, **Pelanggan**, **Operasional**, **Keuangan**, dan **Inventaris**. Bilah filter (bulan awal dan akhir, **Per tanggal**, area, paket) tetap terlihat saat halaman digulir; di HP filter dibuka lewat tombol **Filter**. Angka ringkas tampil sebaris di atas tabel, dan baris total ada di bagian bawah tiap tabel. Ekspor seluruh laporan lewat **Unduh semua tabel (XLSX)** di samping judul halaman, atau satu tabel lewat tautan **CSV** di atas tabel itu; setiap ekspor tercatat di audit. Halaman bisa dicetak langsung dari peramban (filter dan tombol tidak ikut tercetak). Tunggakan dihitung satu periode harga paket per layanan, bukan akumulasi bulan yang terlewat.
 
 ### Keuangan
 
-**Keuangan** memuat **Ringkasan**, **Buku Kas**, **Transfer** antar akun kas, **Kategori**, **Fee & Cashback**, **Kasbon**, **Pembayaran Online**, dan **Laporan**. Kasbon adalah piutang pegawai; yang menjadi beban hanya potongan dari fee.
+**Keuangan** memuat **Ringkasan**, **Buku kas**, **Transfer** antar akun kas, **Kategori**, **Fee & cashback**, **Kasbon**, **Pembayaran online**, dan **Laporan**. Kepala Buku kas menulis satu persamaan "saldo awal + masuk − keluar = saldo akhir" dengan saldo akhir sebagai angka terbesar; baris yang perlu diperiksa ulang diberi label **Perlu dicek** dan bisa disaring lewat tombol filter dengan nama yang sama. Kasbon adalah piutang pegawai; yang menjadi beban hanya potongan dari fee.
+
+### Inventaris
+
+**Inventaris** memuat **Barang** (saldo dengan status Aman, Menipis, atau Habis), **Mutasi**, **Aset ONT**, **Model ONT**, **RAB / Pembelian**, dan **Supplier**. Klik kode aset ONT atau kode RAB untuk membuka detailnya; alamat halaman ikut berubah sehingga detail bisa dibagikan atau dibuka di tab baru. RAB berstatus **Diajukan** menampilkan pemberitahuan "Menunggu persetujuan" beserta alasannya bila Anda atau admin tidak boleh menyetujuinya (batas persetujuan admin ada di Pengaturan > Inventaris).
 
 ### Hal yang perlu dicek rutin
 
 - **Penagihan**: jumlah kandidat isolir, reminder hari ini, dan kandidat cabut (isolir lebih dari 3 bulan).
 - **Menunggu Validasi**: antrean work order yang belum divalidasi; yang menumpuk menunda aktivasi dan pendapatan pasang baru.
-- **Tiket**: lencana angka di menu menunjukkan tiket berjalan, merah bila ada yang terlambat (melewati SLA).
+- **Tiket**: angka di samping menu menunjukkan tiket berjalan, berlatar abu-abu bila semua masih dalam SLA dan berubah menjadi kotak merah tua berangka putih bila ada yang terlambat (melewati SLA). Pembaca layar membacakan misalnya "3 tiket berjalan, 1 terlambat". Blok **Perlu tindakan** di Dashboard juga menulis jumlah tiket lewat SLA.
 - **Alarm**: lencana alarm akar yang aktif.
 - **Status Server**: backup malam ke NAS, uji restore, dan reboot yang menunggu persetujuan NOC.
 

@@ -1,36 +1,53 @@
 /**
- * Menu "NOC": ringkasan jaringan dari poller (status ONU, sesi PPPoE, status perangkat, perubahan
- * status ONU terbaru), tabel "ONU bermasalah" (RX di luar ambang atau turun dari baseline instalasi) dan
- * grafik redaman/traffic/status per pelanggan (klik baris).
+ * Menu "NOC" (rencana 6, NOC overview; dial ENERGY 2 / RHYTHM 1 / MOTION 1): titik fokus pita "Kondisi
+ * jaringan" (Q6) dari alarm akar mayor/kritis dan jumlah ONU online poller, lalu baris angka, satu batang status
+ * ONU berlabel, tabel "ONU bermasalah" (dengan panel grafik per pelanggan), tabel perangkat, dan perubahan status
+ * ONU terbaru. Kisi tetap (RHYTHM 1): mata NOC tahu di mana setiap angka berada.
+ *
+ * Bila pembaruan gagal, data terakhir tetap tampil dan chip "data basi" muncul di baris meta kepala halaman
+ * (slot tetap, tidak menggeser isi). Peran tanpa akses melihat ForbiddenState tanpa memanggil API.
  */
-import { ONU_STATE_LABELS, OPTICAL_REASON_LABELS } from "@omvi/core";
+import { OPTICAL_REASON_LABELS } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Activity, RadioTower, Router as RouterIcon, ServerCog, Wifi, WifiOff } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Page } from "../components/layout/app-shell";
-import { Badge, Card, CardContent, CardHeader, CardTitle, EmptyState, ErrorBlock, LoadingBlock, PageHeader } from "../components/ui";
-import { nocProblemOnusQuery, nocStateChangesQuery, nocSummaryQuery } from "../lib/queries";
-import type { NocDevice, NocSummary, OnuStateKey, OpticalLevel } from "../lib/types";
-import { SubscriptionNocPanel } from "./noc-charts";
-import { cn, formatDateTime, formatNumber } from "../lib/utils";
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  DataTable,
+  EmptyState,
+  ErrorBlock,
+  ErrorState,
+  ForbiddenState,
+  LoadingState,
+  PageHeader,
+  Stat,
+  StatRow,
+  StatusGlyph,
+  StatusTag,
+  type Column,
+} from "../components/ui";
+import { fmtClock } from "../components/chart/theme";
+import { cn } from "../lib/cn";
+import { meQuery, nocProblemOnusQuery, nocStateChangesQuery, nocSummaryQuery } from "../lib/queries";
+import { POLLER_STATUS, type StatusMeta } from "../lib/status";
+import type { NocDevice, NocSummary, ProblemOnu } from "../lib/types";
+import { formatDateTime, formatNumber } from "../lib/utils";
+import { alarmsQuery, canViewAlarms } from "./alarms/api";
+import { useNow } from "./alarms/common";
+import { networkBand } from "./dashboard-focus";
+import { LegendItem, SegmentBar, SubscriptionNocPanel } from "./noc-charts";
+import { isStale, ONU_STATE_STATUS, onuStateLabel, onuStateShares, onuStateSummary, OPTICAL_LEVEL_STATUS } from "./noc-model";
 
-type Tone = "slate" | "green" | "red" | "amber" | "blue" | "brand" | "purple";
+/** Selang polling ringkasan (sama dengan nocSummaryQuery). */
+const SUMMARY_INTERVAL_MS = 30_000;
 
-const STATE_TONE: Record<OnuStateKey, Tone> = {
-  working: "green",
-  los: "red",
-  dying_gasp: "amber",
-  offline: "slate",
-  sync_mib: "blue",
-  logging: "blue",
-  auth_failed: "purple",
-  unknown: "slate",
-};
-/** Urutan tampilan: yang bermasalah dulu. */
-const STATE_ORDER: OnuStateKey[] = ["los", "dying_gasp", "offline", "auth_failed", "sync_mib", "logging", "unknown", "working"];
-
-const stateLabel = (s: string) => ONU_STATE_LABELS[s as OnuStateKey] ?? s;
+const clock = (iso: string | null | undefined) => (iso ? fmtClock(Date.parse(iso)) : null);
 
 function formatUptime(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined) return "–";
@@ -40,19 +57,65 @@ function formatUptime(seconds: number | null | undefined): string {
   return d > 0 ? `${d} hari ${h} jam` : h > 0 ? `${h} jam ${m} menit` : `${m} menit`;
 }
 
-function Stat({ label, value, hint, tone = "slate", icon }: { label: string; value: ReactNode; hint?: ReactNode; tone?: Tone; icon?: ReactNode }) {
-  const color = { slate: "text-slate-900", green: "text-green-700", red: "text-red-700", amber: "text-amber-700", blue: "text-blue-700", brand: "text-brand-800", purple: "text-purple-700" }[tone];
+// ---------------------------------------------------------------------------
+// Pita "Kondisi jaringan" (titik fokus)
+// ---------------------------------------------------------------------------
+
+function NetworkConditionBand({ summary }: { summary: NocSummary }) {
+  const alarms = useQuery(alarmsQuery({ severity: "major,critical" }));
+  let body: ReactNode;
+  if (alarms.isPending) body = <LoadingState label="Memuat alarm aktif…" className="py-5" />;
+  else if (alarms.isError) body = <ErrorState title="Alarm aktif gagal dimuat" error={alarms.error} onRetry={() => void alarms.refetch()} />;
+  else {
+    const onu = summary.onu.total > 0 ? { total: summary.onu.total, online: summary.onu.byState.working ?? 0 } : null;
+    const band = networkBand(alarms.data.items, onu);
+    body =
+      band.kind === "normal" ? (
+        // #34C759 dengan teks ink 7,99:1: satu-satunya pemakaian isian sukses (pita "Normal")
+        <p className="flex min-h-16 items-center gap-3 rounded-control bg-success-fill px-5 py-4 text-xl font-semibold text-ink">
+          <StatusGlyph shape="dot" className="size-4" /> {band.text}
+        </p>
+      ) : (
+        <Link
+          to="/noc/alarms"
+          className="flex min-h-16 items-center gap-3 rounded-control bg-danger-tint px-5 py-4 text-xl font-semibold text-danger-strong hover:underline"
+        >
+          <StatusGlyph shape="square" className="size-4" />
+          <span className="min-w-0 flex-1">{band.text}</span>
+          <span className="inline-flex shrink-0 items-center gap-1 text-sm font-medium">
+            Buka alarm <ChevronRight className="size-4" aria-hidden />
+          </span>
+        </Link>
+      );
+  }
   return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-          <p className={cn("mt-1 text-2xl font-semibold tabular-nums", color)}>{value}</p>
-          {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
-        </div>
-        {icon && <div className="text-slate-300">{icon}</div>}
-      </CardContent>
-    </Card>
+    <section aria-labelledby="noc-kondisi" className="space-y-2">
+      <h2 id="noc-kondisi" className="text-base font-semibold text-ink">
+        Kondisi jaringan
+      </h2>
+      {body}
+      <p className="text-xs text-ink-muted">
+        Gangguan dihitung dari alarm akar mayor dan kritis yang masih aktif.{" "}
+        {summary.onu.lastSampleAt ? `Status ONU dari sampel poller pukul ${clock(summary.onu.lastSampleAt)}.` : "Belum ada sampel status ONU dari poller."}
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pemberitahuan poller
+// ---------------------------------------------------------------------------
+
+function Notice({ family, title, children }: { family: "warning" | "danger"; title?: string; children: ReactNode }) {
+  return (
+    <div className={cn("rounded-control px-4 py-3 text-sm", family === "danger" ? "bg-danger-tint text-ink" : "bg-warning-tint text-ink")}>
+      {title && (
+        <p className={cn("flex items-center gap-2 font-semibold", family === "danger" ? "text-danger-strong" : "text-warning-strong")}>
+          <StatusGlyph shape={family === "danger" ? "square" : "triangle"} /> {title}
+        </p>
+      )}
+      <div className={cn(title && "mt-1")}>{children}</div>
+    </div>
   );
 }
 
@@ -60,169 +123,310 @@ function Stat({ label, value, hint, tone = "slate", icon }: { label: string; val
 function PollerBanner({ poller }: { poller: NocSummary["poller"] }) {
   if (!poller.enabled) {
     return (
-      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        <p className="font-medium">Poller NOC nonaktif</p>
-        <p className="mt-0.5">
-          Belum ada data yang dikumpulkan dari OLT dan router. Aktifkan di <Link to="/settings" className="font-medium underline">Pengaturan &gt; Poller NOC</Link> setelah OID SNMP OLT diverifikasi
-          (lihat docs/noc-verifikasi-snmp.md).
-        </p>
-      </div>
+      <Notice family="warning" title="Poller NOC nonaktif">
+        Belum ada data yang dikumpulkan dari OLT dan router. Aktifkan di{" "}
+        {/* Tautan di tengah kalimat: tidak diberi min-h-11 (meregangkan tinggi baris, spasi antar baris jadi tidak rata);
+            pengecualian target sentuh untuk tautan sebaris (WCAG 2.5.8) */}
+        <Link to="/settings" hash="blok-noc" className="font-semibold text-primary-ink underline underline-offset-2">
+          Pengaturan &gt; Poller NOC
+        </Link>{" "}
+        setelah OID SNMP OLT diverifikasi (lihat docs/noc-verifikasi-snmp.md).
+      </Notice>
     );
   }
   if (poller.statusAvailable && !poller.running) {
     return (
-      <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-        <p className="font-medium">Proses poller tidak berjalan</p>
-        <p className="mt-0.5">Pengaturan aktif, tetapi tidak ada detak dari proses poller. Periksa service poller di server.</p>
-      </div>
+      <Notice family="danger" title="Proses poller tidak berjalan">
+        Pengaturan aktif, tetapi tidak ada detak dari proses poller{poller.lastBeatAt ? ` sejak ${formatDateTime(poller.lastBeatAt)}` : ""}. Periksa service poller di server.
+      </Notice>
     );
   }
   if (!poller.statusAvailable) {
-    return (
-      <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-        Status perangkat tidak terbaca (Valkey tidak dapat dihubungi). Data ONU dan PPPoE di bawah tetap dari database.
-      </div>
-    );
+    return <Notice family="warning">Status perangkat tidak terbaca (Valkey tidak dapat dihubungi). Data ONU dan PPPoE di bawah tetap dari database.</Notice>;
   }
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// Angka utama dan batang status ONU
+// ---------------------------------------------------------------------------
+
+function KeyNumbers({ summary }: { summary: NocSummary }) {
+  const online = summary.onu.byState.working ?? 0;
+  const problems = summary.onu.total - online;
+  return (
+    <section aria-label="Angka utama NOC">
+      <StatRow className="rounded-control border border-outline bg-surface px-5 py-4">
+        <Stat label="ONU online" value={formatNumber(online)} hint={`dari ${formatNumber(summary.onu.total)} ONU terpantau`} />
+        <Stat
+          label="ONU bermasalah"
+          value={
+            problems > 0 ? (
+              <span className="inline-flex items-center gap-2 text-danger">
+                <StatusGlyph shape="square" className="size-3" />
+                {formatNumber(problems)}
+              </span>
+            ) : (
+              formatNumber(problems)
+            )
+          }
+          hint="LOS, dying gasp, offline, dan lainnya"
+        />
+        <Stat label="PPPoE online" value={formatNumber(summary.pppoe.online)} hint={`${formatNumber(summary.pppoe.activeSubscriptions)} layanan aktif`} />
+        <Stat label="PPPoE offline" value={formatNumber(summary.pppoe.offline)} hint={summary.pppoe.lastSampleAt ? `pembaruan ${formatDateTime(summary.pppoe.lastSampleAt)}` : "belum ada sampel"} />
+      </StatRow>
+    </section>
+  );
+}
+
 function OnuStates({ summary }: { summary: NocSummary }) {
   const { onu } = summary;
+  const shares = onuStateShares(onu.byState, onu.total);
   return (
     <Card>
       <CardHeader>
         <div>
           <CardTitle>Status ONU</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">
-            Dari sampel terbaru tiap layanan · pembaruan terakhir {formatDateTime(onu.lastSampleAt)}
+          <p className="mt-1 text-sm text-ink-muted">
+            Dari sampel terbaru tiap layanan{onu.lastSampleAt ? `, pembaruan terakhir ${formatDateTime(onu.lastSampleAt)}` : ""}.
           </p>
         </div>
-        <Badge tone="brand">{formatNumber(onu.total)} ONU</Badge>
+        <span className="shrink-0 text-sm font-semibold text-ink tabular-nums">{formatNumber(onu.total)} ONU</span>
       </CardHeader>
       <CardContent>
         {onu.total === 0 ? (
-          <p className="text-sm text-slate-500">Belum ada data status ONU.</p>
+          <p className="text-sm text-ink-muted">Belum ada data status ONU.</p>
         ) : (
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {STATE_ORDER.filter((s) => onu.byState[s] > 0 || s === "working" || s === "los").map((s) => (
-              <li key={s} className="flex items-center justify-between rounded-lg border border-slate-100 px-3 py-2">
-                <Badge tone={STATE_TONE[s]}>{stateLabel(s)}</Badge>
-                <span className="text-lg font-semibold tabular-nums text-slate-900">{formatNumber(onu.byState[s])}</span>
-              </li>
-            ))}
-          </ul>
+          <SegmentBar
+            summary={onuStateSummary(shares, onu.total)}
+            segments={shares.map((s) => ({ key: s.state, fraction: s.fraction, meta: ONU_STATE_STATUS[s.state], title: `${onuStateLabel(s.state)}: ${formatNumber(s.count)}` }))}
+            legend={
+              <ul aria-label="Jumlah ONU per status" className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                {shares.map((s) => (
+                  <LegendItem key={s.state} meta={ONU_STATE_STATUS[s.state]}>
+                    <span className="font-semibold text-ink tabular-nums">{formatNumber(s.count)}</span>
+                  </LegendItem>
+                ))}
+              </ul>
+            }
+          />
         )}
       </CardContent>
     </Card>
   );
 }
 
-const LEVEL_TONE: Record<OpticalLevel, Tone> = { ok: "green", warning: "amber", high: "purple", critical: "red" };
-const LEVEL_LABEL: Record<OpticalLevel, string> = { ok: "Normal", warning: "Peringatan", high: "Terlalu kuat", critical: "Kritis" };
+// ---------------------------------------------------------------------------
+// ONU bermasalah
+// ---------------------------------------------------------------------------
+
+const CHART_PANEL_ID = "noc-grafik-pelanggan";
 
 function ProblemOnus() {
-  const { data, isLoading, error, refetch } = useQuery(nocProblemOnusQuery);
-  const [open, setOpen] = useState<string | null>(null);
-  return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>ONU bermasalah (redaman)</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">
-            {data
-              ? `RX terakhir di bawah ${data.thresholds.rxWarnDbm} dBm, di atas ${data.thresholds.rxHighDbm} dBm, atau turun lebih dari ${data.thresholds.baselineDropDb} dB dari baseline instalasi. Klik baris untuk grafik.`
-              : "RX terakhir di luar ambang atau turun dari baseline instalasi."}
-          </p>
-        </div>
-        {data && <Badge tone={data.total > 0 ? "red" : "green"}>{formatNumber(data.total)} ONU</Badge>}
-      </CardHeader>
-      {isLoading ? (
-        <LoadingBlock />
-      ) : error || !data ? (
-        <CardContent>
-          <ErrorBlock error={error} onRetry={() => void refetch()} />
-        </CardContent>
-      ) : data.items.length === 0 ? (
-        <CardContent>
-          <p className="text-sm text-slate-500">
-            {data.evaluated === 0 ? "Belum ada data redaman terbaru dari poller." : `Semua dari ${formatNumber(data.evaluated)} ONU terpantau dalam batas wajar.`}
-          </p>
-        </CardContent>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-5 py-2 font-medium">Pelanggan</th>
-                <th className="px-3 py-2 font-medium">Lokasi</th>
-                <th className="px-3 py-2 text-right font-medium">RX ONU</th>
-                <th className="px-3 py-2 text-right font-medium">Baseline</th>
-                <th className="px-3 py-2 text-right font-medium">Selisih</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-5 py-2 font-medium">Keterangan</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {data.items.map((o) => (
-                <ProblemRow key={o.subscriptionId} o={o} open={open === o.subscriptionId} onToggle={() => setOpen(open === o.subscriptionId ? null : o.subscriptionId)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </Card>
-  );
-}
+  const { data, isPending, error, refetch } = useQuery(nocProblemOnusQuery);
+  const [open, setOpen] = useState<ProblemOnu | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const openId = open?.subscriptionId ?? null;
 
-function ProblemRow({ o, open, onToggle }: { o: import("../lib/types").ProblemOnu; open: boolean; onToggle: () => void }) {
-  return (
-    <>
-      <tr className="cursor-pointer align-top hover:bg-slate-50" onClick={onToggle} aria-expanded={open}>
-        <td className="px-5 py-3">
+  // Panel grafik dibuka: pindahkan fokus ke judulnya (tanpa animasi gulir, MOTION 1)
+  useEffect(() => {
+    if (openId) headingRef.current?.focus();
+  }, [openId]);
+
+  const columns: Column<ProblemOnu>[] = [
+    {
+      key: "customer",
+      header: "Pelanggan",
+      mobile: "title",
+      cell: (o) => (
+        <div className="min-w-0">
           <Link
             to="/customers/$customerId"
             params={{ customerId: o.customer.id }}
             search={{ tab: "jaringan" }}
-            onClick={(e) => e.stopPropagation()}
-            className="font-medium text-slate-900 hover:text-brand-700 hover:underline"
+            className="font-medium text-ink hover:text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
           >
             {o.customer.name}
           </Link>
-          <p className="text-xs text-slate-500">{o.customer.code}</p>
-        </td>
-        <td className="px-3 py-3 text-slate-600">
+          <p className="font-mono text-xs text-ink-muted">{o.customer.code}</p>
+        </div>
+      ),
+    },
+    {
+      key: "location",
+      header: "Lokasi",
+      cell: (o) => (
+        <>
           {o.areaName ?? "–"}
-          {o.odpCode && <p className="text-xs text-slate-500">{o.odpCode}</p>}
-        </td>
-        <td className="px-3 py-3 text-right tabular-nums">{o.onuRxDbm.toFixed(2)} dBm</td>
-        <td className="px-3 py-3 text-right tabular-nums text-slate-600">{o.baselineRxDbm === null ? "–" : `${o.baselineRxDbm.toFixed(2)} dBm`}</td>
-        <td className="px-3 py-3 text-right tabular-nums text-slate-600">{o.dropDb === null ? "–" : `${o.dropDb > 0 ? "−" : "+"}${Math.abs(o.dropDb).toFixed(2)} dB`}</td>
-        <td className="px-3 py-3">
-          <Badge tone={LEVEL_TONE[o.level]}>{LEVEL_LABEL[o.level]}</Badge>
-          {o.state && o.state !== "working" && <p className="mt-1 text-xs text-slate-500">{stateLabel(o.state)}</p>}
-        </td>
-        <td className="px-5 py-3 text-slate-600">
+          {o.odpCode && <span className="block font-mono text-xs text-ink-muted">{o.odpCode}</span>}
+        </>
+      ),
+    },
+    { key: "rx", header: "RX ONU", numeric: true, cell: (o) => `${o.onuRxDbm.toFixed(2)} dBm` },
+    { key: "baseline", header: "Baseline", numeric: true, cell: (o) => (o.baselineRxDbm === null ? "–" : `${o.baselineRxDbm.toFixed(2)} dBm`) },
+    { key: "drop", header: "Selisih", numeric: true, cell: (o) => (o.dropDb === null ? "–" : `${o.dropDb > 0 ? "−" : "+"}${Math.abs(o.dropDb).toFixed(2)} dB`) },
+    {
+      key: "level",
+      header: "Status",
+      cell: (o) => (
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <StatusTag meta={OPTICAL_LEVEL_STATUS[o.level]} />
+          {o.state && o.state !== "working" && <span className="text-xs text-ink-muted">{onuStateLabel(o.state)}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "reason",
+      header: "Keterangan",
+      cell: (o) => (
+        <>
           {o.reasons.map((r) => OPTICAL_REASON_LABELS[r]).join("; ")}
-          <p className="text-xs text-slate-500">Sampel {formatDateTime(o.sampleAt)}</p>
-        </td>
-      </tr>
+          <span className="block text-xs text-ink-muted">Sampel {formatDateTime(o.sampleAt)}</span>
+        </>
+      ),
+    },
+    {
+      key: "chart",
+      header: <span className="sr-only">Grafik</span>,
+      cell: (o) => {
+        const isOpen = openId === o.subscriptionId;
+        return (
+          <Button
+            size="sm"
+            variant={isOpen ? "secondary" : "outline"}
+            aria-expanded={isOpen}
+            aria-controls={isOpen ? CHART_PANEL_ID : undefined}
+            aria-label={`${isOpen ? "Tutup grafik" : "Grafik"} ${o.customer.name}`}
+            onClick={() => setOpen(isOpen ? null : o)}
+          >
+            {isOpen ? "Tutup grafik" : "Grafik"}
+          </Button>
+        );
+      },
+    },
+  ];
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <div>
+            <CardTitle>ONU bermasalah (redaman)</CardTitle>
+            <p className="mt-1 text-sm text-ink-muted">
+              {data
+                ? `RX terakhir di bawah ${data.thresholds.rxWarnDbm} dBm, di atas ${data.thresholds.rxHighDbm} dBm, atau turun lebih dari ${data.thresholds.baselineDropDb} dB dari baseline instalasi. Tombol Grafik membuka riwayat pelanggan itu.`
+                : "RX terakhir di luar ambang atau turun dari baseline instalasi."}
+            </p>
+          </div>
+          {data && <StatusTag meta={data.total > 0 ? { label: `${formatNumber(data.total)} ONU`, family: "danger" } : { label: "0 ONU", family: "success" }} />}
+        </CardHeader>
+        <CardContent>
+          <DataTable
+            label="ONU bermasalah"
+            columns={columns}
+            rows={data?.items}
+            rowKey={(o) => o.subscriptionId}
+            loading={isPending}
+            error={error}
+            onRetry={() => void refetch()}
+            isSelected={(o) => o.subscriptionId === openId}
+            empty={
+              <p className="py-2 text-sm text-ink-muted">
+                {data && data.evaluated === 0 ? "Belum ada data redaman terbaru dari poller." : `Semua dari ${formatNumber(data?.evaluated ?? 0)} ONU terpantau dalam batas wajar.`}
+              </p>
+            }
+          />
+        </CardContent>
+      </Card>
       {open && (
-        <tr>
-          <td colSpan={7} className="bg-slate-50 px-5 py-4">
-            <SubscriptionNocPanel subscriptionId={o.subscriptionId} />
-          </td>
-        </tr>
+        <section id={CHART_PANEL_ID} aria-labelledby={`${CHART_PANEL_ID}-judul`} className="space-y-4 rounded-control bg-surface-raised p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id={`${CHART_PANEL_ID}-judul`} ref={headingRef} tabIndex={-1} className="text-base font-semibold text-ink">
+              Grafik {open.customer.name} <span className="font-mono text-sm font-normal text-ink-soft">{open.customer.code}</span>
+            </h2>
+            <Button size="sm" variant="outline" onClick={() => setOpen(null)}>
+              Tutup grafik
+            </Button>
+          </div>
+          <SubscriptionNocPanel subscriptionId={open.subscriptionId} headingAs="h3" />
+        </section>
       )}
     </>
   );
 }
 
-function deviceStatus(d: NocDevice): { tone: Tone; label: string } {
-  if (!d.configured) return { tone: "slate", label: "Belum dikonfigurasi" };
-  if (!d.lastPoll) return { tone: "slate", label: "Belum pernah di-poll" };
-  return d.lastPoll.status === "ok" ? { tone: "green", label: "Normal" } : { tone: "red", label: "Gagal" };
+// ---------------------------------------------------------------------------
+// Perangkat
+// ---------------------------------------------------------------------------
+
+function deviceStatus(d: NocDevice): StatusMeta {
+  if (!d.configured) return POLLER_STATUS.unconfigured!;
+  if (!d.lastPoll) return POLLER_STATUS.never!;
+  return d.lastPoll.status === "ok" ? POLLER_STATUS.ok! : POLLER_STATUS.failed!;
 }
+
+const DEVICE_COLUMNS: Column<NocDevice>[] = [
+  {
+    key: "device",
+    header: "Perangkat",
+    mobile: "title",
+    cell: (d) => (
+      <div className="min-w-0">
+        <p className="font-medium text-ink">{d.name}</p>
+        <p className="text-xs text-ink-muted">
+          {d.kind === "olt" ? "OLT ZTE" : "MikroTik"} · <span className="font-mono">{d.host ?? "–"}</span>
+        </p>
+      </div>
+    ),
+  },
+  {
+    key: "status",
+    header: "Status",
+    mobile: "title",
+    cell: (d) => (
+      <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+        <StatusTag meta={deviceStatus(d)} />
+        {d.lastPoll && d.lastPoll.failures > 0 && <span className="text-xs text-ink-muted">{d.lastPoll.failures}× gagal berturut-turut</span>}
+      </span>
+    ),
+  },
+  {
+    key: "lastPoll",
+    header: "Poll terakhir",
+    cell: (d) => (
+      <>
+        {d.lastPoll ? formatDateTime(d.lastPoll.at) : "–"}
+        {d.lastPoll?.status === "error" && d.lastPoll.lastOkAt && <span className="block text-xs text-ink-muted">Terakhir normal {formatDateTime(d.lastPoll.lastOkAt)}</span>}
+      </>
+    ),
+  },
+  {
+    key: "health",
+    header: "Kesehatan",
+    cell: (d) => {
+      const h = d.health;
+      if (!h) return "–";
+      return (
+        <>
+          Uptime {formatUptime(h.uptimeSeconds)}
+          {h.version && <span className="block text-xs text-ink-muted">RouterOS {h.version}</span>}
+          {h.cpuLoad !== null && <span className="block text-xs text-ink-muted">CPU {h.cpuLoad}%</span>}
+          {h.description && <span className="block max-w-xs text-xs [overflow-wrap:anywhere] text-ink-muted">{h.description}</span>}
+        </>
+      );
+    },
+  },
+  {
+    key: "message",
+    header: "Keterangan",
+    cell: (d) => (
+      <>
+        {d.lastPoll?.message ?? "–"}
+        {d.lastPoll?.retryAt && <span className="block text-xs text-ink-muted">Dicoba lagi {formatDateTime(d.lastPoll.retryAt)}</span>}
+      </>
+    ),
+  },
+];
 
 function DeviceTable({ devices }: { devices: NocDevice[] }) {
   return (
@@ -230,109 +434,67 @@ function DeviceTable({ devices }: { devices: NocDevice[] }) {
       <CardHeader>
         <CardTitle>Perangkat</CardTitle>
       </CardHeader>
-      {devices.length === 0 ? (
-        <CardContent>
-          <EmptyState icon={<ServerCog className="size-8" />} title="Belum ada perangkat">
-            Isi alamat manajemen dan SNMP community OLT di Topologi, serta daftarkan router MikroTik, agar bisa dipantau.
-          </EmptyState>
-        </CardContent>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-5 py-2 font-medium">Perangkat</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Poll terakhir</th>
-                <th className="px-3 py-2 font-medium">Kesehatan</th>
-                <th className="px-5 py-2 font-medium">Keterangan</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {devices.map((d) => {
-                const st = deviceStatus(d);
-                const h = d.health;
-                return (
-                  <tr key={`${d.kind}:${d.id}`} className="align-top">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-2 font-medium text-slate-900">
-                        {d.kind === "olt" ? <RadioTower className="size-4 text-slate-400" /> : <RouterIcon className="size-4 text-slate-400" />}
-                        {d.name}
-                      </div>
-                      <p className="ml-6 text-xs text-slate-500">
-                        {d.kind === "olt" ? "OLT ZTE" : "MikroTik"} · {d.host ?? "–"}
-                      </p>
-                    </td>
-                    <td className="px-3 py-3">
-                      <Badge tone={st.tone}>{st.label}</Badge>
-                      {d.lastPoll && d.lastPoll.failures > 0 && <p className="mt-1 text-xs text-slate-500">{d.lastPoll.failures}× gagal berturut-turut</p>}
-                    </td>
-                    <td className="px-3 py-3 text-slate-600">
-                      {d.lastPoll ? formatDateTime(d.lastPoll.at) : "–"}
-                      {d.lastPoll?.status === "error" && d.lastPoll.lastOkAt && <p className="text-xs text-slate-500">Terakhir normal {formatDateTime(d.lastPoll.lastOkAt)}</p>}
-                    </td>
-                    <td className="px-3 py-3 text-slate-600">
-                      {h ? (
-                        <>
-                          <p>Uptime {formatUptime(h.uptimeSeconds)}</p>
-                          {h.version && <p className="text-xs text-slate-500">RouterOS {h.version}</p>}
-                          {h.cpuLoad !== null && <p className="text-xs text-slate-500">CPU {h.cpuLoad}%</p>}
-                          {h.description && <p className="max-w-xs truncate text-xs text-slate-500" title={h.description}>{h.description}</p>}
-                        </>
-                      ) : (
-                        "–"
-                      )}
-                    </td>
-                    <td className="px-5 py-3 text-slate-600">
-                      {d.lastPoll?.message ?? "–"}
-                      {d.lastPoll?.retryAt && <p className="text-xs text-slate-500">Dicoba lagi {formatDateTime(d.lastPoll.retryAt)}</p>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <CardContent>
+        <DataTable
+          label="Perangkat yang dipantau"
+          columns={DEVICE_COLUMNS}
+          rows={devices}
+          rowKey={(d) => `${d.kind}:${d.id}`}
+          empty={
+            <EmptyState title="Belum ada perangkat">
+              Isi alamat manajemen dan SNMP community OLT di Topologi, serta daftarkan router MikroTik, agar bisa dipantau.
+            </EmptyState>
+          }
+        />
+      </CardContent>
     </Card>
   );
 }
 
+// ---------------------------------------------------------------------------
+// Perubahan status ONU
+// ---------------------------------------------------------------------------
+
 function RecentChanges() {
-  const { data, isLoading, error, refetch } = useQuery(nocStateChangesQuery);
+  const { data, isPending, error, refetch } = useQuery(nocStateChangesQuery);
   return (
     <Card>
       <CardHeader>
         <div>
           <CardTitle>Perubahan status ONU (24 jam terakhir)</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">Hanya perpindahan status, terbaru di atas.</p>
+          <p className="mt-1 text-sm text-ink-muted">Hanya perpindahan status, terbaru di atas.</p>
         </div>
       </CardHeader>
-      {isLoading ? (
-        <LoadingBlock />
+      {isPending ? (
+        <LoadingState label="Memuat perubahan status…" />
       ) : error ? (
         <CardContent>
           <ErrorBlock error={error} onRetry={() => void refetch()} />
         </CardContent>
       ) : !data || data.length === 0 ? (
         <CardContent>
-          <p className="text-sm text-slate-500">Tidak ada perubahan status dalam 24 jam terakhir.</p>
+          <p className="text-sm text-ink-muted">Tidak ada perubahan status dalam 24 jam terakhir.</p>
         </CardContent>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-outline">
           {data.map((c) => (
-            <li key={`${c.subscriptionId}-${c.time}`} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
-              <div>
-                <Link to="/customers/$customerId" params={{ customerId: c.customer.id }} className="font-medium text-slate-900 hover:text-brand-700 hover:underline">
+            <li key={`${c.subscriptionId}-${c.time}`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-5 py-3 text-sm">
+              <div className="min-w-0">
+                <Link
+                  to="/customers/$customerId"
+                  params={{ customerId: c.customer.id }}
+                  className="font-medium text-ink hover:text-primary-ink hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                >
                   {c.customer.name}
                 </Link>
-                <span className="ml-2 text-xs text-slate-500">{c.customer.code}</span>
+                <span className="ml-2 font-mono text-xs text-ink-muted">{c.customer.code}</span>
               </div>
-              <div className="flex items-center gap-2">
-                <Badge tone={STATE_TONE[c.previousState] ?? "slate"}>{stateLabel(c.previousState)}</Badge>
-                <span className="text-slate-400">→</span>
-                <Badge tone={STATE_TONE[c.state] ?? "slate"}>{stateLabel(c.state)}</Badge>
-                <span className="w-36 text-right text-xs text-slate-500">{formatDateTime(c.time)}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusTag meta={ONU_STATE_STATUS[c.previousState] ?? { label: onuStateLabel(c.previousState), family: "neutral" }} />
+                <ChevronRight className="size-4 text-ink-soft" aria-hidden />
+                <span className="sr-only">menjadi</span>
+                <StatusTag meta={ONU_STATE_STATUS[c.state] ?? { label: onuStateLabel(c.state), family: "neutral" }} />
+                <span className="text-xs text-ink-muted tabular-nums sm:w-36 sm:text-right">{formatDateTime(c.time)}</span>
               </div>
             </li>
           ))}
@@ -342,39 +504,70 @@ function RecentChanges() {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Halaman
+// ---------------------------------------------------------------------------
+
+/** Baris meta kepala halaman: jam data dan chip "data basi" (slot tetap supaya isi tidak bergeser). */
+function FreshnessMeta({ summary, stale, onRefresh, refreshing }: { summary: NocSummary | undefined; stale: boolean; onRefresh: () => void; refreshing: boolean }) {
+  return (
+    <div className="flex min-h-9 flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-muted">
+      {summary && <span className="tabular-nums">Data pukul {clock(summary.generatedAt)}</span>}
+      {summary?.poller.lastBeatAt && <span className="tabular-nums">Detak poller {clock(summary.poller.lastBeatAt)}</span>}
+      {/* Wilayah status selalu ada (kosong saat segar) supaya perubahan ke "basi" diumumkan sopan */}
+      <span role="status" className="inline-flex flex-wrap items-center gap-2">
+        {stale && summary && (
+          <>
+            <span className="inline-flex items-center gap-1.5 rounded-chip bg-warning-tint px-2.5 py-1 font-medium text-warning-strong">
+              <StatusGlyph shape="triangle" /> Pembaruan tertunda, data terakhir pukul {clock(summary.generatedAt)}
+            </span>
+            <Button size="sm" variant="outline" loading={refreshing} onClick={onRefresh}>
+              Perbarui sekarang
+            </Button>
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export function NocPage() {
-  const { data, isLoading, error, refetch } = useQuery(nocSummaryQuery);
+  const me = useQuery(meQuery);
+  const roles = me.data?.roles;
+  // Sama dengan requireRole("noc", "admin") di API NOC dan alarm (owner & super admin selalu boleh)
+  const canView = roles ? canViewAlarms(roles) : undefined;
+  const summary = useQuery({ ...nocSummaryQuery, enabled: canView === true });
+  const now = useNow(15_000);
+  const stale = isStale({ updatedAt: summary.dataUpdatedAt, now, intervalMs: SUMMARY_INTERVAL_MS, refetchFailed: summary.isError && summary.data !== undefined });
+  const data = summary.data;
+
   return (
     <Page>
-      <PageHeader title="NOC" description="Pemantauan ONU, sesi PPPoE, dan perangkat jaringan. Diperbarui otomatis tiap 30 detik." />
-      {isLoading ? (
-        <LoadingBlock />
-      ) : error || !data ? (
-        <ErrorBlock error={error} onRetry={() => void refetch()} />
+      <PageHeader
+        title="NOC"
+        description="Pemantauan ONU, sesi PPPoE, dan perangkat jaringan. Diperbarui otomatis tiap 30 detik."
+        meta={canView ? <FreshnessMeta summary={data} stale={stale} refreshing={summary.isFetching} onRefresh={() => void summary.refetch()} /> : undefined}
+      />
+      {me.isError ? (
+        <ErrorBlock error={me.error} onRetry={() => void me.refetch()} />
+      ) : canView === false ? (
+        <ForbiddenState />
+      ) : me.isPending || summary.isPending ? (
+        <LoadingState label="Memuat ringkasan NOC…" />
       ) : (
-        <div className="space-y-4">
-          <PollerBanner poller={data.poller} />
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="ONU online" value={formatNumber(data.onu.byState.working)} hint={`dari ${formatNumber(data.onu.total)} ONU terpantau`} tone="green" icon={<Wifi className="size-8" />} />
-            <Stat
-              label="ONU bermasalah"
-              value={formatNumber(data.onu.total - data.onu.byState.working)}
-              hint="LOS, dying gasp, offline, dll."
-              tone={data.onu.total - data.onu.byState.working > 0 ? "red" : "slate"}
-              icon={<WifiOff className="size-8" />}
-            />
-            <Stat
-              label="PPPoE online"
-              value={formatNumber(data.pppoe.online)}
-              hint={`${formatNumber(data.pppoe.activeSubscriptions)} layanan aktif`}
-              tone="brand"
-              icon={<Activity className="size-8" />}
-            />
-            <Stat label="PPPoE offline" value={formatNumber(data.pppoe.offline)} hint={`pembaruan ${formatDateTime(data.pppoe.lastSampleAt)}`} icon={<WifiOff className="size-8" />} />
-          </div>
-          <OnuStates summary={data} />
+        <div className="space-y-6">
+          {data ? (
+            <>
+              <NetworkConditionBand summary={data} />
+              <PollerBanner poller={data.poller} />
+              <KeyNumbers summary={data} />
+              <OnuStates summary={data} />
+            </>
+          ) : (
+            <ErrorState title="Ringkasan NOC gagal dimuat" error={summary.error} onRetry={() => void summary.refetch()} />
+          )}
           <ProblemOnus />
-          <DeviceTable devices={data.devices} />
+          {data && <DeviceTable devices={data.devices} />}
           <RecentChanges />
         </div>
       )}

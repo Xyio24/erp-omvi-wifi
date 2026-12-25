@@ -1,19 +1,20 @@
 /**
  * Pengaturan MapLibre bersama untuk peta jaringan & pemilih koordinat.
  * Hanya boleh diimpor dari modul yang dimuat terpisah (lazy) supaya MapLibre (~1 MB) tidak masuk bundle utama.
+ * Bagian murni (escape popup, koleksi kosong) ada di map-shared.ts dan diekspor ulang dari sini.
  */
-import { setWorkerUrl, type GeoJSONSource, type StyleSpecification } from "maplibre-gl";
+import { setWorkerUrl, type Map as MapLibreMap, type StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import "./map.css";
+import { prefersReducedMotion } from "./map-shared";
+
+export { EMPTY_FC, esc, popupRow, popupTitle, prefersReducedMotion, type GeoJSONData } from "./map-shared";
 
 // MapLibre 6 memuat worker dari file terpisah di samping bundle-nya. Vite tidak ikut menyalin file itu,
 // sehingga tanpa baris ini semua layer GeoJSON (ODP, pelanggan, garis) gagal dirender ("Worker failed to load").
+// Worker ini modul ES (.mjs): server statis wajib mengirim .mjs sebagai text/javascript.
 setWorkerUrl(maplibreWorkerUrl);
-
-/** Tipe data GeoJSON yang diterima MapLibre (tanpa bergantung pada @types/geojson global). */
-export type GeoJSONData = Exclude<Parameters<GeoJSONSource["setData"]>[0], string>;
-
-export const EMPTY_FC = { type: "FeatureCollection", features: [] } as unknown as GeoJSONData;
 
 const OSM_STYLE: StyleSpecification = {
   version: 8,
@@ -29,18 +30,14 @@ const OSM_STYLE: StyleSpecification = {
   layers: [{ id: "osm", type: "raster", source: "osm" }],
 };
 
-/** Ganti basemap lewat VITE_MAP_STYLE_URL (mis. style vector MapTiler/self-host). */
+/**
+ * Ganti basemap lewat VITE_MAP_STYLE_URL (mis. style vector MapTiler/self-host). Cat penanda hanya divalidasi untuk
+ * basemap OSM bawaan (daratan #F2EFE9) dan putih; basemap lain perlu dihitung ulang kontrasnya (docs/design-system.md).
+ */
 export const MAP_STYLE: string | StyleSpecification = import.meta.env.VITE_MAP_STYLE_URL || OSM_STYLE;
 
-/** Escape teks untuk HTML popup (semua data dari server/pengguna wajib lewat sini). */
-export function esc(v: unknown): string {
-  return String(v ?? "–").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+/** Pindahkan kamera ke titik: flyTo, atau jumpTo bila gerak dikurangi (rencana 2.7). */
+export function moveCamera(map: MapLibreMap, center: [number, number], zoom: number) {
+  if (prefersReducedMotion()) map.jumpTo({ center, zoom });
+  else map.flyTo({ center, zoom, duration: 800 });
 }
-
-/** Baris "label: nilai" di popup; label dari kode, nilai di-escape. */
-export function popupRow(label: string, value: unknown): string {
-  return `<div class="flex justify-between gap-4"><span class="text-slate-500">${esc(label)}</span><span class="font-medium text-right">${esc(value)}</span></div>`;
-}
-
-export const ODP_COLORS = { full: "#dc2626", low: "#d97706", ok: "#16a34a" };
-export const NODE_COLORS = { olt: "#0f172a", rk: "#0f766e" };

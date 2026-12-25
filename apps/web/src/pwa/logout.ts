@@ -16,7 +16,7 @@ export async function countLocalData(): Promise<{ drafts: number; outbox: number
 export async function logoutWarning(): Promise<string | null> {
   const { drafts, outbox } = await countLocalData();
   const s = localDataSentence(drafts, outbox);
-  return s ? `Masih ada ${s} di perangkat ini. Jika keluar, semuanya akan DIHAPUS dan tidak bisa dipulihkan.` : null;
+  return s ? `Masih ada ${s} di perangkat ini. Jika keluar, semuanya akan dihapus dari HP dan tidak bisa dipulihkan.` : null;
 }
 
 /** Keluar di server lalu bersihkan data lokal. Dipanggil SETELAH pengguna mengonfirmasi (bila perlu). */

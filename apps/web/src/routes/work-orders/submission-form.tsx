@@ -17,13 +17,14 @@ import {
   type AttachmentKind,
   type WoType,
 } from "@omvi/core";
-import { useQuery } from "@tanstack/react-query";
-import { Plus, Save, Send, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Plus, Save, Send, Trash2 } from "lucide-react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { PhotoUpload } from "../../components/attachments/photo-upload";
-import { Button, Checkbox, Field, Input, Select, Textarea } from "../../components/ui";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Button, Checkbox, ErrorState, FactList, Field, focusWhenLost, Input, QuerySelect, Select, Textarea, type QueryLike } from "../../components/ui";
 import { api } from "../../lib/api";
-import { attachmentsQuery } from "../../lib/attachments";
+import { attachmentsQuery, type Attachment } from "../../lib/attachments";
 import { WO_KEYS, woOptionsQuery, useApiMutation } from "../../lib/queries";
 import type { LatLng, WoDetail, WoOptions } from "../../lib/types";
 import { LocationInput, locationFrom, type LocationValue } from "../topology/location-input";
@@ -238,71 +239,154 @@ export function toSubmission(type: WoType, draft: Draft, wo: WoDetail): Record<s
 // Isian
 // ---------------------------------------------------------------------------
 
-function PhotoField({ woId, kind, value, onAdd, onRemove }: { woId: string; kind: AttachmentKind; value: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void }) {
-  const list = useQuery(attachmentsQuery("work_order", woId));
+/** Ukuran gambar mini (px): atribut width/height mencegah pergeseran tata letak saat foto termuat (R-40). */
+const THUMB = 80;
+const PICK_THUMB = 44;
+
+/** Elemen ke-i (atau terakhir bila i = -1) yang cocok dengan selektor di dalam wadah. */
+function nthIn(wrap: HTMLElement | null, selector: string, i: number): HTMLElement | null {
+  const all = wrap ? [...wrap.querySelectorAll<HTMLElement>(selector)] : [];
+  return (i < 0 ? all.at(i) : all[i]) ?? null;
+}
+
+function PhotoField({ woId, kind, label, value, onAdd, onRemove }: { woId: string; kind: AttachmentKind; label: string; value: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void }) {
+  const qc = useQueryClient();
+  const query = attachmentsQuery("work_order", woId);
+  const list = useQuery(query);
   const byId = new Map((list.data ?? []).map((a) => [a.id, a]));
   const available = (list.data ?? []).filter((a) => a.isImage && !value.includes(a.id));
+  // "Lepas" dan "Pakai foto lain" menghapus tombolnya sendiri: fokus ke tombol yang menggantikan posisinya
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const at = (selector: string, i: number) => () => nthIn(wrapRef.current, selector, i);
+  const remove = (id: string, i: number) => {
+    onRemove(id);
+    focusWhenLost(at("[data-photo-remove]", i), at("[data-photo-remove]", i - 1), at("[data-photo-pick]", 0), at("[data-photo-upload] button", 0));
+  };
+  const pick = (id: string, i: number) => {
+    onAdd(id);
+    focusWhenLost(at("[data-photo-pick]", i), at("[data-photo-pick]", i - 1), at("[data-photo-remove]", -1));
+  };
+  // Foto yang baru diunggah langsung masuk daftar (tanpa menunggu daftar dimuat ulang), jadi kotaknya tidak sempat
+  // menulis "Foto tidak ada" padahal unggahan berhasil
+  const uploaded = (a: Attachment) => {
+    qc.setQueryData(query.queryKey, (old) => (old && !old.some((x) => x.id === a.id) ? [...old, a] : old));
+    onAdd(a.id);
+  };
   return (
-    <div className="space-y-2">
+    <div ref={wrapRef} className="space-y-3">
       {value.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {value.map((id) => {
+        <ul aria-label={`${label} terpilih`} className="flex flex-wrap gap-3">
+          {value.map((id, i) => {
             const a = byId.get(id);
             return (
-              <li key={id} className="relative size-16 overflow-hidden rounded-md border border-slate-200 bg-slate-50">
-                {a?.fileUrl ? <img src={a.fileUrl} alt="Foto terpilih" className="size-full object-cover" /> : <span className="flex size-full items-center justify-center text-[10px] text-slate-400">foto</span>}
-                <button type="button" onClick={() => onRemove(id)} className="absolute right-0.5 top-0.5 rounded-full bg-white/90 p-0.5 text-slate-700 shadow" aria-label="Lepas foto dari isian ini">
-                  <X className="size-3" />
-                </button>
+              <li key={id} className="flex w-20 flex-col items-center gap-1">
+                {a?.fileUrl ? (
+                  <img src={a.fileUrl} alt={`${label} ${i + 1}`} width={THUMB} height={THUMB} className="size-20 rounded-chip border border-outline object-cover" />
+                ) : (
+                  <span className="flex size-20 items-center justify-center rounded-chip bg-surface-sunken px-1 text-center text-xs text-ink-soft">
+                    {list.isPending || list.isFetching ? "Memuat foto" : list.isError ? "Foto gagal dimuat" : "Foto tidak ada"}
+                  </span>
+                )}
+                <Button variant="ghost" size="sm" onClick={() => remove(id, i)} aria-label={`Lepas ${label.toLowerCase()} ${i + 1} dari isian ini`} data-photo-remove>
+                  Lepas
+                </Button>
               </li>
             );
           })}
         </ul>
       )}
       {available.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-          Foto lain di WO ini:
-          {available.slice(0, 8).map((a) => (
-            <button key={a.id} type="button" onClick={() => onAdd(a.id)} className="size-9 overflow-hidden rounded border border-slate-200 hover:border-brand-500" title="Pakai foto ini" aria-label="Pakai foto ini">
-              {a.fileUrl && <img src={a.fileUrl} alt="" className="size-full object-cover" />}
-            </button>
-          ))}
+        <div className="space-y-1.5">
+          <p className="text-xs text-ink-muted">Pakai foto lain yang sudah diunggah ke WO ini:</p>
+          <div className="flex flex-wrap gap-2">
+            {available.slice(0, 8).map((a, i) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => pick(a.id, i)}
+                className="size-11 overflow-hidden rounded-chip border border-outline-strong hover:border-ink-muted hover:ring-2 hover:ring-ink/15 active:opacity-80"
+                aria-label={`Pakai foto lain ${i + 1} untuk ${label.toLowerCase()}`}
+                data-photo-pick
+              >
+                {a.fileUrl && <img src={a.fileUrl} alt="" width={PICK_THUMB} height={PICK_THUMB} className="size-full object-cover" />}
+              </button>
+            ))}
+          </div>
         </div>
       )}
-      <PhotoUpload ownerType="work_order" ownerId={woId} kinds={[kind]} defaultKind={kind} onUploaded={(a) => onAdd(a.id)} />
+      {list.isError && <ErrorState title="Daftar foto WO gagal dimuat" error={list.error} onRetry={() => void list.refetch()} />}
+      <div data-photo-upload>
+        <PhotoUpload ownerType="work_order" ownerId={woId} kinds={[kind]} defaultKind={kind} onUploaded={uploaded} />
+      </div>
     </div>
   );
 }
 
-function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; onChange: (v: MaterialDraft[]) => void; options: WoOptions | undefined }) {
-  const items = options?.items ?? [];
+function MaterialsField({ value, onChange, options }: { value: MaterialDraft[]; onChange: (v: MaterialDraft[]) => void; options: QueryLike<WoOptions> }) {
+  const items = mapQuery(options, (o) => o.items);
+  // Baris yang dihapus membawa tombolnya: fokus ke pilihan barang baris yang menggantikan posisinya, baris
+  // sebelumnya, atau "Tambah material" bila tidak ada baris lagi
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const at = (selector: string, i: number) => () => nthIn(wrapRef.current, selector, i);
+  const removeRow = (i: number) => {
+    onChange(value.filter((_, j) => j !== i));
+    focusWhenLost(at("[data-material-row] select", i), at("[data-material-row] select", i - 1), at("[data-material-add]", 0));
+  };
+  const baseId = useId();
   return (
-    <div className="space-y-2">
+    <div ref={wrapRef} className="space-y-2">
+      {value.length > 0 && (
+        // Kepala kolom terlihat; nama tiap kontrol di baris menunjuk ke sini lewat aria-labelledby (R-39)
+        <div className="flex items-end gap-2 text-sm font-medium text-ink">
+          <span id={`${baseId}-barang`} className="min-w-0 flex-1">
+            Barang
+          </span>
+          <span id={`${baseId}-jumlah`} className="w-24 shrink-0">
+            Jumlah
+          </span>
+          <span aria-hidden className="w-9 shrink-0 pointer-coarse:w-11" />
+        </div>
+      )}
       {value.map((m, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <Select aria-label="Barang" value={m.itemId} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}>
-            <option value="">— pilih barang —</option>
-            {items.map((it) => (
-              <option key={it.id} value={it.id}>
-                {it.name} ({it.unit})
-              </option>
-            ))}
-          </Select>
-          <Input aria-label="Jumlah" inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} placeholder="Jumlah" />
-          <Button variant="ghost" size="icon" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Hapus baris">
-            <Trash2 className="size-4 text-red-600" />
+        <div key={i} className="flex items-start gap-2" data-material-row>
+          <QuerySelect
+            aria-labelledby={`${baseId}-barang`}
+            className="min-w-0 flex-1"
+            query={items}
+            placeholder="Pilih barang"
+            emptyLabel="Belum ada barang di inventaris"
+            optionValue={(it) => it.id}
+            optionLabel={(it) => `${it.name} (${it.unit})`}
+            value={m.itemId}
+            onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, itemId: e.target.value } : x)))}
+          />
+          <Input aria-labelledby={`${baseId}-jumlah`} inputMode="decimal" className="w-24" value={m.qty} onChange={(e) => onChange(value.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+          <Button variant="ghost" size="icon" onClick={() => removeRow(i)} aria-label={`Hapus baris material ${i + 1}`}>
+            <Trash2 className="size-4 text-danger" aria-hidden />
           </Button>
         </div>
       ))}
       {value.length < WO_MAX_MATERIAL_LINES && (
-        <Button variant="outline" size="sm" onClick={() => onChange([...value, { itemId: "", qty: "" }])}>
-          <Plus className="size-4" /> Tambah material
+        <Button variant="outline" size="sm" onClick={() => onChange([...value, { itemId: "", qty: "" }])} data-material-add>
+          <Plus className="size-4" aria-hidden /> Tambah material
         </Button>
       )}
-      {items.length === 0 && <p className="text-xs text-slate-500">Belum ada barang di inventaris.</p>}
     </div>
   );
 }
+
+/** Teks pilihan kosong per sumber pilihan ("Pilih …" yang spesifik, bukan "Pilih" saja). */
+const SELECT_PLACEHOLDER: Record<NonNullable<Spec["options"]>, string> = {
+  staff: "Pilih penanggung jawab",
+  ontModel: "Pilih model ONT",
+  cashAccount: "Pilih akun kas",
+  cause: "Pilih penyebab",
+  oldCondition: "Pilih kondisi",
+  payMethod: "Pilih metode",
+};
+
+/** Pilihan yang datang dari /work-orders/options (punya keadaan memuat dan galat sendiri). */
+const QUERY_OPTION_KINDS = new Set<NonNullable<Spec["options"]>>(["staff", "ontModel", "cashAccount"]);
 
 export function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOptions | undefined): { value: string; label: string }[] {
   switch (kind) {
@@ -328,6 +412,13 @@ export function selectOptions(kind: NonNullable<Spec["options"]>, options: WoOpt
 export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => void }) {
   const options = useQuery(woOptionsQuery);
   const [draft, setDraft] = useState<Draft>(() => initialDraft(wo.type, wo.submission));
+  // Isian diisi ulang dari data terbaru setiap kali WO berubah (simpan sendiri atau perubahan dari perangkat lain),
+  // tanpa memasang ulang form: tombol yang baru dipakai tetap ada dan fokus tidak jatuh ke body
+  const [draftOf, setDraftOf] = useState(wo.updatedAt);
+  if (draftOf !== wo.updatedAt) {
+    setDraftOf(wo.updatedAt);
+    setDraft(initialDraft(wo.type, wo.submission));
+  }
   const specs = SPECS[wo.type];
   const locked = oltLockedPaths(wo.type, wo.submission);
   const set = (path: string, v: DraftValue) => setDraft((d) => ({ ...d, [path]: v }));
@@ -359,15 +450,25 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
     else sections.push({ title, specs: [s] });
   }
 
+  /** Isian berupa kelompok kontrol (foto, port, material) memakai fieldset + legend, bukan label tanpa sasaran. */
+  function group(s: Spec, body: ReactNode) {
+    return (
+      <fieldset key={s.path} className="min-w-0 space-y-1.5 sm:col-span-2">
+        <legend className="text-sm font-medium text-ink">{s.label}</legend>
+        {s.hint && <p className="text-xs text-ink-muted">{s.hint}</p>}
+        {body}
+      </fieldset>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {sections.map((sec, i) => (
-        <div key={i} className="space-y-4">
-          {sec.title && <h4 className="border-b border-slate-100 pb-1 text-sm font-semibold text-slate-800">{sec.title}</h4>}
+        <section key={i} className="space-y-4">
+          {sec.title && <h3 className="text-base font-semibold text-ink">{sec.title}</h3>}
           <div className="grid gap-4 sm:grid-cols-2">
             {sec.specs.map((s) => {
               const v = draft[s.path]!;
-              const wide = ["textarea", "photos", "location", "powerArray", "materials"].includes(s.kind);
               if (s.kind === "bool") {
                 return (
                   <div key={s.path} className="sm:col-span-2">
@@ -381,80 +482,100 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
               if (locked.includes(s.path)) {
                 return (
                   <Field key={s.path} label={s.label} hint={OLT_LOCKED_HINT}>
-                    {(id) => <Input id={id} value={v as string} readOnly disabled className={s.kind === "sn" ? "font-mono uppercase" : undefined} />}
+                    {(id, describedBy) => (
+                      // uppercase dipertahankan untuk SN: nomor seri ditulis kapital di perangkat (7.5)
+                      <Input id={id} aria-describedby={describedBy} value={v as string} readOnly disabled className={s.kind === "sn" ? "font-mono uppercase" : undefined} />
+                    )}
                   </Field>
                 );
               }
+              if (s.kind === "photos") {
+                return group(
+                  s,
+                  <PhotoField
+                    woId={wo.id}
+                    kind={s.photoKind!}
+                    label={s.label}
+                    value={v as string[]}
+                    onAdd={(pid) => addPhoto(s.path, pid)}
+                    onRemove={(pid) => set(s.path, (v as string[]).filter((x) => x !== pid))}
+                  />,
+                );
+              }
+              if (s.kind === "powerArray") {
+                return group(
+                  s,
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                    {(v as string[]).map((x, idx) => (
+                      <label key={idx} className="text-center text-xs text-ink-muted">
+                        Port {idx + 1}
+                        <Input
+                          inputMode="decimal"
+                          value={x}
+                          onChange={(e) => set(s.path, (v as string[]).map((y, j) => (j === idx ? e.target.value : y)))}
+                          className="mt-0.5 px-1.5 text-center"
+                          aria-label={`Redaman output port ${idx + 1}`}
+                        />
+                      </label>
+                    ))}
+                  </div>,
+                );
+              }
+              if (s.kind === "materials") return group(s, <MaterialsField value={v as MaterialDraft[]} onChange={(m) => set(s.path, m)} options={options} />);
               return (
-                <Field key={s.path} label={s.label} hint={s.hint} className={wide ? "sm:col-span-2" : undefined}>
-                  {(id) => {
+                <Field key={s.path} label={s.label} hint={s.hint} className={s.kind === "textarea" ? "sm:col-span-2" : undefined}>
+                  {(id, describedBy) => {
                     switch (s.kind) {
                       case "textarea":
-                        return <Textarea id={id} rows={3} maxLength={2000} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                        return <Textarea id={id} aria-describedby={describedBy} rows={3} maxLength={2000} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
                       case "select":
-                        return (
-                          <Select id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
-                            <option value="">— pilih —</option>
-                            {selectOptions(s.options!, options.data).map((o) => (
+                        return QUERY_OPTION_KINDS.has(s.options!) ? (
+                          <QuerySelect
+                            id={id}
+                            aria-describedby={describedBy}
+                            query={mapQuery(options, (o) => selectOptions(s.options!, o))}
+                            placeholder={SELECT_PLACEHOLDER[s.options!]}
+                            optionValue={(o) => o.value}
+                            optionLabel={(o) => o.label}
+                            value={v as string}
+                            onChange={(e) => set(s.path, e.target.value)}
+                          />
+                        ) : (
+                          <Select id={id} aria-describedby={describedBy} value={v as string} onChange={(e) => set(s.path, e.target.value)}>
+                            <option value="">{SELECT_PLACEHOLDER[s.options!]}</option>
+                            {selectOptions(s.options!, undefined).map((o) => (
                               <option key={o.value} value={o.value}>
                                 {o.label}
                               </option>
                             ))}
                           </Select>
                         );
-                      case "photos":
-                        return (
-                          <PhotoField
-                            woId={wo.id}
-                            kind={s.photoKind!}
-                            value={v as string[]}
-                            onAdd={(pid) => addPhoto(s.path, pid)}
-                            onRemove={(pid) => set(s.path, (v as string[]).filter((x) => x !== pid))}
-                          />
-                        );
-                      case "powerArray":
-                        return (
-                          <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
-                            {(v as string[]).map((x, idx) => (
-                              <label key={idx} className="text-center text-[11px] text-slate-500">
-                                Port {idx + 1}
-                                <Input
-                                  inputMode="decimal"
-                                  value={x}
-                                  onChange={(e) => set(s.path, (v as string[]).map((y, j) => (j === idx ? e.target.value : y)))}
-                                  className="mt-0.5 px-1.5 text-center"
-                                  aria-label={`Redaman output port ${idx + 1}`}
-                                />
-                              </label>
-                            ))}
-                          </div>
-                        );
-                      case "materials":
-                        return <MaterialsField value={v as MaterialDraft[]} onChange={(m) => set(s.path, m)} options={options.data} />;
                       case "sn":
-                        return <Input id={id} value={v as string} maxLength={12} onChange={(e) => set(s.path, e.target.value)} placeholder="ZTEG00000001" className="font-mono uppercase" />;
+                        // uppercase dipertahankan untuk SN: nomor seri ditulis kapital di perangkat (7.5)
+                        return <Input id={id} aria-describedby={describedBy} value={v as string} maxLength={12} onChange={(e) => set(s.path, e.target.value)} placeholder="ZTEG00000001" className="font-mono uppercase" />;
                       case "dbm":
-                        return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} placeholder="-20.5" />;
+                        return <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} placeholder="-20.5" />;
                       case "number":
                       case "int":
-                        return <Input id={id} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                        return <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
                       default:
-                        return <Input id={id} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
+                        return <Input id={id} aria-describedby={describedBy} value={v as string} onChange={(e) => set(s.path, e.target.value)} />;
                     }
                   }}
                 </Field>
               );
             })}
           </div>
-        </div>
+        </section>
       ))}
 
-      <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
+      <div className="flex flex-wrap justify-end gap-2 border-t border-outline pt-4">
         <Button variant="outline" disabled={busy} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-          <Save className="size-4" /> Simpan sementara
+          {/* Save: simpan draf tanpa mengirim; Send: kirim untuk validasi */}
+          <Save className="size-4" aria-hidden /> Simpan sementara
         </Button>
         <Button disabled={busy} loading={submit.isPending} onClick={() => submit.mutate(undefined)}>
-          <Send className="size-4" /> Kirim hasil
+          <Send className="size-4" aria-hidden /> Kirim hasil
         </Button>
       </div>
     </div>
@@ -468,7 +589,7 @@ export function SubmissionForm({ wo, onDone }: { wo: WoDetail; onDone?: () => vo
 /** Hasil kerja tersimpan dalam bentuk "label: nilai", dikelompokkan per bagian. */
 export function SubmissionView({ wo }: { wo: WoDetail }) {
   const options = useQuery({ ...woOptionsQuery, retry: false });
-  const sections: { title: string | null; rows: { label: string; value: string }[] }[] = [];
+  const sections: { title: string | null; rows: { label: string; value: string; mono?: boolean }[] }[] = [];
   for (const s of SPECS[wo.type]) {
     const v = getPath(wo.submission, s.path);
     if (v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
@@ -502,23 +623,16 @@ export function SubmissionView({ wo }: { wo: WoDetail }) {
     const title = s.section ?? null;
     let sec = sections.find((x) => x.title === title);
     if (!sec) sections.push((sec = { title, rows: [] }));
-    sec.rows.push({ label: s.label, value });
+    sec.rows.push({ label: s.label, value, mono: s.kind === "sn" || s.kind === "ponCode" || s.kind === "location" });
   }
-  if (sections.length === 0) return <p className="text-sm text-slate-500">Belum ada hasil kerja yang diisi.</p>;
+  if (sections.length === 0) return <p className="text-sm text-ink-muted">Belum ada hasil kerja yang diisi.</p>;
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {sections.map((sec, i) => (
-        <div key={i}>
-          {sec.title && <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{sec.title}</h4>}
-          <dl className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
-            {sec.rows.map((r) => (
-              <div key={r.label} className="flex justify-between gap-3 border-b border-slate-50 py-1">
-                <dt className="text-slate-500">{r.label}</dt>
-                <dd className="text-right font-medium text-slate-800">{r.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
+        <section key={i}>
+          {sec.title && <h3 className="mb-1 text-sm font-semibold text-ink">{sec.title}</h3>}
+          <FactList facts={sec.rows.map((r) => ({ label: r.label, value: r.value, mono: r.mono }))} />
+        </section>
       ))}
     </div>
   );

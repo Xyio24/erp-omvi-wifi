@@ -40,4 +40,11 @@ fi
 OMVI_ENV_FILE="$(cd "$(dirname "$env_file")" && pwd)/$(basename "$env_file")"
 export OMVI_ENV_FILE
 
+# ID build yang tampil di kaki menu web ("Versi <id>"). Konteks build Docker tidak memuat .git, jadi hash
+# commit diambil di sini. Bisa ditimpa dengan OMVI_BUILD_ID=... ; tanpa git, web menampilkan "Versi lokal".
+if [[ -z ${OMVI_BUILD_ID:-} ]]; then
+  OMVI_BUILD_ID="$(git -C "$repo_dir" rev-parse --short=10 HEAD 2>/dev/null || true)"
+fi
+export OMVI_BUILD_ID
+
 exec docker compose -f "$repo_dir/infra/docker-compose.prod.yml" --env-file "$OMVI_ENV_FILE" "$@"

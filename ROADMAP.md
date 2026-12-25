@@ -3,7 +3,7 @@
 Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
 [riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
 
-**Terakhir diperbarui:** 17 Desember 2026
+**Terakhir diperbarui:** 25 Desember 2026
 
 Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
@@ -24,13 +24,26 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
 ## Sedang dikerjakan
 
-Tidak ada gelombang pengembangan berikutnya. Semua pertanyaan owner sudah dijawab kecuali #46 (jenis NAS) dan
-penanggung jawab UAT per peran. Langkah berikutnya milik owner, berurutan:
+**Gelombang 7 (tampilan baru): gerbang akhir lulus dengan satu pengecualian owner, digabung ke `main` 25 Des 2026.**
+Semua paket tampilan (7a fondasi, 7b-1, 7b-2) terintegrasi dan penutupan sapuan tombol (R-35) lengkap: 909 entri
+peta, 0 tanpa pemetaan. Laporan lengkap per butir: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md).
+Tiga butir yang GAGAL pada pemeriksaan agen sudah ditutup:
 
-1. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
-2. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
-3. UAT per peran ([docs/uat/](docs/uat/README.md)).
-4. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
+1. Blok 1 R-40, bobot jalur publik (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%): diterima owner sebagai
+   pengecualian (#175). Angkanya tidak berubah dan tetap melewati batas.
+2. Blok 3, keluaran konsisten dengan dial: klaim "alarm baru berlabel Baru" dihapus dari `docs/design-system.md`.
+3. Dokumen (rencana 9.6): lima ketidakcocokan kecil (V4-19 sampai V4-23) disunting. Butir 2 dan 3 belum diverifikasi
+   ulang oleh agen, hanya oleh tes web dan CI.
+
+Daftar UAT manual untuk owner ada di bagian 13 laporan, pertanyaan desain terbuka di #177 sampai #191 di bawah. Semua
+pertanyaan owner lain sudah dijawab kecuali #46 (jenis NAS) dan penanggung jawab UAT per peran. Langkah berikutnya
+milik owner, berurutan:
+
+1. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
+2. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
+3. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
+4. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
+5. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
 
 Ringkasan gelombang yang sudah selesai ada di [Log progres](#log-progres).
 
@@ -58,10 +71,33 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 168 | Redaman RK/ODP dari migrasi topologi (sumber install, tanpa WO) juga dilabeli "migration"? | Tidak diubah: tetap "install"; hanya redaman ONU dari migrasi pelanggan yang menjadi "migration" |
 | 169 | Aksi OLT yang berjalan sah lebih dari 5 menit ikut disapu sebagai macet (tanpa heartbeat). Perlu heartbeat selama aksi berjalan? | Tidak ditambah; batas 5 menit dipakai apa adanya |
 | 170 | Tombol Panduan di aplikasi teknisi membuka Bantuan aplikasi lengkap tanpa tombol kembali ke /teknisi selain tombol Kembali browser. Perlu halaman panduan khusus? | Tidak; memakai halaman Bantuan yang ada (#150) |
-| 171 | Di dialog tindakan berisiko, fokus awal di tombol setuju (Enter menyetujui). Mau fokus awal di Batal untuk tindakan destruktif? | Fokus awal di tombol setuju |
+| 171 | Di dialog tindakan berisiko, fokus awal di tombol setuju (Enter menyetujui). Mau fokus awal di Batal untuk tindakan destruktif? | Sejak gelombang 7: konfirmasi tindakan merusak (hapus, batalkan, tak bisa dibalik) memfokuskan Batal lebih dulu, jadi Enter tidak langsung menghapus; konfirmasi biasa tetap di tombol setuju |
 | 172 | Versi image WAHA yang dikunci: versi dan digest diisi saat deploy dari `docker pull`. Perlu versi tertentu? | Default compose tetap `:latest` hanya untuk uji; docs mewajibkan `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` saat deploy |
 | 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
+| 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
+| 177 | Portal pelanggan (/portal) tidak memakai service worker (Chrome tetap bisa memasangnya) dan scope manifest ditulis `/portal` tanpa garis miring akhir supaya `start_url` dan tautan Beranda masuk scope. Perlu service worker kecil tanpa cache untuk peramban lama, dan setuju dengan scope itu? | Tidak ada service worker; scope `/portal` (alasannya di [docs/design-system.md](docs/design-system.md) bagian 7) |
+| 178 | Efek kaca Penuh: laci menu di HP dibatasi ke blur CSS karena refraksi membuat judul halaman di belakangnya terbaca samar di sela baris menu. Sidebar desktop dan bilah atas tetap memakai refraksi. Batas ini cukup? | Ya, laci memakai blur CSS ([docs/design-system.md](docs/design-system.md) bagian 3) |
+| 179 | Kesiapan Go-Live (/go-live): "Belum siap go-live" memakai warna kuning (peringatan), bukan merah, karena daftar cutover memang membiarkan mode live router/OLT "Belum" sampai hari cutover dan merah akan hampir selalu tampil. Setuju? | Kuning untuk "Belum siap go-live" dan "Siap dengan catatan"; hijau hanya untuk "Siap go-live" |
+| 180 | Pengaturan (/settings) dibagi 8 bagian, tetapi tidak semua blok punya tempat yang ditetapkan. Apakah penempatan ini sesuai: Fee & cashback di Pembayaran; Work Order dan Coverage di Jaringan & pengaman; SLA Helpdesk dan Inbox di WhatsApp; zona bahaya sebagai blok terakhir Jaringan & pengaman? | Penempatan itu dipakai |
+| 181 | Profil pelanggan: kartu "Pembayaran online" disembunyikan bila pelanggan belum pernah punya tagihan QRIS/VA (keadaan memuat dan galat tetap tampil). Perlu kartu kosong "Belum ada tagihan online" untuk semua pelanggan? | Tetap disembunyikan bila kosong supaya profil tidak ramai |
+| 182 | Penagihan (/penagihan): penanda merah untuk lewat jatuh tempo 7 hari atau lebih dan isolir 6 bulan atau lebih, kuning di bawahnya (sama seperti sebelum gelombang 7). Apakah ambang ini masih sesuai? | Ambang tetap 7 hari dan 6 bulan |
+| 183 | Tab Fee di Keuangan (/finance): tautan ke pengaturan fee menuju /settings dengan teks "Pengaturan, bagian Fee & cashback", tanpa parameter bagian. Perlu tautan langsung ke bagian itu? | Tautan ke /settings saja; tautan langsung menunggu perubahan router dan halaman Pengaturan |
+| 184 | Aksi jaringan di profil pelanggan: API mode perangkat tidak menyebut router mana yang melayani PPPoE. Perlukah semua aksi dianggap LIVE bila ada satu router LIVE? | Ya (aturan hati-hati): satu router LIVE membuat chip mode LIVE dan konfirmasi berakhiran "(LIVE)"; tanpa data router (peran di luar owner, super admin, admin, NOC, atau masih memuat) tampil "Mode tidak diketahui" dan konfirmasi tanpa mode |
+| 185 | Koreksi jatuh tempo layanan tidak menulis ke perangkat. Apakah konfirmasinya tetap perlu akhiran "(LIVE)" bila router LIVE? | Tidak: dialog menampilkan chip mode router sebagai konteks dan menyebut bahwa koreksi tidak mengirim perintah ke router atau ONU, jadi tidak pernah mengklaim tulis ke perangkat |
+| 186 | Kartu layanan di profil pelanggan: semua tombol (Ganti paket, Ubah status, Pindah port, Tunda isolir, Koreksi jatuh tempo, Password PPPoE) hanya ada di menu "Aksi lain". Setuju? | Ya; hanya tombol MikroTik Isolir sekarang, Buka isolir dan Putus sesi yang tetap terlihat, Sinkron, Nonaktifkan dan Adopsi secret pindah ke "Aksi router lain" |
+| 187 | ACS (/noc/acs): "Lepas tautan" hanya mengubah data ERP dan tidak menulis ke ONT. Konfirmasinya tanpa akhiran mode dan chip mode. Sudah benar, atau perlu mode tulis GenieACS? | Konfirmasi merusak tanpa akhiran mode, teksnya menyebut ONT tidak diubah |
+| 188 | Portal pelanggan: tombol Keluar dipindah dari Beranda ke halaman Akun (/portal/profil, menu Akun selalu terlihat). Setuju, atau Keluar juga tetap di Beranda? | Hanya di Akun (Keluar dan Keluar dari semua perangkat) supaya Beranda fokus ke tagihan |
+| 189 | Alarm NOC (/noc/alarms): tombol setuju di kotak konfirmasi pemeliharaan bertuliskan "Ya, hentikan pemeliharaan" (bukan "Batalkan pemeliharaan") supaya tidak tertukar dengan tombol "Batal". Setuju? | Ya; tombol di daftar tetap "Batalkan" |
+| 190 | Voucher hotspot (/voucher-hotspot): kasir tidak bisa melihat saklar global `mikrotik.dryRun`, jadi bilah mode menampilkan LIVE bila liveMode salah satu router menyala, dengan alasan "kecuali saklar global MikroTik di Pengaturan masih simulasi". Cukup, atau /hotspot/options perlu mengembalikan mode efektif (perubahan API)? | Cukup, tanpa perubahan API |
+| 191 | Aplikasi teknisi (/teknisi/wo/:id/isi): papan angka iPhone untuk mode "numeric" tidak punya tombol desimal, jadi kolom dBm tetap `inputMode="decimal"` (angka bulat tetap "numeric"), koma diterima sebagai desimal dan tanda minus lewat tombol ±. Setuju? | Ya, seperti itu |
+
+Sembilan pertanyaan dari paket 7a dan 7b sudah terjawab oleh pekerjaan berikutnya dan tidak perlu keputusan: ikon aplikasi
+dengan logo prototipe (A4), efek kaca Penuh sebagai bawaan (A2), bilah Proses kasir yang menempel di HP (commit 588db78),
+keadaan Terlarang halaman Keuangan pada crawler (penanganan di `tools/qa/crawl.mjs` dan commit 47ffc4e), dial layar NOC
+(bagian 9 `docs/design-system.md`), warna label kuitansi cetak (print-pdf tanpa isu di `ad1b69a`), tulisan penanda alarm
+peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS mati (c802e80), dan baris UAT teknisi
+(masuk daftar UAT di laporan gerbang).
 
 ### Sudah diputuskan
 
@@ -210,6 +246,18 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 152 | Panduan diperbarui pengembang tiap rilis | 17 Des 2026 |
 | 154 | Lazy-load halaman besar tidak dikerjakan | 17 Des 2026 |
 | 155 | E2E tidak wajib di GitHub; langkah update server wajib cek CI hijau dulu | 17 Des 2026 |
+| W7-A1 | Tampilan baru (gelombang 7): kontras warna aksen diserahkan ke desainer ("atur seenak mungkin"); isian tombol #0071E3, #0A84FF hanya aksen non-teks, tepi kontrol minimal 3:1 | 17 Des 2026 |
+| W7-A2 | Kaca ala Apple dipakai luas lewat model liquidglass, hanya di lapisan navigasi dan kontrol; lapisan isi tetap padat | 17 Des 2026 |
+| W7-A3 | Tema terang saja; mode gelap tidak dikerjakan dulu (hanya token semantik supaya bisa ditambah nanti) | 17 Des 2026 |
+| W7-A4 | Logo prototipe "OMVI NET" dibuat dan bisa diganti lewat unggah logo di Pengaturan | 17 Des 2026 |
+| W7-Q1 | Teks 16px di PWA teknisi dan portal, menu samping 14px, judul 20px di halaman kerja padat dan 32px di detail, portal, publik | 18 Des 2026 |
+| W7-Q2 | Warna status merah/kuning dengan glyph, biru hanya aksi, ungu bukan status, isolir abu tua bergembok, grafik biru/teal/magenta | 18 Des 2026 |
+| W7-Q3 | Bilah bawah portal di HP; Pengaturan delapan bagian dengan daftar isi | 18 Des 2026 |
+| W7-Q4 | Penanda merah "LIVE" di bagian atas untuk admin dan NOC | 18 Des 2026 |
+| W7-Q5 | Portal bisa dipasang sebagai aplikasi "OMVI NET" dengan ikon prototipe | 18 Des 2026 |
+| W7-Q6 | Kotak "Perlu tindakan" di dashboard dan pita "Kondisi jaringan" di NOC | 18 Des 2026 |
+| W7-D | Keputusan tanpa pertanyaan (D5, D6b, D10, D16, D18, D19a, D20, D-outline, D-bp, D-ignored, D-alarm-path, D-pathless): daftar dan alasannya di [docs/design-system.md](docs/design-system.md) bagian 5 | 18 Des 2026 |
+| 175 | Kenaikan bobot jalur publik (JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1%, batas +5%) diterima sebagai pengecualian owner; stylesheet publik tidak dipisah. Angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8, status di [laporan gerbang](docs/redesign-delivery-gate.md) | 25 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
@@ -350,54 +398,54 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 14 Des 2026 | Skrip migrasi topologi selesai: dry-run data asli lolos tanpa error (1 area, 1 RK, 5 ODP, 24 ID pelanggan) |
 | 14 Des 2026 | Dependabot alert esbuild (GHSA-67mh-4wv8-2f99) ditutup |
 | 14 Des 2026 | Data topologi asli dimigrasikan ke database lokal (1 OLT, 1 area, 1 RK, 5 ODP, 18 foto, 54 titik redaman) |
-| 14 Des 2026 | Gelombang 1 — Pelanggan & layanan: daftar + filter, tambah pelanggan dengan pilih port ODP (ID diterbitkan otomatis), profil 360° (layanan, tagihan, perangkat, riwayat, lokasi), PPPoE terenkripsi, riwayat status/isolir |
-| 14 Des 2026 | Gelombang 1 — Lead & Sales: papan kanban & tabel, form cepat sales dengan GPS, cek coverage ODP berport kosong (PostGIS, radius di Pengaturan), sales hanya melihat lead miliknya |
-| 14 Des 2026 | Gelombang 1 — Upload foto & lampiran: penyimpanan lokal aman, foto diperkecil di browser, galeri di profil pelanggan, lead, RK & ODP; KTP hanya bisa dibuka admin |
-| 14 Des 2026 | Gelombang 1 — WhatsApp: menu Pesan WhatsApp (log, tulis dari template, grup tujuan), worker antrean WAHA dengan batas harian & jeda acak, webhook status ber-HMAC; kirim otomatis mati secara bawaan |
-| 14 Des 2026 | Gelombang 1 — Driver MikroTik (RouterOS API, TLS + pin sidik jari, PPPoE, isolir, traffic) dan driver OLT ZTE C320/C300 (template provisioning, sesi telnet/SSH, parser, peta OID SNMP); keduanya default dry-run dan dites ke simulator lokal |
-| 14 Des 2026 | Gelombang 1 — Artefak deploy produksi: Dockerfile, compose produksi, Caddy, Cloudflare Tunnel, setup server Ubuntu, backup restic + uji restore, rotasi kunci enkripsi, panduan `docs/deploy.md` (belum dijalankan di server) |
-| 14 Des 2026 | Gelombang 1 — Skrip migrasi pelanggan, layanan & ONU (`migrate:sheets customers`) dengan dry-run & laporan per sel; apply menunggu persetujuan |
-| 14 Des 2026 | Gelombang 1 — Review & perbaikan: 18 temuan diperbaiki; semua tes lulus (core 125, waha 16, mikrotik 148, zte 98, db 10, migrasi 70, worker 21, API 187) dan CI hijau |
+| 14 Des 2026 | Gelombang 1 (Pelanggan & layanan): daftar + filter, tambah pelanggan dengan pilih port ODP (ID diterbitkan otomatis), profil 360° (layanan, tagihan, perangkat, riwayat, lokasi), PPPoE terenkripsi, riwayat status/isolir |
+| 14 Des 2026 | Gelombang 1 (Lead & Sales): papan kanban & tabel, form cepat sales dengan GPS, cek coverage ODP berport kosong (PostGIS, radius di Pengaturan), sales hanya melihat lead miliknya |
+| 14 Des 2026 | Gelombang 1 (Upload foto & lampiran): penyimpanan lokal aman, foto diperkecil di browser, galeri di profil pelanggan, lead, RK & ODP; KTP hanya bisa dibuka admin |
+| 14 Des 2026 | Gelombang 1 (WhatsApp): menu Pesan WhatsApp (log, tulis dari template, grup tujuan), worker antrean WAHA dengan batas harian & jeda acak, webhook status ber-HMAC; kirim otomatis mati secara bawaan |
+| 14 Des 2026 | Gelombang 1: Driver MikroTik (RouterOS API, TLS + pin sidik jari, PPPoE, isolir, traffic) dan driver OLT ZTE C320/C300 (template provisioning, sesi telnet/SSH, parser, peta OID SNMP); keduanya default dry-run dan dites ke simulator lokal |
+| 14 Des 2026 | Gelombang 1 (Artefak deploy produksi): Dockerfile, compose produksi, Caddy, Cloudflare Tunnel, setup server Ubuntu, backup restic + uji restore, rotasi kunci enkripsi, panduan `docs/deploy.md` (belum dijalankan di server) |
+| 14 Des 2026 | Gelombang 1: Skrip migrasi pelanggan, layanan & ONU (`migrate:sheets customers`) dengan dry-run & laporan per sel; apply menunggu persetujuan |
+| 14 Des 2026 | Gelombang 1 (Review & perbaikan): 18 temuan diperbaiki; semua tes lulus (core 125, waha 16, mikrotik 148, zte 98, db 10, migrasi 70, worker 21, API 187) dan CI hijau |
 | 14 Des 2026 | Valkey 9.2 dipakai di dev, produksi & CI; tes worker & API lulus terhadap Valkey 9 |
 | 14 Des 2026 | Data pelanggan asli dimigrasikan ke database lokal: 24 pelanggan (19 aktif, 2 FASUM, 3 menunggu pemasangan), 23 ONU, 117 foto, 46 titik redaman; 0 error, 5 peringatan data sheet |
-| 14 Des 2026 | Gelombang 2 — Work order: RK/ODP/PSB/gangguan dengan riwayat lengkap (tidak pernah dihapus) dan konversi lead menjadi WO PSB |
-| 14 Des 2026 | Gelombang 2 — Kasir & billing: pembayaran, nominal & jatuh tempo otomatis, kuitansi |
-| 14 Des 2026 | Gelombang 2 — Integrasi MikroTik: secret PPPoE, isolir & buka isolir manual lewat antrean, rekonsiliasi & adopsi secret, verifikasi tulis ketat; default dry-run |
-| 14 Des 2026 | Gelombang 2 — Keuangan: buku kas per akun, setoran kasir, fee PSB/AE, cashback, kasbon, laporan |
-| 14 Des 2026 | Gelombang 2 — Inventaris: master barang, stok masuk/keluar, aset ONT (kode PREFIX-NNN, QC, kredensial terenkripsi), RAB, pembelian & peringatan stok menipis |
-| 14 Des 2026 | Gelombang 2 — Poller NOC: status ONU, redaman PON & pengumpulan traffic pelanggan (nonaktif bawaan, OID menunggu verifikasi) |
-| 14 Des 2026 | Gelombang 2 — Editor peta: pilih koordinat langsung di peta pada form RK/ODP, gambar & edit jalur kabel |
-| 14 Des 2026 | Gelombang 2 — Keputusan owner: hak akses sales/kasir, password PPPoE unik, mode isolir manual/otomatis + tunda isolir, SSID hotspot |
-| 14 Des 2026 | Gelombang 2 — Deploy on-prem: Nginx Proxy Manager, backup harian ke NAS, notifikasi reboot ke NOC |
-| 14 Des 2026 | Gelombang 2 — Skrip migrasi pembayaran, buku kas & stok (dry-run; apply menunggu persetujuan) |
-| 14 Des 2026 | Gelombang 2 — Review & perbaikan, semua tes lulus (core 293, api 497, mikrotik 196, zte 102, worker 48, poller 30, migrasi 164) |
+| 14 Des 2026 | Gelombang 2 (Work order): RK/ODP/PSB/gangguan dengan riwayat lengkap (tidak pernah dihapus) dan konversi lead menjadi WO PSB |
+| 14 Des 2026 | Gelombang 2 (Kasir & billing): pembayaran, nominal & jatuh tempo otomatis, kuitansi |
+| 14 Des 2026 | Gelombang 2 (Integrasi MikroTik): secret PPPoE, isolir & buka isolir manual lewat antrean, rekonsiliasi & adopsi secret, verifikasi tulis ketat; default dry-run |
+| 14 Des 2026 | Gelombang 2 (Keuangan): buku kas per akun, setoran kasir, fee PSB/AE, cashback, kasbon, laporan |
+| 14 Des 2026 | Gelombang 2 (Inventaris): master barang, stok masuk/keluar, aset ONT (kode PREFIX-NNN, QC, kredensial terenkripsi), RAB, pembelian & peringatan stok menipis |
+| 14 Des 2026 | Gelombang 2 (Poller NOC): status ONU, redaman PON & pengumpulan traffic pelanggan (nonaktif bawaan, OID menunggu verifikasi) |
+| 14 Des 2026 | Gelombang 2 (Editor peta): pilih koordinat langsung di peta pada form RK/ODP, gambar & edit jalur kabel |
+| 14 Des 2026 | Gelombang 2 (Keputusan owner): hak akses sales/kasir, password PPPoE unik, mode isolir manual/otomatis + tunda isolir, SSID hotspot |
+| 14 Des 2026 | Gelombang 2 (Deploy on-prem): Nginx Proxy Manager, backup harian ke NAS, notifikasi reboot ke NOC |
+| 14 Des 2026 | Gelombang 2: Skrip migrasi pembayaran, buku kas & stok (dry-run; apply menunggu persetujuan) |
+| 14 Des 2026 | Gelombang 2: Review & perbaikan, semua tes lulus (core 293, api 497, mikrotik 196, zte 102, worker 48, poller 30, migrasi 164) |
 | 14 Des 2026 | Migrasi ulang pelanggan (`--apply --update`) ke database lokal: 3 WO pasang baru menjadi aktif sejak tanggal PSB; kini 24 layanan aktif (2 FASUM), 0 error |
-| 15 Des 2026 | Gelombang 3 — PWA teknisi: submit hasil WO dari HP (foto, GPS, redaman, material, SN ONT), draf & antrean kirim offline, data lokal terikat ke pemilik akun |
-| 15 Des 2026 | Gelombang 3 — Validasi super admin dengan checklist kelengkapan: aktivasi otomatis (pelanggan aktif, pembayaran pertama, secret PPPoE, fee, pesan AKTIVASI) dan potong stok dari WO |
-| 15 Des 2026 | Gelombang 3 — Job harian isolir & reminder H-n (mode isolir tetap manual; kandidat dihitung, pesan held) |
-| 15 Des 2026 | Gelombang 3 — Halaman isolir untuk pelanggan (listener khusus, Cek tagihan publik dengan batas laju) |
-| 15 Des 2026 | Gelombang 3 — Helpdesk: tiket dengan SLA, komentar, lampiran, WO gangguan, pesan TIKET_DIBUAT/TIKET_SELESAI |
-| 15 Des 2026 | Gelombang 3 — Provisioning ONU & remote ONU (reboot, WiFi) + rotasi password PPPoE (ONU lalu router); default dry-run, live per OLT |
-| 15 Des 2026 | Gelombang 3 — Dashboard bisnis & NOC dengan grafik, grafik traffic live |
-| 15 Des 2026 | Gelombang 3 — Skrip migrasi lead & work order terbuka (dry-run; apply menunggu persetujuan) |
-| 15 Des 2026 | Gelombang 3 — Review & perbaikan 14 temuan; semua tes lulus (api 678+, core 382, web 102, worker 110, zte 117, migrasi 200) |
-| 15 Des 2026 | Gelombang 4 — Alarm NOC: debounce, korelasi root cause ONU → ODP → RK → PON → OLT, tiket otomatis (saluran alarm), notifikasi grup NOC, halaman Alarm + lencana, status alarm di peta |
-| 15 Des 2026 | Gelombang 4 — Inbox WhatsApp: pesan masuk WAHA, balas lewat outbox, tautkan pelanggan, buat tiket, balasan otomatis kata kunci (mati bawaan), retensi |
-| 15 Des 2026 | Gelombang 4 — Portal pelanggan: login OTP/tautan sekali pakai, riwayat & kuitansi, lapor gangguan, ganti WiFi (dry-run), Bayar online |
-| 15 Des 2026 | Gelombang 4 — Payment gateway QRIS/VA: webhook bertanda tangan & idempoten, tinjauan, rekonsiliasi harian; tombol Bayar online di /isolir dan /cek-tagihan bila aktif |
-| 15 Des 2026 | Gelombang 4 — Voucher hotspot MikroTik: batch, cetak A4 dengan QR, penjualan idempoten + kas, sinkron router dry-run |
-| 15 Des 2026 | Gelombang 4 — GenieACS (TR-069) opsional: sinkron perangkat, refresh/reboot/ganti WiFi dry-run, profil compose `acs` |
-| 15 Des 2026 | Gelombang 4 — Laporan lanjutan (pendapatan, piutang, pelanggan, operasional, keuangan, inventaris) + ekspor CSV/XLSX beraudit |
-| 15 Des 2026 | Gelombang 4 — Kunci sesi OLT lintas proses (Valkey) + penyapu aksi OLT macet, alat parallel run `migrate:sheets compare` |
-| 15 Des 2026 | Gelombang 4 — Integrasi 8 paket (migrasi 0018–0023); semua tes lulus (api 906, core 567, worker 208, mikrotik 206, migrasi 218, zte 117, web 108, genieacs 44, poller 43, payment-gateway 20, waha 21, db 10) |
-| 15 Des 2026 | Gelombang 4 — Review & perbaikan; semua tes lulus (api 912, core 568, worker 215, web 110, migrasi 220) dan gelombang 4 ditutup |
-| 17 Des 2026 | Gelombang 5 — Stabilitas tes (akar masalah tes flaky diperbaiki, 3 putaran penuh berturut-turut hijau), inti tiket bersama API & worker di `@omvi/db`, void kasir membalik biaya gateway |
-| 17 Des 2026 | Gelombang 5 — Review keamanan: 15 temuan diperbaiki (CSRF, pembatas login, kebijakan password, eskalasi hak admin, PATCH parsial, SSRF, log tanpa data pribadi), matriks otorisasi semua route |
-| 17 Des 2026 | Gelombang 5 — Uji beban 2.000/10.000 pelanggan, latihan restore, preflight produksi, status antrean di Status Server, ID permintaan di log |
-| 17 Des 2026 | Gelombang 5 — Kesiapan Go-Live, UAT per peran, runbook & checklist cutover; panduan pengguna per peran + menu Bantuan |
-| 17 Des 2026 | Gelombang 5 — QA tampilan di browser (desktop & HP, 7 peran) dan uji E2E Playwright 12 alur utama + CSP produksi; JIT zod dimatikan di aplikasi staf agar patuh CSP |
-| 17 Des 2026 | Gelombang 5 — Integrasi 7 paket (tanpa migrasi baru); semua tes lulus (api 1048, core 628, worker 218, migrasi 220, mikrotik 207, web 195, zte 117, genieacs 44, poller 43, payment-gateway 22, waha 21, load-test 18, db 14) dan E2E 24 tes hijau |
-| 17 Des 2026 | Gelombang 5 — Ditutup: semua gelombang pengembangan selesai (Fase 7 selesai, 65/71 item); sisa pekerjaan milik owner: deploy, parallel run, UAT, cutover |
+| 15 Des 2026 | Gelombang 3 (PWA teknisi): submit hasil WO dari HP (foto, GPS, redaman, material, SN ONT), draf & antrean kirim offline, data lokal terikat ke pemilik akun |
+| 15 Des 2026 | Gelombang 3 (Validasi super admin dengan checklist kelengkapan): aktivasi otomatis (pelanggan aktif, pembayaran pertama, secret PPPoE, fee, pesan AKTIVASI) dan potong stok dari WO |
+| 15 Des 2026 | Gelombang 3: Job harian isolir & reminder H-n (mode isolir tetap manual; kandidat dihitung, pesan held) |
+| 15 Des 2026 | Gelombang 3: Halaman isolir untuk pelanggan (listener khusus, Cek tagihan publik dengan batas laju) |
+| 15 Des 2026 | Gelombang 3 (Helpdesk): tiket dengan SLA, komentar, lampiran, WO gangguan, pesan TIKET_DIBUAT/TIKET_SELESAI |
+| 15 Des 2026 | Gelombang 3: Provisioning ONU & remote ONU (reboot, WiFi) + rotasi password PPPoE (ONU lalu router); default dry-run, live per OLT |
+| 15 Des 2026 | Gelombang 3: Dashboard bisnis & NOC dengan grafik, grafik traffic live |
+| 15 Des 2026 | Gelombang 3: Skrip migrasi lead & work order terbuka (dry-run; apply menunggu persetujuan) |
+| 15 Des 2026 | Gelombang 3: Review & perbaikan 14 temuan; semua tes lulus (api 678+, core 382, web 102, worker 110, zte 117, migrasi 200) |
+| 15 Des 2026 | Gelombang 4 (Alarm NOC): debounce, korelasi root cause ONU → ODP → RK → PON → OLT, tiket otomatis (saluran alarm), notifikasi grup NOC, halaman Alarm + lencana, status alarm di peta |
+| 15 Des 2026 | Gelombang 4 (Inbox WhatsApp): pesan masuk WAHA, balas lewat outbox, tautkan pelanggan, buat tiket, balasan otomatis kata kunci (mati bawaan), retensi |
+| 15 Des 2026 | Gelombang 4 (Portal pelanggan): login OTP/tautan sekali pakai, riwayat & kuitansi, lapor gangguan, ganti WiFi (dry-run), Bayar online |
+| 15 Des 2026 | Gelombang 4 (Payment gateway QRIS/VA): webhook bertanda tangan & idempoten, tinjauan, rekonsiliasi harian; tombol Bayar online di /isolir dan /cek-tagihan bila aktif |
+| 15 Des 2026 | Gelombang 4 (Voucher hotspot MikroTik): batch, cetak A4 dengan QR, penjualan idempoten + kas, sinkron router dry-run |
+| 15 Des 2026 | Gelombang 4 (GenieACS TR-069, opsional): sinkron perangkat, refresh/reboot/ganti WiFi dry-run, profil compose `acs` |
+| 15 Des 2026 | Gelombang 4: Laporan lanjutan (pendapatan, piutang, pelanggan, operasional, keuangan, inventaris) + ekspor CSV/XLSX beraudit |
+| 15 Des 2026 | Gelombang 4: Kunci sesi OLT lintas proses (Valkey) + penyapu aksi OLT macet, alat parallel run `migrate:sheets compare` |
+| 15 Des 2026 | Gelombang 4: Integrasi 8 paket (migrasi 0018–0023); semua tes lulus (api 906, core 567, worker 208, mikrotik 206, migrasi 218, zte 117, web 108, genieacs 44, poller 43, payment-gateway 20, waha 21, db 10) |
+| 15 Des 2026 | Gelombang 4: Review & perbaikan; semua tes lulus (api 912, core 568, worker 215, web 110, migrasi 220) dan gelombang 4 ditutup |
+| 17 Des 2026 | Gelombang 5: Stabilitas tes (akar masalah tes flaky diperbaiki, 3 putaran penuh berturut-turut hijau), inti tiket bersama API & worker di `@omvi/db`, void kasir membalik biaya gateway |
+| 17 Des 2026 | Gelombang 5 (Review keamanan): 15 temuan diperbaiki (CSRF, pembatas login, kebijakan password, eskalasi hak admin, PATCH parsial, SSRF, log tanpa data pribadi), matriks otorisasi semua route |
+| 17 Des 2026 | Gelombang 5: Uji beban 2.000/10.000 pelanggan, latihan restore, preflight produksi, status antrean di Status Server, ID permintaan di log |
+| 17 Des 2026 | Gelombang 5: Kesiapan Go-Live, UAT per peran, runbook & checklist cutover; panduan pengguna per peran + menu Bantuan |
+| 17 Des 2026 | Gelombang 5: QA tampilan di browser (desktop & HP, 7 peran) dan uji E2E Playwright 12 alur utama + CSP produksi; JIT zod dimatikan di aplikasi staf agar patuh CSP |
+| 17 Des 2026 | Gelombang 5: Integrasi 7 paket (tanpa migrasi baru); semua tes lulus (api 1048, core 628, worker 218, migrasi 220, mikrotik 207, web 195, zte 117, genieacs 44, poller 43, payment-gateway 22, waha 21, load-test 18, db 14) dan E2E 24 tes hijau |
+| 17 Des 2026 | Gelombang 5 ditutup: semua gelombang pengembangan selesai (Fase 7 selesai, 65/71 item); sisa pekerjaan milik owner: deploy, parallel run, UAT, cutover |
 | 17 Des 2026 | Gelombang 6 - keputusan owner diterapkan: semua jawaban pertanyaan #35-#155 dipindah ke "Sudah diputuskan"; yang mengubah kode, konfigurasi atau dokumen sudah dikerjakan |
 | 17 Des 2026 | Gelombang 6 - Password PPPoE bersama untuk semua pelanggan (#40a, mengganti #3); rotasi & "Buat ulang password" dinonaktifkan di mode bersama, peringatan Kesiapan Go-Live untuk layanan berbeda |
 | 17 Des 2026 | Gelombang 6 - Hak akses: menu Pegawai/Template/Pengaturan disembunyikan untuk kasir/sales/teknisi, `GET /api/settings` hanya admin & NOC, akun owner hanya diubah owner, password staf min. 8, batas login 20 gagal per jam |
@@ -407,3 +455,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 17 Des 2026 | Gelombang 6 - UX: dialog konfirmasi/prompt aplikasi menggantikan semua kotak bawaan browser, label "Ubah jalur kabel", tombol Panduan di PWA teknisi, pemindai SN di Safari iOS |
 | 17 Des 2026 | Gelombang 6 - Infra: Postgres/Valkey/WAHA dikeraskan, password Valkey, WAHA dikunci versi + digest, Actions dikunci per SHA, panduan deploy & cutover diperbarui |
 | 17 Des 2026 | Gelombang 6 - Ditutup: tes lulus (api 1134, worker 225, poller 46, migrasi 222, load-test 18), tanpa migrasi baru; sisa pertanyaan terbuka #46, #94 dan #156-#174 |
+| 24 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir: label bidang terlihat dan FilterBar membungkus, landmark kaki di semua layar (HP, teknisi, login), kepala kuitansi A5 tanpa tabrakan logo, atribusi peta, bilah Proses kasir di HP, h1 halaman tidak ditemukan, Jalur serat di detail alarm, registri ikon, halaman publik tanpa barel kit (JS /isolir +16,9% menjadi +9,5%, CSS +26% menjadi +20,1%); pertanyaan terbuka baru #175 dan #176 |
+| 25 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir putaran kedua: kotak logo kuitansi A5 dan 58 mm berukuran tetap (CLS kuitansi kasir dan portal 0,155 dan 0,121 menjadi 0 di lab), galat ACS tanpa bilah Mode (CLS lab 0,103 menjadi 0,069), hitungan Pegawai dan daftar pelanggan tanpa lompatan saat galat, kolom pencarian tab Online tidak lagi 125 px di HP, tautan pelanggan di detail alarm 44 px, h1 pada galat detail lead/WO/tiket, halaman portal tidak dikenal, placeholder pencarian yang tidak terpotong, crawler (portal pelanggan kedua, dialog dengan axe dan target sentuh, jawaban validasi klik), alasan ukuran dan lapisan di design-system.md; jalur publik masih di atas +5% (menunggu keputusan #175) |
+| 25 Des 2026 | Gelombang 7 (tampilan baru) - gerbang akhir (antislop, laporan penuh) selesai dengan putusan GAGAL pada tiga butir: bobot jalur publik R-40 (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%, menunggu #175), klaim label "Baru" pada alarm di dokumen desain, dan lima ketidakcocokan kecil dokumen dengan kode (V4-19 sampai V4-23). Butir lain lulus: penutupan sapuan tombol 909 entri tanpa yang belum terpetakan (crawler 828, E2E 65, UAT 16), E2E dan CI hijau, kontras dan sasaran sentuh, cetak, PWA, kaca. Daftar UAT manual untuk owner di laporan; 15 pertanyaan desain baru #177 sampai #191. Belum digabung ke `main`. Laporan: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md) |
+| 25 Des 2026 | Gelombang 7 (tampilan baru) - penutupan gerbang akhir: owner menerima kenaikan bobot jalur publik (#175, pengecualian R-40), klaim label "Baru" dihapus dan lima ketidakcocokan dokumen (V4-19 sampai V4-23) disunting; putusan akhir lulus dengan satu pengecualian owner, `wave-7` digabung ke `main` |

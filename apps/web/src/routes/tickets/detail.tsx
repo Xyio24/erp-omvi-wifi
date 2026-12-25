@@ -1,25 +1,77 @@
 /**
  * Detail tiket: ringkasan & SLA, timeline dengan kotak komentar (internal / untuk pelanggan),
  * lampiran, pesan WhatsApp ke pelanggan, dan tombol aksi yang hanya muncul untuk transisi yang sah.
+ * Tata letak "Detail" (rencana 6): subjek 32px, StatusTag, chip nomor tiket, jalur serat layanan (bila ada),
+ * satu tombol langkah berikutnya, aksi lain di menu "Aksi lain", isi 2/3 dan rail fakta tonal 1/3.
  */
-import { canUseWorkOrders, OUTBOX_STATUS_LABELS, TICKET_CATEGORIES, TICKET_CATEGORY_LABELS, TICKET_CHANNEL_LABELS, TICKET_PRIORITIES, TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS, WO_STATUS_LABELS, type TicketCategory, type TicketPriority, type TicketStatus } from "@omvi/core";
+import {
+  canUseTickets,
+  canUseWorkOrders,
+  OUTBOX_STATUS_LABELS,
+  TICKET_CATEGORIES,
+  TICKET_CATEGORY_LABELS,
+  TICKET_CHANNEL_LABELS,
+  TICKET_PRIORITIES,
+  TICKET_PRIORITY_LABELS,
+  TICKET_STATUS_LABELS,
+  WO_STATUS_LABELS,
+  type TicketCategory,
+  type TicketPriority,
+  type TicketStatus,
+} from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Ban, CheckCircle2, ClipboardList, Copy, ExternalLink, LifeBuoy, MessageSquare, Pencil, RotateCcw, UserPlus, Wrench } from "lucide-react";
-import { useState } from "react";
+import { CircleCheck, Copy, ExternalLink, Play, Wrench } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
+import { mapQuery } from "../../components/board/query-helpers";
+import { Timeline } from "../../components/board/timeline";
 import { Page } from "../../components/layout/app-shell";
 import { WhatsAppBubble } from "../../components/whatsapp-text";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Dialog, EmptyState, ErrorBlock, Field, Input, LoadingBlock, Select, Textarea } from "../../components/ui";
+import {
+  Badge,
+  Button,
+  buttonClass,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  ErrorBlock,
+  FactList,
+  FiberPath,
+  Field,
+  focusWhenLost,
+  ForbiddenState,
+  Input,
+  LoadingState,
+  PageHeader,
+  pageHeading,
+  Panel,
+  QuerySelect,
+  SegmentedControl,
+  Select,
+  StatusGlyph,
+  StatusTag,
+  Textarea,
+  type Fact,
+  type MenuEntry,
+} from "../../components/ui";
 import { api, ApiError } from "../../lib/api";
 import { TICKET_KEYS, ticketDetailQuery, ticketOptionsQuery, useApiMutation } from "../../lib/queries";
+import { OUTBOX_STATUS, WO_STATUS } from "../../lib/status";
 import type { OutboxMessage, TicketDetail, TicketEvent } from "../../lib/types";
-import { cn, formatDateTime, formatPhone } from "../../lib/utils";
-import { useWoPermissions, WO_STATUS_TONE } from "../work-orders/shared";
+import { formatDateTime, formatPhone } from "../../lib/utils";
 import { TechnicianPicker } from "../work-orders/new";
+import { useWoPermissions } from "../work-orders/shared";
 import { toastNotify } from "./new-dialog";
-import { SlaBadge, TICKET_STATUS_TONE, TicketPriorityBadge, TicketStatusBadge } from "./shared";
+import { SlaBadge, TicketPriorityBadge, TicketStatusBadge, ticketStatusMeta, useTicketPermissions } from "./shared";
+
+/** Tautan teks kecil: 44px di layar sentuh tanpa mengubah kepadatan desktop. */
+const TEXT_LINK = "inline-flex items-center gap-1.5 font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11";
 
 // ---------------------------------------------------------------------------
 // Dialog aksi
@@ -38,6 +90,7 @@ function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Penanggung jawab tiket"
       footer={
         <>
@@ -45,21 +98,23 @@ function AssignDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
             Batal
           </Button>
           <Button loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan penanggung jawab
           </Button>
         </>
       }
     >
       <Field label="Ditangani oleh">
         {(id) => (
-          <Select id={id} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-            <option value="">Belum ditentukan</option>
-            {(options.data?.handlers ?? []).map((h) => (
-              <option key={h.id} value={h.id}>
-                {h.name}
-              </option>
-            ))}
-          </Select>
+          <QuerySelect
+            id={id}
+            query={mapQuery(options, (o) => o.handlers)}
+            placeholder="Belum ditentukan"
+            emptyLabel="Belum ada pegawai penanggung jawab"
+            optionValue={(h) => h.id}
+            optionLabel={(h) => h.name}
+            value={staffId}
+            onChange={(e) => setStaffId(e.target.value)}
+          />
         )}
       </Field>
     </Dialog>
@@ -81,6 +136,7 @@ function EditDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => 
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Ubah tiket"
       description="Mengganti prioritas menghitung ulang target penyelesaian dari awal SLA."
       footer={
@@ -89,7 +145,7 @@ function EditDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () => 
             Batal
           </Button>
           <Button disabled={subject.trim().length < 3} loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            Simpan
+            Simpan perubahan
           </Button>
         </>
       }
@@ -132,7 +188,7 @@ const STATUS_ACTION_LABELS: Record<TicketStatus, string> = {
   waiting_customer: "Menunggu pelanggan",
   resolved: "Selesaikan",
   closed: "Tutup tiket",
-  cancelled: "Batalkan",
+  cancelled: "Batalkan tiket",
 };
 
 function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: TicketStatus; onClose: () => void }) {
@@ -157,6 +213,8 @@ function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: Ticke
     <Dialog
       open
       onClose={onClose}
+      // Setelah status berganti, tombol utama atau item menu yang membuka dialog ini bisa hilang
+      returnFocus={pageHeading}
       title={STATUS_ACTION_LABELS[to]}
       description={to === "cancelled" ? "Status final: dipakai untuk tiket salah atau ganda." : to === "resolved" ? "Tiket selesai bisa dibuka lagi dalam 7 hari." : undefined}
       footer={
@@ -177,7 +235,7 @@ function StatusDialog({ ticket, to, onClose }: { ticket: TicketDetail; to: Ticke
         {to === "resolved" && ticket.customer && <Checkbox checked={notify} onChange={(e) => setNotify(e.target.checked)} label="Antrekan pesan tiket selesai ke pelanggan (WhatsApp)" />}
         {to === "resolved" && ticket.customer && notify && (
           <Field label="Hasil penanganan untuk pelanggan (opsional)" hint='Isi pesan WhatsApp ke pelanggan. Kosong = "Sudah ditangani".'>
-            {(id) => <Textarea id={id} rows={2} maxLength={500} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} />}
+            {(id, describedBy) => <Textarea id={id} aria-describedby={describedBy} rows={2} maxLength={500} value={customerNote} onChange={(e) => setCustomerNote(e.target.value)} />}
           </Field>
         )}
       </div>
@@ -197,6 +255,7 @@ function ReopenDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
     <Dialog
       open
       onClose={onClose}
+      returnFocus={pageHeading}
       title="Buka tiket lagi"
       description="Target penyelesaian (SLA) dihitung ulang dari sekarang."
       footer={
@@ -205,7 +264,7 @@ function ReopenDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: () =
             Kembali
           </Button>
           <Button loading={run.isPending} onClick={() => run.mutate(undefined)}>
-            Buka lagi
+            Buka tiket lagi
           </Button>
         </>
       }
@@ -236,6 +295,8 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
     <Dialog
       open
       onClose={onClose}
+      // "Buat WO gangguan" hilang setelah WO dibuat
+      returnFocus={pageHeading}
       title="Buat WO gangguan"
       description="Work order gangguan dibuat untuk layanan pelanggan ini dan tertaut ke tiket. Tiket otomatis selesai saat WO divalidasi."
       footer={
@@ -249,12 +310,16 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
         </>
       }
     >
-      <div className="space-y-4">
-        <Field label="Teknisi" hint="Kosongkan untuk menyimpan sebagai draf; setelah ditugaskan WO dikirim ke grup teknisi.">
-          {() => <TechnicianPicker value={ids} onChange={setIds} fromTickets />}
-        </Field>
-        <Field label="Tanggal jadwal">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
-        <Field label="Catatan untuk teknisi">{(id) => <Textarea id={id} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
+      <div className="space-y-5">
+        <fieldset aria-describedby="wo-tech-hint" className="space-y-1.5">
+          <legend className="text-sm font-medium text-ink">Teknisi</legend>
+          <TechnicianPicker value={ids} onChange={setIds} fromTickets />
+          <p id="wo-tech-hint" className="text-xs text-ink-muted">
+            Kosongkan untuk menyimpan sebagai draf; setelah ditugaskan WO dikirim ke grup teknisi.
+          </p>
+        </fieldset>
+        <Field label="Tanggal jadwal (opsional)">{(id) => <Input id={id} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}</Field>
+        <Field label="Catatan untuk teknisi (opsional)">{(id) => <Textarea id={id} rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
       </div>
     </Dialog>
   );
@@ -265,9 +330,9 @@ function WorkOrderDialog({ ticket, onClose }: { ticket: TicketDetail; onClose: (
 // ---------------------------------------------------------------------------
 
 /** Kode WO tertaut: tautan ke halaman WO hanya bila peran punya akses menu Work Order (kasir tidak; hanya kode). */
-function WoLink({ wo, className, children }: { wo: { id: string }; className: string; children: React.ReactNode }) {
+function WoLink({ wo, className, children }: { wo: { id: string }; className: string; children: ReactNode }) {
   const { perms } = useWoPermissions();
-  if (!perms || !canUseWorkOrders(perms)) return <span className="inline-flex items-center gap-2 font-medium text-slate-800">{children}</span>;
+  if (!perms || !canUseWorkOrders(perms)) return <span className="inline-flex items-center gap-1.5 font-medium text-ink">{children}</span>;
   return (
     <Link to="/work-orders/$woId" params={{ woId: wo.id }} className={className}>
       {children}
@@ -275,44 +340,33 @@ function WoLink({ wo, className, children }: { wo: { id: string }; className: st
   );
 }
 
-function Summary({ t }: { t: TicketDetail }) {
-  const row = (label: string, value: React.ReactNode) => (
-    <div className="flex justify-between gap-4">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right text-slate-800">{value}</span>
-    </div>
-  );
-  return (
-    <Card>
-      <CardContent className="space-y-1.5 text-sm">
-        {row("Kategori", TICKET_CATEGORY_LABELS[t.category])}
-        {row("Saluran", TICKET_CHANNEL_LABELS[t.channel])}
-        {row("Penanggung jawab", t.assignee?.name ?? "Belum ditentukan")}
-        {row("Target selesai", formatDateTime(t.slaDueAt))}
-        {row("Tanggapan pertama", t.firstResponseAt ? formatDateTime(t.firstResponseAt) : "Belum ada")}
-        {t.resolvedAt && row("Diselesaikan", formatDateTime(t.resolvedAt))}
-        {row("Dibuat", `${formatDateTime(t.createdAt)}${t.createdByName ? ` · ${t.createdByName}` : ""}`)}
-        {t.cancelReason && row("Alasan batal", t.cancelReason)}
-        {t.customer &&
-          row(
-            "Pelanggan",
-            <Link to="/customers/$customerId" params={{ customerId: t.customer.id }} className="font-medium text-brand-700 hover:underline">
-              {t.customer.code} · {t.customer.name}
-            </Link>,
-          )}
-        {t.customer?.phone && row("No. WhatsApp", formatPhone(t.customer.phone))}
-        {t.customer?.address && row("Alamat", t.customer.address)}
-        {t.subscription && row("Layanan", `${t.subscription.packageName ?? "–"} · ${t.subscription.odpCode ?? "–"} port ${t.subscription.portNo ?? "–"}`)}
-        {t.workOrder &&
-          row(
-            "WO gangguan",
-            <WoLink wo={t.workOrder} className="font-medium text-brand-700 hover:underline">
-              {t.workOrder.code}
-            </WoLink>,
-          )}
-      </CardContent>
-    </Card>
-  );
+function summaryFacts(t: TicketDetail): Fact[] {
+  const facts: Fact[] = [
+    { label: "Kategori", value: TICKET_CATEGORY_LABELS[t.category] },
+    { label: "Saluran", value: TICKET_CHANNEL_LABELS[t.channel] },
+    { label: "Penanggung jawab", value: t.assignee?.name ?? "Belum ditentukan" },
+    { label: "Target selesai", value: formatDateTime(t.slaDueAt) },
+    { label: "Tanggapan pertama", value: t.firstResponseAt ? formatDateTime(t.firstResponseAt) : "Belum ada" },
+  ];
+  if (t.resolvedAt) facts.push({ label: "Diselesaikan", value: formatDateTime(t.resolvedAt) });
+  facts.push({ label: "Dibuat", value: `${formatDateTime(t.createdAt)}${t.createdByName ? ` · ${t.createdByName}` : ""}` });
+  if (t.cancelReason) facts.push({ label: "Alasan batal", value: t.cancelReason });
+  if (t.customer)
+    facts.push({
+      label: "Pelanggan",
+      value: (
+        <Link to="/customers/$customerId" params={{ customerId: t.customer.id }} className={TEXT_LINK}>
+          {t.customer.code} · {t.customer.name}
+        </Link>
+      ),
+    });
+  if (t.customer?.phone) facts.push({ label: "No. WhatsApp", value: formatPhone(t.customer.phone) });
+  if (t.customer?.address) facts.push({ label: "Alamat", value: t.customer.address });
+  if (t.subscription) {
+    facts.push({ label: "Paket", value: t.subscription.packageName ?? "–" });
+    facts.push({ label: "PPPoE", value: t.subscription.pppoeUsername, mono: true });
+  }
+  return facts;
 }
 
 function eventText(e: TicketEvent): string {
@@ -321,73 +375,90 @@ function eventText(e: TicketEvent): string {
       return e.body ?? "Tiket dibuat";
     case "status":
       return e.fromStatus && e.toStatus ? `${TICKET_STATUS_LABELS[e.fromStatus]} → ${TICKET_STATUS_LABELS[e.toStatus]}` : (e.body ?? "Status berubah");
+    case "comment":
+      return "Komentar";
     default:
       return e.body ?? "";
   }
 }
 
-function Timeline({ t, canComment }: { t: TicketDetail; canComment: boolean }) {
+/** Label jenis kejadian sebagai teks (bukan warna garis): komentar internal vs untuk pelanggan, WO, penugasan. */
+function eventTags(e: TicketEvent): ReactNode {
+  if (e.kind === "comment") return e.visibility === "customer" ? <Badge tone="blue">Untuk pelanggan</Badge> : <Badge tone="slate">Internal</Badge>;
+  if (e.kind === "status" && e.toStatus) return <StatusTag meta={ticketStatusMeta(e.toStatus)} />;
+  if (e.kind === "work_order") return <Badge tone="slate">Work order</Badge>;
+  if (e.kind === "assignment") return <Badge tone="slate">Penugasan</Badge>;
+  return null;
+}
+
+function TicketTimeline({ t, canComment }: { t: TicketDetail; canComment: boolean }) {
   const [body, setBody] = useState("");
   const [visibility, setVisibility] = useState<"internal" | "customer">("internal");
+  const commentRef = useRef<HTMLTextAreaElement>(null);
   const send = useApiMutation({
     fn: () => api<TicketDetail>(`/tickets/${t.id}/comments`, { method: "POST", body: { body, visibility } }),
     invalidate: TICKET_KEYS,
     success: "Komentar ditambahkan",
-    onSuccess: () => setBody(""),
+    onSuccess: () => {
+      setBody("");
+      // Kotak kosong membuat "Kirim" nonaktif: fokus kembali ke kotak komentar untuk catatan berikutnya
+      focusWhenLost(() => commentRef.current);
+    },
+  });
+  const entries = [...t.events].reverse().map((e) => {
+    const text = eventText(e);
+    const showBody = (e.kind === "comment" || e.kind === "status") && e.body && e.body !== text;
+    return {
+      key: e.id,
+      tags: eventTags(e),
+      title: e.kind === "comment" ? <span className="sr-only">{text}</span> : text,
+      body: showBody ? e.body : undefined,
+      meta: `${formatDateTime(e.at)} · ${e.actorName ?? "sistem"}`,
+    };
   });
   return (
     <Card>
       <CardHeader>
         <CardTitle>Riwayat & komentar</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-5">
         {canComment && (
-          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-            <Textarea aria-label="Komentar" rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />
+          <Panel className="space-y-3">
+            <Field label="Komentar">
+              {(id) => <Textarea id={id} ref={commentRef} rows={3} maxLength={4000} value={body} placeholder="Tulis catatan penanganan…" onChange={(e) => setBody(e.target.value)} />}
+            </Field>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-md border border-slate-300 bg-white p-0.5" role="group" aria-label="Jenis komentar">
-                <Button size="sm" variant={visibility === "internal" ? "secondary" : "ghost"} onClick={() => setVisibility("internal")}>
-                  Internal
-                </Button>
-                <Button size="sm" variant={visibility === "customer" ? "secondary" : "ghost"} onClick={() => setVisibility("customer")}>
-                  Untuk pelanggan
-                </Button>
-              </div>
+              <SegmentedControl
+                label="Jenis komentar"
+                size="sm"
+                value={visibility}
+                onChange={setVisibility}
+                options={[
+                  { value: "internal", label: "Internal" },
+                  { value: "customer", label: "Untuk pelanggan" },
+                ]}
+              />
               <Button size="sm" disabled={!body.trim()} loading={send.isPending} onClick={() => send.mutate(undefined)}>
-                <MessageSquare className="size-3.5" /> Kirim
+                Kirim
               </Button>
             </div>
-            {visibility === "customer" && <p className="text-xs text-slate-500">Catatan "untuk pelanggan" ditandai agar mudah disampaikan; komentar tidak otomatis dikirim lewat WhatsApp.</p>}
-          </div>
+            {visibility === "customer" && <p className="text-xs text-ink-muted">Catatan "untuk pelanggan" ditandai agar mudah disampaikan; komentar tidak otomatis dikirim lewat WhatsApp.</p>}
+          </Panel>
         )}
-        <ol className="space-y-3">
-          {[...t.events].reverse().map((e) => (
-            <li key={e.id} className={cn("border-l-2 pl-3 text-sm", e.kind === "comment" ? (e.visibility === "customer" ? "border-brand-400" : "border-slate-300") : "border-slate-200")}>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {e.kind === "comment" && <Badge tone={e.visibility === "customer" ? "brand" : "slate"}>{e.visibility === "customer" ? "Untuk pelanggan" : "Internal"}</Badge>}
-                {e.kind === "status" && e.toStatus && <Badge tone={TICKET_STATUS_TONE[e.toStatus]}>{TICKET_STATUS_LABELS[e.toStatus]}</Badge>}
-                {e.kind === "work_order" && <Badge tone="blue">Work order</Badge>}
-                {e.kind === "assignment" && <Badge tone="purple">Penugasan</Badge>}
-                {e.kind === "status" && <span className="text-slate-800">{eventText(e)}</span>}
-                {e.kind !== "status" && e.kind !== "comment" && <span className="text-slate-800">{eventText(e)}</span>}
-              </div>
-              {(e.kind === "comment" || e.kind === "status") && e.body && e.body !== eventText(e) && <p className="mt-0.5 whitespace-pre-line text-slate-700">{e.body}</p>}
-              <p className="mt-0.5 text-xs text-slate-400">
-                {formatDateTime(e.at)} · {e.actorName ?? "sistem"}
-              </p>
-            </li>
-          ))}
-        </ol>
+        <Timeline label="Riwayat tiket" entries={entries} />
       </CardContent>
     </Card>
   );
 }
 
 function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
+  const copyRef = useRef<HTMLButtonElement>(null);
   const mark = useApiMutation({
     fn: () => api(`/messages/${m.id}/mark-sent`, { method: "POST", body: {} }),
     invalidate: TICKET_KEYS,
     success: "Ditandai sudah terkirim",
+    // "Tandai terkirim" hilang setelah ini: fokus ke "Salin teks" pesan yang sama
+    onSuccess: () => focusWhenLost(() => copyRef.current),
   });
   async function copy() {
     try {
@@ -399,29 +470,25 @@ function MessageItem({ m, canMark }: { m: OutboxMessage; canMark: boolean }) {
   }
   return (
     <li className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <Badge tone={m.status === "sent" || m.status === "manual_done" ? "green" : m.status === "failed" || m.status === "cancelled" ? "red" : "amber"}>{OUTBOX_STATUS_LABELS[m.status]}</Badge>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+        <StatusTag meta={{ ...(OUTBOX_STATUS[m.status] ?? { family: "neutral" }), label: OUTBOX_STATUS_LABELS[m.status] }} />
         <span>
           ke {m.toLabel ?? m.toChatId} · {formatDateTime(m.createdAt)}
         </span>
       </div>
-      {m.holdReason && <p className="text-xs text-amber-700">{m.holdReason}</p>}
-      {m.lastError && <p className="text-xs text-red-600">{m.lastError}</p>}
+      {m.holdReason && <p className="text-xs text-warning-ink">{m.holdReason}</p>}
+      {m.lastError && <p className="text-xs text-danger">{m.lastError}</p>}
       <WhatsAppBubble text={m.body} />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="outline" onClick={() => void copy()}>
-          <Copy className="size-3.5" /> Salin teks
+        <Button ref={copyRef} size="sm" variant="outline" onClick={() => void copy()}>
+          <Copy className="size-4" aria-hidden /> Salin teks
         </Button>
-        <a
-          href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-800 hover:bg-slate-50"
-        >
-          <ExternalLink className="size-3.5" /> Buka WhatsApp
+        <a href={m.waMeLink ?? `https://wa.me/?text=${encodeURIComponent(m.body)}`} target="_blank" rel="noopener noreferrer" className={buttonClass("outline", "sm")}>
+          {/* ExternalLink: membuka WhatsApp di tab/aplikasi lain (tautan keluar) */}
+          <ExternalLink className="size-4" aria-hidden /> Buka WhatsApp
         </a>
         {canMark && m.status === "manual_pending" && (
-          <Button size="sm" loading={mark.isPending} onClick={() => mark.mutate(undefined)}>
+          <Button size="sm" variant="secondary" loading={mark.isPending} onClick={() => mark.mutate(undefined)}>
             Tandai terkirim
           </Button>
         )}
@@ -441,80 +508,82 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
   const { actions } = t;
   const statusButtons = actions.transitions.filter((s) => s !== "closed" || t.status === "resolved");
 
+  // Satu langkah berikutnya sebagai tombol terisi; sisanya di menu "Aksi lain"
+  const primaryStatus: TicketStatus | null = actions.createWorkOrder ? null : statusButtons.includes("resolved") ? "resolved" : statusButtons.includes("in_progress") ? "in_progress" : null;
+  const primary = actions.createWorkOrder ? (
+    <Button onClick={() => setDialog("workorder")}>
+      {/* Wrench: pekerjaan perbaikan di lapangan */}
+      <Wrench className="size-4" aria-hidden /> Buat WO gangguan
+    </Button>
+  ) : primaryStatus ? (
+    <Button onClick={() => setDialog({ status: primaryStatus })}>
+      {primaryStatus === "resolved" ? <CircleCheck className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />} {STATUS_ACTION_LABELS[primaryStatus]}
+    </Button>
+  ) : null;
+
+  const overflow: MenuEntry[] = [];
+  if (actions.assign) overflow.push({ label: t.assignee ? "Ubah penanggung jawab" : "Tugaskan", onSelect: () => setDialog("assign") });
+  if (actions.update) overflow.push({ label: "Ubah tiket", onSelect: () => setDialog("edit") });
+  for (const s of statusButtons) {
+    if (s === "cancelled" || s === primaryStatus) continue;
+    overflow.push({ label: STATUS_ACTION_LABELS[s], onSelect: () => setDialog({ status: s }) });
+  }
+  if (actions.reopen) overflow.push({ label: "Buka tiket lagi", onSelect: () => setDialog("reopen") });
+  if (statusButtons.includes("cancelled")) overflow.push({ type: "separator" }, { label: STATUS_ACTION_LABELS.cancelled, destructive: true, onSelect: () => setDialog({ status: "cancelled" }) });
+
+  const fiberHops = t.subscription?.odpCode
+    ? [{ label: "ODP 1:8", value: t.subscription.odpCode }, ...(t.subscription.portNo ? [{ label: "Port", value: String(t.subscription.portNo) }] : [])]
+    : null;
+
   return (
     <Page>
-      <Link to="/tickets" search={{}} className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-brand-700">
-        <ArrowLeft className="size-4" /> Semua tiket
-      </Link>
-
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="font-mono text-xs font-semibold text-slate-500">{t.code}</p>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{t.subject}</h1>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <TicketStatusBadge status={t.status} />
-            <TicketPriorityBadge priority={t.priority} always />
-            <SlaBadge sla={t.sla} />
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {actions.createWorkOrder && (
-            <Button onClick={() => setDialog("workorder")}>
-              <Wrench className="size-4" /> Buat WO gangguan
-            </Button>
-          )}
-          {actions.assign && (
-            <Button variant="outline" onClick={() => setDialog("assign")}>
-              <UserPlus className="size-4" /> {t.assignee ? "Ubah penanggung jawab" : "Tugaskan"}
-            </Button>
-          )}
-          {actions.update && (
-            <Button variant="outline" onClick={() => setDialog("edit")}>
-              <Pencil className="size-4" /> Ubah
-            </Button>
-          )}
-          {statusButtons
-            .filter((s) => s !== "cancelled")
-            .map((s) => (
-              <Button key={s} variant={s === "resolved" ? "primary" : "outline"} onClick={() => setDialog({ status: s })}>
-                {s === "resolved" && <CheckCircle2 className="size-4" />} {STATUS_ACTION_LABELS[s]}
-              </Button>
-            ))}
-          {actions.reopen && (
-            <Button variant="outline" onClick={() => setDialog("reopen")}>
-              <RotateCcw className="size-4" /> Buka lagi
-            </Button>
-          )}
-          {statusButtons.includes("cancelled") && (
-            <Button variant="outline" onClick={() => setDialog({ status: "cancelled" })}>
-              <Ban className="size-4 text-red-600" /> Batalkan
-            </Button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        size="display"
+        breadcrumb={[
+          <Link key="tickets" to="/tickets" search={{}}>
+            Tiket
+          </Link>,
+        ]}
+        title={t.subject}
+        meta={
+          <>
+            <span className="rounded-chip bg-surface-sunken px-2 py-0.5 font-mono text-sm text-ink">{t.code}</span>
+            <TicketStatusBadge status={t.status} size="md" />
+            <TicketPriorityBadge priority={t.priority} always size="md" />
+            <SlaBadge sla={t.sla} size="md" />
+            {fiberHops && <FiberPath hops={fiberHops} className="basis-full" />}
+          </>
+        }
+        actions={primary}
+        overflowActions={overflow}
+      />
 
       {!actions.createWorkOrder && actions.update && t.customer && !t.subscriptionId && (
-        <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">Tiket belum tertaut ke layanan pelanggan, jadi WO gangguan belum bisa dibuat.</p>
+        <p className="mb-6 flex items-start gap-2 rounded-control bg-warning-tint px-3 py-2 text-sm text-warning-strong">
+          <StatusGlyph shape="triangle" className="mt-1" /> Tiket belum tertaut ke layanan pelanggan, jadi WO gangguan belum bisa dibuat.
+        </p>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
           <Card>
             <CardHeader>
               <CardTitle>Keluhan</CardTitle>
             </CardHeader>
             <CardContent>
-              {t.description ? <p className="whitespace-pre-line text-sm text-slate-800">{t.description}</p> : <p className="text-sm text-slate-500">Tidak ada keterangan tambahan.</p>}
+              {t.description ? <p className="whitespace-pre-line text-sm text-ink">{t.description}</p> : <p className="text-sm text-ink-muted">Tidak ada keterangan tambahan.</p>}
               {t.resolution && (
-                <div className="mt-3 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
-                  <p className="text-xs font-semibold uppercase tracking-wide">Catatan penyelesaian (internal)</p>
-                  <p className="whitespace-pre-line">{t.resolution}</p>
+                <div className="mt-3 rounded-control bg-success-tint px-3 py-2 text-sm text-success">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold">
+                    <StatusGlyph shape="dot" /> Catatan penyelesaian (internal)
+                  </p>
+                  <p className="mt-1 whitespace-pre-line">{t.resolution}</p>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          <Timeline t={t} canComment={actions.comment} />
+          <TicketTimeline t={t} canComment={actions.comment} />
 
           {t.canViewAttachments && (
             <Card>
@@ -533,7 +602,7 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
                 <CardTitle>Pesan ke pelanggan</CardTitle>
               </CardHeader>
               <CardContent>
-                <ul className="space-y-5">
+                <ul className="space-y-6">
                   {t.messages.map((m) => (
                     <MessageItem key={m.id} m={m} canMark={actions.comment} />
                   ))}
@@ -543,23 +612,28 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
           )}
         </div>
 
-        <div className="space-y-6">
-          <Summary t={t} />
+        <Panel as="aside" aria-labelledby="ticket-facts" className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+          <div>
+            <h2 id="ticket-facts" className="text-base font-semibold text-ink">
+              Ringkasan
+            </h2>
+            <FactList className="mt-2" facts={summaryFacts(t)} />
+          </div>
           {t.workOrder && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Work order tertaut</CardTitle>
-                <Badge tone={WO_STATUS_TONE[t.workOrder.status]}>{WO_STATUS_LABELS[t.workOrder.status]}</Badge>
-              </CardHeader>
-              <CardContent className="text-sm">
-                <WoLink wo={t.workOrder} className="flex items-center gap-2 font-medium text-brand-700 hover:underline">
-                  <ClipboardList className="size-4" /> {t.workOrder.code}
-                </WoLink>
-                <p className="mt-1 text-slate-600">{t.workOrder.title}</p>
-              </CardContent>
-            </Card>
+            <div>
+              <h2 className="text-base font-semibold text-ink">Work order tertaut</h2>
+              <div className="mt-2 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <WoLink wo={t.workOrder} className={`${TEXT_LINK} font-mono text-sm`}>
+                    {t.workOrder.code}
+                  </WoLink>
+                  <StatusTag meta={{ ...WO_STATUS[t.workOrder.status]!, label: WO_STATUS_LABELS[t.workOrder.status] }} />
+                </div>
+                <p className="text-sm text-ink-muted">{t.workOrder.title}</p>
+              </div>
+            </div>
           )}
-        </div>
+        </Panel>
       </div>
 
       {dialog === "assign" && <AssignDialog ticket={t} onClose={() => setDialog(null)} />}
@@ -572,11 +646,21 @@ function TicketDetailView({ t }: { t: TicketDetail }) {
 }
 
 export function TicketDetailPage({ ticketId }: { ticketId: string }) {
-  const ticket = useQuery(ticketDetailQuery(ticketId));
-  if (ticket.isPending) {
+  // Role tanpa menu Tiket (sales) melihat ForbiddenState tanpa permintaan 403, sama dengan daftar tiket
+  const { perms } = useTicketPermissions();
+  const canView = perms ? canUseTickets(perms) : false;
+  const ticket = useQuery({ ...ticketDetailQuery(ticketId), enabled: canView });
+  if (perms && !canView) {
     return (
       <Page>
-        <LoadingBlock />
+        <ForbiddenState page message="Menu Tiket hanya untuk admin, kasir, NOC, teknisi (tiket work order miliknya), super admin, dan owner." />
+      </Page>
+    );
+  }
+  if (!perms || ticket.isPending) {
+    return (
+      <Page>
+        <LoadingState label="Memuat tiket…" />
       </Page>
     );
   }
@@ -584,19 +668,27 @@ export function TicketDetailPage({ ticketId }: { ticketId: string }) {
     return (
       <Page>
         {ticket.error instanceof ApiError && (ticket.error.status === 404 || ticket.error.status === 403) ? (
-          <EmptyState icon={<LifeBuoy className="size-8" />} title="Tiket tidak ditemukan">
+          <EmptyState
+            page
+            title="Tiket tidak ditemukan"
+            action={
+              <Link to="/tickets" search={{}} className={TEXT_LINK}>
+                Kembali ke daftar tiket
+              </Link>
+            }
+          >
             Tiket mungkin tidak ada, atau tidak terhubung ke work order Anda.
           </EmptyState>
         ) : (
-          <ErrorBlock error={ticket.error} onRetry={() => void ticket.refetch()} />
+          <>
+            <PageHeader title="Detail tiket" />
+            <ErrorBlock error={ticket.error} onRetry={() => void ticket.refetch()} />
+          </>
         )}
-        <Link to="/tickets" search={{}} className="mt-4 inline-block text-sm text-brand-700 hover:underline">
-          Kembali ke daftar tiket
-        </Link>
       </Page>
     );
   }
-  // key: isian dialog diisi ulang dari data terbaru setelah tiket berubah
-  return <TicketDetailView key={`${ticket.data.id}:${ticket.data.updatedAt}:${ticket.data.status}`} t={ticket.data} />;
+  // key hanya id: dialog dipasang saat dibuka sehingga isiannya selalu dari data terbaru. Memasang ulang seluruh
+  // tampilan setelah setiap perubahan menghapus pembuka dialog dan kotak komentar, dan fokus jatuh ke body.
+  return <TicketDetailView key={ticket.data.id} t={ticket.data} />;
 }
-

@@ -8,7 +8,7 @@ Semua menu. Yang paling sering dipakai: **Menunggu Validasi**, **Pengaturan**, *
 
 ## Memvalidasi work order
 
-Validasi adalah langkah yang membuat hasil kerja teknisi berlaku: aktivasi layanan, pembayaran pertama, pemakaian stok, pencatatan fee, perangkat, dan topologi tersimpan sekaligus, lalu work order ditutup otomatis. Super admin, admin, dan owner boleh memvalidasi (keputusan owner: admin ikut memvalidasi secara bawaan). Hak admin dapat dicabut dengan membuang centang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Work order**; pengaturan yang sudah tersimpan di server tidak berubah sendiri.
+Validasi adalah langkah yang membuat hasil kerja teknisi berlaku: aktivasi layanan, pembayaran pertama, pemakaian stok, pencatatan fee, perangkat, dan topologi tersimpan sekaligus, lalu work order ditutup otomatis. Super admin, admin, dan owner boleh memvalidasi (keputusan owner: admin ikut memvalidasi secara bawaan). Hak admin dapat dicabut dengan membuang centang **Izinkan Admin ikut memvalidasi work order** di **Pengaturan > Jaringan & pengaman > Work order**; pengaturan yang sudah tersimpan di server tidak berubah sendiri.
 
 Langkah lengkap ada di [panduan Admin / CS, bagian Memvalidasi work order](admin-cs.md#memvalidasi-work-order). Ringkasnya:
 
@@ -27,30 +27,22 @@ Hal yang khusus diperhatikan super admin:
 
 ## Pengaturan
 
-Menu **Pengaturan**: super admin dan owner dapat mengubah semua kartu; setiap perubahan tercatat di audit (siapa, kapan, nilai sebelum dan sesudah). Beberapa perubahan meminta konfirmasi karena berdampak ke perangkat.
+Menu **Pengaturan**: super admin dan owner dapat mengubah semua blok; setiap perubahan tercatat di audit (siapa, kapan, nilai sebelum dan sesudah). Beberapa perubahan meminta konfirmasi karena berdampak ke perangkat.
 
-| Kartu | Isi |
+Halaman dibagi menjadi 8 bagian. Di layar lebar daftar bagian menempel di kiri; di HP pakai pilihan **Lompat ke bagian** di atas. Setiap blok punya bilah simpan sendiri yang hanya muncul bila blok itu diubah ("Perubahan belum disimpan", tombol **Urungkan** dan **Simpan**), dan bagian yang punya perubahan belum disimpan ditandai **Belum disimpan** di daftar bagian. Simpan satu blok tidak ikut menyimpan blok lain.
+
+| Bagian | Blok dan isinya |
 |---|---|
-| Perusahaan | Nama, telepon, rekening, **Alamat perusahaan** (tercetak di kuitansi), **No. WhatsApp admin (untuk SSID hotspot)** (`62812...`) |
-| Logo perusahaan | Unggah/ganti/hapus logo kuitansi (PNG, JPEG, WebP, maksimal 512 KB); hanya owner dan super admin |
-| Paket layanan | Daftar paket: nama, kecepatan, harga per siklus, profil MikroTik, aktif/nonaktif (admin juga boleh) |
-| Siklus tagihan | **Lama siklus (hari)**, bawaan 30 |
-| Isolir | **Mode isolir** (Manual bawaan), toleransi hari (menggeser isolir otomatis dan daftar kandidat isolir di mode manual; bawaan 0), nama profil `ISOLIR`, batas masa isolir (bulan) |
-| Reminder jatuh tempo | **Kirim H-...** (bawaan 2 dan 1) dan **Jam kirim** (09:00 WIB) |
-| Job harian penagihan | Aktif atau tidak, jam job isolir, batas kandidat cabut (bulan) |
-| Ambang redaman (NOC) | Peringatan, kritis, terlalu kuat, penurunan dari baseline |
-| Provisioning ONU (ZTE C320) | VLAN PPPoE dan hotspot, profil VLAN dan T-CONT, **Template SSID hotspot** (tanpa mode uji sendiri; dry-run OLT ada di kartu OLT ZTE) |
-| Cek coverage lead | **Radius maksimum ke ODP (meter)** (250) dan **Jumlah ODP kandidat yang ditampilkan** (5) |
-| Fee & cashback | Nominal fee PSB, fee AE, cashback (bawaan 0) |
-| Work order | Grup teknisi, kirim otomatis saat ditugaskan, siapa boleh memvalidasi |
-| Inventaris (persetujuan RAB) | **Batas persetujuan Admin (rupiah)**; 0 = hanya owner/super admin yang menyetujui RAB |
-| Poller NOC | Aktif atau tidak, interval, batas waktu SNMP, batas grafik traffic live (per pengguna, total, lama) |
-| WhatsApp (WAHA) | **Aktifkan kirim otomatis** (mati selama parallel run, menyala sejak H0; saat dinyalakan, pesan Ditahan yang basi dibatalkan otomatis), jeda minimum dan maksimum, batas per hari |
-| MikroTik (aksi jaringan) | **Mode uji (dry-run)** global (aktif) dan batas perintah tulis per router per menit (bawaan 60) |
-| OLT ZTE | **Mode uji (dry-run)** global (aktif) |
-| Format ID pelanggan | Skema ID (bawaan: angka kode ODP ditambah nomor port) |
-| Cara pembayaran | Rekening dan e-wallet untuk halaman publik (admin juga boleh mengubah) |
-| Lainnya | Helpdesk (SLA), Alarm NOC, Kotak Masuk WhatsApp, Voucher hotspot, GenieACS, Payment gateway, Portal pelanggan |
+| Perusahaan & merek | **Perusahaan**: nama, telepon, rekening, **Alamat perusahaan** (tercetak di kuitansi), **No. WhatsApp admin (untuk SSID hotspot)** (`62812...`). **Logo dan merek**: unggah/ganti/hapus logo (PNG, JPEG, WebP, maksimal 512 KB; hanya owner dan super admin); logo unggahan menggantikan logo prototipe di aplikasi, kuitansi, dan portal. **Format ID pelanggan**: skema ID (bawaan: angka kode ODP ditambah nomor port) |
+| Tagihan & isolir | **Siklus tagihan** (lama siklus, bawaan 30 hari); **Isolir** (mode isolir, Manual bawaan; toleransi hari yang menggeser isolir otomatis dan daftar kandidat isolir di mode manual, bawaan 0; nama profil `ISOLIR`; batas masa isolir dalam bulan); **Reminder jatuh tempo** (**Kirim H-...**, bawaan 2 dan 1, dan **Jam kirim** 09:00 WIB); **Job harian penagihan** (aktif atau tidak, jam job isolir, batas kandidat cabut) |
+| Paket layanan | **Daftar paket**: nama, kecepatan, harga per siklus, profil MikroTik, aktif/nonaktif (admin juga boleh). Paket nonaktif ditandai **Nonaktif** dan tidak bisa dipilih untuk pelanggan baru |
+| Jaringan & pengaman | **MikroTik (aksi jaringan)** (batas perintah tulis per router per menit, bawaan 60); **Provisioning ONU (ZTE C320)** (VLAN PPPoE dan hotspot, profil VLAN dan T-CONT, **Template SSID hotspot**); **Ambang redaman (NOC)**; **Poller NOC** (aktif atau tidak, interval, batas waktu SNMP, batas grafik traffic live); Alarm NOC; **Password PPPoE**; GenieACS; Voucher hotspot; **Cek coverage lead** (radius maksimum ke ODP dan jumlah ODP kandidat); **Work order** (grup teknisi, kirim otomatis saat ditugaskan, siapa boleh memvalidasi); dan **Saklar perangkat live** (lihat di bawah) |
+| WhatsApp | **WhatsApp (WAHA)** (**Aktifkan kirim otomatis**: mati selama parallel run, menyala sejak H0; saat dinyalakan, pesan Ditahan yang basi dibatalkan otomatis; jeda minimum dan maksimum, batas per hari); status sambungan WAHA; **Kotak Masuk WhatsApp** (balasan otomatis, jam layanan, kata kunci, retensi); Helpdesk (SLA tiket) |
+| Pembayaran | **Cara pembayaran (halaman publik)** (rekening dan e-wallet; admin juga boleh mengubah); **Payment gateway (QRIS / virtual account)**; **Fee & cashback** (fee PSB, fee AE, cashback; bawaan 0) |
+| Inventaris | **Persetujuan RAB**: batas persetujuan Admin (rupiah); 0 = hanya owner/super admin yang menyetujui RAB |
+| Portal | **Portal pelanggan**: aktif atau tidak, OTP lewat WhatsApp, lapor gangguan, ganti WiFi |
+
+**Saklar perangkat live** ada di bagian akhir **Jaringan & pengaman**, terpisah dari blok lain dan bertepi merah. Tiga saklar (MikroTik, OLT ZTE, GenieACS) masing-masing menulis keadaannya dengan kata, misalnya **Router TIDAK diubah** atau **OLT dengan mode live DIUBAH sungguhan**. Membuka saklar selalu meminta konfirmasi bertanda LIVE (mis. **Izinkan tulis ke router**); menutup kembali ke simulasi tidak perlu konfirmasi.
 
 Panduan memutuskan mode live ada di [panduan Owner](owner.md). Super admin boleh mengubah saklar dry-run, tetapi sebaiknya hanya setelah ada persetujuan owner.
 
@@ -69,7 +61,7 @@ Di profil pelanggan, kartu **Layanan** (layanan aktif atau terisolir, bukan FASU
 
 ### Status Server
 
-Menu **Status Server** menampilkan backup malam ke NAS, uji restore, dan reboot untuk update kernel. Periksa setiap pagi bahwa backup terakhir berhasil. Reboot kernel menunggu persetujuan NOC (**Setujui reboot**); super admin juga boleh menyetujui dan membatalkan sebelum jendela reboot (bawaan pukul 02:30 WIB, 150 menit, ditunda saat backup).
+Menu **Status Server** dibuka dengan satu kalimat putusan (mis. "Backup malam dan uji restore terakhir berhasil dan tidak ada reboot tertunda") lalu kartu **Backup malam ke NAS**, **Uji restore mingguan**, dan reboot untuk update kernel, masing-masing dengan status bertulisan (**Berhasil**, **Terlambat**, **Gagal**). Periksa setiap pagi bahwa kartu backup berstatus **Berhasil**. Reboot kernel menunggu persetujuan NOC (**Setujui reboot**); super admin juga boleh menyetujui dan membatalkan sebelum jendela reboot (bawaan pukul 02:30 WIB, 150 menit, ditunda saat backup).
 
 ### Template Pesan
 
@@ -81,7 +73,7 @@ Di **Pesan WhatsApp > Grup tujuan** kelola Chat ID grup (grup teknisi untuk work
 
 ### Password PPPoE
 
-Super admin boleh membuka password PPPoE (dengan audit), mengisi/mengubah **password bersama** di **Pengaturan > Password PPPoE** (hanya berlaku untuk layanan baru; nilainya tidak pernah ditampilkan lagi dan perubahannya diaudit tanpa nilai), dan satu-satunya bersama owner yang boleh menimpa password satu layanan secara manual dari dialog **Password PPPoE** di profil pelanggan. Pada mode password bersama (bawaan) tombol **Buat ulang password** dan rotasi password tidak tersedia. Gunakan password manual hanya untuk kasus khusus (mis. layanan lama tanpa password tersimpan); kesiapan Go-Live memperingatkan bila ada layanan aktif yang berbeda dari password bersama.
+Super admin boleh membuka password PPPoE (dengan audit), mengisi/mengubah **password bersama** di **Pengaturan > Jaringan & pengaman > Password PPPoE** (hanya berlaku untuk layanan baru; nilainya tidak pernah ditampilkan lagi dan perubahannya diaudit tanpa nilai), dan satu-satunya bersama owner yang boleh menimpa password satu layanan secara manual dari dialog **Password PPPoE** di profil pelanggan. Pada mode password bersama (bawaan) tombol **Buat ulang password** dan rotasi password tidak tersedia. Gunakan password manual hanya untuk kasus khusus (mis. layanan lama tanpa password tersimpan); kesiapan Go-Live memperingatkan bila ada layanan aktif yang berbeda dari password bersama.
 
 ### Audit log
 
@@ -92,6 +84,6 @@ Setiap perubahan data tercatat di audit. Gunakan tab **Riwayat** di profil pelan
 | Gejala | Tindakan |
 |---|---|
 | Pegawai tidak melihat menu yang seharusnya | Periksa perannya di **Pegawai & Akses**. |
-| Simpan pengaturan ditolak | Baca pesan di bawah kolom; nilai di luar rentang akan ditolak. |
+| Simpan pengaturan ditolak | Baca pesan di bawah kolom dan di bilah simpan blok; nilai di luar rentang akan ditolak dan tombol **Simpan** nonaktif sampai diperbaiki. |
 | Validasi gagal karena stok kurang | Lengkapi stok atau gunakan **Validasi tanpa potong stok** dengan alasan. |
 | Pesan WhatsApp menumpuk berstatus menunggu | Normal selama kirim otomatis mati; kirim manual dari **Pesan WhatsApp**. |

@@ -2,6 +2,7 @@ import { formatCoordinate, googleMapsLink, parseCoordinate } from "@omvi/core";
 import { Crosshair, ExternalLink, MapPinned } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { toast } from "sonner";
+import { gpsErrorMessage } from "../../components/map/map-shared";
 import { Button, Field, Input, Spinner } from "../../components/ui";
 import { MAP_CENTER } from "../../lib/config";
 import type { LatLng } from "../../lib/types";
@@ -63,7 +64,7 @@ export function LocationInput({
       },
       (err) => {
         setLocating(false);
-        toast.error(`Gagal membaca GPS: ${err.message}`);
+        toast.error(gpsErrorMessage(err));
       },
       { enableHighAccuracy: true, timeout: 15_000 },
     );
@@ -76,14 +77,20 @@ export function LocationInput({
     <Field
       label={label}
       className={className}
-      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia — cek urutan lat/lng" : undefined}
+      error={invalid ? "Format tidak dikenali" : outside ? "Titik berada di luar Indonesia. Cek urutan lat/lng." : undefined}
       hint={
         parsed && !outside ? (
           <span className="inline-flex flex-wrap items-center gap-1">
-            {parsed.source === "pluscode" ? "Plus Code →" : "Terbaca:"}
+            {parsed.source === "pluscode" ? "Plus Code terbaca sebagai" : "Terbaca:"}
             <span className="font-mono">{formatCoordinate(parsed, 6)}</span>
-            <a href={googleMapsLink(parsed)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 text-brand-700 hover:underline">
-              Maps <ExternalLink className="size-3" />
+            <a
+              href={googleMapsLink(parsed)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 text-primary-ink underline underline-offset-2 hover:no-underline pointer-coarse:min-h-11"
+            >
+              Buka di Google Maps <ExternalLink className="size-3" aria-hidden />
+              <span className="sr-only">(tab baru)</span>
             </a>
           </span>
         ) : mapPicker ? (
@@ -97,13 +104,15 @@ export function LocationInput({
         const pickerButton = (wide: boolean) => (
           <Button
             variant="outline"
-            className={wide ? "h-11 w-full justify-center" : "h-9 shrink-0 px-2.5 sm:px-3"}
+            // Setinggi input (44px) di semua pointer; di layar sempit hanya ikon, tetap minimal 44px lebar
+            className={wide ? "h-11 w-full justify-center" : "h-11 min-w-11 shrink-0 px-3"}
             onClick={() => setPicking(true)}
             onPointerEnter={() => void loadMapPicker()}
             title="Pilih titik langsung di peta"
             aria-label="Pilih di peta"
           >
-            <MapPinned className="size-4" /> <span className={wide ? undefined : "hidden sm:inline"}>Pilih di peta</span>
+            {/* MapPinned = memilih titik di peta */}
+            <MapPinned className="size-4" aria-hidden /> <span className={wide ? undefined : "hidden sm:inline"}>Pilih di peta</span>
           </Button>
         );
         const row = (
@@ -116,8 +125,9 @@ export function LocationInput({
               aria-invalid={invalid || Boolean(outside)}
             />
             {!bigGpsButton && (
-              <Button variant="outline" size="icon" className="h-9 w-9 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini">
-                {!locating && <Crosshair className="size-4" />}
+              <Button variant="outline" size="icon" className="size-11 shrink-0" onClick={useGps} loading={locating} title="Pakai lokasi GPS saat ini" aria-label="Pakai lokasi GPS saat ini">
+                {/* Crosshair = membidik lokasi saat ini */}
+                {!locating && <Crosshair className="size-4" aria-hidden />}
               </Button>
             )}
             {!bigGpsButton && mapPicker && pickerButton(false)}
@@ -126,14 +136,14 @@ export function LocationInput({
         const picker = picking && (
           <Suspense
             fallback={
-              <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                <Spinner className="size-3.5" /> Memuat peta…
+              <p role="status" className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                <Spinner decorative className="size-3.5" /> Memuat peta…
               </p>
             }
           >
             <MapPickerDialog
               initial={initialPoint}
-              title={`${label} — pilih di peta`}
+              title={`${label}: pilih di peta`}
               onClose={() => setPicking(false)}
               onPick={(p) => {
                 update(formatCoordinate(p));
@@ -155,7 +165,7 @@ export function LocationInput({
             {row}
             <div className={mapPicker ? "grid gap-2 sm:grid-cols-2" : undefined}>
               <Button variant="outline" className="h-11 w-full justify-center" onClick={useGps} loading={locating}>
-                {!locating && <Crosshair className="size-4" />} Ambil lokasi saya (GPS)
+                {!locating && <Crosshair className="size-4" aria-hidden />} Ambil lokasi saya (GPS)
               </Button>
               {mapPicker && pickerButton(true)}
             </div>

@@ -174,6 +174,13 @@ koneksi**: ERP login dan membaca `/system/resource` (versi, uptime, CPU). Tes ko
 Bila ada lebih dari satu router PPPoE aktif, pilih **router bawaan** di pengaturan *MikroTik*; bila
 hanya satu, itu yang dipakai otomatis.
 
+Di bawah judul halaman ada strip **Mode perangkat**: satu chip per router dengan alasannya, mis.
+"Simulasi: Router Utama" + "saklar global MikroTik di Pengaturan masih simulasi", atau "LIVE: Router
+Utama" (chip merah padat) bila saklar global mati, router aktif, dan izin live router menyala. Selama
+status jaringan belum termuat, strip menulis "Mode tidak diketahui". Kartu aksi jaringan di bawahnya
+menulis router bawaan, profil isolir, dan **batas tulis per menit**; kartu ini tetap tampil saat data
+memuat atau gagal (dengan tombol "Coba lagi").
+
 ## 5. Uji dengan dry-run dulu
 
 Dry-run adalah keadaan bawaan. Di mode ini tidak ada perintah tulis yang dikirim ke router, tetapi ERP
@@ -183,8 +190,11 @@ tetap **membaca** router (bila terdaftar & terjangkau) agar pratinjau akurat.
 2. Buka **Rekonsiliasi MikroTik**: lihat selisih secret router vs layanan ERP. Pada awalnya secret
    hasil migrasi tampil sebagai *Secret belum dikelola ERP*.
 3. Di profil pelanggan (tab *Layanan*) coba **Isolir sekarang** / **Sinkron secret**: dialog
-   menampilkan pratinjau perintah dan selisihnya. Hasilnya tercatat sebagai `dry_run` di riwayat
-   isolir/audit dengan daftar perintah yang *akan* dikirim.
+   menampilkan chip mode router, pratinjau perintah, dan selisihnya. Tombol setuju menyebut modenya:
+   "Simulasikan sinkron" (biru) saat simulasi, "Sinkronkan (LIVE)" (merah) saat live. Isolir dan buka
+   isolir tetap memakai kata kerjanya karena status layanan di ERP berubah sungguhan walau router
+   disimulasikan. Hasilnya tercatat sebagai `dry_run` ("Simulasi") di riwayat isolir/audit dengan daftar
+   perintah yang *akan* dikirim.
 4. Periksa riwayat: perintah harus hanya berupa `/ppp/secret/set|add|enable|disable` dan
    `/ppp/active/remove`, dan hanya untuk username yang dimaksud.
 5. Ulangi sampai tidak ada yang mengejutkan. Jalankan beberapa hari sebelum mode live.
@@ -212,7 +222,9 @@ sampai password layanan diubah lewat ERP. Pada mode password bersama (keputusan 
 Hanya setelah [bagian 3](#3-prasyarat-di-router-sebelum-mode-live) selesai dan dry-run diuji:
 
 1. Pastikan router terdaftar memakai **TLS + sidik jari**, dan *Tes koneksi* sukses.
-2. Owner/super admin menyalakan **Mode live** pada router tersebut (diaudit: `router.live_enabled`).
+2. Owner/super admin mencentang **Izinkan mode live** pada router tersebut (diaudit: `router.live_enabled`).
+   Menyimpan dengan izin live meminta konfirmasi "Simpan dengan izin live" yang menyebut apakah router
+   langsung diubah sungguhan atau baru setelah saklar global dimatikan.
 3. Owner/super admin mematikan **dry-run** di pengaturan *MikroTik* (diaudit: `mikrotik.dry_run_disabled`).
 4. Mulai dari satu pelanggan uji: adopsi secretnya, lalu *Isolir sekarang* dan *Buka isolir*; periksa
    di router bahwa profil berganti dan sesi tersambung ulang.
@@ -256,7 +268,12 @@ dry-run, hanya dari router terdaftar) dan membandingkannya dengan layanan ERP:
 | Nama secret ganda              | beberapa secret bernama sama; ERP tidak mengubah apa pun -> rapikan manual di router |
 | Penanda milik pelanggan lain   | komentar `omvi:` menunjuk pelanggan lain -> periksa manual                |
 
-Tombol perbaikan per baris memakai antrean jaringan yang sama (dry-run dihormati).
+Tombol perbaikan per baris memakai antrean jaringan yang sama (dry-run dihormati). Halaman ini juga
+memuat strip mode per router di bawah judul, dan temuan bisa disaring dengan chip filter.
+
+Setelah aksi dikirim, toast menulis "... diantrekan" (bukan "berhasil"): tulis ke router dibatasi per
+menit, jadi perintah bisa menunggu giliran. Di riwayat, perintah yang menunggu tampil sebagai
+"Diantrekan" atau "Ditunda" dengan glyph jam netral (bukan gagal).
 
 ## 10. Pemecahan masalah
 

@@ -38,7 +38,9 @@ export async function listAccounts() {
       openingBalance: cashAccounts.openingBalance,
       active: cashAccounts.active,
       balance: sql<number>`coalesce((select b.balance from cash_account_balances b where b.account_id = ${cashAccounts.id}), ${cashAccounts.openingBalance})::float8`,
-      txCount: sql<number>`(select count(*) from ${cashTransactions} t where t.account_id = ${cashAccounts.id})::int`,
+      // Kolom luar ditulis lengkap: query satu tabel merender ${cashAccounts.id} sebagai "id" saja, yang di dalam
+      // subquery terikat ke t.id sehingga hitungan selalu 0 dan "Hapus" ditawarkan untuk akun yang sudah dipakai.
+      txCount: sql<number>`(select count(*) from ${cashTransactions} t where t.account_id = cash_accounts.id)::int`,
     })
     .from(cashAccounts)
     .orderBy(asc(cashAccounts.name));

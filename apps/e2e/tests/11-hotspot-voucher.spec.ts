@@ -97,5 +97,6 @@ test("profil -> batch (dry-run) -> halaman cetak -> jual -> catatan kas", async 
 
   // Tab Penjualan menampilkan hasilnya
   await page.getByRole("tab", { name: "Penjualan" }).click();
-  await expect(page.getByText("Voucher terjual")).toBeVisible();
+  // exact: toast sukses "2 voucher terjual, total ..." juga memuat teks ini (substring)
+  await expect(page.getByText("Voucher terjual", { exact: true })).toBeVisible();
 });

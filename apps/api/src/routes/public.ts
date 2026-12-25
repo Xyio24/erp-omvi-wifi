@@ -6,6 +6,9 @@
  *                        dan sejenisnya tidak pernah dipakai di sini.
  *  - POST /cek-tagihan   { customerCode, phoneLast4 }: data yang sama bila keduanya cocok; satu pesan
  *                        error generik untuk semua kegagalan.
+ *  Keduanya mengembalikan onlinePayUrl: null untuk pemanggil yang lolos resolveIsolirCaller (listener isolir
+ *  :8082 dari rentang PPPoE), karena /portal tidak terjangkau dari sana.
+ *  Merek (nama + logo) ada di routes/public-brand.ts, di luar middleware no-store di bawah.
  *
  * Respons tidak memuat UUID internal, alamat, NIK, atau nomor HP; nama selalu disamarkan. Semua
  * permintaan dibatasi lajunya per IP klien. Kegagalan dicatat tanpa data pribadi (lib/public-log.ts).
@@ -25,7 +28,7 @@ import {
 } from "@omvi/core";
 import { and, desc, eq, gte, ne, sql } from "@omvi/db";
 import { customers, packages, subscriptions, trafficSamples } from "@omvi/db/schema";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { db } from "../db";
@@ -83,14 +86,30 @@ const serviceColumns = {
 const toBill = (row: ServiceRow, today: string): PublicBill =>
   publicBill({ ...row, today });
 
-async function publicContext(customerCode: string | null) {
+/**
+ * Alamat pelanggan isolir bila permintaan datang lewat listener isolir dari rentang PPPoE, selain itu null.
+ * Hanya alamat soket / header Caddy yang dinilai (lib/isolir-peer.ts), tidak pernah X-Forwarded-For.
+ */
+function isolirCallerOf(c: Context): string | null {
+  return resolveIsolirCaller({
+    peer: peerAddress(c),
+    peerHeader: c.req.header(ISOLIR_PEER_HEADER),
+    proxies: isolirProxies,
+    nets: isolirNets,
+  });
+}
+
+/** `isolirCaller` terisi = pelanggan sedang di halaman isolir (:8082): "Bayar online" disembunyikan (D18). */
+async function publicContext(customerCode: string | null, isolirCaller: string | null) {
   const company = await getSettingOrDefault("company", { name: "OMVI NET", bankInfo: "", phone: "", adminWhatsapp: "" });
   const payment = await getSettingOrDefault("payment_instructions", { ...DEFAULT_PAYMENT_INSTRUCTIONS });
   return {
     company: { name: company.name, phone: company.phone || null },
     payment,
     whatsappUrl: adminWhatsappLink(company.adminWhatsapp, customerCode, company.name),
-    onlinePayUrl: await onlinePayUrl(),
+    // Listener isolir hanya melayani /isolir, /cek-tagihan dan /api/public/*; /portal di sana dialihkan balik
+    // ke /isolir, jadi tombolnya mati. Pelanggan isolir membayar lewat cara bayar di halaman ini.
+    onlinePayUrl: isolirCaller ? null : await onlinePayUrl(),
   };
 }
 
@@ -143,14 +162,9 @@ export const publicRoutes = new Hono<AppEnv>()
   })
 
   .get("/isolir", rateLimit({ name: "isolir", ...PUBLIC_LIMITS.isolir }), async (c) => {
-    const caller = resolveIsolirCaller({
-      peer: peerAddress(c),
-      peerHeader: c.req.header(ISOLIR_PEER_HEADER),
-      proxies: isolirProxies,
-      nets: isolirNets,
-    });
+    const caller = isolirCallerOf(c);
     const found = caller ? await findByIsolirIp(caller) : null;
-    const ctx = await publicContext(found?.code ?? null);
+    const ctx = await publicContext(found?.code ?? null, caller);
     const today = todayLocal();
     return c.json({
       ...ctx,
@@ -210,7 +224,7 @@ export const publicRoutes = new Hono<AppEnv>()
 
       // Berhasil: kembalikan jatah yang dipesan
       await Promise.all([store.undo(idIpKey), store.undo(idKey)]);
-      const ctx = await publicContext(customer.code);
+      const ctx = await publicContext(customer.code, isolirCallerOf(c));
       const today = todayLocal();
       return c.json({
         ...ctx,

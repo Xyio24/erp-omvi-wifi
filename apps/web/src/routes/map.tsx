@@ -1,152 +1,58 @@
 /**
- * Peta jaringan: area, OLT, RK, ODP (warna = sisa port), rumah pelanggan (warna = status),
- * garis RK→ODP→rumah, jalur kabel (warna = golongan, tebal = jumlah core), dan pencarian ODP terdekat.
- * Admin/NOC bisa menggambar & mengubah jalur kabel langsung di peta (mode edit kabel).
- * Bisa dibuka terfokus ke sebuah titik + radius coverage (?lat=&lng=&radius=&odp=, dari menu Lead).
+ * Peta jaringan: area, OLT, RK, ODP (bentuk + isi = sisa port), rumah pelanggan (bentuk + glyph = status layanan),
+ * garis RK ke ODP ke rumah, jalur kabel (tebal dan pola = golongan), lencana alarm NOC, pencarian titik, dan ODP
+ * terdekat. Admin/NOC bisa menggambar & mengubah jalur kabel langsung di peta (mode ubah kabel).
+ * Bisa dibuka terfokus ke sebuah titik + radius coverage (?lat=&lng=&radius=&odp=, dari menu Lead) atau ke rumah
+ * pelanggan (?customer=, dari profil).
+ *
+ * Tata letak (rencana 6, "Map"): kanvas penuh di bawah bilah atas kaca adalah isi halaman. Satu panel kaca kontrol
+ * (desktop: kiri atas; HP: lembar bawah), chip kaca "Keterangan" yang membuka legenda padat, pemberitahuan galat
+ * dan kosong di atas peta, h1 tersembunyi visual. Cat penanda: components/map/map-paint.ts (rencana 2.5).
  */
 import { canEditCables, circlePolygon, type LatLng, type Position, type SnapNode } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup, ScaleControl } from "maplibre-gl";
-import { Crosshair, Layers, LocateFixed, PencilRuler, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, Popup, ScaleControl, type MapGeoJSONFeature, type PointLike } from "maplibre-gl";
+import { ChevronDown, ChevronUp, Crosshair, ListTree, PencilRuler, Plus, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ALARM_COLORS, alarmPopupRow, applyAlarmState, hasAlarms, whenAlarm, withAlarmColor } from "../components/map/alarm-overlay";
+import { applyAlarmState, hasAlarms } from "../components/map/alarm-overlay";
 import { CableEditor, EDITOR_LAYERS, IDLE_EDITOR, type EditorState } from "../components/map/cable-editor";
 import { CableFormDialog, nodeRef, type CableFormTarget } from "../components/map/cable-form";
-import { addCableLayers, CABLE_CLASS_META, CABLE_LAYERS, CABLE_SOURCE, cableData, cablePopupHtml, hideCable } from "../components/map/cable-style";
-import { EMPTY_FC, esc, MAP_STYLE, NODE_COLORS, ODP_COLORS, popupRow, type GeoJSONData } from "../components/map/maplibre";
+import { CABLE_LAYERS, CABLE_SOURCE, cableData, cablePopupHtml, hideCable } from "../components/map/cable-style";
+import { MapLegend } from "../components/map/map-legend";
+import { EMPTY_FC, MAP_STYLE, moveCamera, type GeoJSONData } from "../components/map/maplibre";
+import { addNetworkLayers, applyLayerVisibility, CLICKABLE, LAYER_GROUPS, SELECTION_SOURCE, type LayerKey } from "../components/map/network-layers";
 import { nodeText, snapNodesFromFeatures } from "../components/map/nodes";
-import { Button, Card, Checkbox, Dialog, Spinner } from "../components/ui";
+import { popupHtml } from "../components/map/popups";
+import { Button, buttonClass, Checkbox, ErrorState, focusWhenLost, GlassSurface, Input, Spinner, StatusGlyph } from "../components/ui";
+import { useConfirm } from "../components/ui/confirm-dialog";
 import { api, errorMessage } from "../lib/api";
 import { MAP_CENTER } from "../lib/config";
-import type { MapSearch } from "../lib/map-search";
-import { alarmMapQuery, canViewAlarms } from "./alarms/api";
+import { searchMapFeatures, type MapSearch, type MapSearchHit } from "../lib/map-search";
+import { usePageTitle } from "../lib/page-title";
+import { MAP_PAINT, PALETTE } from "../lib/palette";
 import { CABLE_KEYS, cablesQuery, mapFeaturesQuery, meQuery, useApiMutation } from "../lib/queries";
 import type { CableFeature, CableProperties, FeatureCollection, NearestOdp } from "../lib/types";
-import { cn, formatDate, formatMeters, STATUS_META } from "../lib/utils";
+import { MOBILE_QUERY, useMediaQuery } from "../lib/use-media-query";
+import { cn, formatMeters } from "../lib/utils";
+import { alarmMapQuery, canViewAlarms } from "./alarms/api";
 
-type LayerKey = "areas" | "cables" | "links" | "customers" | "odps" | "rks" | "olts";
-const LAYER_GROUPS: { key: LayerKey; label: string; ids: string[] }[] = [
-  { key: "olts", label: "OLT", ids: ["olts"] },
-  { key: "rks", label: "RK", ids: ["rks"] },
-  { key: "odps", label: "ODP", ids: ["odps"] },
-  { key: "customers", label: "Pelanggan", ids: ["customers"] },
-  { key: "links", label: "Garis topologi", ids: ["links"] },
-  { key: "cables", label: "Kabel", ids: [CABLE_LAYERS.line, CABLE_LAYERS.hit] },
-  { key: "areas", label: "Cakupan area", ids: ["areas-fill", "areas-line"] },
-];
-/** Layer yang bisa diklik untuk popup, urut dari atas. */
-const CLICKABLE = ["olts", "rks", "odps", "customers", CABLE_LAYERS.hit];
+/** Kotak klik ±10px di sekitar titik ketuk: penanda kecil tetap mudah dipilih dengan jari. */
+const HIT_PX = 10;
 
-function popupHtml(p: Record<string, unknown>): string {
-  switch (p.kind) {
-    case "customer": {
-      const status = p.isFasum ? "fasum" : String(p.status);
-      // Identitas (ID, nama, paket, jatuh tempo) hanya dikirim server untuk role yang boleh membaca data pelanggan
-      const identity = p.code
-        ? `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p><p class="mb-1">${esc(p.name)}</p>`
-        : `<p class="mb-1 text-sm font-semibold">Rumah pelanggan</p>`;
-      const details = p.code
-        ? `${popupRow("Paket", p.packageName)}${popupRow("Jatuh tempo", typeof p.nextDueDate === "string" ? formatDate(p.nextDueDate) : null)}`
-        : "";
-      const link = p.code
-        ? `<a href="/customers/${esc(p.id)}" data-customer-id="${esc(p.id)}" class="mt-1.5 inline-block font-medium text-brand-700 hover:underline">Buka profil →</a>`
-        : "";
-      return `${identity}${popupRow("Status", STATUS_META[status]?.label ?? status)}${details}
-        ${popupRow("ODP", p.odpCode ? `${p.odpCode} · port ${p.odpPort}` : null)}${alarmPopupRow(p)}${link}`;
-    }
-    case "odp":
-      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("Terpakai", `${p.usedCount}/${p.totalPorts}`)}${popupRow("Port kosong", p.freeCount)}${alarmPopupRow(p)}`;
-    case "rk":
-      return `<p class="font-mono text-sm font-semibold">${esc(p.code)}</p>${popupRow("ODP", `${p.odpCount}/8`)}${alarmPopupRow(p)}`;
-    case "olt":
-      return `<p class="text-sm font-semibold">${esc(p.name)}</p>${popupRow("Model", p.model)}${alarmPopupRow(p)}`;
-    default:
-      return esc(p.kind);
-  }
-}
-
-/** Sumber "net" & semua layer peta, urut dari bawah: area, kabel, garis topologi, pelanggan, ODP, RK, OLT. */
-function addNetworkLayers(map: MapLibreMap) {
-  map.addSource("net", { type: "geojson", data: EMPTY_FC });
-  const kind = (k: string) => ["==", ["get", "kind"], k] as ["==", ["get", string], string];
-
-  map.addLayer({ id: "areas-fill", type: "fill", source: "net", filter: kind("area"), paint: { "fill-color": "#0d9488", "fill-opacity": 0.07 } });
-  map.addLayer({ id: "areas-line", type: "line", source: "net", filter: kind("area"), paint: { "line-color": "#0d9488", "line-width": 1.5, "line-dasharray": [3, 2] } });
-  addCableLayers(map);
-  map.addLayer({
-    id: "links",
-    type: "line",
-    source: "net",
-    filter: kind("link"),
-    paint: {
-      "line-color": ["match", ["get", "level"], "rk-odp", "#0f766e", "#64748b"],
-      "line-width": ["match", ["get", "level"], "rk-odp", 2, 1],
-      "line-opacity": 0.7,
-      "line-dasharray": [2, 1.5],
-    },
-  });
-  map.addLayer({
-    id: "customers",
-    type: "circle",
-    source: "net",
-    filter: kind("customer"),
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 3, 17, 7],
-      "circle-color": withAlarmColor([
-        "case",
-        ["all", ["get", "isFasum"], ["!=", ["get", "status"], "terminated"]],
-        STATUS_META.fasum!.color,
-        ["match", ["get", "status"], "active", STATUS_META.active!.color, "isolated", STATUS_META.isolated!.color, "pending_install", STATUS_META.pending_install!.color, "suspended", STATUS_META.suspended!.color, STATUS_META.none!.color],
-      ]),
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": whenAlarm(3, 1.5),
-    },
-  });
-  map.addLayer({
-    id: "odps",
-    type: "circle",
-    source: "net",
-    filter: kind("odp"),
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 4, 17, 9],
-      "circle-color": withAlarmColor(["case", ["<=", ["get", "freeCount"], 0], ODP_COLORS.full, ["<=", ["get", "freeCount"], 2], ODP_COLORS.low, ODP_COLORS.ok]),
-      "circle-stroke-color": withAlarmColor("#0f172a"),
-      "circle-stroke-width": whenAlarm(4, 2),
-    },
-  });
-  map.addLayer({
-    id: "rks",
-    type: "circle",
-    source: "net",
-    filter: kind("rk"),
-    paint: {
-      "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 6, 17, 12],
-      "circle-color": withAlarmColor(NODE_COLORS.rk),
-      "circle-stroke-color": "#ffffff",
-      "circle-stroke-width": whenAlarm(5, 3),
-    },
-  });
-  map.addLayer({
-    id: "olts",
-    type: "circle",
-    source: "net",
-    filter: kind("olt"),
-    paint: { "circle-radius": 12, "circle-color": withAlarmColor(NODE_COLORS.olt), "circle-stroke-color": "#99f6e4", "circle-stroke-width": 3 },
-  });
-}
-
-/** Popup pelanggan yang sedang difokuskan (dari tombol "Lihat di peta jaringan" di profil). */
-function focusCustomer(map: MapLibreMap, data: FeatureCollection, customerId: string): Popup | null {
-  const f = data.features.find((x) => x.properties.kind === "customer" && x.properties.id === customerId);
-  if (!f || f.geometry.type !== "Point") return null;
-  const center = f.geometry.coordinates as [number, number];
-  map.jumpTo({ center, zoom: 18 });
-  return new Popup({ maxWidth: "280px" }).setLngLat(center).setHTML(`<div class="space-y-0.5 text-xs">${popupHtml(f.properties)}</div>`).addTo(map);
-}
-
-const FOCUS_COLOR = "#2563eb";
+/** Bahasa kontrol bawaan MapLibre. */
+const MAP_LOCALE = {
+  "Map.Title": "Peta jaringan",
+  "NavigationControl.ZoomIn": "Perbesar",
+  "NavigationControl.ZoomOut": "Perkecil",
+  "NavigationControl.ResetBearing": "Arahkan ke utara",
+  "AttributionControl.ToggleAttribution": "Tampilkan sumber peta",
+  "AttributionControl.MapFeedback": "Masukan peta",
+  "Popup.Close": "Tutup info titik",
+  "ScaleControl.Meters": "m",
+  "ScaleControl.Kilometers": "km",
+};
 
 /** Titik fokus dari URL: marker, lingkaran radius coverage, lalu bingkai titik (+ ODP yang dipilih). */
 function applyFocus(map: MapLibreMap, data: FeatureCollection, focus: Required<Pick<MapSearch, "lat" | "lng">> & MapSearch, marker: Marker) {
@@ -161,9 +67,10 @@ function applyFocus(map: MapLibreMap, data: FeatureCollection, focus: Required<P
     void src.setData(circle as unknown as GeoJSONData);
   } else {
     map.addSource("focus", { type: "geojson", data: circle as unknown as GeoJSONData });
-    const before = map.getLayer("customers") ? "customers" : undefined;
-    map.addLayer({ id: "focus-fill", type: "fill", source: "focus", paint: { "fill-color": FOCUS_COLOR, "fill-opacity": 0.08 } }, before);
-    map.addLayer({ id: "focus-line", type: "line", source: "focus", paint: { "line-color": FOCUS_COLOR, "line-width": 2, "line-dasharray": [2, 2] } }, before);
+    const before = map.getLayer("customers-inactive") ? "customers-inactive" : undefined;
+    // Coverage: isian aksen 8% dan tepi putus-putus primary-strong 1,5px (gestur "di sini", rencana 2.5)
+    map.addLayer({ id: "focus-fill", type: "fill", source: "focus", paint: { "fill-color": MAP_PAINT.coverageFill } }, before);
+    map.addLayer({ id: "focus-line", type: "line", source: "focus", paint: { "line-color": MAP_PAINT.coverageEdge, "line-width": 1.5, "line-dasharray": [3, 2] } }, before);
   }
 
   const odp = focus.odp
@@ -201,7 +108,30 @@ function storedEnd(p: CableProperties, end: "from" | "to", coords: Position[]): 
 const sameRef = (a: { type: string; id: string } | null, b: { type: string; id: string } | null) =>
   a === b || (a !== null && b !== null && a.type === b.type && a.id === b.id);
 
+/** Titik pusat fitur titik (lencana alarm dan penanda); null untuk garis/area. */
+function pointOf(f: MapGeoJSONFeature): [number, number] | null {
+  return f.geometry.type === "Point" ? (f.geometry.coordinates as [number, number]) : null;
+}
+
+/** Pilih fitur teratas dari hasil kotak klik: prioritas layer (CLICKABLE), lalu yang terdekat ke titik ketuk. */
+function pickHit(map: MapLibreMap, hits: MapGeoJSONFeature[], at: { x: number; y: number }): MapGeoJSONFeature | undefined {
+  const rank = (f: MapGeoJSONFeature) => {
+    const i = CLICKABLE.indexOf(f.layer.id);
+    return i < 0 ? CLICKABLE.length : i;
+  };
+  const dist = (f: MapGeoJSONFeature) => {
+    const c = pointOf(f);
+    if (!c) return 0;
+    const p = map.project(c);
+    return Math.hypot(p.x - at.x, p.y - at.y);
+  };
+  return [...hits].sort((a, b) => rank(a) - rank(b) || dist(a) - dist(b))[0];
+}
+
 export function MapPage() {
+  usePageTitle("Peta Jaringan");
+  const phone = useMediaQuery(MOBILE_QUERY);
+  const { confirm } = useConfirm();
   // ?customer= (dari profil pelanggan) atau ?lat=&lng=&radius=&odp= (dari menu Lead)
   const search = useSearch({ from: "/app/map" });
   const focusId = search.customer;
@@ -211,19 +141,25 @@ export function MapPage() {
   focusRef.current = focus;
   const focusMarkerRef = useRef<Marker | null>(null);
   const container = useRef<HTMLDivElement>(null);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
+  const popupRef = useRef<Popup | null>(null);
   const pickModeRef = useRef(false);
   const features = useQuery(mapFeaturesQuery);
   const me = useQuery(meQuery);
   // Status alarm NOC (hanya admin/NOC; role lain tidak memanggil API dan peta tampil tanpa alarm)
-  const alarmState = useQuery(alarmMapQuery(canViewAlarms(me.data?.roles ?? [])));
+  const alarmsAllowed = canViewAlarms(me.data?.roles ?? []);
+  const alarmState = useQuery(alarmMapQuery(alarmsAllowed));
   const netData = useMemo(() => (features.data ? applyAlarmState(features.data, alarmState.data) : undefined), [features.data, alarmState.data]);
+  const netDataRef = useRef(netData);
+  netDataRef.current = netData;
   const cables = useQuery(cablesQuery);
   const canEdit = canEditCables(me.data?.roles ?? []);
   const navigate = useNavigate();
   const navigateRef = useRef(navigate);
-  const focusPopupRef = useRef<Popup | null>(null);
   /** Fokus yang belum dijalankan (dijalankan sekali setelah data peta termuat). */
   const pendingFocusRef = useRef<string | undefined>(focusId);
   /** Data jaringan pertama sudah diterapkan (bingkai peta & fokus URL hanya sekali). */
@@ -239,28 +175,65 @@ export function MapPage() {
     olts: true,
   });
   const [pickMode, setPickMode] = useState(false);
-  const [nearest, setNearest] = useState<{ loading: boolean; items: NearestOdp[]; error?: string } | null>(null);
-  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 640px)").matches);
+  const [nearest, setNearest] = useState<{ loading: boolean; items: NearestOdp[]; error?: string; at: LatLng } | null>(null);
+  // Desktop: panel kontrol terbuka; HP: lembar bawah tertutup (peta terlihat penuh)
+  const [panelOpen, setPanelOpen] = useState(() => typeof window === "undefined" || !window.matchMedia(MOBILE_QUERY).matches);
+  // Legenda terbuka di layar lebar (ada ruang); di HP dibuka lewat chip "Keterangan"
+  const [legendOpen, setLegendOpen] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches);
+  const [query, setQuery] = useState("");
+  const ids = { body: useId(), legend: useId(), results: useId(), search: useId() };
 
-  // ----- Mode edit kabel -----
+  // ----- Mode ubah kabel -----
   const editorRef = useRef<CableEditor | null>(null);
   const [editMode, setEditMode] = useState(false);
   const editModeRef = useRef(false);
   const [editor, setEditor] = useState<EditorState>(IDLE_EDITOR);
   const [form, setForm] = useState<CableFormTarget | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<CableProperties | null>(null);
   const nodes = useMemo(() => snapNodesFromFeatures(features.data), [features.data]);
   const nodesRef = useRef<SnapNode[]>(nodes);
   nodesRef.current = nodes;
   const cablesRef = useRef(cables.data);
   cablesRef.current = cables.data;
   const editingCable = editor.cableId ? cables.data?.features.find((f) => f.properties.id === editor.cableId) : undefined;
+  // Tombol panel kabel sering hilang atau nonaktif setelah dipakai (mode berganti, kabel disimpan atau dihapus, titik
+  // dihapus): fokus pindah ke kontrol yang disebut, lalu ke "Gambar kabel", judul panel, atau "Ubah jalur kabel"
+  const drawRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+  const enterRef = useRef<HTMLButtonElement>(null);
+  const editHeadingRef = useRef<HTMLHeadingElement>(null);
+  const keepEditorFocus = (...prefer: Array<() => HTMLElement | null>) =>
+    focusWhenLost(...prefer, () => drawRef.current, () => editHeadingRef.current, () => enterRef.current);
 
   pickModeRef.current = pickMode;
   editModeRef.current = editMode;
   navigateRef.current = navigate;
 
   const findCable = (id: unknown): CableFeature | undefined => cablesRef.current?.features.find((f) => f.properties.id === id);
+
+  /** Halo pilihan (gestur aksen) di titik terpilih; null = hapus. */
+  function setSelection(center: [number, number] | null) {
+    const src = mapRef.current?.getSource(SELECTION_SOURCE);
+    if (!(src instanceof GeoJSONSource)) return;
+    void src.setData(
+      center ? ({ type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: center }, properties: {} }] } as unknown as GeoJSONData) : EMPTY_FC,
+    );
+  }
+
+  /** Buka popup di titik; titik (bukan garis) mendapat halo pilihan. */
+  function openPopup(map: MapLibreMap, at: [number, number], html: string, select: boolean) {
+    popupRef.current?.remove();
+    const popup = new Popup({ maxWidth: "300px", focusAfterOpen: true }).setLngLat(at).setHTML(`<div class="text-xs">${html}</div>`).addTo(map);
+    popup.on("close", () => {
+      if (popupRef.current === popup) {
+        popupRef.current = null;
+        setSelection(null);
+      }
+    });
+    popupRef.current = popup;
+    setSelection(select ? at : null);
+  }
+  const openPopupRef = useRef(openPopup);
+  openPopupRef.current = openPopup;
 
   // Buat peta sekali
   useEffect(() => {
@@ -271,6 +244,7 @@ export function MapPage() {
       center: [MAP_CENTER.lng, MAP_CENTER.lat],
       zoom: 15,
       attributionControl: { compact: true },
+      locale: MAP_LOCALE,
     });
     map.addControl(new NavigationControl({ showCompass: false }), "top-right");
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
@@ -284,7 +258,14 @@ export function MapPage() {
       e.preventDefault();
       void navigateRef.current({ to: "/customers/$customerId", params: { customerId: a.dataset.customerId! } });
     };
+    // Escape menutup popup yang terbuka (fokus kembali ke kanvas peta)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !popupRef.current) return;
+      popupRef.current.remove();
+      map.getCanvas().focus();
+    };
     root.addEventListener("click", onLinkClick);
+    root.addEventListener("keydown", onKey);
 
     map.once("load", () => {
       addNetworkLayers(map);
@@ -308,18 +289,23 @@ export function MapPage() {
     map.on("click", (e) => {
       if (pickModeRef.current) {
         markerRef.current?.remove();
-        markerRef.current = new Marker({ color: FOCUS_COLOR }).setLngLat(e.lngLat).addTo(map);
+        markerRef.current = new Marker({ color: PALETTE.primaryStrong }).setLngLat(e.lngLat).addTo(map);
         void lookupNearest({ lat: e.lngLat.lat, lng: e.lngLat.lng });
         return;
       }
-      const layers = [...EDITOR_LAYERS, ...CLICKABLE].filter((id) => map.getLayer(id));
-      const hits = map.queryRenderedFeatures(e.point, { layers });
-      const top = hits[0];
+      const box: [PointLike, PointLike] = [
+        [e.point.x - HIT_PX, e.point.y - HIT_PX],
+        [e.point.x + HIT_PX, e.point.y + HIT_PX],
+      ];
+      // Titik editor diuji tepat di titik ketuk (kotak lebar akan menangkap titik tetangga saat menggeser)
+      const editorHit = map.queryRenderedFeatures(e.point, { layers: EDITOR_LAYERS.filter((id) => map.getLayer(id)) })[0];
+      const hits = map.queryRenderedFeatures(box, { layers: CLICKABLE.filter((id) => map.getLayer(id)) });
+      const top = pickHit(map, hits, e.point);
 
       if (editModeRef.current) {
-        // Mode edit: klik kabel = pilih kabel untuk diubah (titik editor & mode gambar diurus CableEditor)
+        // Mode ubah: klik kabel = pilih kabel untuk diubah (titik editor & mode gambar diurus CableEditor)
         const ed = editorRef.current;
-        if (!ed || ed.current.mode === "drawing" || (top && EDITOR_LAYERS.includes(top.layer.id))) return;
+        if (!ed || ed.current.mode === "drawing" || editorHit) return;
         const hit = hits.find((f) => f.layer.id === CABLE_LAYERS.hit);
         const cable = hit && findCable(hit.properties.id);
         if (cable && cable.properties.id !== ed.current.cableId) {
@@ -335,20 +321,31 @@ export function MapPage() {
         if (ed.current.mode === "editing" || cable) return;
       }
 
-      if (!top || EDITOR_LAYERS.includes(top.layer.id)) return;
-      // Data kabel diambil dari respons API (properti hasil tile MapLibre bisa kehilangan nilai null)
-      const html =
-        top.layer.id === CABLE_LAYERS.hit
-          ? (() => {
-              const cable = findCable(top.properties.id);
-              return cable ? cablePopupHtml(cable.properties) : null;
-            })()
-          : popupHtml(top.properties);
-      if (html) new Popup({ maxWidth: "280px" }).setLngLat(e.lngLat).setHTML(`<div class="space-y-0.5 text-xs">${html}</div>`).addTo(map);
+      if (!top || editorHit) return;
+      if (top.layer.id === CABLE_LAYERS.hit) {
+        // Data kabel diambil dari respons API (properti hasil tile MapLibre bisa kehilangan nilai null)
+        const cable = findCable(top.properties.id);
+        if (cable) openPopupRef.current(map, [e.lngLat.lng, e.lngLat.lat], cablePopupHtml(cable.properties), false);
+        return;
+      }
+      const at = pointOf(top) ?? ([e.lngLat.lng, e.lngLat.lat] as [number, number]);
+      openPopupRef.current(map, at, popupHtml(top.properties), true);
     });
 
+    // Lembar bawah di HP menutupi pojok bawah peta: atribusi dan skala naik di atas lembar
+    const ro =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            const h = panelRef.current?.offsetHeight ?? 0;
+            wrapperRef.current?.style.setProperty("--map-sheet-h", `${h}px`);
+          });
+    if (panelRef.current) ro?.observe(panelRef.current);
+
     return () => {
+      ro?.disconnect();
       root.removeEventListener("click", onLinkClick);
+      root.removeEventListener("keydown", onKey);
       editorRef.current?.destroy();
       editorRef.current = null;
       map.remove();
@@ -378,9 +375,12 @@ export function MapPage() {
     const customerFocus = pendingFocusRef.current;
     if (customerFocus) {
       pendingFocusRef.current = undefined;
-      focusPopupRef.current?.remove();
-      focusPopupRef.current = focusCustomer(map, data, customerFocus);
-      if (!focusPopupRef.current) {
+      const f = data.features.find((x) => x.properties.kind === "customer" && x.properties.id === customerFocus && x.geometry.type === "Point");
+      if (f) {
+        const center = f.geometry.coordinates as [number, number];
+        map.jumpTo({ center, zoom: 18 });
+        openPopup(map, center, popupHtml(f.properties), true);
+      } else {
         fitToData(map, data);
         toast.info("Pelanggan ini belum punya titik lokasi di peta");
       }
@@ -393,7 +393,7 @@ export function MapPage() {
     if (src instanceof GeoJSONSource) void src.setData(cableData(cables.data));
   }, [cables.data, mapReady]);
 
-  // Kabel yang sedang diedit disembunyikan dari layer biasa (editor menggambar salinannya)
+  // Kabel yang sedang diubah disembunyikan dari layer biasa (editor menggambar salinannya)
   useEffect(() => {
     if (mapReady && mapRef.current) hideCable(mapRef.current, editor.cableId);
   }, [editor.cableId, mapReady]);
@@ -414,30 +414,24 @@ export function MapPage() {
   }, [focusKey]);
 
   function showFocus(map: MapLibreMap, data: FeatureCollection, f: NonNullable<typeof focus>) {
-    focusMarkerRef.current ??= new Marker({ color: FOCUS_COLOR });
+    focusMarkerRef.current ??= new Marker({ color: PALETTE.primaryStrong });
     applyFocus(map, data, f, focusMarkerRef.current);
     void lookupNearest({ lat: f.lat, lng: f.lng });
   }
 
   async function lookupNearest(p: LatLng) {
-    setNearest({ loading: true, items: [] });
+    setNearest({ loading: true, items: [], at: p });
     try {
       const items = await api<NearestOdp[]>(`/topology/odps/nearest?lat=${p.lat}&lng=${p.lng}&limit=5`);
-      setNearest({ loading: false, items });
+      setNearest({ loading: false, items, at: p });
     } catch (err) {
-      setNearest({ loading: false, items: [], error: errorMessage(err) });
+      setNearest({ loading: false, items: [], error: errorMessage(err), at: p });
     }
   }
 
   // Tampil/sembunyikan layer
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !mapReady) return;
-    for (const g of LAYER_GROUPS) {
-      for (const id of g.ids) {
-        if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible[g.key] ? "visible" : "none");
-      }
-    }
+    if (mapReady && mapRef.current) applyLayerVisibility(mapRef.current, visible);
   }, [visible, mapReady]);
 
   useEffect(() => {
@@ -445,12 +439,25 @@ export function MapPage() {
     if (map) map.getCanvas().style.cursor = pickMode ? "crosshair" : "";
     if (!pickMode) {
       markerRef.current?.remove();
-      setNearest(null);
+      if (!focusRef.current) setNearest(null);
     }
   }, [pickMode]);
 
-  function flyTo(item: NearestOdp) {
-    mapRef.current?.flyTo({ center: [item.location.lng, item.location.lat], zoom: 18 });
+  // Tinggi lembar bawah berubah saat isinya berubah (mode ubah, hasil ODP terdekat)
+  useEffect(() => {
+    const h = panelRef.current?.offsetHeight ?? 0;
+    wrapperRef.current?.style.setProperty("--map-sheet-h", `${h}px`);
+  });
+
+  /** Hasil pencarian atau daftar ODP terdekat dipilih: kamera ke titik, popup terbuka, halo pilihan. */
+  function goTo(hit: { kind: string; id: string; center: [number, number] }) {
+    const map = mapRef.current;
+    if (!map) return;
+    moveCamera(map, hit.center, 18);
+    const f = netDataRef.current?.features.find((x) => x.properties.kind === hit.kind && String(x.properties.id) === hit.id);
+    if (f) openPopup(map, hit.center, popupHtml(f.properties), true);
+    else setSelection(hit.center);
+    if (phone) setPanelOpen(false);
   }
 
   function enterEditMode() {
@@ -461,6 +468,7 @@ export function MapPage() {
   function exitEditMode() {
     editorRef.current?.stop();
     setEditMode(false);
+    focusWhenLost(() => enterRef.current);
   }
 
   const savePath = useApiMutation({
@@ -488,122 +496,219 @@ export function MapPage() {
     fn: (id: string) => api(`/cables/${id}`, { method: "DELETE" }),
     invalidate: CABLE_KEYS,
     success: "Jalur kabel dihapus",
-    onSuccess: () => {
-      setConfirmDelete(null);
-      editorRef.current?.stop();
-    },
+    onSuccess: () => editorRef.current?.stop(),
   });
+
+  async function askDelete(cable: CableProperties) {
+    const ok = await confirm({
+      title: "Hapus jalur kabel?",
+      message: `Kabel ${cable.name ?? "tanpa nama"} (${formatMeters(cable.lengthM ?? cable.pathLengthM)}) akan dihapus dari peta. Penghapusan tercatat di audit log.`,
+      confirmLabel: "Hapus kabel",
+      destructive: true,
+    });
+    if (ok) deleteCable.mutate(cable.id, { onSuccess: () => keepEditorFocus() });
+  }
 
   const counts = (features.data?.features ?? []).reduce<Record<string, number>>((acc, f) => {
     acc[f.properties.kind] = (acc[f.properties.kind] ?? 0) + 1;
     return acc;
   }, {});
   counts.cable = cables.data?.features.length ?? 0;
-  const layerKind: Record<LayerKey, string> = { areas: "area", cables: "cable", links: "link", customers: "customer", odps: "odp", rks: "rk", olts: "olt" };
+
+  const results: MapSearchHit[] = useMemo(() => searchMapFeatures(netData, query), [netData, query]);
+  const showAlarms = hasAlarms(alarmState.data);
+
+  // Pemberitahuan di atas peta: satu galat untuk semua data yang gagal (dengan "Coba lagi"), atau keadaan kosong
+  const failed = [
+    features.isError ? { name: "titik jaringan", error: features.error, retry: () => void features.refetch() } : null,
+    cables.isError ? { name: "jalur kabel", error: cables.error, retry: () => void cables.refetch() } : null,
+    alarmsAllowed && alarmState.isError ? { name: "status alarm NOC", error: alarmState.error, retry: () => void alarmState.refetch() } : null,
+  ].filter((x) => x !== null);
+  const pointCount = (features.data?.features ?? []).filter((f) => f.geometry.type === "Point").length;
+  const empty = features.isSuccess && pointCount === 0;
 
   return (
-    <div className="relative h-full min-h-[480px]">
+    <div
+      ref={wrapperRef}
+      // Penuh di bawah bilah atas kaca: peta (isi asli) terlihat lewat kaca bilah atas
+      className="omvi-map relative -mt-14 h-[calc(100%+3.5rem)] min-h-[480px] overflow-hidden"
+    >
+      <h1 className="sr-only">Peta jaringan</h1>
       {/* Inline style: CSS MapLibre (.maplibregl-map { position: relative }) tidak ber-layer sehingga mengalahkan
           utilitas Tailwind v4 "absolute"; tanpa ini tinggi peta 0 px dan kanvas tidak terlihat. */}
       <div ref={container} style={{ position: "absolute", inset: 0 }} />
 
-      <div className="absolute left-3 top-3 z-10 flex max-h-[calc(100%-1.5rem)] w-72 max-w-[calc(100%-4.5rem)] flex-col gap-2 overflow-y-auto">
-        <Card className="shrink-0 overflow-hidden">
-          <button
-            className="flex w-full items-center justify-between px-4 py-2.5 text-sm font-semibold text-slate-800"
-            onClick={() => setPanelOpen((v) => !v)}
-          >
-            <span className="inline-flex items-center gap-2">
-              <Layers className="size-4" /> Layer peta
-            </span>
-            {features.isFetching || cables.isFetching ? (
-              <Spinner className="size-4" />
-            ) : (
-              <span className="text-xs font-normal text-slate-400">{panelOpen ? "tutup" : "buka"}</span>
-            )}
-          </button>
-          {panelOpen && (
-            <div className="space-y-3 border-t border-slate-100 px-4 py-3">
-              {features.isError && <p className="text-xs text-red-600">{errorMessage(features.error)}</p>}
-              {cables.isError && <p className="text-xs text-red-600">Kabel: {errorMessage(cables.error)}</p>}
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
-                {LAYER_GROUPS.map((g) => (
-                  <Checkbox
-                    key={g.key}
-                    label={
-                      <span>
-                        {g.label} <span className="text-xs text-slate-400">{counts[layerKind[g.key]] ?? 0}</span>
-                      </span>
-                    }
-                    checked={visible[g.key]}
-                    disabled={g.key === "cables" && editMode}
-                    onChange={(e) => setVisible((v) => ({ ...v, [g.key]: e.target.checked }))}
-                  />
-                ))}
-              </div>
-              <div className="space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
-                <p className="font-medium text-slate-700">ODP (sisa port)</p>
-                <div className="flex gap-3">
-                  <Legend color={ODP_COLORS.ok} label="> 2" ring />
-                  <Legend color={ODP_COLORS.low} label="1–2" ring />
-                  <Legend color={ODP_COLORS.full} label="penuh" ring />
-                </div>
-                {hasAlarms(alarmState.data) && (
-                  <>
-                    <p className="pt-1 font-medium text-slate-700">Alarm NOC</p>
-                    <div className="flex gap-3">
-                      <Legend color={ALARM_COLORS.severe} label="mayor/kritis" />
-                      <Legend color={ALARM_COLORS.minor} label="minor/info" />
-                    </div>
-                  </>
-                )}
-                <p className="pt-1 font-medium text-slate-700">Pelanggan</p>
-                <div className="flex flex-wrap gap-x-3 gap-y-1">
-                  {(["active", "isolated", "pending_install", "fasum"] as const).map((k) => (
-                    <Legend key={k} color={STATUS_META[k]!.color} label={STATUS_META[k]!.label} />
+      {/* Pemberitahuan di atas peta (lapisan isi: padat, bukan kaca) */}
+      <div className="pointer-events-none absolute left-3 right-16 top-[7.75rem] z-20 flex flex-col items-center gap-2 sm:left-[22rem] sm:top-[4.25rem]">
+        {features.isPending && (
+          <p role="status" className="pointer-events-auto inline-flex items-center gap-2 rounded-control bg-surface px-3 py-2 text-sm text-ink shadow-floating">
+            <Spinner decorative className="size-4" /> Memuat data peta…
+          </p>
+        )}
+        {failed.length > 0 && (
+          <ErrorState
+            className="pointer-events-auto w-full max-w-md shadow-floating"
+            title="Sebagian data peta gagal dimuat"
+            message={`Gagal memuat ${failed.map((f) => f.name).join(", ")}: ${errorMessage(failed[0]!.error)}`}
+            onRetry={() => failed.forEach((f) => f.retry())}
+          />
+        )}
+        {empty && (
+          <div role="status" className="pointer-events-auto w-full max-w-md rounded-control bg-surface px-4 py-3 text-sm text-ink shadow-floating">
+            <p className="font-semibold">Belum ada titik jaringan di peta</p>
+            <p className="mt-1 text-ink-muted">Isi koordinat OLT, RK, ODP, atau rumah pelanggan agar tampil di sini.</p>
+            <Link to="/topology" className={buttonClass("outline", "sm", "mt-3")}>
+              Buka Topologi FTTH
+            </Link>
+          </div>
+        )}
+      </div>
+
+      {/* Panel kontrol: satu-satunya panel kaca. Desktop kiri atas, HP lembar bawah. */}
+      <GlassSurface
+        ref={panelRef}
+        as="section"
+        aria-label="Kontrol peta"
+        className={cn(
+          "absolute z-10 flex flex-col overflow-y-auto overscroll-contain shadow-floating",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:max-h-[60%] max-sm:rounded-t-sheet-top max-sm:pb-[env(safe-area-inset-bottom)]",
+          "sm:left-3 sm:top-[4.25rem] sm:max-h-[calc(100%-5.25rem)] sm:w-80 sm:rounded-control",
+        )}
+      >
+        <div className="space-y-2 px-4 pt-3 pb-2">
+          <label htmlFor={ids.search} className="block text-xs font-medium text-ink">
+            Cari kode ODP/pelanggan
+          </label>
+          <Input
+            ref={searchRef}
+            id={ids.search}
+            type="search"
+            controlSize="sm"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && results[0]) {
+                e.preventDefault();
+                goTo(results[0]);
+              }
+            }}
+            placeholder="Mis. ODP 1.1.1.1.3 atau nama"
+            autoComplete="off"
+            aria-describedby={query.trim().length >= 2 ? ids.results : undefined}
+          />
+          {query.trim().length >= 2 && (
+            <div id={ids.results}>
+              {results.length === 0 ? (
+                <p role="status" className="text-xs text-ink-soft">
+                  {features.isPending ? "Data peta masih dimuat…" : "Tidak ada titik yang cocok."}
+                </p>
+              ) : (
+                <ul aria-label="Hasil pencarian" className="divide-y divide-outline overflow-hidden rounded-chip bg-surface">
+                  {results.map((r) => (
+                    <li key={`${r.kind}:${r.id}`}>
+                      <button
+                        type="button"
+                        onClick={() => goTo(r)}
+                        className="flex min-h-10 w-full flex-col justify-center px-3 py-1.5 text-left hover:bg-surface-raised pointer-coarse:min-h-11"
+                      >
+                        <span className="font-mono text-sm text-ink">{r.label}</span>
+                        {r.detail && <span className="text-xs text-ink-muted">{r.detail}</span>}
+                      </button>
+                    </li>
                   ))}
-                </div>
-                <p className="pt-1 font-medium text-slate-700">Kabel (tebal = jumlah core)</p>
-                <div className="flex flex-wrap gap-x-3 gap-y-1">
-                  {Object.values(CABLE_CLASS_META).map((m) => (
-                    <LineLegend key={m.label} color={m.color} label={m.label} />
-                  ))}
-                </div>
-              </div>
-              <div className="flex gap-2 border-t border-slate-100 pt-3">
-                <Button size="sm" variant={pickMode ? "primary" : "outline"} className="flex-1" disabled={editMode} onClick={() => setPickMode((v) => !v)}>
-                  <Crosshair className="size-3.5" /> {pickMode ? "Klik titik di peta…" : "Cari ODP terdekat"}
-                </Button>
-                <Button
-                  size="icon"
-                  variant="outline"
-                  onClick={() => {
-                    void features.refetch();
-                    void cables.refetch();
-                  }}
-                  title="Muat ulang data"
-                  aria-label="Muat ulang data"
-                >
-                  <RefreshCw className="size-3.5" />
-                </Button>
-              </div>
+                </ul>
+              )}
             </div>
           )}
-        </Card>
+        </div>
 
-        {canEdit && (
-          <Card className="shrink-0 space-y-2 px-4 py-3 text-sm">
-            {!editMode ? (
-              <Button size="sm" variant="outline" className="w-full justify-center" onClick={enterEditMode} disabled={!mapReady}>
-                <PencilRuler className="size-3.5" /> Ubah jalur kabel
-              </Button>
-            ) : editor.mode === "idle" ? (
+        <button
+          type="button"
+          aria-expanded={panelOpen}
+          aria-controls={ids.body}
+          onClick={() => setPanelOpen((v) => !v)}
+          className="flex min-h-11 w-full shrink-0 items-center justify-between gap-2 border-t border-outline px-4 text-sm font-semibold text-ink hover:bg-surface/60"
+        >
+          <span className="inline-flex items-center gap-2">
+            {/* ListTree = daftar layer bertingkat (area, kabel, titik) */}
+            <ListTree className="size-4 text-ink-soft" aria-hidden /> Layer & alat
+          </span>
+          <span className="inline-flex items-center gap-2">
+            {(features.isFetching || cables.isFetching) && <Spinner className="size-4 text-ink-soft" label="Memuat data peta" />}
+            {panelOpen ? <ChevronUp className="size-4 text-ink-soft" aria-hidden /> : <ChevronDown className="size-4 text-ink-soft" aria-hidden />}
+          </span>
+        </button>
+
+        <div id={ids.body} hidden={!panelOpen} className="space-y-3 border-t border-outline px-4 py-3">
+          <fieldset>
+            <legend className="mb-1 text-xs font-medium text-ink">Tampilkan di peta</legend>
+            <div className="grid grid-cols-2 gap-x-2">
+              {LAYER_GROUPS.map((g) => (
+                <Checkbox
+                  key={g.key}
+                  label={
+                    <span className="text-ink">
+                      {g.label} <span className="text-xs text-ink-soft tabular-nums">{counts[g.kind] ?? 0}</span>
+                    </span>
+                  }
+                  checked={visible[g.key]}
+                  disabled={g.key === "cables" && editMode}
+                  onChange={(e) => setVisible((v) => ({ ...v, [g.key]: e.target.checked }))}
+                />
+              ))}
+            </div>
+          </fieldset>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="flex-1" aria-pressed={pickMode} disabled={editMode} onClick={() => setPickMode((v) => !v)}>
+              {/* Crosshair = membidik satu titik di peta */}
+              <Crosshair className="size-4" aria-hidden /> Cari ODP terdekat
+            </Button>
+            <Button
+              size="icon"
+              variant="outline"
+              onClick={() => {
+                void features.refetch();
+                void cables.refetch();
+                if (alarmsAllowed) void alarmState.refetch();
+              }}
+              title="Muat ulang data peta"
+              aria-label="Muat ulang data peta"
+            >
+              <RefreshCw className="size-4" aria-hidden />
+            </Button>
+          </div>
+          {pickMode && (
+            <p role="status" className="text-xs text-ink-soft">
+              Ketuk titik di peta untuk mencari ODP terdekat yang masih punya port kosong. Tekan tombol lagi untuk berhenti.
+            </p>
+          )}
+          {canEdit && !editMode && (
+            <Button ref={enterRef} size="sm" variant="outline" className="w-full" onClick={enterEditMode} disabled={!mapReady}>
+              {/* PencilRuler = menggambar dan mengukur jalur */}
+              <PencilRuler className="size-4" aria-hidden /> Ubah jalur kabel
+            </Button>
+          )}
+        </div>
+
+        {canEdit && editMode && (
+          <div className="space-y-2 border-t border-outline px-4 py-3 text-sm text-ink">
+            {editor.mode === "idle" ? (
               <>
-                <p className="font-semibold text-slate-800">Mode edit kabel</p>
-                <p className="text-xs text-slate-500">Klik/ketuk kabel untuk mengubah jalur atau datanya, atau gambar kabel baru.</p>
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  Mode ubah kabel
+                </h2>
+                <p className="text-xs text-ink-soft">Ketuk kabel untuk mengubah jalur atau datanya, atau gambar kabel baru.</p>
                 <div className="flex gap-2">
-                  <Button size="sm" className="flex-1" onClick={() => editorRef.current?.startDrawing()}>
-                    <Plus className="size-3.5" /> Gambar kabel
+                  <Button
+                    ref={drawRef}
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => {
+                      editorRef.current?.startDrawing();
+                      keepEditorFocus();
+                    }}
+                  >
+                    <Plus className="size-4" aria-hidden /> Gambar kabel
                   </Button>
                   <Button size="sm" variant="outline" onClick={exitEditMode}>
                     Selesai
@@ -612,102 +717,172 @@ export function MapPage() {
               </>
             ) : editor.mode === "drawing" ? (
               <>
-                <p className="font-semibold text-slate-800">Menggambar kabel baru</p>
-                <p className="text-xs text-slate-500">
-                  Klik/ketuk peta untuk menambah titik; klik ganda atau tombol Simpan untuk mengakhiri. Ujung yang berjarak ≤ 15 m dari OLT/RK/ODP
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  Menggambar kabel baru
+                </h2>
+                <p className="text-xs text-ink-soft">
+                  Ketuk peta untuk menambah titik; ketuk dua kali atau tombol Simpan untuk mengakhiri. Ujung yang berjarak 15 m atau kurang dari OLT/RK/ODP
                   otomatis tersambung.
                 </p>
-                <p className="text-xs text-slate-700">
-                  {editor.coordinates.length} titik · ≈ {formatMeters(editor.lengthM)}
-                  {editor.from && <> · dari {nodeText(editor.from)}</>}
+                <p className="text-xs tabular-nums" role="status">
+                  {editor.coordinates.length} titik, kira-kira {formatMeters(editor.lengthM)}
+                  {editor.from && <>, dari {nodeText(editor.from)}</>}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" disabled={editor.coordinates.length < 2} onClick={() => editorRef.current?.finishDrawing()}>
                     Simpan…
                   </Button>
-                  <Button size="sm" variant="outline" disabled={!editor.coordinates.length} onClick={() => editorRef.current?.removePoint()}>
-                    <Undo2 className="size-3.5" /> Urungkan
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={!editor.coordinates.length}
+                    onClick={() => {
+                      editorRef.current?.removePoint();
+                      keepEditorFocus();
+                    }}
+                  >
+                    <Undo2 className="size-4" aria-hidden /> Urungkan
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => editorRef.current?.stop()}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      editorRef.current?.stop();
+                      keepEditorFocus();
+                    }}
+                  >
                     Batal
                   </Button>
                 </div>
               </>
             ) : (
               <>
-                <p className="font-semibold text-slate-800">{editingCable?.properties.name ?? "Kabel tanpa nama"}</p>
-                <p className="text-xs text-slate-500">
-                  Geser titik untuk mengubah jalur, geser titik kecil di tengah ruas untuk menambah titik, atau klik titik lalu "Hapus titik".
-                </p>
-                <p className="text-xs text-slate-700">
-                  {editor.coordinates.length} titik · ≈ {formatMeters(editor.lengthM)}
+                <h2 ref={editHeadingRef} tabIndex={-1} className="font-semibold">
+                  {editingCable?.properties.name ?? "Kabel tanpa nama"}
+                </h2>
+                <p className="text-xs text-ink-soft">Geser titik untuk mengubah jalur, geser titik kecil di tengah ruas untuk menambah titik, atau ketuk titik lalu "Hapus titik".</p>
+                <p className="text-xs tabular-nums" role="status">
+                  {editor.coordinates.length} titik, kira-kira {formatMeters(editor.lengthM)}
                   <br />
-                  {nodeText(editor.from)} → {nodeText(editor.to)}
+                  Dari {nodeText(editor.from)} ke {nodeText(editor.to)}
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" disabled={!editor.dirty || !editingCable} loading={savePath.isPending} onClick={() => savePath.mutate(undefined)}>
+                  <Button
+                    ref={saveRef}
+                    size="sm"
+                    disabled={!editor.dirty || !editingCable}
+                    loading={savePath.isPending}
+                    onClick={() => savePath.mutate(undefined, { onSuccess: () => keepEditorFocus() })}
+                  >
                     Simpan jalur
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={editor.selectedVertex === null || editor.coordinates.length <= 2}
-                    onClick={() => editorRef.current?.removePoint()}
+                    onClick={() => {
+                      editorRef.current?.removePoint();
+                      keepEditorFocus(() => saveRef.current);
+                    }}
                   >
                     Hapus titik
                   </Button>
                   <Button size="sm" variant="outline" disabled={!editingCable} onClick={() => editingCable && setForm({ kind: "edit", cable: editingCable.properties })}>
                     Ubah data
                   </Button>
+                  <Button size="sm" variant="outline" className="text-danger" disabled={!editingCable} loading={deleteCable.isPending} onClick={() => editingCable && void askDelete(editingCable.properties)}>
+                    <Trash2 className="size-4" aria-hidden /> Hapus kabel
+                  </Button>
                   <Button
                     size="sm"
-                    variant="ghost"
-                    className="text-red-700 hover:bg-red-50"
-                    disabled={!editingCable}
-                    onClick={() => editingCable && setConfirmDelete(editingCable.properties)}
+                    variant="secondary"
+                    onClick={() => {
+                      editorRef.current?.stop();
+                      keepEditorFocus();
+                    }}
                   >
-                    <Trash2 className="size-3.5" /> Hapus
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => editorRef.current?.stop()}>
                     {editor.dirty ? "Batalkan" : "Tutup"}
                   </Button>
                 </div>
               </>
             )}
-          </Card>
+          </div>
         )}
 
         {nearest && (
-          <Card className="shrink-0 px-4 py-3 text-sm">
-            <p className="mb-2 font-semibold text-slate-800">ODP terdekat dengan port kosong</p>
+          <div className="space-y-2 border-t border-outline px-4 py-3 text-sm text-ink">
+            <h2 className="font-semibold">ODP terdekat dengan port kosong</h2>
             {nearest.loading ? (
-              <Spinner />
+              <p role="status" className="inline-flex items-center gap-2 text-xs text-ink-soft">
+                <Spinner decorative className="size-4 text-ink-soft" /> Mencari ODP terdekat…
+              </p>
             ) : nearest.error ? (
-              <p className="text-xs text-red-600">{nearest.error}</p>
+              <div role="alert" className="rounded-chip bg-danger-tint px-3 py-2 text-xs text-ink">
+                <p className="flex items-center gap-1.5 font-semibold text-danger-strong">
+                  <StatusGlyph shape="square" /> Gagal mencari ODP terdekat
+                </p>
+                <p className="mt-0.5">{nearest.error}</p>
+                <Button size="sm" variant="outline" className="mt-2" onClick={() => void lookupNearest(nearest.at)}>
+                  Coba lagi
+                </Button>
+              </div>
             ) : nearest.items.length === 0 ? (
-              <p className="text-xs text-slate-500">Tidak ada ODP aktif dengan port kosong yang punya koordinat.</p>
+              <p className="rounded-chip bg-surface px-3 py-2 text-xs text-ink">Tidak ada ODP aktif dengan port kosong yang punya koordinat.</p>
             ) : (
-              <ul className="space-y-1">
-                {nearest.items.map((o) => (
-                  <li key={o.id}>
-                    <button onClick={() => flyTo(o)} className="flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-slate-100">
-                      <span className="inline-flex items-center gap-1.5 font-mono text-xs">
-                        <LocateFixed className="size-3 text-slate-400" /> {o.code}
-                      </span>
-                      <span className={cn("text-xs tabular-nums", o.distanceM > (focus?.radius ?? 250) ? "text-amber-700" : "text-slate-600")}>
-                        {o.distanceM} m · {o.freeCount} kosong
-                      </span>
-                    </button>
-                  </li>
-                ))}
+              <ul aria-label="ODP terdekat" className="divide-y divide-outline overflow-hidden rounded-chip bg-surface">
+                {nearest.items.map((o) => {
+                  const far = o.distanceM > (focus?.radius ?? 250);
+                  return (
+                    <li key={o.id}>
+                      <button
+                        type="button"
+                        onClick={() => goTo({ kind: "odp", id: o.id, center: [o.location.lng, o.location.lat] })}
+                        className="flex min-h-10 w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-surface-raised pointer-coarse:min-h-11"
+                      >
+                        <span className="font-mono text-xs text-ink">{o.code}</span>
+                        <span className={cn("inline-flex items-center gap-1 text-xs tabular-nums", far ? "text-warning-ink" : "text-ink-muted")}>
+                          {far && <StatusGlyph shape="triangle" />}
+                          {formatMeters(o.distanceM)}
+                          {far ? " (jauh)" : ""}, {o.freeCount} kosong
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             )}
-            {focus?.radius && !pickMode && (
-              <p className="mt-2 text-[11px] text-slate-500">Lingkaran biru = radius coverage {focus.radius} m dari titik rumah.</p>
-            )}
-            <p className="mt-2 text-[11px] text-slate-400">Jarak garis lurus; panjang kabel aktual biasanya lebih jauh.</p>
-          </Card>
+            {focus?.radius && !pickMode && <p className="text-xs text-ink-soft">Lingkaran garis putus-putus = radius coverage {focus.radius} m dari titik rumah.</p>}
+            <p className="text-xs text-ink-soft">Jarak garis lurus; panjang kabel sebenarnya biasanya lebih jauh.</p>
+          </div>
         )}
+      </GlassSurface>
+
+      {/* Keterangan: chip kaca yang membuka legenda padat (tidak ada kaca di atas kaca) */}
+      <div className="absolute z-10 flex gap-2 max-sm:left-3 max-sm:top-[4.25rem] max-sm:flex-col max-sm:items-start sm:right-3 sm:bottom-12 sm:flex-col-reverse sm:items-end">
+        <GlassSurface variant="track" className="rounded-pill shadow-floating">
+          <button
+            type="button"
+            aria-expanded={legendOpen}
+            aria-controls={ids.legend}
+            onClick={() => setLegendOpen((v) => !v)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-pill px-4 text-sm font-semibold text-ink"
+          >
+            Keterangan
+            {legendOpen ? <ChevronUp className="size-4 text-ink-soft" aria-hidden /> : <ChevronDown className="size-4 text-ink-soft" aria-hidden />}
+          </button>
+        </GlassSurface>
+        {/* Wilayah gulir yang bisa difokus: legenda panjang tetap bisa digulir dengan papan ketik (axe scrollable-region-focusable) */}
+        <div
+          id={ids.legend}
+          hidden={!legendOpen}
+          role="region"
+          aria-label="Keterangan peta"
+          tabIndex={0}
+          // Tinggi maksimum: berhenti di bawah tombol zoom (bilah 56px + 10px + 2 x 44px) supaya tidak menutupinya
+          className="max-h-[calc(100dvh-17.5rem)] w-64 overflow-y-auto rounded-control bg-surface p-3 shadow-floating max-sm:max-h-[40dvh]"
+        >
+          <MapLegend showAlarms={showAlarms} />
+        </div>
       </div>
 
       {form && (
@@ -720,47 +895,6 @@ export function MapPage() {
           }}
         />
       )}
-
-      <Dialog
-        open={Boolean(confirmDelete)}
-        onClose={() => setConfirmDelete(null)}
-        title="Hapus jalur kabel?"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setConfirmDelete(null)}>
-              Batal
-            </Button>
-            <Button variant="danger" loading={deleteCable.isPending} onClick={() => confirmDelete && deleteCable.mutate(confirmDelete.id)}>
-              <Trash2 className="size-4" /> Hapus
-            </Button>
-          </>
-        }
-      >
-        {confirmDelete && (
-          <p className="text-sm text-slate-700">
-            Kabel <span className="font-semibold">{confirmDelete.name ?? "tanpa nama"}</span> ({formatMeters(confirmDelete.lengthM ?? confirmDelete.pathLengthM)}) akan
-            dihapus dari peta. Penghapusan tercatat di audit log.
-          </p>
-        )}
-      </Dialog>
     </div>
-  );
-}
-
-function Legend({ color, label, ring }: { color: string; label: string; ring?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={cn("size-2.5 rounded-full", ring && "ring-2 ring-slate-900")} style={{ backgroundColor: color }} />
-      {label}
-    </span>
-  );
-}
-
-function LineLegend({ color, label }: { color: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className="h-1 w-4 rounded-full" style={{ backgroundColor: color }} />
-      {label}
-    </span>
   );
 }

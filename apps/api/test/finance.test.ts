@@ -103,6 +103,9 @@ describe("akun kas", () => {
       method: "POST",
       body: { accountId: used.id, direction: "in", amount: 1000, txDate: TODAY, categoryId: await categoryIdByName("Lainnya"), description: "Isi saldo" },
     });
+    // Daftar akun menghitung transaksinya (web menyembunyikan "Hapus" bila txCount > 0)
+    const listed = (await j(admin("/api/finance/accounts"))) as { id: string; txCount: number }[];
+    expect(listed.find((a) => a.id === used.id)?.txCount).toBe(1);
     const del = await admin(`/api/finance/accounts/${used.id}`, { method: "DELETE" });
     expect(del.status).toBe(409);
     expect((await j(del)).error).toMatch(/nonaktifkan/);
@@ -173,6 +176,10 @@ describe("kategori", () => {
     expect((await admin(`/api/finance/categories/${cat.id}`, { method: "DELETE" })).status).toBe(409);
 
     const unused = await j(admin("/api/finance/categories", { method: "POST", body: { name: "Tak Terpakai Keu", direction: "both" } }));
+    // Daftar kategori menghitung transaksinya: kategori terpakai > 0, kategori baru 0
+    const listed = (await j(admin("/api/finance/categories"))) as { id: string; txCount: number }[];
+    expect(listed.find((c) => c.id === cat.id)?.txCount).toBe(1);
+    expect(listed.find((c) => c.id === unused.id)?.txCount).toBe(0);
     expect((await admin(`/api/finance/categories/${unused.id}`, { method: "DELETE" })).status).toBe(204);
     expect((await admin("/api/finance/categories", { method: "POST", body: { name: "Operasional", direction: "out" } })).status).toBe(409);
   });

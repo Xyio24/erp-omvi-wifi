@@ -14,22 +14,24 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | A1 | Buka **Lead & Sales** > **Tambah lead**; isi nama "UJI Calon Satu", nomor HP penguji, alamat, titik rumah (klik peta atau tempel koordinat), paket; **Simpan lead** | Lead berstatus **Baru** muncul di daftar; sumber = Admin / CS | [ ] Lulus [ ] Gagal | |
 | A2 | Isi koordinat dengan format campur (mis. dengan koma desimal atau urutan lintang/bujur terbalik) | Koordinat dinormalisasi atau ditolak dengan pesan jelas; tidak tersimpan salah | [ ] Lulus [ ] Gagal | |
 | A3 | Buka detail lead; klik **Cek coverage** | ODP terdekat dengan port kosong tampil dengan jarak garis lurus; pesan "Ter-cover." atau "Belum ter-cover." | [ ] Lulus [ ] Gagal | |
-| A4 | Cari lead dengan kotak **Cari nama, alamat, no. WA…** dan filter **Status** / **Sumber** / **Sales** | Hasil sesuai filter | [ ] Lulus [ ] Gagal | |
+| A4 | Cari lead dengan kotak **Cari lead** (nama, alamat, atau no. WA), tombol status, dan filter **Sumber** / **Sales**; ganti tampilan **Papan** / **Daftar** | Hasil sesuai filter; tombol status yang aktif terlihat tertekan; di HP bawaan **Daftar** dan filter dibuka lewat tombol **Filter** | [ ] Lulus [ ] Gagal | |
 | A5 | Ubah status lead ke **Dijadwalkan** (lewat konversi, A6) | Status berubah; status **Jadi pelanggan** tidak bisa dipilih manual (hanya otomatis dari WO PSB) | [ ] Lulus [ ] Gagal | |
 | A6 | Dari lead, buka **Konversi ke WO PSB**; pilih **Paket**, **Tanggal pasang**, **Teknisi**, catatan; konfirmasi | WO PSB dibuat berstatus **Ditugaskan** (atau Draf bila belum ada teknisi); lead berstatus **Dijadwalkan**; nomor WO berformat WO-PSB-YYMM-NNNN | [ ] Lulus [ ] Gagal | |
-| A7 | Buka **Work Order** > detail WO PSB; klik **Pesan ke grup teknisi** | Pesan dispatch tampil untuk disalin/dikirim manual ke grup teknisi | [ ] Lulus [ ] Gagal | |
+| A7 | Buka **Work Order** > detail WO PSB; lihat bagian **Pesan ke grup teknisi** | Pesan dispatch tampil untuk disalin/dikirim manual ke grup teknisi | [ ] Lulus [ ] Gagal | |
 | A8 | Hapus lead uji berstatus Baru lainnya | Dihapus; lead yang sudah Dijadwalkan/Jadi pelanggan tidak bisa dihapus | [ ] Lulus [ ] Gagal | |
 
 ## B. Work order dan validasi
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| B1 | **Work Order** > **Buat work order**; pilih jenis **Gangguan** untuk pelanggan uji; isi judul, prioritas, tanggal jadwal | WO gangguan dibuat (WO-GGN-...) | [ ] Lulus [ ] Gagal | |
+| B1 | **Work Order** > **Buat WO**; pilih jenis **Gangguan** untuk pelanggan uji; isi judul, prioritas, tanggal jadwal | WO gangguan dibuat (WO-GGN-...) | [ ] Lulus [ ] Gagal | |
 | B2 | Klik **Tugaskan teknisi** lalu pilih dua teknisi uji | Status **Ditugaskan**; teknisi melihatnya di **Tugas Saya** / Aplikasi Teknisi | [ ] Lulus [ ] Gagal | |
 | B3 | Setelah teknisi mengirim hasil, buka **Menunggu Validasi** | WO tampil; admin dapat membaca hasilnya | [ ] Lulus [ ] Gagal | |
 | B4 | Coba memvalidasi sebagai admin | Bawaan: admin boleh memvalidasi. Bila owner mencabut hak admin di "Role validator", tombol validasi tidak ada atau ditolak | [ ] Lulus [ ] Gagal | |
-| B5 | **Kembalikan untuk revisi** dengan alasan | Status kembali ke Dikerjakan | [ ] Lulus [ ] Gagal | |
-| B6 | **Batalkan work order** uji dengan alasan | Status **Dibatalkan**; stok material tidak berubah | [ ] Lulus [ ] Gagal | |
+| B5 | **Aksi lain** > **Kembalikan untuk revisi** dengan alasan | Status kembali ke Dikerjakan | [ ] Lulus [ ] Gagal | |
+| B6 | **Aksi lain** > **Batalkan work order** uji dengan alasan | Status **Dibatalkan**; stok material tidak berubah | [ ] Lulus [ ] Gagal | |
+| B7 | Buka detail WO gangguan pelanggan uji (punya ODP dan port) | Di bawah judul tampil jalur serat **ODP 1:8** lalu **Port** (RK bila tercatat), hop terakhir digarisbawahi | [ ] Lulus [ ] Gagal | |
+| B8 | Di panel validasi WO PSB, baca bagian **Router MikroTik (setelah simpan)** | Penanda **Simulasi: Router** (router tidak diubah) selama mode live router mati; setelah validasi, jendela **Work order tervalidasi** menulis **Aksi router diantrekan** dengan penanda yang sama | [ ] Lulus [ ] Gagal | |
 
 ## C. Pelanggan
 

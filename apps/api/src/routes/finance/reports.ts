@@ -209,7 +209,7 @@ export const reportRoutes = new Hono<AuthedEnv>()
 
   /**
    * Setoran kasir per kasir: tunai diterima (pembayaran metode tunai yang tidak dibatalkan) vs
-   * yang sudah masuk akun kas — langsung saat pembayaran dicatat (baris kas refType "payment")
+   * yang sudah masuk akun kas, langsung saat pembayaran dicatat (baris kas refType "payment")
    * atau lewat setoran kasir (refType "cashier_deposit"). Selisih = tunai yang masih dipegang kasir.
    */
   .get("/cashier-deposits", canReadFinance, v("query", periodSchema), async (c) => {

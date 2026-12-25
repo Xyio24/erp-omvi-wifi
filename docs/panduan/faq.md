@@ -26,11 +26,11 @@ Owner, super admin, dan NOC, dan setiap pembukaan tercatat di audit. Admin tidak
 
 ### Pesan WhatsApp tidak terkirim sendiri
 
-Saat ini kirim otomatis dimatikan. Sistem membuat teks pesan dan menaruhnya sebagai pesan menunggu. Kirim manual: tekan **Buka WhatsApp** (teks sudah terisi) atau **Salin**, kirim, lalu **Tandai terkirim**. Semua pesan ada di menu **Pesan WhatsApp**.
+Selama kirim otomatis mati (masa parallel run; owner memutuskan kirim otomatis menyala sejak hari go-live), sistem membuat teks pesan dan menaruhnya sebagai pesan **Menunggu kirim manual**. Kirim manual: tekan **Buka WhatsApp** (teks sudah terisi) atau **Salin**, kirim, lalu **Tandai terkirim**. Semua pesan ada di menu **Pesan WhatsApp**.
 
-### Kata "held" atau "ditahan" di pesan artinya apa
+### Pesan berstatus Ditahan, artinya apa
 
-Pesan sudah dibuat tetapi sengaja tidak dikirim otomatis karena kirim otomatis mati. Tetap bisa dikirim manual.
+Pesan sudah masuk antrean kirim otomatis tetapi ditahan; alasannya tertulis di bawah pesan di menu **Pesan WhatsApp** (mis. kirim otomatis mati atau WAHA belum tersambung). Pesan bisa dikirim manual (**Buka WhatsApp** atau **Salin**, lalu **Tandai terkirim**). Saat kirim otomatis dinyalakan, pesan Ditahan yang sudah basi dibatalkan, tidak dikirim.
 
 ### Pelanggan membalas WhatsApp, di mana saya melihatnya
 
@@ -68,7 +68,7 @@ Tunggakan dihitung satu periode harga paket per layanan, bukan akumulasi semua b
 
 ### Work order sudah dikirim teknisi tetapi belum aktif
 
-Hasil kerja harus divalidasi dulu di **Menunggu Validasi** oleh super admin atau owner. Setelah divalidasi, layanan menjadi Aktif dan work order ditutup otomatis.
+Hasil kerja harus divalidasi dulu di **Menunggu Validasi** oleh admin, super admin, atau owner (hak admin bisa dicabut owner di Pengaturan). Setelah divalidasi, layanan menjadi Aktif dan work order ditutup otomatis.
 
 ### Teknisi tidak punya sinyal di lokasi
 
@@ -86,11 +86,11 @@ Lead kembali berstatus **Dijadwalkan** dan ID pelanggan yang sudah terbit tidak 
 
 ### Apa arti dry-run, dan kapan perangkat benar-benar diubah
 
-Dry-run berarti perintah hanya dicatat; router atau OLT tidak berubah. Perintah baru benar-benar dikirim bila owner mematikan dry-run global dan menyalakan live untuk router atau OLT yang bersangkutan. Saat ini semuanya dry-run. Lihat [istilah](istilah.md).
+Dry-run berarti perintah hanya dicatat; router atau OLT tidak berubah. Di riwayat hasilnya berlabel **Simulasi**. Perintah baru benar-benar dikirim bila owner membuka saklar di **Pengaturan > Jaringan & pengaman > Saklar perangkat live** dan menyalakan mode live untuk router atau OLT yang bersangkutan; penanda **LIVE** merah lalu muncul di bilah atas. Saat ini semuanya dry-run. Lihat [istilah](istilah.md).
 
 ### Halaman NOC kosong
 
-Poller NOC mati secara bawaan dan dinyalakan owner di **Pengaturan > Poller NOC** setelah OID SNMP diverifikasi.
+Poller NOC mati secara bawaan dan dinyalakan owner di **Pengaturan > Jaringan & pengaman > Poller NOC** setelah OID SNMP diverifikasi.
 
 ### Banyak alarm ONU muncul bersamaan
 
@@ -98,17 +98,17 @@ Biasanya satu penyebab di atasnya (ODP, RK, PON, atau OLT). Sistem menggantikan 
 
 ### Redaman berapa yang dianggap bermasalah
 
-Bawaan: peringatan bila RX ONU di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, dan turun lebih dari 2 dB dari baseline instalasi. Ambang dapat diubah owner atau super admin di **Pengaturan > Ambang redaman (NOC)**.
+Bawaan: peringatan bila RX ONU di bawah -25 dBm, kritis di bawah -27 dBm, terlalu kuat di atas -8 dBm, dan turun lebih dari 2 dB dari baseline instalasi. Ambang dapat diubah owner atau super admin di **Pengaturan > Jaringan & pengaman > Ambang redaman (NOC)**.
 
 ### Mengganti password PPPoE pelanggan
 
-Pada mode password bersama (bawaan) password PPPoE pelanggan tidak diganti per pelanggan: semua memakai password yang sama. Owner/super admin mengisi atau mengubah password bersama di **Pengaturan > Password PPPoE** (hanya berlaku untuk layanan baru). Hanya bila mode **password unik** dipakai, gunakan **Provisioning ONU > Rotasi password PPPoE** agar urutannya aman (ONU dulu, router kemudian); mengganti hanya di router akan membuat pelanggan offline karena ONU masih memakai password lama.
+Pada mode password bersama (bawaan) password PPPoE pelanggan tidak diganti per pelanggan: semua memakai password yang sama. Owner/super admin mengisi atau mengubah password bersama di **Pengaturan > Jaringan & pengaman > Password PPPoE** (hanya berlaku untuk layanan baru). Hanya bila mode **password unik** dipakai, gunakan **Provisioning ONU > Rotasi password PPPoE** agar urutannya aman (ONU dulu, router kemudian); mengganti hanya di router akan membuat pelanggan offline karena ONU masih memakai password lama.
 
 ## Halaman pelanggan
 
 ### Pelanggan melihat halaman isolir, apa isinya
 
-Pelanggan yang terisolir dialihkan ke halaman yang menampilkan tagihan, cara bayar, dan tombol hubungi admin. Rekening yang tampil diisi di **Pengaturan > Cara pembayaran**; bila kosong, pelanggan diminta menghubungi admin.
+Pelanggan yang terisolir dialihkan ke halaman yang menampilkan tagihan, cara bayar, dan tombol hubungi admin. Rekening yang tampil diisi di **Pengaturan > Pembayaran > Cara pembayaran (halaman publik)**; bila kosong, pelanggan diminta menghubungi admin.
 
 ### Pelanggan bisa cek tagihan sendiri
 
@@ -116,14 +116,14 @@ Lewat halaman **Cek tagihan** (ID pelanggan dan 4 digit terakhir nomor HP) denga
 
 ## Lainnya
 
-### Siapa yang tahu apa yang berubah di sistem
+### Di mana melihat siapa yang mengubah data
 
-Semua perubahan tercatat di audit log (siapa, kapan, apa). Owner dan super admin dapat menelusurinya.
+Semua perubahan tercatat di audit log (siapa, kapan, apa). Telusuri lewat tab **Riwayat** di profil pelanggan, atau riwayat di work order dan tiket.
 
 ### Berapa lama pesan WhatsApp masuk disimpan
 
-12 bulan, lalu dihapus otomatis.
+Bawaan 12 bulan, lalu dihapus otomatis tiap malam. Lamanya diatur di **Pengaturan > WhatsApp > Kotak Masuk WhatsApp**.
 
-### Hal yang belum diputuskan owner
+### Mengapa panduan menyebut "saat ini"
 
-Beberapa perilaku masih memakai pilihan paling aman sementara (misalnya WhatsApp manual, isolir manual, router dan OLT dry-run). Daftarnya ada di `ROADMAP.md` bagian "Butuh keputusan Anda". Panduan ini menyebut "saat ini" untuk hal-hal tersebut; jangan menganggapnya tetap.
+Beberapa perilaku mengikuti pengaturan yang bisa diubah owner: kirim otomatis WhatsApp, mode isolir, dan saklar perangkat live (router dan OLT dry-run). Panduan menulis keadaan bawaan dengan kata "saat ini". Keadaan yang sedang berlaku terlihat di **Pengaturan** (admin, NOC, super admin, owner) dan di halaman **Kesiapan Go-Live** (owner, super admin, admin); bila ragu, tanyakan admin.

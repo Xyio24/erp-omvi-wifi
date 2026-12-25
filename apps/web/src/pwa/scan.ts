@@ -18,7 +18,7 @@ interface BarcodeDetectorLike {
   getSupportedFormats?: () => Promise<string[]>;
 }
 
-/** BarcodeDetector tersedia (Chrome Android) — bila tidak, teknisi mengetik SN manual. */
+/** BarcodeDetector tersedia (Chrome Android)? Bila tidak, teknisi mengetik SN manual. */
 export function supportsBarcodeScan(g: { BarcodeDetector?: BarcodeDetectorLike } = globalThis as never): boolean {
   return typeof g.BarcodeDetector === "function";
 }

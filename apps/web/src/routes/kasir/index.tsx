@@ -2,18 +2,23 @@
  * Kasir (menggantikan sheet "Kasir Pembayaran"): cari pelanggan, pilih layanan, pilih jumlah
  * periode dengan pratinjau nominal & jatuh tempo baru, metode & akun kas, konfirmasi, lalu panel
  * sukses (cetak kuitansi, kirim/salin konfirmasi WhatsApp, unggah bukti transfer).
+ *
+ * Tata letak "kasir" (rencana bagian 6): satu titik fokus, yaitu "Total bayar" 32px tabular dengan tombol
+ * "Proses Rp X" tepat di bawahnya. Di layar lebar ringkasan itu menempel (sticky atas) di kolom kiri di bawah
+ * fakta pelanggan, jadi angka uang tetap terlihat selama form di kanan digulir. Di HP urutannya fakta, form,
+ * lalu ringkasan dan tombol. Bilah bawah lengket sengaja tidak dipakai karena ringkasan dan tombol langsung
+ * mengikuti form (scroll-pb-24 milik <main> tetap berlaku untuk halaman lain yang memakai bilah itu).
  */
 import { formatRupiah, MAX_PAYMENT_PERIODS, todayLocal } from "@omvi/core";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ArrowRight, Banknote, CheckCircle2, Paperclip, Printer, RotateCcw, Search, Unlock, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { ArrowRight, Banknote, Paperclip, Printer, RotateCcw, Search, Unlock, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import { AttachmentGallery } from "../../components/attachments/attachment-gallery";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
 import {
-  Badge,
   Button,
   buttonClass,
   Card,
@@ -24,23 +29,35 @@ import {
   Dialog,
   EmptyState,
   ErrorBlock,
+  FactList,
   Field,
+  focusWhenLost,
   Input,
-  LoadingBlock,
+  KeyFigure,
+  LoadingState,
+  ModeChip,
   PageHeader,
+  Panel,
+  QuerySelect,
+  SegmentedControl,
   Select,
   Spinner,
+  StatusGlyph,
+  StickyActionBar,
   Textarea,
 } from "../../components/ui";
 import { api, errorMessage } from "../../lib/api";
 import { attachmentsKey, prepareForUpload, uploadAttachment } from "../../lib/attachments";
+import { cn } from "../../lib/cn";
 import { cashAccountsQuery, cashierCustomerQuery, cashierLookupQuery, PAYMENT_KEYS, useApiMutation } from "../../lib/queries";
-import type { CashierCustomer, CashierSubscription, PaymentCreated, PaymentPreview } from "../../lib/types";
+import type { CashAccountOption, CashierCustomer, CashierSubscription, PaymentCreated, PaymentPreview } from "../../lib/types";
 import { useDebounced } from "../../lib/use-debounced";
-import { cn, formatDate, formatDateTime, formatPhone } from "../../lib/utils";
+import { formatDate, formatPhone } from "../../lib/utils";
 import { DueDate, SubscriptionStatusBadge } from "../customers/shared";
+import { subscriptionFacts } from "./facts";
+import { paymentBlockedReason } from "./form-state";
 import { OnlineChargeNotice } from "../online-payments/pending-warning";
-import { CashierTabs, confirmationFromDetail, NoCashierAccess, SummaryRow, useCashierPermissions, WhatsappConfirmation } from "./shared";
+import { CashierForbidden, CashierTabs, confirmationFromDetail, SummaryRow, useCashierPermissions, WhatsappConfirmation } from "./shared";
 
 /** Kunci idempoten per percobaan bayar; cadangan getRandomValues untuk akses http di jaringan lokal. */
 function newIdempotencyKey(): string {
@@ -49,8 +66,15 @@ function newIdempotencyKey(): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-const PERIOD_PRESETS = [1, 2, 3, 6, 12] as const;
+const PERIOD_PRESETS = ["1", "2", "3", "6", "12"] as const;
 const PROOF_ACCEPT = "image/*,.heic,.heif,application/pdf";
+const METHOD_OPTIONS = [
+  { value: "cash", label: "Tunai" },
+  { value: "transfer", label: "Transfer" },
+] as const;
+
+/** Tautan teks kecil: target 44px di layar sentuh tanpa mengubah kepadatan desktop. */
+const TEXT_LINK = "inline-flex items-center text-sm font-medium text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11";
 
 interface Selection {
   customer: CashierCustomer;
@@ -61,6 +85,7 @@ export function CashierPage() {
   const search = useSearch({ from: "/app/kasir" });
   const navigate = useNavigate({ from: "/kasir" });
   const perms = useCashierPermissions();
+  const searchId = useId();
   const [q, setQ] = useState("");
   const term = useDebounced(q.trim(), 300);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -76,12 +101,18 @@ export function CashierPage() {
 
   const lookup = useQuery({ ...cashierLookupQuery(term), enabled: perms.canUse && term.length >= 2 && !selection });
 
-  if (!perms.loaded) return <Page><LoadingBlock /></Page>;
+  if (!perms.loaded) {
+    return (
+      <Page>
+        {perms.error ? <ErrorBlock error={perms.error} onRetry={perms.retry} /> : <LoadingState />}
+      </Page>
+    );
+  }
   if (!perms.canUse) {
     return (
       <Page>
         <PageHeader title="Kasir" />
-        <NoCashierAccess />
+        <CashierForbidden />
       </Page>
     );
   }
@@ -94,8 +125,8 @@ export function CashierPage() {
   }
 
   return (
-    <Page className="max-w-6xl">
-      <PageHeader title="Kasir" description="Catat pembayaran pelanggan. Jatuh tempo baru & nominal dihitung otomatis dari harga paket." actions={<HelpLink target="kasir" />} />
+    <Page>
+      <PageHeader title="Kasir" description="Catat pembayaran pelanggan. Nominal dan jatuh tempo baru dihitung dari harga paket." actions={<HelpLink target="kasir" />} />
       <CashierTabs active="bayar" />
 
       {done ? (
@@ -109,45 +140,51 @@ export function CashierPage() {
           onDone={(result, proof) => setDone({ result, proof })}
         />
       ) : (
-        <div className="space-y-4">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-3 size-5 text-slate-400" />
-            <Input
-              type="search"
-              autoFocus
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari ID pelanggan, nama, nomor HP, atau username PPPoE…"
-              className="h-11 pl-10 text-base"
-              aria-label="Cari pelanggan"
-            />
+        <div className="max-w-form space-y-5">
+          <div className="space-y-1.5">
+            <label htmlFor={searchId} className="block text-sm font-medium text-ink">
+              Cari pelanggan
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-soft" aria-hidden />
+              <Input
+                id={searchId}
+                type="search"
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="ID, nama, HP, atau PPPoE"
+                className="h-12 pl-12 text-base"
+                autoComplete="off"
+              />
+            </div>
           </div>
           {search.customer && preset.isPending ? (
-            <LoadingBlock label="Memuat pelanggan…" />
+            <LoadingState label="Memuat pelanggan…" />
           ) : preset.isError ? (
-            <ErrorBlock error={preset.error} />
+            <ErrorBlock error={preset.error} onRetry={() => void preset.refetch()} />
           ) : term.length < 2 ? (
-            <EmptyState icon={<Banknote className="size-8" />} title="Cari pelanggan untuk mulai">
-              Ketik minimal 2 karakter. Contoh: ID pelanggan, sebagian nama, atau nomor 0812…
-            </EmptyState>
+            <EmptyState title="Cari pelanggan untuk mulai">Ketik minimal 2 karakter: ID pelanggan, sebagian nama, nomor HP, atau username PPPoE.</EmptyState>
           ) : lookup.isPending ? (
-            <LoadingBlock label="Mencari…" />
+            <LoadingState label="Mencari pelanggan…" rows={2} />
           ) : lookup.isError ? (
             <ErrorBlock error={lookup.error} onRetry={() => void lookup.refetch()} />
           ) : lookup.data.items.length === 0 ? (
-            <EmptyState title="Pelanggan tidak ditemukan">Periksa ejaan, atau cari dengan ID / nomor HP.</EmptyState>
+            <EmptyState title="Pelanggan tidak ditemukan">Periksa ejaan, atau cari dengan ID pelanggan atau nomor HP.</EmptyState>
           ) : (
-            <div className="space-y-2">
-              {lookup.isFetching && <Spinner className="size-4" />}
-              {lookup.data.items.map((c) => (
-                <CustomerResult
-                  key={c.id}
-                  customer={c}
-                  today={lookup.data.today}
-                  onPick={(subscriptionId) => setSelection({ customer: c, subscriptionId })}
-                />
-              ))}
-            </div>
+            <section aria-label="Hasil pencarian" className="space-y-3">
+              <p className="flex min-h-5 items-center gap-2 text-sm text-ink-muted tabular-nums">
+                {lookup.data.items.length} pelanggan ditemukan
+                {lookup.isFetching && <Spinner className="size-4" label="Memperbarui hasil" />}
+              </p>
+              <ul className="space-y-3">
+                {lookup.data.items.map((c) => (
+                  <li key={c.id}>
+                    <CustomerResult customer={c} today={lookup.data.today} onPick={(subscriptionId) => setSelection({ customer: c, subscriptionId })} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
         </div>
       )}
@@ -160,36 +197,40 @@ export function CashierPage() {
 // ---------------------------------------------------------------------------
 function CustomerResult({ customer, today, onPick }: { customer: CashierCustomer; today: string; onPick: (subscriptionId: string) => void }) {
   return (
-    <Card className="px-4 py-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="font-medium text-slate-900">
-            <span className="mr-2 font-mono font-semibold text-brand-700">{customer.code}</span>
-            {customer.name}
-          </p>
-          <p className="truncate text-xs text-slate-500">
-            {customer.phone ? formatPhone(customer.phone) : "Tanpa no. HP"}
-            {customer.address ? ` · ${customer.address}` : ""}
-          </p>
-        </div>
+    <Card>
+      <div className="px-4 pt-3 pb-2">
+        <p className="font-semibold text-ink">
+          <span className="mr-2 font-mono tabular-nums">{customer.code}</span>
+          {customer.name}
+        </p>
+        <p className="mt-0.5 truncate text-sm text-ink-muted">
+          {customer.phone ? formatPhone(customer.phone) : "Tanpa nomor HP"}
+          {customer.address ? ` · ${customer.address}` : ""}
+        </p>
       </div>
       {customer.subscriptions.length === 0 ? (
-        <p className="mt-2 text-sm text-slate-500">Tidak ada layanan aktif.</p>
+        <p className="border-t border-outline px-4 py-3 text-sm text-ink-muted">Tidak ada layanan.</p>
       ) : (
-        <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-100">
+        <ul className="divide-y divide-outline border-t border-outline">
           {customer.subscriptions.map((s) => (
             <li key={s.id}>
+              {/* Nama tombol memuat username PPPoE (E2E spec 03 memilih layanan lewat nama itu) */}
               <button
                 type="button"
                 onClick={() => onPick(s.id)}
-                className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-left text-sm hover:bg-brand-50/50"
+                className="flex min-h-12 w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-left text-sm transition-colors last:rounded-b-control hover:bg-surface-raised active:bg-surface-sunken"
               >
-                <span className="font-mono text-xs text-slate-500">{s.pppoeUsername}</span>
+                <span className="font-mono text-ink">{s.pppoeUsername}</span>
                 <SubscriptionStatusBadge status={s.status} isFasum={s.isFasum} />
-                <span className="text-slate-700">{s.package ? `${s.package.name} · ${formatRupiah(s.package.price)}` : "–"}</span>
+                <span className="text-ink-muted">{s.package ? `${s.package.name} · ${formatRupiah(s.package.price)}` : "Tanpa paket"}</span>
                 <span className="ml-auto flex items-center gap-2">
                   <DueDate date={s.nextDueDate} state={s.dueState} today={today} compact />
-                  {s.payable ? <ArrowRight className="size-4 text-brand-700" /> : <span className="text-xs text-slate-400">tidak ditagih</span>}
+                  {s.payable ? (
+                    // ArrowRight: baris ini membuka form bayar (satu-satunya panah di halaman, menandai baris yang bisa dibayar)
+                    <ArrowRight className="size-4 text-ink-soft" aria-hidden />
+                  ) : (
+                    <span className="text-xs text-ink-muted">tidak ditagih</span>
+                  )}
                 </span>
               </button>
             </li>
@@ -256,12 +297,22 @@ function PaymentForm({
   const manualAmount = override ? Number(amount.replace(/\D/g, "")) : null;
   const finalAmount = manualAmount ?? preview.data?.amount ?? 0;
   const accountName = accountOptions.find((a) => a.id === accountId)?.name ?? null;
-  const formValid =
-    sub.payable &&
-    Boolean(preview.data) &&
-    Boolean(accountId) &&
-    (method === "cash" || (Boolean(proofDate) && proofDate <= today)) &&
-    (!override || (Boolean(manualAmount) && amountReason.trim().length > 0));
+  // Pratinjau lama (keepPreviousData) bukan milik jumlah periode yang sekarang: tahan Proses sampai yang baru tiba
+  const previewStale = preview.isPlaceholderData;
+  const blockedReason = paymentBlockedReason({
+    payable: sub.payable,
+    hasPreview: Boolean(preview.data),
+    previewStale,
+    accountId,
+    method,
+    proofDate,
+    today,
+    override,
+    manualAmount,
+    amountReason,
+  });
+  const formValid = sub.payable && blockedReason === null;
+  const blockedId = useId();
 
   const create = useApiMutation({
     fn: () =>
@@ -289,22 +340,26 @@ function PaymentForm({
     },
   });
 
+  // Daftar akun yang sudah disaring metode, dengan keadaan query aslinya (memuat, galat + coba lagi, kosong)
+  const accountQuery = { data: accounts.data ? accountOptions : undefined, error: accounts.error, isPending: accounts.isPending, isError: accounts.isError, refetch: accounts.refetch };
+
   return (
-    <div className="grid gap-4 lg:grid-cols-5">
-      <Card className="lg:col-span-2">
+    <div className="grid gap-6 lg:grid-cols-5 lg:items-start">
+      {/* Fakta pelanggan dan layanan (kiri di layar lebar) */}
+      <Card className="lg:col-span-2 lg:col-start-1 lg:row-start-1">
         <CardHeader>
           <div className="min-w-0">
             <CardTitle>
-              <span className="mr-2 font-mono text-brand-700">{customer.code}</span>
+              <span className="mr-2 font-mono tabular-nums">{customer.code}</span>
               {customer.name}
             </CardTitle>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {customer.phone ? formatPhone(customer.phone) : "Tanpa no. HP"}
+            <p className="mt-0.5 text-sm text-ink-muted">
+              {customer.phone ? formatPhone(customer.phone) : "Tanpa nomor HP"}
               {customer.address ? ` · ${customer.address}` : ""}
             </p>
           </div>
-          <Button variant="ghost" size="icon" onClick={onCancel} aria-label="Ganti pelanggan" title="Ganti pelanggan">
-            <X className="size-4" />
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            Ganti pelanggan
           </Button>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -314,41 +369,48 @@ function PaymentForm({
                 <Select id={id} value={sub.id} onChange={(e) => onSubscription(e.target.value)}>
                   {customer.subscriptions.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.pppoeUsername} · {s.package?.name ?? "–"}
+                      {s.pppoeUsername} · {s.package?.name ?? "tanpa paket"}
                     </option>
                   ))}
                 </Select>
               )}
             </Field>
           )}
-          <SubscriptionCard sub={sub} today={today} />
-          <Link to="/customers/$customerId" params={{ customerId: customer.id }} search={{ tab: "tagihan" }} className="inline-block text-xs text-brand-700 hover:underline">
+          <FactList facts={subscriptionFacts(sub, today)} />
+          <Link to="/customers/$customerId" params={{ customerId: customer.id }} search={{ tab: "tagihan" }} className={TEXT_LINK}>
             Lihat riwayat tagihan pelanggan
           </Link>
         </CardContent>
       </Card>
 
-      <Card className="lg:col-span-3">
+      {/* Form pembayaran (kanan di layar lebar, dua baris tinggi) */}
+      <Card className="lg:col-span-3 lg:col-start-3 lg:row-span-2 lg:row-start-1">
         <CardHeader>
           <CardTitle>Pembayaran</CardTitle>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-6">
           <OnlineChargeNotice subscriptionId={sub.id} payable={sub.payable} unitPrice={sub.package?.price} packageLabel={sub.package?.name} />
           {!sub.payable ? (
-            <p className="rounded-md bg-slate-100 px-3 py-2 text-sm text-slate-700">{sub.blockedReason ?? "Layanan ini tidak bisa dibayar."}</p>
+            <p className="flex gap-2 rounded-control bg-surface-sunken px-4 py-3 text-sm text-ink">
+              <StatusGlyph shape="ring" className="mt-1 text-ink-soft" />
+              {sub.blockedReason ?? "Layanan ini tidak bisa dibayar."}
+            </p>
           ) : (
             <>
-              <Field label="Jumlah periode" hint={`1 periode = ${preview.data?.cycleDays ?? 30} hari · maksimal ${MAX_PAYMENT_PERIODS} periode`}>
-                {(id) => (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {PERIOD_PRESETS.map((n) => (
-                      <Button key={n} size="sm" variant={periods === n ? "primary" : "outline"} onClick={() => setPeriods(n)}>
-                        {n}
-                      </Button>
-                    ))}
+              <Field label="Jumlah periode" hint={`1 periode = ${preview.data?.cycleDays ?? 30} hari, maksimal ${MAX_PAYMENT_PERIODS} periode`}>
+                {(id, describedBy) => (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <SegmentedControl
+                      label="Pilihan cepat jumlah periode"
+                      options={PERIOD_PRESETS.map((n) => ({ value: n, label: n }))}
+                      value={PERIOD_PRESETS.find((n) => Number(n) === periods) ?? null}
+                      onChange={(n) => setPeriods(Number(n))}
+                    />
                     <Input
                       id={id}
+                      aria-describedby={describedBy}
                       type="number"
+                      inputMode="numeric"
                       min={1}
                       max={MAX_PAYMENT_PERIODS}
                       value={periods}
@@ -356,71 +418,92 @@ function PaymentForm({
                         const n = Math.trunc(Number(e.target.value));
                         if (n >= 1 && n <= MAX_PAYMENT_PERIODS) setPeriods(n);
                       }}
-                      className="h-8 w-20"
-                      aria-label="Jumlah periode"
+                      className="w-24 tabular-nums"
                     />
                   </div>
                 )}
               </Field>
 
-              <PreviewBox preview={preview.data} loading={preview.isFetching} error={preview.error} manualAmount={manualAmount} />
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Metode bayar">
-                  {() => (
-                    <div className="flex gap-2">
-                      {(["cash", "transfer"] as const).map((m) => (
-                        <Button key={m} className="flex-1 justify-center" variant={method === m ? "primary" : "outline"} onClick={() => setMethod(m)}>
-                          {m === "cash" ? "Tunai" : "Transfer"}
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-                </Field>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <p className="text-sm font-medium text-ink">
+                    Metode bayar
+                  </p>
+                  <SegmentedControl
+                    label="Metode bayar"
+                    options={METHOD_OPTIONS}
+                    value={method}
+                    onChange={setMethod}
+                    className="w-full [&>button]:flex-1"
+                  />
+                </div>
                 <Field
                   label={method === "cash" ? "Masuk ke kas" : "Rekening tujuan"}
-                  error={accounts.isSuccess && accountOptions.length === 0 ? "Belum ada akun kas yang cocok" : undefined}
+                  error={accounts.isSuccess && accountOptions.length === 0 ? "Belum ada akun kas yang cocok. Minta admin menambahkannya di Keuangan." : undefined}
                 >
-                  {(id) => (
-                    <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)} disabled={!accountOptions.length}>
-                      {accountOptions.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name}
-                          {a.accountNumber ? ` · ${a.accountNumber}` : ""}
-                        </option>
-                      ))}
-                    </Select>
+                  {(id, describedBy) => (
+                    <QuerySelect<CashAccountOption>
+                      id={id}
+                      aria-describedby={describedBy}
+                      query={accountQuery}
+                      value={accountId}
+                      onChange={(e) => setAccountId(e.target.value)}
+                      placeholder="Pilih akun"
+                      emptyLabel="Tidak ada akun yang cocok"
+                      optionValue={(a) => a.id}
+                      optionLabel={(a) => `${a.name}${a.accountNumber ? ` · ${a.accountNumber}` : ""}`}
+                    />
                   )}
                 </Field>
               </div>
 
               {method === "transfer" && (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-5 sm:grid-cols-2">
                   <Field label="Tanggal bukti transfer" error={proofDate > today ? "Tidak boleh setelah hari ini" : undefined}>
-                    {(id) => <Input id={id} type="date" value={proofDate} max={today} onChange={(e) => setProofDate(e.target.value)} />}
+                    {(id, describedBy) => (
+                      <Input id={id} aria-describedby={describedBy} aria-invalid={proofDate > today || undefined} type="date" value={proofDate} max={today} onChange={(e) => setProofDate(e.target.value)} />
+                    )}
                   </Field>
-                  <Field label="Bukti transfer (opsional)" hint="Foto/PDF; diunggah setelah pembayaran tersimpan.">
-                    {(id) => (
-                      <div className="flex items-center gap-2">
-                        <label
-                          htmlFor={id}
-                          className={cn(buttonClass("outline", "sm"), "cursor-pointer")}
-                        >
-                          <Paperclip className="size-4" /> {proof ? "Ganti file" : "Pilih file"}
-                        </label>
+                  <Field label="Bukti transfer (opsional)" hint="Foto atau PDF; diunggah setelah pembayaran tersimpan.">
+                    {(id, describedBy) => (
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {/* Input file tersembunyi visual; labelnya tampil sebagai tombol dan ikut menampilkan cincin fokus */}
                         <input
                           id={id}
+                          aria-describedby={describedBy}
                           type="file"
                           accept={PROOF_ACCEPT}
-                          className="sr-only"
+                          className="peer sr-only"
                           onChange={(e: ChangeEvent<HTMLInputElement>) => setProof(e.target.files?.[0] ?? null)}
                         />
+                        <label
+                          htmlFor={id}
+                          className={cn(
+                            buttonClass("outline", "sm"),
+                            "peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary",
+                          )}
+                        >
+                          {/* Paperclip: lampiran berkas */}
+                          <Paperclip className="size-4" aria-hidden /> {proof ? "Ganti file" : "Pilih file"}
+                        </label>
                         {proof && (
-                          <span className="flex min-w-0 items-center gap-1 text-xs text-slate-600">
+                          <span className="flex min-w-0 items-center gap-1 text-sm text-ink-muted">
                             <span className="truncate">{proof.name}</span>
-                            <button type="button" className="text-slate-400 hover:text-red-600" onClick={() => setProof(null)} aria-label="Hapus file">
-                              <X className="size-3.5" />
-                            </button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => {
+                                setProof(null);
+                                // Nilai input dikosongkan supaya file yang sama bisa dipilih lagi; tombol ini hilang,
+                                // jadi fokus pindah ke input file (cincin fokus tampil di label "Pilih file")
+                                const input = document.getElementById(id) as HTMLInputElement | null;
+                                if (input) input.value = "";
+                                focusWhenLost(() => document.getElementById(id));
+                              }}
+                              aria-label="Hapus file"
+                            >
+                              <X className="size-4" aria-hidden />
+                            </Button>
                           </span>
                         )}
                       </div>
@@ -430,21 +513,21 @@ function PaymentForm({
               )}
 
               {perms.canOverride && (
-                <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+                <Panel className="space-y-3">
                   <Checkbox label="Nominal manual (admin)" checked={override} onChange={(e) => setOverride(e.target.checked)} />
                   {override && (
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-4 sm:grid-cols-2">
                       <Field label="Nominal (Rp)">
                         {(id) => (
-                          <Input id={id} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="100000" />
+                          <Input id={id} inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="100000" className="tabular-nums" />
                         )}
                       </Field>
-                      <Field label="Alasan" hint="Wajib, tercatat di kuitansi & audit log.">
-                        {(id) => <Input id={id} value={amountReason} onChange={(e) => setAmountReason(e.target.value)} maxLength={300} />}
+                      <Field label="Alasan" hint="Wajib, tercatat di kuitansi dan audit log.">
+                        {(id, describedBy) => <Input id={id} aria-describedby={describedBy} value={amountReason} onChange={(e) => setAmountReason(e.target.value)} maxLength={300} />}
                       </Field>
                     </div>
                   )}
-                </div>
+                </Panel>
               )}
 
               <Field label="Catatan (opsional)">
@@ -452,21 +535,56 @@ function PaymentForm({
               </Field>
 
               <Checkbox label="Buat pesan konfirmasi WhatsApp ke pelanggan" checked={sendWhatsapp} onChange={(e) => setSendWhatsapp(e.target.checked)} />
-
-              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">
-                <Button variant="outline" onClick={onCancel}>
-                  Batal
-                </Button>
-                <Button disabled={!formValid} onClick={() => setConfirming(true)}>
-                  <Banknote className="size-4" /> Proses {formatRupiah(finalAmount)}
-                </Button>
-              </div>
             </>
           )}
         </CardContent>
       </Card>
 
-      {confirming && preview.data && (
+      {/* Titik fokus: total + tombol Proses, menempel di bawah fakta pelanggan di layar lebar */}
+      {sub.payable && (
+        <section aria-label="Ringkasan pembayaran" className="lg:sticky lg:top-20 lg:col-span-2 lg:col-start-1 lg:row-start-2 lg:self-start">
+          <Card>
+            <CardContent className="space-y-4 py-5">
+              <PaymentSummary preview={preview.data} loading={preview.isFetching} error={preview.error} onRetry={() => void preview.refetch()} manualAmount={manualAmount} />
+              <div className="flex flex-col gap-2">
+                {/* Di HP tombol Proses ada di bilah kaca bawah (di bawah); di sini hanya dari layar lebar (lg) */}
+                <Button className="w-full max-lg:hidden" disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
+                  {/* Banknote: menerima uang (aksi utama kasir) */}
+                  <Banknote className="size-5" aria-hidden /> Proses {formatRupiah(finalAmount)}
+                </Button>
+                {blockedReason && (
+                  <p id={blockedId} className="text-center text-sm text-ink-soft">
+                    Proses belum aktif. {blockedReason}
+                  </p>
+                )}
+                <Button variant="ghost" className="w-full" onClick={onCancel}>
+                  Batal
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {/* HP (rencana 6, kasir): bilah kaca lengket di bawah memegang total dan tombol Proses, jadi angka kunci dan aksinya
+          selalu terlihat tanpa menggulir ke ringkasan. Dari layar lebar (lg) ringkasan di atas yang menempel. */}
+      {sub.payable && (
+        <StickyActionBar
+          className="-mx-4 sm:-mx-6 lg:hidden"
+          summary={
+            <>
+              <span className="block text-xs text-ink-soft">Total bayar</span>
+              <span className="block text-xl font-semibold text-ink tabular-nums">{formatRupiah(finalAmount)}</span>
+            </>
+          }
+        >
+          <Button disabled={!formValid} aria-describedby={blockedReason ? blockedId : undefined} onClick={() => setConfirming(true)}>
+            <Banknote className="size-5" aria-hidden /> Proses {formatRupiah(finalAmount)}
+          </Button>
+        </StickyActionBar>
+      )}
+
+      {confirming && preview.data && !previewStale && (
         <Dialog
           open
           onClose={() => !create.isPending && setConfirming(false)}
@@ -478,21 +596,24 @@ function PaymentForm({
                 Kembali
               </Button>
               <Button loading={create.isPending} onClick={() => create.mutate(undefined)}>
-                <CheckCircle2 className="size-4" /> Simpan pembayaran
+                Simpan pembayaran
               </Button>
             </>
           }
         >
-          <dl className="divide-y divide-slate-100">
+          <dl className="divide-y divide-outline">
             <SummaryRow label="Pelanggan">
               {customer.code} · {customer.name}
             </SummaryRow>
             <SummaryRow label="Layanan">
               {sub.pppoeUsername} · {sub.package?.name}
             </SummaryRow>
-            <SummaryRow label="Periode">{periods} × {formatRupiah(preview.data.unitPrice)}</SummaryRow>
-            <SummaryRow label="Jatuh tempo">
-              {formatDate(preview.data.periodStart)} → <strong>{formatDate(preview.data.periodEnd)}</strong>
+            <SummaryRow label="Periode">
+              {periods} × {formatRupiah(preview.data.unitPrice)}
+            </SummaryRow>
+            <SummaryRow label="Jatuh tempo baru">
+              <strong className="font-semibold">{formatDate(preview.data.periodEnd)}</strong>
+              <span className="block text-xs text-ink-muted">dihitung dari {formatDate(preview.data.periodStart)}</span>
             </SummaryRow>
             <SummaryRow label="Metode">
               {method === "cash" ? "Tunai" : "Transfer"}
@@ -505,8 +626,9 @@ function PaymentForm({
             </SummaryRow>
           </dl>
           {preview.data.wasIsolated && (
-            <p className="mt-3 flex gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
-              <Unlock className="mt-0.5 size-4 shrink-0" /> Layanan sedang isolir dan akan dibuka kembali setelah pembayaran ini.
+            <p className="mt-3 flex gap-2 rounded-control bg-primary-subtle px-3 py-2 text-sm text-ink">
+              {/* Unlock: isolir akan dibuka */}
+              <Unlock className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden /> Layanan sedang isolir dan akan dibuka kembali setelah pembayaran ini.
             </p>
           )}
         </Dialog>
@@ -515,78 +637,43 @@ function PaymentForm({
   );
 }
 
-function SubscriptionCard({ sub, today }: { sub: CashierSubscription; today: string }) {
-  return (
-    <dl className="divide-y divide-slate-100 rounded-lg border border-slate-100 px-3">
-      <SummaryRow label="Status">
-        <SubscriptionStatusBadge status={sub.status} isFasum={sub.isFasum} />
-      </SummaryRow>
-      <SummaryRow label="PPPoE">
-        <span className="font-mono text-xs">{sub.pppoeUsername}</span>
-      </SummaryRow>
-      <SummaryRow label="Paket">{sub.package ? `${sub.package.name} · ${formatRupiah(sub.package.price)}` : "–"}</SummaryRow>
-      <SummaryRow label="Jatuh tempo">
-        <DueDate date={sub.nextDueDate} state={sub.dueState} today={today} />
-      </SummaryRow>
-      {sub.dueState === "overdue" && sub.daysOverdue !== null && (
-        <SummaryRow label="Terlambat">
-          <span className="font-medium text-red-700">{sub.daysOverdue === 0 ? "jatuh tempo hari ini" : `${sub.daysOverdue} hari`}</span>
-        </SummaryRow>
-      )}
-      {sub.isolated && (
-        <SummaryRow label="Isolir sejak">
-          <Badge tone="red">{formatDate(sub.isolatedSince)}</Badge>
-        </SummaryRow>
-      )}
-      <SummaryRow label="Bayar terakhir">
-        {sub.lastPayment ? (
-          <span>
-            {formatDateTime(sub.lastPayment.paidAt)}
-            <span className="block font-mono text-xs text-slate-500">{sub.lastPayment.code}</span>
-          </span>
-        ) : (
-          "–"
-        )}
-      </SummaryRow>
-    </dl>
-  );
-}
-
-function PreviewBox({
+/** Angka kunci "Total bayar" dan hasil hitung jatuh tempo baru, dengan keadaan memuat dan galat (coba lagi). */
+function PaymentSummary({
   preview,
   loading,
   error,
+  onRetry,
   manualAmount,
 }: {
   preview: PaymentPreview | undefined;
   loading: boolean;
   error: unknown;
+  onRetry: () => void;
   manualAmount: number | null;
 }) {
-  if (error && !preview) return <ErrorBlock error={error} />;
-  if (!preview) return <LoadingBlock label="Menghitung…" />;
+  if (error && !preview) return <ErrorBlock error={error} onRetry={onRetry} />;
+  if (!preview) return <LoadingState label="Menghitung total…" className="py-6" />;
   return (
-    <div className={cn("rounded-xl border border-brand-100 bg-brand-50/50 p-4 transition-opacity", loading && "opacity-60")}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Total bayar</p>
-          <p className="text-2xl font-semibold tabular-nums text-slate-900">{formatRupiah(manualAmount ?? preview.amount)}</p>
-          {manualAmount !== null && <p className="text-xs text-amber-700">Nominal normal {formatRupiah(preview.amount)}</p>}
-          <p className="text-xs text-slate-500">
+    <div className={cn("space-y-4 transition-opacity", loading && "opacity-60")} aria-busy={loading || undefined}>
+      <KeyFigure
+        label="Total bayar"
+        value={formatRupiah(manualAmount ?? preview.amount)}
+        sub={
+          <>
             {preview.periods} × {formatRupiah(preview.unitPrice)}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Jatuh tempo baru</p>
-          <p className="text-lg font-semibold tabular-nums text-brand-800">{formatDate(preview.periodEnd)}</p>
-          <p className="text-xs text-slate-500">dari {formatDate(preview.periodStart)}</p>
-        </div>
-      </div>
+            {manualAmount !== null && <span className="block text-warning-ink">Nominal manual; nominal normal {formatRupiah(preview.amount)}</span>}
+          </>
+        }
+      />
+      <dl className="divide-y divide-outline border-t border-outline">
+        <SummaryRow label="Jatuh tempo baru">
+          <strong className="font-semibold">{formatDate(preview.periodEnd)}</strong>
+        </SummaryRow>
+        <SummaryRow label="Dihitung dari">{formatDate(preview.periodStart)}</SummaryRow>
+      </dl>
       {preview.restartedFromPayment && (
-        <p className="mt-3 text-xs text-slate-600">
-          {preview.wasIsolated
-            ? "Layanan isolir: masa aktif dihitung ulang dari hari ini."
-            : "Jatuh tempo lama sudah lewat: masa aktif dihitung dari hari ini."}
+        <p className="text-sm text-ink-muted">
+          {preview.wasIsolated ? "Layanan isolir: masa aktif dihitung ulang dari hari ini." : "Jatuh tempo lama sudah lewat: masa aktif dihitung dari hari ini."}
         </p>
       )}
     </div>
@@ -627,26 +714,20 @@ function SuccessPanel({ result, proof, onNew }: { result: PaymentCreated; proof:
   const receipt = (layout: "a5" | "58mm") => `/kuitansi/${p.id}?layout=${layout}&print=1`;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-5">
-      <Card className="lg:col-span-2">
-        <CardContent className="space-y-4 py-5">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="size-8 shrink-0 text-green-600" />
-            <div>
-              <p className="text-lg font-semibold text-slate-900">{result.replayed ? "Pembayaran sudah tercatat" : "Pembayaran berhasil"}</p>
-              <p className="font-mono text-sm text-brand-700">{p.code}</p>
-            </div>
+    <div className="max-w-form space-y-6">
+      <Card>
+        <CardContent className="space-y-5 py-5">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-semibold text-ink">
+              <StatusGlyph shape="dot" className="size-3 text-success" />
+              {result.replayed ? "Pembayaran sudah tercatat" : "Pembayaran berhasil"}
+            </h2>
+            <p className="mt-1 font-mono text-sm text-ink-muted tabular-nums">{p.code}</p>
           </div>
-          <dl className="divide-y divide-slate-100">
-            <SummaryRow label="Pelanggan">
-              {p.customerCode} · {p.customerName}
-            </SummaryRow>
-            <SummaryRow label="Total" strong>
-              {formatRupiah(p.amount)}
-            </SummaryRow>
-            <SummaryRow label="Periode">{p.periods} bulan</SummaryRow>
+          <KeyFigure label="Total diterima" value={formatRupiah(p.amount)} sub={`${p.periods} periode · ${p.customerCode} · ${p.customerName}`} />
+          <dl className="divide-y divide-outline border-t border-outline">
             <SummaryRow label="Jatuh tempo baru">
-              <strong>{formatDate(p.periodEnd)}</strong>
+              <strong className="font-semibold">{formatDate(p.periodEnd)}</strong>
             </SummaryRow>
             <SummaryRow label="Metode">
               {p.method === "cash" ? "Tunai" : "Transfer"}
@@ -654,46 +735,51 @@ function SuccessPanel({ result, proof, onNew }: { result: PaymentCreated; proof:
             </SummaryRow>
           </dl>
           {result.wasIsolated && (
-            <p className="flex gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800">
-              <Unlock className="mt-0.5 size-4 shrink-0" />
-              Status isolir dibuka. Perintah buka isolir ke jaringan sudah diantrekan.
-            </p>
+            <div className="space-y-2 rounded-control bg-primary-subtle px-3 py-2 text-sm text-ink">
+              <p className="flex gap-2">
+                <Unlock className="mt-0.5 size-4 shrink-0 text-primary-ink" aria-hidden />
+                Status isolir dibuka. Perintah buka isolir ke router sudah diantrekan.
+              </p>
+              {/* Kasir tidak boleh membaca mode perangkat (pelajaran wave-6 f69f427): mode router tidak diketahui di layar ini */}
+              <p className="flex flex-wrap items-center gap-2 text-ink-soft">
+                Mode router: <ModeChip mode="unknown" />
+              </p>
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <a href={receipt("a5")} target="_blank" rel="noopener" className={buttonClass("primary", "sm")}>
-              <Printer className="size-4" /> Kuitansi A5
+            {/* Printer pada aksi cetak (rencana 7.4); href kuitansi tetap (E2E spec 03) */}
+            <a href={receipt("a5")} target="_blank" rel="noopener" className={buttonClass("primary", "md")}>
+              <Printer className="size-4" aria-hidden /> Kuitansi A5
             </a>
-            <a href={receipt("58mm")} target="_blank" rel="noopener" className={buttonClass("outline", "sm")}>
-              <Printer className="size-4" /> Struk 58 mm
+            <a href={receipt("58mm")} target="_blank" rel="noopener" className={buttonClass("outline", "md")}>
+              <Printer className="size-4" aria-hidden /> Struk 58 mm
             </a>
-            <Button size="sm" variant="outline" onClick={onNew}>
-              <RotateCcw className="size-4" /> Pembayaran baru
+            <Button variant="ghost" onClick={onNew}>
+              <RotateCcw className="size-4" aria-hidden /> Pembayaran baru
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      <div className="space-y-4 lg:col-span-3">
+      <Card>
+        <CardHeader>
+          <CardTitle>Konfirmasi WhatsApp</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <WhatsappConfirmation paymentId={p.id} initial={result.whatsapp ?? confirmationFromDetail(p)} />
+        </CardContent>
+      </Card>
+      {p.method === "transfer" && (
         <Card>
           <CardHeader>
-            <CardTitle>Konfirmasi WhatsApp</CardTitle>
+            <CardTitle>Bukti transfer</CardTitle>
+            {uploading && <Spinner className="size-4" label="Mengunggah bukti transfer" />}
           </CardHeader>
           <CardContent>
-            <WhatsappConfirmation paymentId={p.id} initial={result.whatsapp ?? confirmationFromDetail(p)} />
+            <AttachmentGallery ownerType="payment" ownerId={p.id} editable emptyText="Belum ada bukti transfer." />
           </CardContent>
         </Card>
-        {p.method === "transfer" && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Bukti transfer</CardTitle>
-              {uploading && <Spinner className="size-4" />}
-            </CardHeader>
-            <CardContent>
-              <AttachmentGallery ownerType="payment" ownerId={p.id} editable emptyText="Belum ada bukti transfer." />
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      )}
     </div>
   );
 }

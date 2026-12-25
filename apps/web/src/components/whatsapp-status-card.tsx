@@ -1,92 +1,110 @@
 /**
- * Kartu status WhatsApp (WAHA): konfigurasi server, sesi, kirim otomatis, kuota harian, antrean,
- * dan webhook. Dipakai di Pengaturan (lengkap) dan halaman Pesan WhatsApp (ringkas).
+ * Status WhatsApp (WAHA): konfigurasi server, sesi, kirim otomatis, kuota harian, antrean, dan webhook.
+ * Dipakai di Pengaturan > WhatsApp (blok lengkap) dan halaman Pesan WhatsApp (strip ringkas).
  * API key / alamat WAHA tidak pernah dikirim ke browser.
+ *
+ * Status memakai StatusTag (glyph + teks); jumlah antrean memakai peta OUTBOX_STATUS yang sama dengan daftar pesan.
  */
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleAlert, RefreshCw, Smartphone } from "lucide-react";
-import type { ReactNode } from "react";
-import { ApiError, errorMessage } from "../lib/api";
+import { RefreshCw } from "lucide-react";
+import { ApiError } from "../lib/api";
 import { whatsappStatusQuery } from "../lib/queries";
+import { OUTBOX_STATUS, type StatusMeta } from "../lib/status";
 import type { WhatsappStatus } from "../lib/types";
-import { formatNumber } from "../lib/utils";
-import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Spinner } from "./ui";
+import { cn, formatNumber } from "../lib/utils";
+import { blockDomId } from "./settings/anchors";
+import { SettingsBlock } from "./settings/settings-layout";
+import { Button, ErrorState, FactList, LoadingState, StatusGlyph, StatusTag } from "./ui";
 
-type Tone = "green" | "amber" | "red" | "slate";
-
-/** Ringkasan status sesi untuk badge. */
-export function sessionSummary(s: WhatsappStatus): { tone: Tone; label: string; hint?: string } {
-  if (!s.configured) return { tone: "slate", label: "Belum dikonfigurasi", hint: s.problem ?? undefined };
-  if (s.sessionError) return { tone: "red", label: "Tidak terhubung", hint: s.sessionError };
-  if (s.ready) return { tone: "green", label: "Siap kirim" };
-  if (s.session?.status === "SCAN_QR_CODE") return { tone: "amber", label: "Belum login", hint: "Scan QR di dashboard WAHA dengan nomor WhatsApp kantor." };
-  return { tone: "amber", label: `Sesi ${s.session?.status ?? "tidak diketahui"}`, hint: "Tunggu sesi WAHA berstatus WORKING." };
-}
-
-function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-slate-100 py-2.5 last:border-0">
-      <dt className="text-sm text-slate-500">{label}</dt>
-      <dd className="text-right text-sm text-slate-900">{children}</dd>
-    </div>
-  );
+/** Ringkasan status sesi untuk StatusTag. */
+export function sessionSummary(s: WhatsappStatus): StatusMeta & { hint?: string } {
+  if (!s.configured) return { family: "neutral", label: "Belum dikonfigurasi", hint: s.problem ?? undefined };
+  if (s.sessionError) return { family: "danger", label: "Tidak terhubung", hint: s.sessionError };
+  if (s.ready) return { family: "success", label: "Siap kirim" };
+  if (s.session?.status === "SCAN_QR_CODE") return { family: "warning", label: "Belum login", hint: "Scan QR di dashboard WAHA dengan nomor WhatsApp kantor." };
+  return { family: "warning", label: `Sesi ${s.session?.status ?? "tidak diketahui"}`, hint: "Tunggu sesi WAHA berstatus WORKING." };
 }
 
 function phoneOf(id: string | null | undefined): string | null {
   return id ? id.replace(/@.*$/, "") : null;
 }
 
-/** Strip ringkas untuk bagian atas halaman Pesan WhatsApp. */
+const count = (key: keyof WhatsappStatus["counts"], n: number): StatusMeta => ({ ...OUTBOX_STATUS[key]!, label: `${formatNumber(n)} ${OUTBOX_STATUS[key]!.label.toLowerCase()}` });
+
+/**
+ * Strip ringkas untuk bagian atas halaman Pesan WhatsApp. Dua baris di bawah xl (koneksi, lalu antrean) dan satu
+ * baris di xl ke atas, dengan tinggi minimum yang sama di setiap keadaan (memuat, galat, data) supaya tab dan log di
+ * bawahnya tidak bergeser saat status tiba (CLS).
+ */
+const STRIP_BOX = "mb-4 min-h-[3.25rem] xl:min-h-10";
+
 export function WhatsappStatusStrip() {
   const q = useQuery(whatsappStatusQuery);
-  if (q.isPending) return <div className="mb-4 h-10" />;
-  if (q.isError || !q.data) return null;
+  if (q.isPending) return <div className={STRIP_BOX} aria-hidden />;
+  if (q.error instanceof ApiError && q.error.status === 403) return null;
+  if (q.isError || !q.data) {
+    return (
+      <div role="alert" className={cn(STRIP_BOX, "flex flex-wrap items-center gap-2 text-sm text-ink")}>
+        <StatusGlyph shape="square" className="text-danger" /> Status WAHA gagal dimuat.
+        <button
+          type="button"
+          className="font-semibold text-primary-ink underline underline-offset-2 hover:text-primary-active pointer-coarse:min-h-11"
+          onClick={() => void q.refetch()}
+        >
+          Coba lagi
+        </button>
+      </div>
+    );
+  }
   const s = q.data;
   const sum = sessionSummary(s);
+  const needsCheck = s.counts.held + s.counts.failed + s.counts.manual_pending;
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-      <Badge tone={sum.tone} title={sum.hint}>
-        <Smartphone className="size-3" /> WAHA: {sum.label}
-      </Badge>
-      <Badge tone={s.autoEnabled ? "green" : "slate"}>Kirim otomatis {s.autoEnabled ? "aktif" : "mati"}</Badge>
-      <Badge tone={s.remainingToday > 0 ? "blue" : "amber"}>
-        Hari ini {formatNumber(s.sentToday)}/{formatNumber(s.dailyLimit)}
-      </Badge>
-      {s.counts.held > 0 && <Badge tone="amber">{formatNumber(s.counts.held)} ditahan</Badge>}
-      {s.counts.failed > 0 && <Badge tone="red">{formatNumber(s.counts.failed)} gagal</Badge>}
-      {s.counts.manual_pending > 0 && <Badge tone="purple">{formatNumber(s.counts.manual_pending)} menunggu kirim manual</Badge>}
+    <div className={cn(STRIP_BOX, "flex flex-col justify-center gap-2 text-sm xl:flex-row xl:flex-wrap xl:items-center xl:justify-start")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusTag meta={sum} label={`WAHA: ${sum.label}`} title={sum.hint} />
+        <StatusTag meta={s.autoEnabled ? { label: "Kirim otomatis aktif", family: "success" } : { label: "Kirim otomatis mati", family: "neutral" }} />
+        <StatusTag
+          meta={{
+            label: `Hari ini ${formatNumber(s.sentToday)}/${formatNumber(s.dailyLimit)}`,
+            family: s.remainingToday > 0 ? "neutral" : "warning",
+          }}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {s.counts.held > 0 && <StatusTag meta={count("held", s.counts.held)} />}
+        {s.counts.failed > 0 && <StatusTag meta={count("failed", s.counts.failed)} />}
+        {s.counts.manual_pending > 0 && <StatusTag meta={count("manual_pending", s.counts.manual_pending)} />}
+        {needsCheck === 0 && <span className="text-xs text-ink-muted">Tidak ada pesan ditahan, gagal, atau menunggu kirim manual.</span>}
+      </div>
     </div>
   );
 }
 
 export function WhatsappStatusCard() {
   const q = useQuery(whatsappStatusQuery);
-  // Role tanpa akses (mis. teknisi) tidak melihat kartu ini
+  // Role tanpa akses (mis. teknisi) tidak melihat blok ini
   if (q.error instanceof ApiError && q.error.status === 403) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle>Status WhatsApp (WAHA)</CardTitle>
-          <p className="mt-1 text-sm text-slate-500">Dicek langsung ke server WAHA. Pesan otomatis ditahan selama WAHA belum siap.</p>
-        </div>
-        <Button variant="ghost" size="icon" onClick={() => void q.refetch()} disabled={q.isFetching} title="Cek ulang" aria-label="Cek ulang status WAHA">
-          {q.isFetching ? <Spinner className="size-4" /> : <RefreshCw className="size-4" />}
+    <SettingsBlock
+      id={blockDomId("whatsapp_status")}
+      title="Status WhatsApp (WAHA)"
+      description="Dicek langsung ke server WAHA. Pesan otomatis ditahan selama WAHA belum siap."
+      status={
+        <Button variant="outline" size="sm" onClick={() => void q.refetch()} loading={q.isFetching && !q.isPending}>
+          {!q.isFetching && <RefreshCw className="size-4" aria-hidden />} Cek ulang
         </Button>
-      </CardHeader>
-      <CardContent>
-        {q.isPending ? (
-          <div className="flex items-center gap-2 py-4 text-sm text-slate-500">
-            <Spinner /> Mengecek WAHA…
-          </div>
-        ) : q.isError ? (
-          <p className="text-sm text-red-700">{errorMessage(q.error)}</p>
-        ) : (
-          <StatusDetails s={q.data} />
-        )}
-      </CardContent>
-    </Card>
+      }
+    >
+      {q.isPending ? (
+        <LoadingState label="Mengecek WAHA…" />
+      ) : q.isError ? (
+        <ErrorState title="Status WAHA gagal dimuat" error={q.error} onRetry={() => void q.refetch()} />
+      ) : (
+        <StatusDetails s={q.data} />
+      )}
+    </SettingsBlock>
   );
 }
 
@@ -94,51 +112,56 @@ function StatusDetails({ s }: { s: WhatsappStatus }) {
   const sum = sessionSummary(s);
   const me = s.session?.me;
   return (
-    <dl>
-      <Row label="Sesi WhatsApp">
-        <Badge tone={sum.tone}>{sum.label}</Badge>
-        {sum.hint && <p className="mt-1 max-w-sm text-xs text-slate-500">{sum.hint}</p>}
-      </Row>
-      {me?.id && (
-        <Row label="Nomor pengirim">
-          {me.pushName ? `${me.pushName} · ` : ""}
-          <span className="font-mono">{phoneOf(me.id)}</span>
-        </Row>
-      )}
-      <Row label="Kirim otomatis">
-        {s.autoEnabled ? (
-          <span className="inline-flex items-center gap-1 text-green-700">
-            <CheckCircle2 className="size-4" /> Aktif
-          </span>
-        ) : (
-          <span className="text-slate-600">Mati (pesan otomatis ditahan)</span>
-        )}
-      </Row>
-      <Row label="Kuota hari ini (WIB)">
-        {formatNumber(s.sentToday)} / {formatNumber(s.dailyLimit)} terkirim · sisa {formatNumber(s.remainingToday)}
-      </Row>
-      <Row label="Jeda antar pesan">
-        {s.minDelaySec}–{s.maxDelaySec} detik (acak)
-      </Row>
-      <Row label="Antrean">
-        <span className="flex flex-wrap justify-end gap-1.5">
-          <Badge tone="blue">{formatNumber(s.counts.queued)} antre</Badge>
-          <Badge tone="amber">{formatNumber(s.counts.held)} ditahan</Badge>
-          <Badge tone="red">{formatNumber(s.counts.failed)} gagal</Badge>
-          <Badge tone="purple">{formatNumber(s.counts.manual_pending)} manual</Badge>
-        </span>
-      </Row>
-      <Row label="Webhook status baca">
-        {s.webhookConfigured ? (
-          <span className="inline-flex items-center gap-1 text-green-700">
-            <CheckCircle2 className="size-4" /> Terverifikasi HMAC
-          </span>
-        ) : (
-          <span className="inline-flex items-center gap-1 text-amber-700">
-            <CircleAlert className="size-4" /> Belum diatur (WAHA_WEBHOOK_HMAC_KEY)
-          </span>
-        )}
-      </Row>
-    </dl>
+    <FactList
+      facts={[
+        {
+          label: "Sesi WhatsApp",
+          value: (
+            <>
+              <StatusTag meta={sum} />
+              {sum.hint && <span className="mt-1 block max-w-sm text-xs text-ink-muted">{sum.hint}</span>}
+            </>
+          ),
+        },
+        ...(me?.id
+          ? [
+              {
+                label: "Nomor pengirim",
+                value: (
+                  <>
+                    {me.pushName ? `${me.pushName} · ` : ""}
+                    <span className="font-mono">{phoneOf(me.id)}</span>
+                  </>
+                ),
+              },
+            ]
+          : []),
+        {
+          label: "Kirim otomatis",
+          value: s.autoEnabled ? <StatusTag meta={{ label: "Aktif", family: "success" }} /> : <StatusTag meta={{ label: "Mati (pesan otomatis ditahan)", family: "neutral" }} />,
+        },
+        { label: "Kuota hari ini (WIB)", value: `${formatNumber(s.sentToday)} / ${formatNumber(s.dailyLimit)} terkirim · sisa ${formatNumber(s.remainingToday)}` },
+        { label: "Jeda antar pesan", value: `${s.minDelaySec}-${s.maxDelaySec} detik (acak)` },
+        {
+          label: "Antrean",
+          value: (
+            <span className="inline-flex flex-wrap justify-end gap-1.5">
+              <StatusTag meta={count("queued", s.counts.queued)} />
+              <StatusTag meta={count("held", s.counts.held)} />
+              <StatusTag meta={count("failed", s.counts.failed)} />
+              <StatusTag meta={{ ...OUTBOX_STATUS.manual_pending!, label: `${formatNumber(s.counts.manual_pending)} manual` }} />
+            </span>
+          ),
+        },
+        {
+          label: "Webhook status baca",
+          value: s.webhookConfigured ? (
+            <StatusTag meta={{ label: "Terverifikasi HMAC", family: "success" }} />
+          ) : (
+            <StatusTag meta={{ label: "Belum diatur (WAHA_WEBHOOK_HMAC_KEY)", family: "warning" }} />
+          ),
+        },
+      ]}
+    />
   );
 }

@@ -19,7 +19,8 @@ import {
   type SnapNode,
 } from "@omvi/core";
 import { GeoJSONSource, type Map as MapLibreMap, type MapLayerMouseEvent, type MapLayerTouchEvent, type MapMouseEvent, type MapTouchEvent } from "maplibre-gl";
-import { EMPTY_FC, type GeoJSONData } from "./maplibre";
+import { PALETTE } from "../../lib/palette";
+import { EMPTY_FC, type GeoJSONData } from "./map-shared";
 
 export type EditorMode = "idle" | "drawing" | "editing";
 
@@ -64,8 +65,10 @@ export const IDLE_EDITOR: EditorState = {
   dirty: false,
   lengthM: 0,
 };
-export const EDIT_COLOR = "#db2777";
-const SNAP_COLOR = "#16a34a";
+/** Jalur yang sedang diubah: biru aksi (gestur "sedang dipilih", rencana 2.5); ujung tersambung: hijau status. */
+export const EDIT_COLOR = PALETTE.primaryStrong;
+const SNAP_COLOR = PALETTE.success;
+const VERTEX_FILL = PALETTE.surface;
 /** Klik kedua dari klik ganda jatuh di (hampir) titik yang sama: abaikan. */
 const SAME_CLICK_PX = 6;
 
@@ -383,7 +386,7 @@ export class CableEditor {
       type: "circle",
       source: SOURCE,
       filter: role("mid"),
-      paint: { "circle-radius": 5, "circle-color": "#ffffff", "circle-opacity": 0.9, "circle-stroke-color": EDIT_COLOR, "circle-stroke-width": 1.5 },
+      paint: { "circle-radius": 5, "circle-color": VERTEX_FILL, "circle-opacity": 0.9, "circle-stroke-color": EDIT_COLOR, "circle-stroke-width": 1.5 },
     });
     map.addLayer({
       id: L.vertex,
@@ -392,7 +395,7 @@ export class CableEditor {
       filter: role("vertex"),
       paint: {
         "circle-radius": ["case", ["get", "selected"], 9, ["get", "end"], 8, 6.5],
-        "circle-color": ["case", ["get", "selected"], EDIT_COLOR, "#ffffff"],
+        "circle-color": ["case", ["get", "selected"], EDIT_COLOR, VERTEX_FILL],
         "circle-stroke-color": ["case", ["get", "snapped"], SNAP_COLOR, EDIT_COLOR],
         "circle-stroke-width": ["case", ["get", "snapped"], 3.5, 2.5],
       },

@@ -1,21 +1,52 @@
-/** Riwayat pembayaran (menggantikan sheet "LOG Payment"): filter, total, kuitansi, pembatalan (admin). */
+/**
+ * Riwayat pembayaran (menggantikan sheet "LOG Payment"): filter, total, kuitansi, pembatalan (admin).
+ * Tata letak "daftar" (rencana bagian 6): judul ringkas, bilah filter kaca, satu angka kunci (Total sah) dengan
+ * rincian per metode sebagai baris <dl>, lalu tabel hasil selebar halaman. Pembayaran yang dibatalkan ditandai
+ * tag "Dibatalkan" dan coretan pada kode dan nominal, tidak dengan warna abu-abu saja.
+ */
 import { formatRupiah, todayLocal } from "@omvi/core";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Ban, ChevronLeft, ChevronRight, Printer, Receipt, Search, X } from "lucide-react";
+import { Ban, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { HelpLink } from "../../components/help-link";
 import { Page } from "../../components/layout/app-shell";
-import { Button, buttonClass, Card, EmptyState, ErrorBlock, Input, LoadingBlock, PageHeader, Select, Spinner } from "../../components/ui";
-import { errorMessage } from "../../lib/api";
+import {
+  Button,
+  buttonClass,
+  DataTable,
+  Dialog,
+  EmptyState,
+  ErrorBlock,
+  Field,
+  FilterBar,
+  Input,
+  KeyFigure,
+  LoadingState,
+  PageHeader,
+  Pagination,
+  QuerySelect,
+  Select,
+  Stat,
+  StatRow,
+  type Column,
+} from "../../components/ui";
+import { cn } from "../../lib/cn";
 import { cashAccountsQuery, paymentQuery, paymentsQuery, staffQuery } from "../../lib/queries";
-import type { PaymentFilters, PaymentListItem, PaymentMethod } from "../../lib/types";
-import { cn, formatDate, formatDateTime, formatNumber } from "../../lib/utils";
+import type { CashAccountOption, PaymentFilters, PaymentListItem, PaymentMethod, StaffMember } from "../../lib/types";
+import { formatDate, formatDateTime, formatNumber } from "../../lib/utils";
 import type { PaymentHistorySearch } from "./search";
-import { CashierTabs, methodLabel, NoCashierAccess, sourceLabel, useCashierPermissions, VoidBadge, VoidPaymentDialog } from "./shared";
+import { CashierForbidden, CashierTabs, methodLabel, sourceLabel, useCashierPermissions, VoidBadge, VoidPaymentDialog } from "./shared";
 
 const PAGE_SIZE = 25;
+const CASHIER_ROLES = new Set(["kasir", "admin", "owner", "super_admin"]);
+
+/** Tautan kode pelanggan di sel tabel: 44px di layar sentuh, kepadatan desktop tetap. */
+const CELL_LINK = "inline-flex items-baseline gap-1.5 text-primary-ink underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center";
+
+/** Setelah dibatalkan tombol "Batalkan" baris itu hilang: fokus ke tautan kuitansi di baris yang sama. */
+const receiptLink = (paymentId: string) => () => document.querySelector<HTMLElement>(`a[href="/kuitansi/${paymentId}"]`);
 
 export function PaymentHistoryPage() {
   const search = useSearch({ from: "/app/kasir/riwayat" });
@@ -54,230 +85,269 @@ export function PaymentHistoryPage() {
     return () => clearTimeout(t);
   }, [q]); // hanya bereaksi pada teks pencarian
 
-  if (!perms.loaded) return <Page><LoadingBlock /></Page>;
+  if (!perms.loaded) {
+    return (
+      <Page>
+        {perms.error ? <ErrorBlock error={perms.error} onRetry={perms.retry} /> : <LoadingState />}
+      </Page>
+    );
+  }
   if (!perms.canUse) {
     return (
       <Page>
         <PageHeader title="Riwayat pembayaran" />
-        <NoCashierAccess />
+        <CashierForbidden />
       </Page>
     );
   }
 
-  const cashiers = (staff.data ?? []).filter((s) => s.roles.some((r) => r === "kasir" || r === "admin" || r === "owner" || r === "super_admin"));
+  const monthStart = `${today.slice(0, 8)}01`;
+  const activeCount = [search.from, search.to, search.method, search.cashier, search.account, search.status, search.q].filter(Boolean).length;
+  const clearFilters = () => {
+    setQ("");
+    void navigate({ search: {}, replace: true });
+  };
+  const staffQueryLike = { ...staff, data: staff.data?.filter((s) => s.roles.some((r) => CASHIER_ROLES.has(r))) };
   const data = list.data;
   const page = filters.page!;
-  const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;
+
+  const columns: Column<PaymentListItem>[] = [
+    { key: "waktu", header: "Waktu", mobile: "meta", className: "whitespace-nowrap", cell: (p) => formatDateTime(p.paidAt) },
+    {
+      key: "kuitansi",
+      header: "Kuitansi",
+      mobile: "title",
+      className: "whitespace-nowrap",
+      cell: (p) => (
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span className={cn("font-mono text-xs tabular-nums", p.voidedAt && "line-through")}>{p.code}</span>
+          <VoidBadge voidedAt={p.voidedAt} reason={p.voidReason} />
+          {p.source !== "cashier" && <span className="block w-full text-xs text-ink-muted">{sourceLabel(p.source)}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "pelanggan",
+      header: "Pelanggan",
+      mobile: "title",
+      className: "max-w-xs",
+      cell: (p) => (
+        <span className="block min-w-0">
+          <Link to="/customers/$customerId" params={{ customerId: p.customerId }} search={{ tab: "tagihan" }} className={CELL_LINK}>
+            <span className="font-mono text-xs font-semibold tabular-nums">{p.customerCode}</span> {p.customerName}
+          </Link>
+          {p.packageName && <span className="block text-xs text-ink-muted">{p.packageName}</span>}
+        </span>
+      ),
+    },
+    {
+      key: "periode",
+      header: "Periode",
+      mobile: "meta",
+      className: "whitespace-nowrap",
+      cell: (p) => (
+        <span>
+          {p.periodStart ? `${formatDate(p.periodStart)} sampai ${formatDate(p.periodEnd)}` : "–"}
+          <span className="block text-xs text-ink-muted">{p.periods} periode</span>
+        </span>
+      ),
+    },
+    {
+      key: "jumlah",
+      header: "Jumlah",
+      numeric: true,
+      mobile: "title",
+      className: "whitespace-nowrap font-medium",
+      cell: (p) => (
+        <span>
+          <span className={cn(p.voidedAt && "line-through")}>{formatRupiah(p.amount)}</span>
+          {p.normalAmount !== null && (
+            <span className="block text-xs font-normal text-warning-ink" title={p.amountOverrideReason ?? undefined}>
+              nominal manual
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      key: "metode",
+      header: "Metode",
+      mobile: "meta",
+      className: "whitespace-nowrap",
+      cell: (p) => (
+        <span>
+          {methodLabel(p.method)}
+          <span className="block text-xs text-ink-muted">{p.cashAccountName ?? "Tanpa akun kas"}</span>
+        </span>
+      ),
+    },
+    { key: "kasir", header: "Kasir", mobile: "meta", cell: (p) => p.cashierName ?? "–" },
+    {
+      key: "aksi",
+      header: <span className="sr-only">Aksi</span>,
+      // sr-only berposisi absolut: Th relatif supaya tidak melebarkan dokumen di dalam tabel yang menggulir
+      headerClassName: "relative",
+      mobile: "meta",
+      className: "text-right",
+      cell: (p) => (
+        <span className="inline-flex justify-end gap-1">
+          {/* Printer: membuka ulang kuitansi untuk dicetak */}
+          <a href={`/kuitansi/${p.id}`} target="_blank" rel="noopener" className={buttonClass("ghost", "icon")} aria-label={`Kuitansi ${p.code}`} title="Kuitansi">
+            <Printer className="size-4" aria-hidden />
+          </a>
+          {perms.canVoid && !p.voidedAt && (
+            // Ban: membatalkan pembayaran (aksi merusak; dialog alasan wajib)
+            <Button variant="ghost" size="icon" onClick={() => setVoiding(p.id)} aria-label={`Batalkan ${p.code}`} title="Batalkan">
+              <Ban className="size-4 text-danger" aria-hidden />
+            </Button>
+          )}
+        </span>
+      ),
+    },
+  ];
 
   return (
     <Page>
-      <PageHeader title="Kasir" description="Riwayat pembayaran pelanggan dengan filter & total." actions={<HelpLink target="kasirRiwayat" />} />
+      <PageHeader title="Riwayat pembayaran" description="Semua pembayaran pelanggan dengan filter dan total." actions={<HelpLink target="kasirRiwayat" />} />
       <CashierTabs active="riwayat" />
 
-      <Card className="mb-4">
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="relative sm:col-span-2">
-            <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-slate-400" />
-            <Input
-              type="search"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari nomor kuitansi, ID atau nama pelanggan…"
-              className="pl-9"
-              aria-label="Cari pembayaran"
-            />
-          </div>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <span className="w-10 shrink-0">Dari</span>
-            <Input type="date" value={from ?? ""} max={to} onChange={(e) => update({ from: e.target.value || undefined, to })} />
-          </label>
-          <label className="flex items-center gap-2 text-sm text-slate-600">
-            <span className="w-10 shrink-0">s.d.</span>
-            <Input type="date" value={to ?? ""} min={from} onChange={(e) => update({ to: e.target.value || undefined, from })} />
-          </label>
-          <Select aria-label="Metode" value={search.method ?? ""} onChange={(e) => update({ method: (e.target.value || undefined) as PaymentMethod | undefined })}>
-            <option value="">Semua metode</option>
-            <option value="cash">Tunai</option>
-            <option value="transfer">Transfer</option>
-            <option value="gateway">Payment gateway</option>
-          </Select>
-          <Select aria-label="Kasir" value={search.cashier ?? ""} onChange={(e) => update({ cashier: e.target.value || undefined })}>
-            <option value="">Semua kasir</option>
-            {cashiers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </Select>
-          <Select aria-label="Akun kas" value={search.account ?? ""} onChange={(e) => update({ account: e.target.value || undefined })}>
-            <option value="">Semua akun kas</option>
-            {(accounts.data ?? []).map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            aria-label="Status"
-            value={search.status ?? ""}
-            onChange={(e) => update({ status: e.target.value === "valid" || e.target.value === "void" ? e.target.value : undefined })}
-          >
-            <option value="">Sah & dibatalkan</option>
-            <option value="valid">Hanya sah</option>
-            <option value="void">Hanya dibatalkan</option>
-          </Select>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-2.5 text-sm">
-          <Button size="sm" variant="ghost" onClick={() => update({ from: today, to: today })}>
-            Hari ini
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => update({ from: `${today.slice(0, 8)}01`, to: today })}>
-            Bulan ini
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setQ("");
-              void navigate({ search: {}, replace: true });
-            }}
-          >
-            <X className="size-3.5" /> Reset filter
-          </Button>
-          {list.isFetching && <Spinner className="size-4" />}
-        </div>
-      </Card>
+      <FilterBar
+        search={{ label: "Cari pembayaran", value: q, onChange: setQ, placeholder: "Kuitansi, ID, atau nama" }}
+        chips={[
+          { key: "hari", label: "Hari ini", pressed: from === today && to === today, onToggle: () => update({ from: today, to: today }) },
+          { key: "bulan", label: "Bulan ini", pressed: from === monthStart && to === today, onToggle: () => update({ from: monthStart, to: today }) },
+        ]}
+        activeCount={activeCount}
+        resultCount={data ? `${formatNumber(data.total)} pembayaran` : undefined}
+        onClear={clearFilters}
+        filters={
+          <>
+            <Field label="Dari" className="w-40">
+              {(id) => <Input id={id} controlSize="sm" type="date" value={from ?? ""} max={to} onChange={(e) => update({ from: e.target.value || undefined, to })} />}
+            </Field>
+            <Field label="Sampai" className="w-40">
+              {(id) => <Input id={id} controlSize="sm" type="date" value={to ?? ""} min={from} onChange={(e) => update({ to: e.target.value || undefined, from })} />}
+            </Field>
+            <Field label="Metode" className="w-44">
+              {(id) => (
+                <Select id={id} controlSize="sm" value={search.method ?? ""} onChange={(e) => update({ method: (e.target.value || undefined) as PaymentMethod | undefined })}>
+                  <option value="">Semua metode</option>
+                  <option value="cash">Tunai</option>
+                  <option value="transfer">Transfer</option>
+                  <option value="gateway">Payment gateway</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Kasir" className="w-44">
+              {(id) => (
+                <QuerySelect<StaffMember>
+                  id={id}
+                  controlSize="sm"
+                  query={staffQueryLike}
+                  value={search.cashier ?? ""}
+                  onChange={(e) => update({ cashier: e.target.value || undefined })}
+                  placeholder="Semua kasir"
+                  emptyLabel="Belum ada kasir"
+                  optionValue={(s) => s.id}
+                  optionLabel={(s) => s.name}
+                />
+              )}
+            </Field>
+            <Field label="Akun kas" className="w-44">
+              {(id) => (
+                <QuerySelect<CashAccountOption>
+                  id={id}
+                  controlSize="sm"
+                  query={accounts}
+                  value={search.account ?? ""}
+                  onChange={(e) => update({ account: e.target.value || undefined })}
+                  placeholder="Semua akun kas"
+                  emptyLabel="Belum ada akun kas"
+                  optionValue={(a) => a.id}
+                  optionLabel={(a) => a.name}
+                />
+              )}
+            </Field>
+            <Field label="Status" className="w-48">
+              {(id) => (
+                <Select
+                  id={id}
+                  controlSize="sm"
+                  value={search.status ?? ""}
+                  onChange={(e) => update({ status: e.target.value === "valid" || e.target.value === "void" ? e.target.value : undefined })}
+                >
+                  <option value="">Sah dan dibatalkan</option>
+                  <option value="valid">Hanya sah</option>
+                  <option value="void">Hanya dibatalkan</option>
+                </Select>
+              )}
+            </Field>
+          </>
+        }
+      />
 
       {data && (
-        <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Total sah" value={formatRupiah(data.totals.validAmount)} sub={`${formatNumber(data.totals.validCount)} pembayaran`} />
-          {data.totals.byMethod.map((m) => (
-            <Stat key={m.method} label={methodLabel(m.method)} value={formatRupiah(m.amount)} sub={`${formatNumber(m.count)} pembayaran`} />
-          ))}
-          {data.totals.voidCount > 0 && (
-            <Stat label="Dibatalkan" value={formatRupiah(data.totals.voidAmount)} sub={`${formatNumber(data.totals.voidCount)} pembayaran`} tone="red" />
-          )}
-        </div>
-      )}
-
-      {list.isPending ? (
-        <LoadingBlock />
-      ) : list.isError ? (
-        <ErrorBlock error={list.error} onRetry={() => void list.refetch()} />
-      ) : list.data.items.length === 0 ? (
-        <EmptyState icon={<Receipt className="size-8" />} title="Tidak ada pembayaran">
-          Ubah rentang tanggal atau filter.
-        </EmptyState>
-      ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-2.5">Waktu</th>
-                <th className="px-4 py-2.5">Kuitansi</th>
-                <th className="px-4 py-2.5">Pelanggan</th>
-                <th className="hidden px-4 py-2.5 lg:table-cell">Periode</th>
-                <th className="px-4 py-2.5 text-right">Jumlah</th>
-                <th className="hidden px-4 py-2.5 md:table-cell">Metode</th>
-                <th className="hidden px-4 py-2.5 xl:table-cell">Kasir</th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.data.items.map((p) => (
-                <Row key={p.id} p={p} canVoid={perms.canVoid} onVoid={() => setVoiding(p.id)} />
+        <section aria-label="Total pembayaran" className="mb-6 flex flex-wrap items-end gap-x-12 gap-y-4">
+          <KeyFigure label="Total sah" value={formatRupiah(data.totals.validAmount)} sub={`${formatNumber(data.totals.validCount)} pembayaran`} />
+          {(data.totals.byMethod.length > 0 || data.totals.voidCount > 0) && (
+            <StatRow>
+              {data.totals.byMethod.map((m) => (
+                <Stat key={m.method} label={methodLabel(m.method)} value={formatRupiah(m.amount)} hint={`${formatNumber(m.count)} pembayaran`} />
               ))}
-            </tbody>
-          </table>
-          {pages > 1 && (
-            <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-2.5 text-sm text-slate-600">
-              <span>
-                Halaman {page} dari {pages} · {formatNumber(list.data.total)} pembayaran
-              </span>
-              <div className="flex gap-2">
-                <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => update({ page: page - 1 > 1 ? page - 1 : undefined })}>
-                  <ChevronLeft className="size-4" /> Sebelumnya
-                </Button>
-                <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => update({ page: page + 1 })}>
-                  Berikutnya <ChevronRight className="size-4" />
-                </Button>
-              </div>
-            </div>
+              {data.totals.voidCount > 0 && (
+                <Stat label="Dibatalkan (tidak dihitung)" value={formatRupiah(data.totals.voidAmount)} hint={`${formatNumber(data.totals.voidCount)} pembayaran`} />
+              )}
+            </StatRow>
           )}
-        </Card>
+        </section>
       )}
 
-      {voiding && <VoidLoader id={voiding} onClose={() => setVoiding(null)} />}
+      <DataTable
+        label="Daftar pembayaran"
+        columns={columns}
+        rows={list.data?.items}
+        rowKey={(p) => p.id}
+        loading={list.isPending}
+        error={list.isError ? list.error : undefined}
+        onRetry={() => void list.refetch()}
+        empty={
+          <EmptyState title="Tidak ada pembayaran" onClearFilter={activeCount > 0 ? clearFilters : undefined}>
+            Ubah rentang tanggal atau filter.
+          </EmptyState>
+        }
+        pagination={
+          data && data.total > PAGE_SIZE ? (
+            <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPageChange={(n) => update({ page: n > 1 ? n : undefined })} />
+          ) : undefined
+        }
+      />
+
+      {voiding && <VoidLoader id={voiding} onClose={() => setVoiding(null)} returnFocus={receiptLink(voiding)} />}
     </Page>
   );
 }
 
-function Row({ p, canVoid, onVoid }: { p: PaymentListItem; canVoid: boolean; onVoid: () => void }) {
-  const voided = Boolean(p.voidedAt);
-  return (
-    <tr className={cn(voided && "text-slate-400")}>
-      <td className="whitespace-nowrap px-4 py-2.5 align-top">{formatDateTime(p.paidAt)}</td>
-      <td className="whitespace-nowrap px-4 py-2.5 align-top">
-        <span className={cn("font-mono text-xs", voided && "line-through")}>{p.code}</span>
-        <span className="ml-2">
-          <VoidBadge voidedAt={p.voidedAt} reason={p.voidReason} />
-        </span>
-        {p.source !== "cashier" && <span className="block text-xs text-slate-500">{sourceLabel(p.source)}</span>}
-      </td>
-      <td className="max-w-xs px-4 py-2.5 align-top">
-        <Link to="/customers/$customerId" params={{ customerId: p.customerId }} search={{ tab: "tagihan" }} className="hover:underline">
-          <span className="font-mono text-xs font-semibold text-brand-700">{p.customerCode}</span> {p.customerName}
-        </Link>
-        {p.packageName && <span className="block text-xs text-slate-500">{p.packageName}</span>}
-      </td>
-      <td className="hidden whitespace-nowrap px-4 py-2.5 align-top lg:table-cell">
-        {p.periodStart ? `${formatDate(p.periodStart)} – ${formatDate(p.periodEnd)}` : "–"}
-        <span className="block text-xs text-slate-500">{p.periods} bulan</span>
-      </td>
-      <td className={cn("whitespace-nowrap px-4 py-2.5 text-right align-top font-medium tabular-nums", voided && "line-through")}>
-        {formatRupiah(p.amount)}
-        {p.normalAmount !== null && <span className="block text-xs font-normal text-amber-700" title={p.amountOverrideReason ?? undefined}>nominal manual</span>}
-      </td>
-      <td className="hidden whitespace-nowrap px-4 py-2.5 align-top md:table-cell">
-        {methodLabel(p.method)}
-        <span className="block text-xs text-slate-500">{p.cashAccountName ?? "–"}</span>
-      </td>
-      <td className="hidden px-4 py-2.5 align-top xl:table-cell">{p.cashierName ?? "–"}</td>
-      <td className="whitespace-nowrap px-4 py-2.5 text-right align-top">
-        <div className="flex justify-end gap-1">
-          <a href={`/kuitansi/${p.id}`} target="_blank" rel="noopener" className={buttonClass("ghost", "icon")} title="Kuitansi" aria-label={`Kuitansi ${p.code}`}>
-            <Printer className="size-4" />
-          </a>
-          {canVoid && !voided && (
-            <Button variant="ghost" size="icon" onClick={onVoid} title="Batalkan" aria-label={`Batalkan ${p.code}`}>
-              <Ban className="size-4 text-red-600" />
-            </Button>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-/** Muat detail (alasan tidak bisa dibatalkan) sebelum membuka dialog batal. */
-function VoidLoader({ id, onClose }: { id: string; onClose: () => void }) {
+/**
+ * Muat detail (alasan tidak bisa dibatalkan) sebelum membuka dialog batal. Selama memuat dan bila gagal, dialog
+ * yang sama tampil dengan keadaan memuat atau galat + "Coba lagi" (dulu tidak tampil apa-apa).
+ */
+function VoidLoader({ id, onClose, returnFocus }: { id: string; onClose: () => void; returnFocus: () => HTMLElement | null }) {
   const detail = useQuery(paymentQuery(id));
-  const blocked = detail.isError ? errorMessage(detail.error) : (detail.data?.voidBlockedReason ?? null);
+  const blocked = detail.data?.voidBlockedReason ?? null;
   useEffect(() => {
     if (!blocked) return;
     toast.error(`Tidak bisa dibatalkan: ${blocked}`);
     onClose();
   }, [blocked]); // sekali per alasan
-  if (!detail.data || blocked) return null;
-  return <VoidPaymentDialog payment={detail.data} onClose={onClose} />;
-}
-
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "red" }) {
+  if (detail.data && !blocked) return <VoidPaymentDialog payment={detail.data} onClose={onClose} returnFocus={returnFocus} />;
+  if (blocked) return null;
   return (
-    <Card className="px-4 py-3">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={cn("mt-0.5 text-lg font-semibold tabular-nums text-slate-900", tone === "red" && "text-red-700")}>{value}</p>
-      {sub && <p className="text-xs text-slate-500">{sub}</p>}
-    </Card>
+    <Dialog open onClose={onClose} title="Batalkan pembayaran" dismissOnBackdrop returnFocus={returnFocus}>
+      {detail.isError ? (
+        <ErrorBlock error={detail.error} onRetry={() => void detail.refetch()} />
+      ) : (
+        <LoadingState label="Memuat detail pembayaran…" className="py-6" />
+      )}
+    </Dialog>
   );
 }

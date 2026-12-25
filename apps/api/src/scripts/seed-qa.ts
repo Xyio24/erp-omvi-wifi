@@ -10,6 +10,7 @@
  * Semua data fiktif: *@test.local, 0812-0000-xxxx, koordinat sekitar Monas, SN ZTEG0000000x.
  */
 import { randomBytes } from "node:crypto";
+import { deflateSync, crc32 } from "node:zlib";
 import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { buildOdpCode, buildRkCode, ODP_PORT_COUNT, RK_PORT_COUNT } from "@omvi/core";
@@ -29,6 +30,7 @@ import {
   onuDevices,
   ontModels,
   packages,
+  paymentGatewayCharges,
   payments,
   ponPorts,
   rkPorts,
@@ -89,8 +91,9 @@ async function login(email: string, password: string): Promise<Client> {
     Promise.resolve(
       app.request(path, {
         method: init.method ?? "GET",
-        headers: { cookie, origin: ORIGIN, "content-type": "application/json", ...init.headers },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        // FormData (unggah berkas) dikirim apa adanya; content-type multipart ditentukan oleh runtime
+        headers: { cookie, origin: ORIGIN, ...(init.body instanceof FormData ? {} : { "content-type": "application/json" }), ...init.headers },
+        body: init.body === undefined ? undefined : init.body instanceof FormData ? init.body : JSON.stringify(init.body),
       }),
     );
 }
@@ -102,6 +105,41 @@ async function must(label: string, res: Response, ok: number[] = [200, 201]) {
     return null;
   }
   return JSON.parse(text);
+}
+
+/** PNG berwarna kecil (dua blok warna dan satu garis) tanpa pustaka gambar; hanya untuk data uji. */
+function logoForm(): FormData {
+  const w = 96;
+  const h = 32;
+  const rows: Buffer[] = [];
+  for (let y = 0; y < h; y++) {
+    const row = Buffer.alloc(1 + w * 3);
+    for (let x = 0; x < w; x++) {
+      const left = x < w / 2;
+      const [r, g, b] = y > 26 ? [20, 90, 160] : left ? [200, 60, 40] : [30, 140, 70];
+      row[1 + x * 3] = r;
+      row[2 + x * 3] = g;
+      row[3 + x * 3] = b;
+    }
+    rows.push(row);
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; // kedalaman bit
+  ihdr[9] = 2; // warna RGB
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(Buffer.concat(rows))), chunk("IEND", Buffer.alloc(0))]);
+  const form = new FormData();
+  form.append("file", new File([new Uint8Array(png)], "logo-uji.png", { type: "image/png" }));
+  return form;
 }
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
@@ -183,7 +221,9 @@ async function main() {
 
   // --- pelanggan (lewat API supaya aturan bisnis berlaku), lalu status disesuaikan
   const subs: Record<string, { customerId: string; subscriptionId: string; code: string }> = {};
+  const phoneOf: Record<string, string> = {};
   async function newCustomer(key: string, n: number, odp: { port: (n: number) => string }, portNo: number, extra: Record<string, unknown> = {}) {
+    phoneOf[key] = `0812-0000-${String(1000 + n)}`;
     const body = {
       name: `Pelanggan Contoh ${key}`,
       phone: `0812-0000-${String(1000 + n)}`,
@@ -400,8 +440,174 @@ async function main() {
   void customers;
   void tickets;
 
+  // ------------------------------------------------------------------------
+  // Keadaan bersyarat untuk penutupan R-35 (rencana redesain 9.4): kontrol yang hanya tampil pada keadaan tertentu
+  // harus punya data yang mencapainya. Semua fiktif dan hanya di database QA ini. Peta "keadaan -> role" ada di
+  // docs/qa-tampilan.md; ID yang dihasilkan ditulis ke berkas kredensial di bawah `states`.
+  // ------------------------------------------------------------------------
+  const states: Record<string, unknown> = {};
+  const adminClient = await login(credentials.admin!.email, credentials.admin!.password);
+
+  // ODP penuh: odpB1 sudah berisi 4 pelanggan (port 1-4); isi port 5-8 supaya 8 dari 8 terpakai
+  for (let i = 1; i <= 4; i++) await newCustomer(`Penuh ${i}`, 10 + i, odpB1, 4 + i);
+  for (let i = 1; i <= 4; i++) await setSub(`Penuh ${i}`, { ...act, nextDueDate: plusDays(10 + i) });
+  states.fullOdp = { code: odpB1.code, ports: "8 dari 8 terpakai" };
+
+  // WO dikembalikan untuk revisi: dibuat, dijadikan "submitted", lalu dikembalikan lewat API (status kembali in_progress + catatan)
+  const returnedId = await newWo("returned", "gangguan", { subscriptionId: subs["Aktif A"]?.subscriptionId, complaint: "Perlu foto ulang (data uji)", source: "manual" }, [tek1.staffId]);
+  if (returnedId) {
+    await db.update(workOrders).set({ status: "submitted", submittedAt: daysAgo(1), submission: { notes: "Hasil uji", onuRxDbm: -22.4, onuTxDbm: 2.0 } }).where(eq(workOrders.id, returnedId));
+    await must("kembalikan WO", await o(`/api/work-orders/${returnedId}/return`, { method: "POST", body: { note: "Foto redaman buram, mohon ulangi (data uji)" } }), [200, 201, 409]);
+  }
+  // Catatan: tidak ada status "rejected" pada WO; penolakan validasi = dikembalikan untuk revisi (status di atas)
+  states.workOrderStatuses = Object.fromEntries(Object.entries(woIds).map(([k, v]) => [k, v]));
+
+  // Pembayaran: satu sudah dibatalkan (void) di atas; satu transaksi kas ditandai "perlu dicek"; ambil satu kuitansi utuh
+  await db.execute(sql`update cash_transactions set needs_review = true where id = (select id from cash_transactions where description like 'Beli konektor%' limit 1)`);
+  const [goodPay] = await db.select().from(payments).where(sql`${payments.voidedAt} is null`).limit(1);
+  const [voidedPay] = await db.select().from(payments).where(sql`${payments.voidedAt} is not null`).limit(1);
+  states.payments = { receipt: goodPay?.id ?? null, voided: voidedPay?.id ?? null, needsReviewCashTx: "Beli konektor (data uji)" };
+
+  // Tagihan online (gateway simulator): pending, paid, expired, failed dan review
+  const gwSub = subs["Aktif B"] ?? subs["Aktif A"];
+  if (gwSub && goodPay) {
+    const mk = (n: number, status: "pending" | "paid" | "expired" | "failed" | "review", extra: Record<string, unknown> = {}) => ({
+      provider: "simulator" as const,
+      environment: "sandbox" as const,
+      externalId: `QA-GW-${status}-${n}`,
+      subscriptionId: gwSub.subscriptionId,
+      customerId: gwSub.customerId,
+      baseAmount: 150_000,
+      amount: 150_000,
+      channel: n % 2 ? ("qris" as const) : ("va" as const),
+      status,
+      expiresAt: new Date(Date.now() + (status === "pending" ? 86_400_000 : -86_400_000)),
+      requestSource: "staff" as const,
+      ...(n % 2 ? { qrString: "00020101021226QA-DATA-UJI" } : { vaNumber: "88000000000000" }),
+      ...extra,
+    });
+    await db.execute(sql`delete from payment_gateway_charges where external_id like 'QA-GW-%'`);
+    await db.insert(paymentGatewayCharges).values([
+      mk(1, "pending"),
+      mk(2, "paid", { paidAt: daysAgo(1), paymentId: goodPay.id }),
+      mk(3, "expired"),
+      mk(4, "failed", { failureReason: "Ditolak penyedia (data uji)" }),
+      mk(5, "review", { reviewReason: "amount_mismatch" as const, paidAt: daysAgo(1) }),
+    ]);
+    states.gatewayCharges = ["pending", "paid", "expired", "failed", "review"];
+  }
+
+  // Alarm: aktif, diakui (ack) dan pulih pada TIAP tingkat keparahan (critical, major, minor, info).
+  // Alarm terbuka unik per (scopeType, scopeId, type), jadi tiap baris terbuka memakai cakupan atau jenis yang berbeda.
+  const alarmSubId = subs["Aktif C"]?.subscriptionId ?? odpA1.id;
+  const ackedSubId = subs["Penuh 1"]?.subscriptionId ?? odpB1.id;
+  const acked = { ackAt: daysAgo(0), ackBy: owner.userId, ackNote: "Sedang dicek (data uji)" };
+  await db.insert(alarms).values([
+    { scopeType: "rk", scopeId: rkA.id, type: "degraded", severity: "major", title: "Redaman naik di RK (data uji)", affectedCount: 6 },
+    { scopeType: "pon", scopeId: pons[0]!.id, type: "offline", severity: "info", title: "ONU offline satu per satu (data uji)", affectedCount: 2 },
+    { scopeType: "router", scopeId: router!.id, type: "unreachable", severity: "critical", title: "Router tidak terjangkau (data uji)", affectedCount: 1, ...acked },
+    { scopeType: "subscription", scopeId: alarmSubId, type: "high_rx", severity: "minor", title: "Redaman terlalu kuat (data uji)", affectedCount: 1, clearedAt: daysAgo(2) },
+    // diakui: major, minor, info (critical sudah: router)
+    { scopeType: "odp", scopeId: odpB1.id, type: "degraded", severity: "major", title: `Redaman naik di ${odpB1.code} (data uji)`, affectedCount: 4, ...acked },
+    { scopeType: "subscription", scopeId: ackedSubId, type: "low_rx", severity: "minor", title: "Redaman rendah, sudah dicek (data uji)", detail: "Rx -27.1 dBm", affectedCount: 1, ...acked },
+    { scopeType: "pon", scopeId: pons[1]!.id, type: "degraded", severity: "info", title: "Redaman PON naik sedikit (data uji)", affectedCount: 2, ...acked },
+    // pulih: critical dan info (major: OLT, minor: pelanggan sudah)
+    { scopeType: "odp", scopeId: odpA2.id, type: "los", severity: "critical", title: `LOS massal di ${odpA2.code} (data uji)`, affectedCount: 3, clearedAt: daysAgo(3) },
+    { scopeType: "pon", scopeId: pons[1]!.id, type: "offline", severity: "info", title: "ONU offline sebentar (data uji)", affectedCount: 1, clearedAt: daysAgo(1) },
+  ]);
+  states.alarms = {
+    aktif: "critical (ODP), major (RK), minor (pelanggan Aktif B), info (PON 1.1.1)",
+    diakui: "critical (router), major (ODP penuh), minor (pelanggan Penuh 1), info (PON 1.1.2)",
+    pulih: "critical (ODP kedua), major (OLT), minor (pelanggan Aktif C), info (PON 1.1.2)",
+  };
+
+  // Penjualan voucher hotspot lewat API (reseller) pada batch yang ada
+  if (voucherBatchId && cash) {
+    const sale = await must(
+      "jual voucher",
+      await k("/api/hotspot/sales", {
+        method: "POST",
+        headers: { "idempotency-key": `qa-seed-sale-${Date.now()}` },
+        body: { batchId: voucherBatchId, from: 3, to: 5, cashAccountId: cash.id, resellerStaffId: extra[1]!.id },
+      }),
+      [200, 201, 400, 403, 409],
+    );
+    states.hotspotSale = sale ? { batchId: voucherBatchId, vouchers: "3 sampai 5" } : "gagal (lihat log)";
+  }
+
+  // Logo perusahaan fiktif berwarna (PNG buatan sendiri, 96x32 piksel) supaya kuitansi A5 (berwarna) dan struk 58mm
+  // (hitam-putih) bisa diuji. Bukan logo asli.
+  const logo = await must("unggah logo", await o("/api/company/logo", { method: "PUT", body: logoForm() }), [200, 201, 400, 403]);
+  states.companyLogo = logo ? "PNG fiktif berwarna 96x32" : "gagal (lihat log)";
+
+  // Tiket melewati batas SLA
+  for (const tid of [ticketIds[0], ticketIds[4]]) {
+    if (tid) await db.update(tickets).set({ slaDueAt: daysAgo(2) }).where(eq(tickets.id, tid));
+  }
+  states.slaBreachedTickets = [ticketIds[0], ticketIds[4]].filter(Boolean);
+
+  // Lead terkonversi (admin) dan lead ditolak (sudah di atas)
+  if (leadIds[0] && subs["Aktif A"]) {
+    const conv = await must(
+      "konversi lead",
+      await adminClient(`/api/leads/${leadIds[0]}/convert`, {
+        method: "POST",
+        body: { odpPortId: odpA2.port(3), packageId: pkg("15 Mbps"), technicianIds: [tek1.staffId], scheduledDate: plusDays(3) },
+      }),
+      [200, 201, 400, 409],
+    );
+    states.leads = { converted: conv ? leadIds[0] : "gagal (lihat log)", rejected: leadIds[1] ?? null };
+  }
+
+  // RAB: draf, menunggu persetujuan (diajukan admin) dan disetujui owner
+  const rabLines = (qty: number, price: number) => [{ itemName: "Kabel Drop Core 1 (QA)", category: "Kabel", qty, unit: "meter", unitPrice: price }];
+  const rabIds: Record<string, string> = {};
+  for (const [key, qty, price] of [["draft", 100, 1_500], ["menunggu", 5_000, 1_800], ["disetujui", 800, 1_600]] as const) {
+    const r = await must(`RAB ${key}`, await adminClient("/api/inventory/purchase-requests", { method: "POST", body: { title: `RAB QA ${key}`, notes: "Data uji", lines: rabLines(qty, price) } }));
+    if (r?.id) rabIds[key] = r.id;
+  }
+  if (rabIds.menunggu) await must("ajukan RAB", await adminClient(`/api/inventory/purchase-requests/${rabIds.menunggu}/status`, { method: "POST", body: { status: "submitted" } }), [200, 201, 400, 403, 409]);
+  if (rabIds.disetujui) {
+    await must("ajukan RAB 2", await adminClient(`/api/inventory/purchase-requests/${rabIds.disetujui}/status`, { method: "POST", body: { status: "submitted" } }), [200, 201, 400, 403, 409]);
+    await must("setujui RAB", await o(`/api/inventory/purchase-requests/${rabIds.disetujui}/status`, { method: "POST", body: { status: "approved" } }), [200, 201, 400, 403, 409]);
+  }
+  states.rab = rabIds;
+
+  // Koreksi jatuh tempo (owner): satu layanan digeser sehari, tercatat di audit
+  const dueSub = subs["Aktif B"];
+  if (dueSub) {
+    const cur = (await db.select().from(subscriptions).where(eq(subscriptions.id, dueSub.subscriptionId)))[0];
+    if (cur?.nextDueDate) {
+      const next = dateStr(new Date(new Date(`${cur.nextDueDate}T00:00:00+07:00`).getTime() + 86_400_000));
+      const res = await must("koreksi jatuh tempo", await o(`/api/subscriptions/${dueSub.subscriptionId}/due-date`, { method: "POST", body: { nextDueDate: next, reason: "Koreksi data uji QA" } }), [200, 201, 400, 409]);
+      states.dueDateCorrection = res ? { customer: "Aktif B", to: next } : "gagal (lihat log)";
+    }
+  }
+  log("keadaan bersyarat ditambahkan");
+
   const out = args.out ?? "qa-credentials.json";
-  writeFileSync(out, JSON.stringify({ database: dbName, credentials, subscriptions: subs, workOrders: woIds, tickets: ticketIds, leads: leadIds, conversations: convs.map((c) => c.id), voucherBatchId }, null, 2));
+  writeFileSync(
+    out,
+    JSON.stringify(
+      {
+        database: dbName,
+        credentials,
+        subscriptions: subs,
+        // Empat digit terakhir nomor HP tiap pelanggan contoh (untuk /cek-tagihan dan stub isolir); nomor fiktif 0812-0000-10nn
+        phones: Object.fromEntries(Object.keys(subs).map((key) => [key, phoneOf[key] ?? ""])),
+        workOrders: woIds,
+        tickets: ticketIds,
+        leads: leadIds,
+        conversations: convs.map((c) => c.id),
+        voucherBatchId,
+        areaId: areaA!.id,
+        paymentId: goodPay?.id ?? null,
+        states,
+      },
+      null,
+      2,
+    ),
+  );
   log(`selesai. Kredensial & ID contoh ditulis ke ${out} (jangan di-commit)`);
 }
 

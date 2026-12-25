@@ -59,7 +59,7 @@ export function dropConsecutiveDuplicates(coords: readonly Position[]): Position
   return out;
 }
 
-/** Panjang jalur (meter, haversine) — perkiraan di browser; server memakai PostGIS ST_Length(geography). */
+/** Panjang jalur (meter, haversine), perkiraan di browser; server memakai PostGIS ST_Length(geography). */
 export function pathLengthMeters(coords: readonly Position[]): number {
   let total = 0;
   for (let i = 1; i < coords.length; i++) total += distanceMeters(toLatLng(coords[i - 1]!), toLatLng(coords[i]!));

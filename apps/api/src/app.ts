@@ -40,6 +40,7 @@ import { pppoeSharedRoutes } from "./routes/pppoe";
 import { portalRoutes } from "./routes/portal";
 import { customerPortalRoutes } from "./routes/customer-portal";
 import { publicRoutes } from "./routes/public";
+import { publicBrandRoutes } from "./routes/public-brand";
 import { reportRoutes } from "./routes/reports";
 import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
@@ -96,6 +97,8 @@ base
   // Webhook dari layanan luar (WAHA, payment gateway): tanpa sesi, diverifikasi tanda tangan/rahasia di route-nya
   .route("/api/webhooks", webhookRoutes)
   // Halaman publik (isolir & cek tagihan): tanpa sesi, data minimal, dibatasi laju (routes/public.ts)
+  // Merek (nama + logo) dipasang LEBIH DULU: boleh di-cache, jadi di luar middleware no-store publicRoutes
+  .route("/api/public", publicBrandRoutes)
   .route("/api/public", publicRoutes)
   // Portal pelanggan: sesi pelanggan sendiri (cookie terpisah dari staf), 404 bila dinonaktifkan (routes/portal.ts)
   .route("/api/portal", portalRoutes)

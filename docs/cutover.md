@@ -61,7 +61,7 @@ perbaikan; item mode live router/OLT memang baru menjadi "Siap" pada langkah bag
 - [ ] Postgres, Valkey, dan WAHA berjalan dengan pengerasan produksi (`read_only`, `cap_drop: ALL`) dan Valkey berpassword: sudah ada di compose; cukup `up -d` tanpa mengubahnya
 - [ ] **Latihan restore pertama di server produksi** selesai dan lulus pada H-14 s.d. H-7 (pelaksana teknis, pemilik hadir; RTO terukur di bawah 1 jam), hasilnya dicatat di
   [backup-restore.md](backup-restore.md) bagian 5
-- [ ] CI hijau (termasuk E2E) untuk commit yang dipasang di server ([deploy.md](deploy.md) bagian 8)
+- [ ] CI lulus (semua pemeriksaan, termasuk E2E) untuk commit yang dipasang di server ([deploy.md](deploy.md) bagian 8)
 - [ ] GenieACS: image dibangun lokal dan **diarsipkan ke NAS** (`./infra/prod.sh acs-image-archive`); port 7547 dibatasi ke rentang ONT; uji dengan **satu ONT kantor** ([genieacs.md](genieacs.md))
 - [ ] Sertifikat `api-ssl` dan akun API khusus ERP di router MikroTik siap; port 8729 dari server ERP terjangkau ([mikrotik.md](mikrotik.md) bagian 3)
 - [ ] Sidik jari sertifikat router dicatat di ERP (Router MikroTik); mode live baru dinyalakan pemilik di bagian 9
@@ -142,7 +142,7 @@ journalctl -u omvi-backup -n 50          # harus "ok"; cek juga menu Status Serv
 sudo /opt/omvi/infra/backup/restore-test.sh   # uji restore ke container sementara (tidak menyentuh produksi)
 ```
 
-- Pastikan **Status Server** menampilkan backup terakhir berhasil (hijau, dalam beberapa menit terakhir) dan `.env.production` ikut dalam snapshot.
+- Pastikan **Status Server** menampilkan kartu **Backup malam ke NAS** dengan status **Berhasil** (sukses terakhir dalam beberapa menit terakhir) dan baris **.env.production ikut dibackup: Ya**.
 - Catat ID snapshot: ____________ (dipakai pada rollback tingkat D, bagian 10).
 
 ## 7. Urutan migrasi dan titik persetujuan

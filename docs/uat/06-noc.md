@@ -13,21 +13,25 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | A1 | Masuk, buka **NOC** | Halaman terbuka; bila poller nonaktif tampil "Poller NOC nonaktif" (bukan galat) | [ ] Lulus [ ] Gagal | |
-| A2 | Bila poller aktif: baca kartu **ONU online**, **ONU bermasalah**, **PPPoE online**, **PPPoE offline**, **Kesehatan** perangkat | Angka masuk akal dibanding kenyataan; OLT dan MikroTik berstatus **Normal** | [ ] Lulus [ ] Gagal | |
-| A3 | Tabel **ONU bermasalah (redaman)** | Pelanggan dengan RX di luar ambang atau turun dari baseline tampil beserta **Selisih** | [ ] Lulus [ ] Gagal | |
-| A4 | **Perubahan status ONU (24 jam terakhir)** | Daftar perpindahan status terbaru di atas | [ ] Lulus [ ] Gagal | |
-| A5 | Buka profil pelanggan > tab **Jaringan** | Grafik redaman, traffic, dan status ONU tampil (bila ada data) | [ ] Lulus [ ] Gagal | |
-| A6 | Dasbor/halaman NOC | Tidak ada nominal uang (pendapatan, kas) yang tampil untuk NOC | [ ] Lulus [ ] Gagal | |
+| A2 | Baca pita **Kondisi jaringan** paling atas | Tanpa alarm mayor/kritis: "Normal: ... dari ... ONU online". Bila ada: jumlah gangguan aktif dan pelanggan terdampak; menekan pita membuka halaman Alarm | [ ] Lulus [ ] Gagal | |
+| A3 | Bila poller aktif: baca angka **ONU online**, **ONU bermasalah**, **PPPoE online**, **PPPoE offline**, batang **Status ONU**, dan kolom **Kesehatan** di tabel **Perangkat** | Angka masuk akal dibanding kenyataan; setiap status di batang juga tertulis di daftar di bawahnya; OLT dan MikroTik berstatus **Normal** | [ ] Lulus [ ] Gagal | |
+| A4 | Tabel **ONU bermasalah (redaman)** | Pelanggan dengan RX di luar ambang atau turun dari baseline tampil beserta **Selisih** dan **Status** tertulis (Peringatan, Kritis, Terlalu kuat) | [ ] Lulus [ ] Gagal | |
+| A5 | Tekan **Grafik** di satu baris ONU bermasalah, lalu **Tutup grafik** | Grafik pelanggan itu terbuka di bawah tabel dan tertutup lagi; bisa dilakukan dengan keyboard (Tab lalu Enter) | [ ] Lulus [ ] Gagal | |
+| A6 | **Perubahan status ONU (24 jam terakhir)** | Daftar perpindahan status (lama, lalu baru) terbaru di atas | [ ] Lulus [ ] Gagal | |
+| A7 | Matikan Wi-Fi/jaringan laptop sebentar di halaman NOC (sekitar 1,5 menit), lalu nyalakan lagi | Angka tetap tampil; di bawah judul muncul "Pembaruan tertunda, data terakhir pukul ..."; **Perbarui sekarang** menghilangkannya setelah jaringan kembali | [ ] Lulus [ ] Gagal | |
+| A8 | Buka profil pelanggan > tab **Jaringan** | Kartu **Alarm jaringan**, grafik redaman (pita ambang bertuliskan), traffic (**Unduh**/**Unggah**), dan linimasa status ONU tampil (bila ada data); tombol **Tabel** menampilkan angka yang sama | [ ] Lulus [ ] Gagal | |
+| A9 | **Traffic live**: tekan **Mulai**, tunggu beberapa detik, tekan **Jeda** | Status berganti Menyambung, Berjalan, lalu Dijeda; selama berjalan tampil "Berhenti otomatis dalam m:dd" yang menghitung mundur | [ ] Lulus [ ] Gagal | |
+| A10 | Dasbor/halaman NOC | Tidak ada nominal uang (pendapatan, kas) yang tampil untuk NOC | [ ] Lulus [ ] Gagal | |
 
 ## B. Alarm
 
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
-| B1 | Buka **Alarm** | Daftar **Aktif** dan **Riwayat** tampil; filter **Lingkup**, **Jenis**, **Tingkat**, **Area** bekerja | [ ] Lulus [ ] Gagal | |
+| B1 | Buka **Alarm** | Daftar **Aktif** dan **Riwayat** tampil; filter berlabel **Lingkup**, **Tingkat**, **Jenis**, **Area** bekerja; **Hapus filter** mengembalikan daftar; tingkat tertulis di label (**Kritis** berisi penuh, **Mayor** berwarna muda) | [ ] Lulus [ ] Gagal | |
 | B2 | Bila ada alarm uji (atau simulasi dari lingkungan uji): buka **Detail alarm** | Mulai, durasi, **Pelanggan terdampak**, dan tiket tertaut tampil | [ ] Lulus [ ] Gagal | |
-| B3 | Klik **Ack alarm** dengan catatan | Alarm bertanda **Di-ack** dengan nama dan waktu | [ ] Lulus [ ] Gagal | |
+| B3 | Klik **Ack alarm** dengan catatan | Alarm bertanda **Sudah di-ack**; detail menulis nama dan waktu ack | [ ] Lulus [ ] Gagal | |
 | B4 | Alarm induk (mis. ODP) | Alarm ONU di bawahnya disembunyikan dari daftar utama; bisa dibuka lewat **Buka alarm di bawahnya** | [ ] Lulus [ ] Gagal | |
-| B5 | **Jadwalkan pemeliharaan** untuk satu ODP (maks. 14 hari) dengan alasan | Pemeliharaan **Terjadwal**; alarm pada lingkup itu ditekan selama jadwal; bisa dibatalkan | [ ] Lulus [ ] Gagal | |
+| B5 | **Jadwalkan pemeliharaan** untuk satu ODP (maks. 14 hari) dengan alasan | Pemeliharaan **Terjadwal** (atau **Sedang berlaku**); alarm pada lingkup itu ditekan selama jadwal; **Batalkan** meminta konfirmasi lalu menghapus jadwal | [ ] Lulus [ ] Gagal | |
 | B6 | Alarm yang pulih | Pindah ke **Riwayat**; pesan **ALARM_NOC_PULIH** terbentuk untuk grup NOC | [ ] Lulus [ ] Gagal | |
 | B7 | Cek **Pesan WhatsApp** | Pesan **ALARM_NOC** otomatis ke grup NOC hanya terkirim bila WhatsApp otomatis dinyalakan (template ini hanya otomatis); selama UAT mode manual: pesan menunggu | [ ] Lulus [ ] Gagal | |
 
@@ -81,7 +85,7 @@ Tanda: `[ ] Lulus` / `[ ] Gagal`.
 | No | Langkah | Hasil yang diharapkan | Hasil | Catatan |
 |---|---|---|---|---|
 | H1 | Buka **Status Server** | Backup malam, uji restore, dan reboot tampil | [ ] Lulus [ ] Gagal | |
-| H2 | Bila ada permintaan reboot (banner di atas): baca paket pemicu dan jendela waktu | Tombol **Setujui reboot malam ini** hanya untuk NOC/owner/super admin; admin hanya melihat | [ ] Lulus [ ] Gagal | |
+| H2 | Bila ada permintaan reboot (chip kuning "Server perlu reboot" di bilah atas): baca paket pemicu dan jendela waktu | Tombol **Setujui reboot malam ini** hanya untuk NOC/owner/super admin; admin hanya melihat | [ ] Lulus [ ] Gagal | |
 | H3 | **Jangan** menyetujui reboot di server produksi selama UAT (server benar-benar restart). Uji setujui/batalkan hanya di server uji | Di server uji: status berpindah Disetujui lalu kembali Menunggu; tercatat di audit. Di produksi: tulis "N/A" | [ ] Lulus [ ] Gagal | |
 
 ## Hasil

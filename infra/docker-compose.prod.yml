@@ -326,6 +326,8 @@ services:
         # Dibakukan ke JavaScript publik saat build: jangan isi rahasia
         VITE_MAP_CENTER: ${VITE_MAP_CENTER:-}
         VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-}
+        # ID build di kaki menu web; infra/prod.sh mengisinya dari hash commit bila kosong
+        OMVI_BUILD_ID: ${OMVI_BUILD_ID:-}
     restart: unless-stopped
     logging: *logging
     environment:

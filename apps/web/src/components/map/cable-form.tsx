@@ -58,8 +58,8 @@ export function CableFormDialog({ target, onClose, onSaved }: { target: CableFor
     onSuccess: onSaved,
   });
 
-  const from = target.kind === "create" ? nodeText(target.from) : target.cable.fromType ? nodeText({ type: target.cable.fromType, label: target.cable.fromLabel ?? "(dihapus)" }) : "–";
-  const to = target.kind === "create" ? nodeText(target.to) : target.cable.toType ? nodeText({ type: target.cable.toType, label: target.cable.toLabel ?? "(dihapus)" }) : "–";
+  const from = target.kind === "create" ? nodeText(target.from) : nodeText(target.cable.fromType ? { type: target.cable.fromType, label: target.cable.fromLabel ?? "(dihapus)" } : null);
+  const to = target.kind === "create" ? nodeText(target.to) : nodeText(target.cable.toType ? { type: target.cable.toType, label: target.cable.toLabel ?? "(dihapus)" } : null);
 
   return (
     <Dialog
@@ -80,18 +80,17 @@ export function CableFormDialog({ target, onClose, onSaved }: { target: CableFor
       }
     >
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700 sm:col-span-2">
-          <p>
-            <span className="text-slate-500">Dari:</span> <span className="font-medium">{from}</span>
-            <span className="mx-2 text-slate-300">→</span>
-            <span className="text-slate-500">Ke:</span> <span className="font-medium">{to}</span>
-          </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Panjang jalur di peta ≈ {formatMeters(autoLength)}. Ujung yang berjarak ≤ 15 m dari OLT/RK/ODP otomatis tersambung.
-          </p>
-        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-control bg-surface-raised px-3 py-2 text-sm text-ink sm:col-span-2">
+          <dt className="text-ink-muted">Dari</dt>
+          <dd className="font-medium">{from}</dd>
+          <dt className="text-ink-muted">Ke</dt>
+          <dd className="font-medium">{to}</dd>
+          <dd className="col-span-2 mt-1 text-xs text-ink-muted">
+            Panjang jalur di peta kira-kira {formatMeters(autoLength)}. Ujung yang berjarak 15 m atau kurang dari OLT/RK/ODP otomatis tersambung.
+          </dd>
+        </dl>
         <Field label="Nama / keterangan singkat">
-          {(id) => <Input id={id} value={form.name} onChange={set("name")} placeholder="Feeder RK 1 → ODP 3" maxLength={120} />}
+          {(id) => <Input id={id} value={form.name} onChange={set("name")} placeholder="Feeder RK 1 ke ODP 3" maxLength={120} />}
         </Field>
         <Field label="Tipe kabel">
           {(id) => (

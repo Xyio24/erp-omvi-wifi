@@ -1,7 +1,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { lazy } from "react";
-import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect } from "@tanstack/react-router";
+import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Outlet, redirect } from "@tanstack/react-router";
 import { AppShell } from "./components/layout/app-shell";
+import { BareNotFound, NotFoundPage, RouteError, RoutePending } from "./components/layout/route-states";
 import { isUnauthorized } from "./lib/api";
 import { parseHelpSearch } from "./lib/help-path";
 import { parseMapSearch } from "./lib/map-search";
@@ -51,20 +52,9 @@ interface RouterContext {
   queryClient: QueryClient;
 }
 
-function NotFound() {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-      <p className="text-lg font-semibold text-slate-800">Halaman tidak ditemukan</p>
-      <Link to="/" className="text-sm text-brand-700 hover:underline">
-        Kembali ke dashboard
-      </Link>
-    </div>
-  );
-}
-
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
-  notFoundComponent: NotFound,
+  notFoundComponent: BareNotFound,
 });
 
 const loginRoute = createRoute({
@@ -93,7 +83,11 @@ const appRoute = createRoute({
   id: "app",
   component: AppShell,
   beforeLoad: requireSession,
+  notFoundComponent: NotFoundPage,
 });
+
+/** Alamat yang tidak dikenal untuk pengguna yang sudah masuk: 404 di dalam kerangka (menu tetap tampil). */
+const appNotFoundRoute = createRoute({ getParentRoute: () => appRoute, path: "$", component: NotFoundPage });
 
 /** Layout cetak (kuitansi): wajib login, tanpa menu & header aplikasi. */
 const printRoute = createRoute({
@@ -140,6 +134,12 @@ const teknisiAccountRoute = createRoute({
   getParentRoute: () => teknisiRoute,
   path: "akun",
   component: lazyRouteComponent(() => import("./routes/teknisi/account"), "AccountPage"),
+});
+/** Alamat /teknisi/* yang tidak ada: 404 di kerangka teknisi. Tanpa ini splat "$" kerangka kantor yang menangkapnya. */
+const teknisiNotFoundRoute = createRoute({
+  getParentRoute: () => teknisiRoute,
+  path: "$",
+  component: lazyRouteComponent(() => import("./routes/teknisi/not-found"), "NotFoundPage"),
 });
 
 const dashboardRoute = createRoute({ getParentRoute: () => appRoute, path: "/", component: DashboardPage });
@@ -361,7 +361,7 @@ const reconciliationRoute = createRoute({ getParentRoute: () => appRoute, path: 
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  teknisiRoute.addChildren([teknisiTasksRoute, teknisiWoRoute, teknisiFormRoute, teknisiQueueRoute, teknisiAccountRoute]),
+  teknisiRoute.addChildren([teknisiTasksRoute, teknisiWoRoute, teknisiFormRoute, teknisiQueueRoute, teknisiAccountRoute, teknisiNotFoundRoute]),
   appRoute.addChildren([
     dashboardRoute,
     mapRoute,
@@ -402,6 +402,7 @@ const routeTree = rootRoute.addChildren([
     systemRoute,
     goLiveRoute,
     helpRoute,
+    appNotFoundRoute,
   ]),
   printRoute.addChildren([receiptRoute, hotspotPrintRoute]),
 ]);
@@ -412,6 +413,11 @@ export function createAppRouter(queryClient: QueryClient) {
     context: { queryClient },
     defaultPreload: "intent",
     defaultPreloadStaleTime: 0,
+    // R-27 tingkat rute: penanda memuat bila halaman (chunk) belum siap setelah 300 ms, galat berbahasa Indonesia
+    // dengan "Muat ulang" (chunk lama setelah rilis: muat ulang sekali otomatis)
+    defaultPendingComponent: RoutePending,
+    defaultPendingMs: 300,
+    defaultErrorComponent: RouteError,
   });
 }
 

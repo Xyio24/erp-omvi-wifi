@@ -16,8 +16,9 @@ Satu berkas per peran; tiap berkas berisi langkah, hasil yang diharapkan, kolom 
 ## Aturan keselamatan (wajib dibaca penguji)
 
 1. **Jangan menyentuh perangkat sungguhan.** Selama UAT semua aksi router (isolir, buka isolir, sinkron password) dan aksi OLT
-   (provisioning, reboot ONU, ganti WiFi) harus tetap **dry-run**: saklar global `mikrotik.dryRun` dan `zte.dryRun` menyala,
-   dan tidak ada router/OLT yang diberi mode live. Hasil dry-run tampil sebagai "dry-run" di riwayat isolir dan riwayat aksi OLT.
+   (provisioning, reboot ONU, ganti WiFi) harus tetap **dry-run**: saklar global `mikrotik.dryRun` dan `zte.dryRun` menyala
+   (di **Pengaturan > Jaringan & pengaman > Saklar perangkat live** terbaca **Router TIDAK diubah** dan **OLT TIDAK diubah**),
+   dan tidak ada router/OLT yang diberi mode live. Hasil dry-run tampil dengan label **Simulasi** di riwayat isolir dan riwayat aksi OLT.
    Uji live per perangkat dilakukan terpisah di [../cutover.md](../cutover.md) bagian 7, bukan di UAT ini.
 2. **Jangan mengirim WhatsApp ke pelanggan sungguhan.** Mode kirim WhatsApp tetap **manual** (menu Pesan WhatsApp). Pesan
    hanya boleh disalin atau dibuka lewat wa.me ke nomor milik penguji sendiri. Jangan menyalakan kirim otomatis selama UAT.
@@ -43,6 +44,7 @@ Satu berkas per peran; tiap berkas berisi langkah, hasil yang diharapkan, kolom 
 
 - Kerjakan berurutan dari atas; beberapa uji memakai data hasil uji sebelumnya (mis. lead yang dibuat sales dipakai admin).
 - Beri tanda pada kolom hasil: `[x] Lulus` atau `[x] Gagal`. Bila tidak berlaku (fitur tidak dipakai di OMVI), tulis "N/A" di catatan.
+- Status di aplikasi selalu ditulis dengan kata (mis. **Aktif**, **Gagal**, **Simulasi**) dan tanda bentuk; cocokkan labelnya, jangan hanya warnanya.
 - Uji **negatif** (ditolak/disembunyikan) sama pentingnya dengan uji positif: ia membuktikan hak akses peran bekerja.
 - Hasil akhir: tulis ringkasan di bagian "Hasil" tiap berkas (jumlah lulus/gagal, daftar yang gagal). Pemilik menandatangani
   kesiapan setelah semua uji berstatus lulus atau gagal-dengan-solusi-disepakati.

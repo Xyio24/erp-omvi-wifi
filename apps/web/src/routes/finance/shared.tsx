@@ -2,8 +2,8 @@
 import { formatRupiah } from "@omvi/core";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Button, Dialog, Field, Input, Select, Textarea } from "../../components/ui";
-import { api } from "../../lib/api";
+import { Button, Dialog, Field, Input, QuerySelect, Spinner, Textarea, type QueryLike } from "../../components/ui";
+import { api, errorMessage } from "../../lib/api";
 import { meQuery, staffQuery } from "../../lib/queries";
 import type { CustomerListResponse } from "../../lib/types";
 import { useDebounced } from "../../lib/use-debounced";
@@ -84,71 +84,34 @@ export function useFinanceRole() {
   return { isManager, canEnter, isOwner, ready: me.isSuccess };
 }
 
+/** Rupiah dengan tanda arah: "+Rp 120.000" (masuk) dan "−Rp 50.000" (keluar). Murni (diuji). */
+export function signedRupiah(amount: number, direction: "in" | "out"): string {
+  return `${direction === "in" ? "+" : "−"}${formatRupiah(Math.abs(amount))}`;
+}
+
 // ---------------------------------------------------------------------------
 // Tampilan
 // ---------------------------------------------------------------------------
 
-/** "Rp 120.000" dengan warna opsional untuk masuk/keluar. */
-export function Money({ amount, tone, className }: { amount: number; tone?: "in" | "out" | "auto"; className?: string }) {
-  const color =
-    tone === "in" ? "text-green-700" : tone === "out" ? "text-red-700" : tone === "auto" ? (amount < 0 ? "text-red-700" : "text-slate-900") : undefined;
-  return <span className={cn("whitespace-nowrap tabular-nums", color, className)}>{formatRupiah(amount)}</span>;
-}
-
-export function StatCard({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "in" | "out" }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={cn("mt-1 text-xl font-semibold tabular-nums", tone === "in" && "text-green-700", tone === "out" && "text-red-700")}>{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
-    </div>
-  );
-}
-
-/** Tabel responsif dengan kepala abu-abu (gaya sama dengan halaman Pegawai). */
-export function DataTable({ head, children, className }: { head: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs", className)}>
-      <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">{head}</thead>
-        <tbody className="divide-y divide-slate-100">{children}</tbody>
-      </table>
-    </div>
-  );
-}
-
-export const Th = ({ children, right, className }: { children?: ReactNode; right?: boolean; className?: string }) => (
-  <th className={cn("px-4 py-2.5", right && "text-right", className)}>{children}</th>
-);
-export const Td = ({ children, right, className, colSpan }: { children?: ReactNode; right?: boolean; className?: string; colSpan?: number }) => (
-  <td colSpan={colSpan} className={cn("px-4 py-2.5 align-top", right && "text-right", className)}>
-    {children}
-  </td>
-);
-
-export function Pager({ page, pageSize, total, onPage }: { page: number; pageSize: number; total: number; onPage: (p: number) => void }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize));
-  if (pages <= 1) return null;
-  return (
-    <div className="mt-3 flex items-center justify-between text-sm text-slate-600">
-      <span>
-        Halaman {page} dari {pages} ({total} data)
-      </span>
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Sebelumnya
-        </Button>
-        <Button size="sm" variant="outline" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-          Berikutnya
-        </Button>
-      </div>
-    </div>
-  );
+/**
+ * "Rp 120.000". Uang masuk/keluar bukan status (rencana 2.3): teksnya tinta, arah ditandai tanda "+"/"−"
+ * (prop `signed`) dan kata Masuk/Keluar di judul kolom, bukan hijau/merah. Hanya saldo negatif (tone "auto")
+ * yang ditandai merah tua (#B91C1C, 6,47:1 di putih) karena itu memang peringatan.
+ */
+export function Money({ amount, tone, signed, className }: { amount: number; tone?: "in" | "out" | "auto"; signed?: boolean; className?: string }) {
+  const negative = tone === "auto" && amount < 0;
+  const text = signed && (tone === "in" || tone === "out") ? signedRupiah(amount, tone) : formatRupiah(amount);
+  return <span className={cn("whitespace-nowrap tabular-nums", negative && "text-danger-strong", className)}>{text}</span>;
 }
 
 // ---------------------------------------------------------------------------
-// Pilihan akun / pegawai / pelanggan
+// Pilihan akun / pegawai / pelanggan (tidak lagi gagal diam-diam: memuat, galat + "Coba lagi", kosong)
 // ---------------------------------------------------------------------------
+
+/** Ganti data query dengan daftar turunan (filter) tanpa kehilangan status memuat/galat. */
+function derived<T>(q: QueryLike<T[]>, items: T[] | undefined): QueryLike<T[]> {
+  return { data: items, error: q.error, isPending: q.isPending, isError: q.isError, refetch: q.refetch };
+}
 
 export function AccountSelect({
   id,
@@ -157,6 +120,8 @@ export function AccountSelect({
   includeInactive,
   allLabel,
   exclude,
+  describedBy,
+  className,
 }: {
   id?: string;
   value: string;
@@ -165,35 +130,44 @@ export function AccountSelect({
   /** Bila diisi, tampilkan opsi "semua" dengan label ini (nilai kosong). */
   allLabel?: string;
   exclude?: string;
+  describedBy?: string;
+  className?: string;
 }) {
   const accounts = useQuery(accountsQuery);
-  const list = (accounts.data ?? []).filter((a) => (includeInactive || a.active || a.id === value) && a.id !== exclude);
+  const list = accounts.data?.filter((a) => (includeInactive || a.active || a.id === value) && a.id !== exclude);
   return (
-    <Select id={id} aria-label={id ? undefined : (allLabel ?? "Akun kas")} value={value} onChange={(e) => onChange(e.target.value)}>
-      {allLabel !== undefined ? <option value="">{allLabel}</option> : <option value="">Pilih akun…</option>}
-      {list.map((a) => (
-        <option key={a.id} value={a.id}>
-          {a.name}
-          {!a.active ? " (nonaktif)" : ""}
-        </option>
-      ))}
-    </Select>
+    <QuerySelect
+      id={id}
+      className={className}
+      aria-label={id ? undefined : (allLabel ?? "Akun kas")}
+      aria-describedby={describedBy}
+      query={derived(accounts, list)}
+      placeholder={allLabel ?? "Pilih akun"}
+      emptyLabel="Belum ada akun kas"
+      optionValue={(a) => a.id}
+      optionLabel={(a) => `${a.name}${a.active ? "" : " (nonaktif)"}`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
-export function StaffSelect({ id, value, onChange, placeholder = "Pilih pegawai…" }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
+export function StaffSelect({ id, value, onChange, placeholder = "Pilih pegawai", className }: { id?: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
   const staff = useQuery(staffQuery);
+  const list = staff.data?.filter((s) => s.active !== false || s.id === value);
   return (
-    <Select id={id} aria-label={id ? undefined : placeholder} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{placeholder}</option>
-      {(staff.data ?? [])
-        .filter((s) => s.active !== false || s.id === value)
-        .map((s) => (
-          <option key={s.id} value={s.id}>
-            {s.name}
-          </option>
-        ))}
-    </Select>
+    <QuerySelect
+      id={id}
+      className={className}
+      aria-label={id ? undefined : placeholder}
+      query={derived(staff, list)}
+      placeholder={placeholder}
+      emptyLabel="Belum ada pegawai"
+      optionValue={(s) => s.id}
+      optionLabel={(s) => s.name}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
   );
 }
 
@@ -206,37 +180,55 @@ export function CustomerPicker({ id, value, label, onChange }: { id?: string; va
     queryFn: () => api<CustomerListResponse>(`/customers${qs({ q: debounced, pageSize: 8 })}`),
     enabled: debounced.length >= 2,
   });
+  const searching = debounced.length >= 2;
   return (
     <div className="space-y-1.5">
       {value ? (
-        <div className="flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm">
-          <span className="truncate">{label ?? value}</span>
-          <button type="button" className="text-xs text-brand-700 hover:underline" onClick={() => onChange("", "")}>
+        <div className="flex items-center justify-between gap-2 rounded-control border border-outline-strong bg-surface-raised py-1 pr-1 pl-3 text-sm text-ink">
+          <span className="min-w-0 truncate">{label ?? value}</span>
+          <Button size="sm" variant="ghost" onClick={() => onChange("", "")}>
             Ganti
-          </button>
+          </Button>
         </div>
       ) : (
         <>
           <Input id={id} placeholder="Cari kode atau nama pelanggan…" value={q} onChange={(e) => setQ(e.target.value)} />
+          {searching && result.isPending && (
+            <p role="status" className="flex items-center gap-2 text-xs text-ink-muted">
+              <Spinner decorative className="size-4" /> Mencari pelanggan…
+            </p>
+          )}
+          {searching && result.isError && (
+            <p className="flex flex-wrap items-center gap-2 text-xs text-danger">
+              {errorMessage(result.error)}
+              <button
+                type="button"
+                className="font-semibold text-primary-ink underline underline-offset-2 hover:text-primary-active pointer-coarse:min-h-11"
+                onClick={() => void result.refetch()}
+              >
+                Coba lagi
+              </button>
+            </p>
+          )}
           {result.data && result.data.items.length > 0 && (
-            <ul className="max-h-40 overflow-y-auto rounded-md border border-slate-200 bg-white text-sm shadow-xs">
+            <ul aria-label="Hasil pencarian pelanggan" className="max-h-48 overflow-y-auto rounded-control border border-outline bg-surface text-sm">
               {result.data.items.map((c) => (
                 <li key={c.id}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-1.5 text-left hover:bg-slate-50"
+                    className="block min-h-10 w-full px-3 py-2 text-left text-ink hover:bg-surface-raised active:bg-surface-sunken pointer-coarse:min-h-11"
                     onClick={() => {
                       onChange(c.id, `${c.code} · ${c.name}`);
                       setQ("");
                     }}
                   >
-                    <span className="font-medium">{c.code}</span> · {c.name}
+                    <span className="font-mono font-medium">{c.code}</span> · {c.name}
                   </button>
                 </li>
               ))}
             </ul>
           )}
-          {result.data && result.data.items.length === 0 && <p className="text-xs text-slate-500">Pelanggan tidak ditemukan.</p>}
+          {result.data && result.data.items.length === 0 && <p className="text-xs text-ink-muted">Pelanggan tidak ditemukan.</p>}
         </>
       )}
     </div>
@@ -252,6 +244,7 @@ export function ReasonDialog({
   onClose,
   onConfirm,
   children,
+  returnFocus,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -260,12 +253,15 @@ export function ReasonDialog({
   onClose: () => void;
   onConfirm: (reason: string) => void;
   children?: ReactNode;
+  /** Target fokus bila tombol pembukanya hilang setelah dikonfirmasi (baris yang dibatalkan, baris yang selesai ditinjau). */
+  returnFocus?: () => HTMLElement | null | undefined;
 }) {
   const [reason, setReason] = useState("");
   return (
     <Dialog
       open
       onClose={onClose}
+      returnFocus={returnFocus}
       title={title}
       description={description}
       footer={
@@ -282,7 +278,7 @@ export function ReasonDialog({
       <div className="space-y-4">
         {children}
         <Field label="Alasan" hint="Dicatat di riwayat audit.">
-          {(fid) => <Textarea id={fid} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />}
+          {(fid, describedBy) => <Textarea id={fid} aria-describedby={describedBy} rows={2} maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />}
         </Field>
       </div>
     </Dialog>
@@ -296,13 +292,16 @@ export function parseAmount(s: string): number {
 }
 
 /** Input nominal rupiah dengan pemisah ribuan. */
-export function AmountInput({ id, value, onChange, placeholder = "0" }: { id?: string; value: number; onChange: (n: number) => void; placeholder?: string }) {
+export function AmountInput({ id, value, onChange, placeholder = "0", describedBy }: { id?: string; value: number; onChange: (n: number) => void; placeholder?: string; describedBy?: string }) {
   return (
     <div className="relative">
-      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500">Rp</span>
+      <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-ink-muted">
+        Rp
+      </span>
       <Input
         id={id}
         inputMode="numeric"
+        aria-describedby={describedBy}
         className="pl-9 text-right tabular-nums"
         placeholder={placeholder}
         value={value ? new Intl.NumberFormat("id-ID").format(value) : ""}

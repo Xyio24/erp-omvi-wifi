@@ -3,7 +3,7 @@
 Dokumen ini diperbarui setiap kali satu tugas selesai, jadi progres bisa dipantau dari sini atau dari
 [riwayat commit](https://github.com/Xyio24/erp-omvi-wifi/commits/main).
 
-**Terakhir diperbarui:** 24 Desember 2026
+**Terakhir diperbarui:** 25 Desember 2026
 
 Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
@@ -24,13 +24,26 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 
 ## Sedang dikerjakan
 
-Tidak ada gelombang pengembangan berikutnya. Semua pertanyaan owner sudah dijawab kecuali #46 (jenis NAS) dan
-penanggung jawab UAT per peran. Langkah berikutnya milik owner, berurutan:
+**Gelombang 7 (tampilan baru), cabang `wave-7`: gerbang akhir selesai dengan putusan GAGAL, belum digabung ke `main`.**
+Semua paket tampilan (7a fondasi, 7b-1, 7b-2) sudah terintegrasi dan penutupan sapuan tombol (R-35) lengkap: 909 entri
+peta, 0 tanpa pemetaan. Laporan lengkap per butir: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md).
+Tiga butir masih GAGAL dan tidak dinaikkan menjadi lulus:
 
-1. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
-2. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
-3. UAT per peran ([docs/uat/](docs/uat/README.md)).
-4. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
+1. Blok 1 R-40, bobot jalur publik: JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1% (batas
+   +5%). Menunggu keputusan owner #175, atau stylesheet publik dipisah dan dipangkas lagi.
+2. Blok 3, keluaran konsisten dengan dial: `docs/design-system.md` menyebut alarm baru berlabel "Baru", label itu tidak
+   ada di kode (V4-19). Hapus kalimatnya, atau tambahkan tag "Baru".
+3. Dokumen (rencana 9.6): lima ketidakcocokan kecil antara `docs/design-system.md` dan kode (V4-19 sampai V4-23).
+
+Setelah ketiganya diperbaiki atau diputuskan, hanya butir itu yang diperiksa ulang. Daftar UAT manual untuk owner ada di
+bagian 13 laporan, pertanyaan desain terbuka di #177 sampai #191 di bawah. Semua pertanyaan owner lain sudah dijawab
+kecuali #46 (jenis NAS) dan penanggung jawab UAT per peran. Langkah berikutnya milik owner, berurutan:
+
+1. Putuskan #175 dan baca laporan gerbang gelombang 7; setelah butir GAGAL beres, gelombang 7 baru boleh digabung ke `main`.
+2. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
+3. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
+4. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
+5. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
 
 Ringkasan gelombang yang sudah selesai ada di [Log progres](#log-progres).
 
@@ -62,8 +75,30 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 172 | Versi image WAHA yang dikunci: versi dan digest diisi saat deploy dari `docker pull`. Perlu versi tertentu? | Default compose tetap `:latest` hanya untuk uji; docs mewajibkan `WAHA_IMAGE=devlikeapro/waha:<versi>@sha256:<digest>` saat deploy |
 | 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
-| 175 | Tampilan baru (gelombang 7) membuat jalur publik melewati batas +5% dari gelombang 6: JS /isolir dan /cek-tagihan +9,5%, /portal +11,1%, CSS +20,1% (lab, tanpa kompresi; sebelum perbaikan gerbang +16,9%, +17,7%, +26%). Diterima, atau stylesheet publik dipisah dan dipangkas lagi? | Diterima sementara; angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8. Pemisahan stylesheet publik belum dikerjakan |
+| 175 | Tampilan baru (gelombang 7) membuat jalur publik melewati batas +5% dari gelombang 6: JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1% (lab, tanpa kompresi; sebelum perbaikan gerbang +16,9%, +17,7%, +26%). Diterima, atau stylesheet publik dipisah dan dipangkas lagi? | Diterima sementara untuk pemakaian, tetapi gerbang akhir menandai R-40 GAGAL ([laporan](docs/redesign-delivery-gate.md)) sampai owner memutuskan; angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8. Pemisahan stylesheet publik belum dikerjakan |
 | 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
+| 177 | Portal pelanggan (/portal) tidak memakai service worker (Chrome tetap bisa memasangnya) dan scope manifest ditulis `/portal` tanpa garis miring akhir supaya `start_url` dan tautan Beranda masuk scope. Perlu service worker kecil tanpa cache untuk peramban lama, dan setuju dengan scope itu? | Tidak ada service worker; scope `/portal` (alasannya di [docs/design-system.md](docs/design-system.md) bagian 7) |
+| 178 | Efek kaca Penuh: laci menu di HP dibatasi ke blur CSS karena refraksi membuat judul halaman di belakangnya terbaca samar di sela baris menu. Sidebar desktop dan bilah atas tetap memakai refraksi. Batas ini cukup? | Ya, laci memakai blur CSS ([docs/design-system.md](docs/design-system.md) bagian 3) |
+| 179 | Kesiapan Go-Live (/go-live): "Belum siap go-live" memakai warna kuning (peringatan), bukan merah, karena daftar cutover memang membiarkan mode live router/OLT "Belum" sampai hari cutover dan merah akan hampir selalu tampil. Setuju? | Kuning untuk "Belum siap go-live" dan "Siap dengan catatan"; hijau hanya untuk "Siap go-live" |
+| 180 | Pengaturan (/settings) dibagi 8 bagian, tetapi tidak semua blok punya tempat yang ditetapkan. Apakah penempatan ini sesuai: Fee & cashback di Pembayaran; Work Order dan Coverage di Jaringan & pengaman; SLA Helpdesk dan Inbox di WhatsApp; zona bahaya sebagai blok terakhir Jaringan & pengaman? | Penempatan itu dipakai |
+| 181 | Profil pelanggan: kartu "Pembayaran online" disembunyikan bila pelanggan belum pernah punya tagihan QRIS/VA (keadaan memuat dan galat tetap tampil). Perlu kartu kosong "Belum ada tagihan online" untuk semua pelanggan? | Tetap disembunyikan bila kosong supaya profil tidak ramai |
+| 182 | Penagihan (/penagihan): penanda merah untuk lewat jatuh tempo 7 hari atau lebih dan isolir 6 bulan atau lebih, kuning di bawahnya (sama seperti sebelum gelombang 7). Apakah ambang ini masih sesuai? | Ambang tetap 7 hari dan 6 bulan |
+| 183 | Tab Fee di Keuangan (/finance): tautan ke pengaturan fee menuju /settings dengan teks "Pengaturan, bagian Fee & cashback", tanpa parameter bagian. Perlu tautan langsung ke bagian itu? | Tautan ke /settings saja; tautan langsung menunggu perubahan router dan halaman Pengaturan |
+| 184 | Aksi jaringan di profil pelanggan: API mode perangkat tidak menyebut router mana yang melayani PPPoE. Perlukah semua aksi dianggap LIVE bila ada satu router LIVE? | Ya (aturan hati-hati): satu router LIVE membuat chip mode LIVE dan konfirmasi berakhiran "(LIVE)"; tanpa data router (peran di luar owner, super admin, admin, NOC, atau masih memuat) tampil "Mode tidak diketahui" dan konfirmasi tanpa mode |
+| 185 | Koreksi jatuh tempo layanan tidak menulis ke perangkat. Apakah konfirmasinya tetap perlu akhiran "(LIVE)" bila router LIVE? | Tidak: dialog menampilkan chip mode router sebagai konteks dan menyebut bahwa koreksi tidak mengirim perintah ke router atau ONU, jadi tidak pernah mengklaim tulis ke perangkat |
+| 186 | Kartu layanan di profil pelanggan: semua tombol (Ganti paket, Ubah status, Pindah port, Tunda isolir, Koreksi jatuh tempo, Password PPPoE) hanya ada di menu "Aksi lain". Setuju? | Ya; hanya tombol MikroTik Isolir sekarang, Buka isolir dan Putus sesi yang tetap terlihat, Sinkron, Nonaktifkan dan Adopsi secret pindah ke "Aksi router lain" |
+| 187 | ACS (/noc/acs): "Lepas tautan" hanya mengubah data ERP dan tidak menulis ke ONT. Konfirmasinya tanpa akhiran mode dan chip mode. Sudah benar, atau perlu mode tulis GenieACS? | Konfirmasi merusak tanpa akhiran mode, teksnya menyebut ONT tidak diubah |
+| 188 | Portal pelanggan: tombol Keluar dipindah dari Beranda ke halaman Akun (/portal/profil, menu Akun selalu terlihat). Setuju, atau Keluar juga tetap di Beranda? | Hanya di Akun (Keluar dan Keluar dari semua perangkat) supaya Beranda fokus ke tagihan |
+| 189 | Alarm NOC (/noc/alarms): tombol setuju di kotak konfirmasi pemeliharaan bertuliskan "Ya, hentikan pemeliharaan" (bukan "Batalkan pemeliharaan") supaya tidak tertukar dengan tombol "Batal". Setuju? | Ya; tombol di daftar tetap "Batalkan" |
+| 190 | Voucher hotspot (/voucher-hotspot): kasir tidak bisa melihat saklar global `mikrotik.dryRun`, jadi bilah mode menampilkan LIVE bila liveMode salah satu router menyala, dengan alasan "kecuali saklar global MikroTik di Pengaturan masih simulasi". Cukup, atau /hotspot/options perlu mengembalikan mode efektif (perubahan API)? | Cukup, tanpa perubahan API |
+| 191 | Aplikasi teknisi (/teknisi/wo/:id/isi): papan angka iPhone untuk mode "numeric" tidak punya tombol desimal, jadi kolom dBm tetap `inputMode="decimal"` (angka bulat tetap "numeric"), koma diterima sebagai desimal dan tanda minus lewat tombol ±. Setuju? | Ya, seperti itu |
+
+Sembilan pertanyaan dari paket 7a dan 7b sudah terjawab oleh pekerjaan berikutnya dan tidak perlu keputusan: ikon aplikasi
+dengan logo prototipe (A4), efek kaca Penuh sebagai bawaan (A2), bilah Proses kasir yang menempel di HP (commit 588db78),
+keadaan Terlarang halaman Keuangan pada crawler (penanganan di `tools/qa/crawl.mjs` dan commit 47ffc4e), dial layar NOC
+(bagian 9 `docs/design-system.md`), warna label kuitansi cetak (print-pdf tanpa isu di `ad1b69a`), tulisan penanda alarm
+peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS mati (c802e80), dan baris UAT teknisi
+(masuk daftar UAT di laporan gerbang).
 
 ### Sudah diputuskan
 
@@ -422,3 +457,4 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 17 Des 2026 | Gelombang 6 - Ditutup: tes lulus (api 1134, worker 225, poller 46, migrasi 222, load-test 18), tanpa migrasi baru; sisa pertanyaan terbuka #46, #94 dan #156-#174 |
 | 24 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir: label bidang terlihat dan FilterBar membungkus, landmark kaki di semua layar (HP, teknisi, login), kepala kuitansi A5 tanpa tabrakan logo, atribusi peta, bilah Proses kasir di HP, h1 halaman tidak ditemukan, Jalur serat di detail alarm, registri ikon, halaman publik tanpa barel kit (JS /isolir +16,9% menjadi +9,5%, CSS +26% menjadi +20,1%); pertanyaan terbuka baru #175 dan #176 |
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir putaran kedua: kotak logo kuitansi A5 dan 58 mm berukuran tetap (CLS kuitansi kasir dan portal 0,155 dan 0,121 menjadi 0 di lab), galat ACS tanpa bilah Mode (CLS lab 0,103 menjadi 0,069), hitungan Pegawai dan daftar pelanggan tanpa lompatan saat galat, kolom pencarian tab Online tidak lagi 125 px di HP, tautan pelanggan di detail alarm 44 px, h1 pada galat detail lead/WO/tiket, halaman portal tidak dikenal, placeholder pencarian yang tidak terpotong, crawler (portal pelanggan kedua, dialog dengan axe dan target sentuh, jawaban validasi klik), alasan ukuran dan lapisan di design-system.md; jalur publik masih di atas +5% (menunggu keputusan #175) |
+| 25 Des 2026 | Gelombang 7 (tampilan baru) - gerbang akhir (antislop, laporan penuh) selesai dengan putusan GAGAL pada tiga butir: bobot jalur publik R-40 (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%, menunggu #175), klaim label "Baru" pada alarm di dokumen desain, dan lima ketidakcocokan kecil dokumen dengan kode (V4-19 sampai V4-23). Butir lain lulus: penutupan sapuan tombol 909 entri tanpa yang belum terpetakan (crawler 828, E2E 65, UAT 16), E2E dan CI hijau, kontras dan sasaran sentuh, cetak, PWA, kaca. Daftar UAT manual untuk owner di laporan; 15 pertanyaan desain baru #177 sampai #191. Belum digabung ke `main`. Laporan: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md) |

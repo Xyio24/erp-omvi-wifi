@@ -35,24 +35,34 @@ Tiga butir yang GAGAL pada pemeriksaan agen sudah ditutup:
 3. Dokumen (rencana 9.6): lima ketidakcocokan kecil (V4-19 sampai V4-23) disunting. Butir 2 dan 3 belum diverifikasi
    ulang oleh agen, hanya oleh tes web dan CI.
 
-**Deploy ke server produksi: server siap dan stack berjalan sejak 27 Des 2026, belum bisa diakses dari luar.**
+**Deploy ke server produksi: berjalan dan bisa dibuka lewat domain sementara sejak 27 Des 2026; menu Impor Data terpasang 28 Des 2026.**
 Server (container LXC di Proxmox) dipersiapkan dengan `infra/server/setup.sh`. Aplikasi ada di `/var/www/html/omvi`
 (tautan `/opt/omvi` supaya unit systemd berlaku apa adanya), image dibangun dari `main`, semua service sehat dan
-migrasi selesai. Semua port hanya di loopback, jadi belum ada akses dari LAN atau internet. Pemantau reboot sudah
-terpasang dan kunci SSH backup sudah dibuat. Domain sementara sudah diisi, data awal (seed) sudah dijalankan, dan dua
-akun owner sudah dibuat dan login-nya terbukti di API produksi. Preflight: 1 GAGAL (konfigurasi backup ke NAS) dan
-1 peringatan (`NPM_BIND`), keduanya menunggu isian owner; sesudah IP NPM diisi (27 Des 2026), listener NPM terbukti
-menolak sumber selain NPM dengan 403 dan yang tersisa hanya backup ke NAS. Tiga cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
-container LXC, `reboot-watch.sh` tidak berbit eksekusi, dan listener halaman isolir menjawab 200 kosong untuk path
-selain `/isolir` (sekarang mengalihkan 302). Ketiganya kini dijaga tes, yang terakhir juga di smoke test CI.
+migrasi selesai. Lewat Nginx Proxy Manager dan Cloudflare, domain sementara menjawab 200 dengan TLS valid; listener NPM
+menolak sumber selain NPM dengan 403. Pemantau reboot sudah terpasang dan kunci SSH backup sudah dibuat. Data awal
+(seed) sudah dijalankan dan dua akun owner sudah dibuat. Preflight: yang tersisa hanya backup ke NAS (host, user, dan
+folder SFTP belum ada), jadi sebelum tiap update dan sebelum impor dipakai `pg_dump` manual. Tiga cacat infra
+ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di container LXC, `reboot-watch.sh` tidak berbit eksekusi,
+dan listener halaman isolir menjawab 200 kosong untuk path selain `/isolir` (sekarang mengalihkan 302). Ketiganya
+kini dijaga tes, yang terakhir juga di smoke test CI.
+
+**Menu Impor Data (PR #9, terpasang 28 Des 2026).** Owner bisa memasukkan export spreadsheet lama langsung dari
+aplikasi: unggah `.xlsx`, simulasi per langkah, simpan dengan konfirmasi bertingkat, dan Bandingkan (hanya baca).
+Kunci penyimpanan bawaan terkunci, jadi terpasangnya menu tidak mengubah data apa pun. Logika impor dipakai ulang
+dari CLI lewat paket `@omvi/sheet-import` (CLI tidak berubah, dijaga tes golden). Cara memakainya: [docs/migrasi.md](docs/migrasi.md)
+bagian Impor lewat web dan [docs/cutover.md](docs/cutover.md) bagian 7. Dalam pekerjaan ini ditemukan dan diperbaiki
+satu cacat lama: image web produksi memuat halaman Bantuan tanpa teks panduan karena `.dockerignore` membuang
+`docs/panduan` (kini dikecualikan dan dijaga tes). Bug visual saat scroll di Pengaturan (PR #8) juga sudah diperbaiki
+dan dikonfirmasi owner hilang.
 
 Daftar UAT manual untuk owner ada di bagian 13 laporan gerbang. Pertanyaan owner yang masih terbuka: #46 (host dan
 folder NAS), #94 (OLT dan ONU uji) dan #187 (ditampung sampai GenieACS diriset). Langkah berikutnya, berurutan:
 
-1. Owner membuat Proxy Host di NPM dan DNS di Cloudflare ([docs/deploy.md](docs/deploy.md) bagian 6.2 dan 6.4); sisi
-   server (`NPM_BIND`, `TRUSTED_PROXY`, ufw) sudah diisi. Host, user, dan folder NAS SFTP menyusul.
+1. Owner mengisi Password PPPoE bersama di Pengaturan, lalu mengimpor data pelanggan lewat menu Impor Data (ambil
+   `pg_dump` manual dulu; langkah pembayaran, kas, dan stok mengubah angka keuangan dan butuh persetujuan per langkah, #37).
+   Host, user, dan folder NAS SFTP menyusul.
 2. Owner mengatur `vm.overcommit_memory=1` di host Proxmox (container tidak bisa mengaturnya).
-3. Tes sintaks ZTE di 1 ONU uji setelah OLT terdaftar di ERP produksi (#94).
+3. Tes sintaks ZTE di 1 ONU uji setelah OLT terdaftar di ERP produksi dan impor pelanggan selesai (#94).
 4. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
 5. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
 6. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
@@ -89,6 +99,10 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
 | 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
 | 187 | ACS (/noc/acs): "Lepas tautan" hanya mengubah data ERP dan tidak menulis ke ONT. Konfirmasinya tanpa akhiran mode dan chip mode. Sudah benar, atau perlu mode tulis GenieACS? | Ditampung (27 Des 2026): GenieACS belum siap dan belum diriset owner. Sementara konfirmasi merusak tanpa akhiran mode, teksnya menyebut ONT tidak diubah; dibahas lagi setelah riset GenieACS |
+| 192 | Menu Impor Data: kunci penyimpanan bawaan TERKUNCI. Hanya owner (login kurang dari 8 jam) yang bisa membukanya, dan kunci menutup sendiri 4 jam kemudian. Simulasi dan Bandingkan tetap bisa saat terkunci. Cukup begini? | Ya, memakai aturan itu (pengaman setelah cutover) |
+| 193 | Menu Impor Data: mode timpa (menimpa data yang sudah ada) hanya ditawarkan untuk topology dan leads, hanya owner, dengan frasa konfirmasi. Pelanggan, work order, pembayaran, kas, dan stok tidak bisa ditimpa lewat web (tetap lewat CLI). Cukup begini? | Ya, memakai aturan itu |
+| 194 | Menu Impor Data: data besar dibatasi per langkah (topology 1.000, customers 1.000, leads 2.000, work-orders 500, payments 5.000, cash 2.000, stock 3.000 baris yang direncanakan); di atas itu ditolak dengan arahan memakai CLI. Cukup untuk data nyata? | Ya; dry-run data nyata saat ini jauh di bawah batas dan selesai kurang dari 1 detik per langkah |
+| 195 | Menu Impor Data: berkas yang diunggah hanya di memori server dan dibuang saat keluar akun, masuk ulang, atau 30 menit tanpa aktivitas. Login lebih dari 8 jam harus keluar-masuk lalu unggah ulang sebelum membuka kunci. Perlu alur yang memindahkan sesi ke login baru? | Tidak; berkas tidak boleh tertinggal di memori setelah keluar |
 
 Sembilan pertanyaan dari paket 7a dan 7b sudah terjawab oleh pekerjaan berikutnya dan tidak perlu keputusan: ikon aplikasi
 dengan logo prototipe (A4), efek kaca Penuh sebagai bawaan (A2), bilah Proses kasir yang menempel di HP (commit 588db78),
@@ -475,3 +489,4 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - penutupan gerbang akhir: owner menerima kenaikan bobot jalur publik (#175, pengecualian R-40), klaim label "Baru" dihapus dan lima ketidakcocokan dokumen (V4-19 sampai V4-23) disunting; putusan akhir lulus dengan satu pengecualian owner, `wave-7` digabung ke `main` |
 | 27 Des 2026 | Keputusan owner #46 (NAS lewat SFTP), #156 (owner untuk semua peran), #177 sampai #191 (kecuali #187 yang ditampung) dicatat; #94 diizinkan, menunggu OLT dan ONU uji. Deploy: server produksi (container LXC) dipersiapkan, aplikasi di `/var/www/html/omvi`, stack berjalan sehat dengan akses hanya loopback, pemantau reboot terpasang, kunci SSH backup dibuat. Tiga cacat infra diperbaiki: `setup.sh` berhenti di LXC, `reboot-watch.sh` tanpa bit eksekusi, dan listener isolir menjawab 200 kosong untuk path selain `/isolir` (semuanya kini dijaga tes). Service worker portal (#177) selesai dan terverifikasi di PR #6, menunggu OK merge. Menunggu owner: domain, IP NPM, NAS, `vm.overcommit_memory` di host, email akun owner |
 | 27 Des 2026 | Deploy lanjutan: domain sementara, dua akun owner, dan sisi server untuk Nginx Proxy Manager terisi dan teruji (200 dengan TLS valid lewat domain). Owner menyetujui PR #6: service worker portal digabung dan terpasang. NAS belum siap, dan owner memutuskan impor data tidak menunggu NAS (pengaman: `pg_dump` manual dulu); tes ZTE (#94) menunggu impor pelanggan selesai. Bug visual saat scroll di Pengaturan ditemukan akarnya (teks `sr-only` lolos dari `<main>` yang tidak berposisi sehingga dokumen ikut bisa digulir dan menggeser seluruh kerangka; bukan soal efek kaca atau GPU), diperbaiki dengan satu kelas `relative` di PR #8 beserta tes penjaga dan spec E2E 15, lalu terpasang di server. Menu Impor Data di web (unggah xlsx, simulasi, simpan) sedang dikerjakan |
+| 28 Des 2026 | Menu Impor Data selesai dan terpasang di server (PR #9): unggah export `.xlsx`, simulasi per langkah, simpan dengan konfirmasi bertingkat, dan Bandingkan; kunci penyimpanan bawaan terkunci. Logika dipakai ulang dari CLI lewat paket baru `@omvi/sheet-import` (CLI tetap sama, dijaga tes golden). Lima verifikator independen lulus setelah satu putaran perbaikan, CI hijau (API 1207, web 823, core 672, sheet-import 287, E2E, gitleaks, CodeQL). Pembaca berkas terbukti berjalan di kontainer API produksi yang dikeraskan. Cacat lama ikut diperbaiki: Bantuan di image produksi tanpa teks panduan. Pertanyaan baru #192 sampai #195 (aturan kunci, timpa, batas baris, sesi berkas) memakai pilihan paling aman sementara |

@@ -229,6 +229,10 @@ jobs:
           curl -fsS http://127.0.0.1:8080/ | grep -q '<div id="root">'
           # Listener NPM menolak sambungan selain TRUSTED_PROXY (default 127.0.0.1: tidak ada yang cocok)
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/api/health)" = 403
+          # Listener halaman isolir: situs apa pun yang dibuka pelanggan terisolir dialihkan (302) ke /isolir,
+          # bukan dijawab 200 kosong. Diuji dari dalam container: sumber 127.0.0.1 ada di ISOLIR_ALLOWED_NETS bawaan.
+          isolir_headers="$(./infra/prod.sh exec -T caddy wget -S -q -O /dev/null -T 5 http://127.0.0.1:8082/situs-apa-saja 2>&1)"
+          grep -qi 'Location: /isolir' <<<"$isolir_headers"
 
       - name: Pengerasan postgres & valkey terpasang dan Valkey meminta password
         run: |

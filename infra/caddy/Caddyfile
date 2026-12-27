@@ -216,9 +216,11 @@ http://:8082 {
 
 	# Selain itu (situs apa pun yang dibuka pelanggan lewat HTTP): arahkan ke halaman isolir.
 	# Pengalihan relatif tetap lewat dst-nat yang sama, tanpa membuka alamat server di firewall.
+	# Penyaring "*" wajib: tanpa itu Caddy membaca /isolir sebagai penyaring path dan 302 sebagai tujuan,
+	# lalu semua path lain dijawab 200 dengan badan kosong (halaman putih untuk pelanggan terisolir).
 	handle {
 		header Cache-Control "no-store"
-		redir /isolir 302
+		redir * /isolir 302
 	}
 
 	log {

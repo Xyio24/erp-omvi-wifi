@@ -589,7 +589,10 @@ describe("Caddyfile: listener halaman isolir (:8082)", () => {
   });
 
   it("semua path lain dialihkan ke /isolir; port dipublikasikan hanya ke ISOLIR_BIND", () => {
-    expect(site).toMatch(/handle \{\n(\t\t.*\n)*\t\tredir \/isolir 302\n\t\}/);
+    // Penyaring "*" wajib: "redir /isolir 302" terbaca sebagai penyaring path /isolir dengan tujuan "302",
+    // sehingga path lain dijawab 200 kosong (perilakunya diuji di smoke test CI)
+    expect(site).toMatch(/handle \{\n(\t\t.*\n)*\t\tredir \* \/isolir 302\n\t\}/);
+    expect(site).not.toMatch(/redir \/isolir 302/);
     expect(read("docs/halaman-isolir.md")).toContain("8082");
     expect(read("docs/deploy.md")).toContain("halaman-isolir.md");
   });

@@ -47,6 +47,8 @@ describe("kebijakan cache service worker", () => {
     expect(req("/icon-192.png")).toBe("static");
     expect(req("/manifest.webmanifest")).toBe("static");
     expect(req("/sw.js")).toBe("bypass");
+    // Worker portal pelanggan berdiri sendiri: tidak lewat cache aplikasi teknisi
+    expect(req("/portal-sw.js")).toBe("bypass");
     expect(req("/api/work-orders", { mode: "navigate" })).toBe("api");
   });
 
@@ -65,5 +67,9 @@ describe("kebijakan cache service worker", () => {
     const list = precacheList(["index.html", "sw.js", "assets/index-a.js", "assets/index-a.js.map", "assets/nodes-b.js", "assets/maplibre-gl-worker-c.mjs", "assets/finance-d.js", "assets/form-e.js", "icon-192.png", "manifest.webmanifest"]);
     expect(list).toEqual(["/assets/form-e.js", "/assets/index-a.js", "/icon-192.png", "/index.html", "/manifest.webmanifest"]);
     expect(precacheList(["assets/x.js"])).toContain("/index.html");
+  });
+
+  it("daftar precache tidak memuat service worker portal pelanggan", () => {
+    expect(precacheList(["index.html", "sw.js", "portal-sw.js", "portal.webmanifest", "assets/portal-a.js"])).toEqual(["/assets/portal-a.js", "/index.html", "/portal.webmanifest"]);
   });
 });

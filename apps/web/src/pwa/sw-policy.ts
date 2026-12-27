@@ -10,6 +10,9 @@
 export const SHELL_CACHE = "omvi-teknisi-shell-v1";
 export const API_CACHE = "omvi-teknisi-api-v1";
 
+/** Service worker portal pelanggan (public/portal-sw.js): bukan bagian aplikasi teknisi, jadi tidak di-precache dan tidak di-cache. */
+const PORTAL_SW_PATH = "/portal-sw.js";
+
 export type Strategy = "bypass" | "navigate" | "static" | "api";
 
 export interface RequestInfo {
@@ -46,7 +49,7 @@ export function classifyRequest(r: RequestInfo): Strategy {
     if (path === "/api/attachments" && u.searchParams.get("ownerType") === "work_order") return "api";
     return "bypass";
   }
-  if (path === "/sw.js") return "bypass";
+  if (path === "/sw.js" || path === PORTAL_SW_PATH) return "bypass";
   if (r.mode === "navigate") return "navigate";
   if (path.startsWith("/assets/") || /\.(?:png|svg|ico|webmanifest|woff2?|js|css)$/i.test(path)) return "static";
   return "bypass";
@@ -67,9 +70,9 @@ export function isCacheableResponse(res: { status: number; headers: { get(name: 
  */
 const PRECACHE_SKIP = /^assets\/(?:nodes|maplibre|map|map-picker|finance|inventory|kasir|messages|noc|history|recap|receipt)[-.]/;
 
-/** Daftar aset yang di-precache: shell + hasil build (tanpa sourcemap, sw itu sendiri, dan chunk desktop berat). */
+/** Daftar aset yang di-precache: shell + hasil build (tanpa sourcemap, kedua service worker, dan chunk desktop berat). */
 export function precacheList(files: readonly string[]): string[] {
-  const keep = files.filter((f) => !f.endsWith(".map") && f !== "sw.js" && !f.startsWith(".") && !PRECACHE_SKIP.test(f));
+  const keep = files.filter((f) => !f.endsWith(".map") && f !== "sw.js" && `/${f}` !== PORTAL_SW_PATH && !f.startsWith(".") && !PRECACHE_SKIP.test(f));
   const urls = keep.map((f) => `/${f.replace(/\\/g, "/")}`);
   if (!urls.includes("/index.html")) urls.push("/index.html");
   return [...new Set(urls)].sort();

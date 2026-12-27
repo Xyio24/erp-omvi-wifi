@@ -50,7 +50,7 @@ export function consoleSummary(plan: CustomerPlan, issues: Issues, result: Custo
       `  Status    : ${r.statuses.active} aktif, ${r.statuses.isolated} isolir, ${r.statuses.fasum} FASUM, ${r.statuses.pending_install} menunggu pemasangan`,
       `  ONU       : ${r.onus.created.length} baru (${r.temporaryAssetCodes} kode aset sementara MIG-<SN>), ` +
         `${r.onus.updated.length} dari stok dipasangkan, ${r.onus.skipped.length} sudah terpasang`,
-      `  PPPoE     : username = ID pelanggan; password ${r.pppoePasswords ? `diisi untuk ${r.pppoePasswords} layanan (terenkripsi)` : "tidak diisi"}`,
+      `  PPPoE     : username = ID pelanggan; password ${r.pppoeFilled ? `diisi untuk ${r.pppoeFilled} layanan (terenkripsi)` : "tidak diisi"}`,
       `  Foto      : ${r.photos} link, redaman sheet ONU (sumber migrasi, bukan baseline): ${r.powerReadings} titik` +
         (r.relabeledReadings ? `, ${r.relabeledReadings} baris lama dilabeli ulang dari install ke migration` : ""),
     );

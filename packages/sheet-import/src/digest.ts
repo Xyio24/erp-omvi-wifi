@@ -100,7 +100,7 @@ export function projectResult(step: string, result: unknown): unknown {
         onus: c("onus"),
         statuses: r.statuses,
         temporaryAssetCodes: r.temporaryAssetCodes,
-        pppoePasswords: r.pppoePasswords,
+        pppoeFilled: r.pppoeFilled,
         photos: r.photos,
         powerReadings: r.powerReadings,
         relabeledReadings: r.relabeledReadings,

@@ -164,7 +164,7 @@ describe.skipIf(!reachable)("penulisan pelanggan ke database", () => {
       expect(first.onus.created).toEqual(["ZTEG00000001", "ZTEG00000002", "ZTEG00000003"]);
       expect(first.temporaryAssetCodes).toBe(2);
       expect(first.statuses).toEqual({ active: 1, isolated: 1, fasum: 2, pending_install: 1 });
-      expect(first.pppoePasswords).toBe(5);
+      expect(first.pppoeFilled).toBe(5);
       expect(first.photos).toBe(5 * 5 + 2); // 1 foto rumah + 4 foto layanan per pelanggan, + 2 foto KTP dari form pemasangan
       expect(first.powerReadings).toBe(5 * 2); // TX & RX per layanan
       // Model modem WO tidak dikenal -> ONU tidak dibuat, dilaporkan

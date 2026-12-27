@@ -46,7 +46,8 @@ export interface CustomerApplyResult {
   statuses: Record<"active" | "isolated" | "fasum" | "pending_install", number>;
   /** ONU yang dibuat dengan kode aset sementara MIG-<SN>. */
   temporaryAssetCodes: number;
-  pppoePasswords: number;
+  /** Jumlah layanan yang kredensial PPPoE-nya terisi (hitungan saja, bukan nilainya). */
+  pppoeFilled: number;
   photos: number;
   powerReadings: number;
   /** Redaman hasil migrasi lama berlabel "install" yang dilabeli ulang "migration" (hanya --update). */
@@ -108,7 +109,7 @@ export async function applyCustomersTx(
     onus: emptyChanges(),
     statuses: { active: 0, isolated: 0, fasum: 0, pending_install: 0 },
     temporaryAssetCodes: 0,
-    pppoePasswords: 0,
+    pppoeFilled: 0,
     photos: 0,
     powerReadings: 0,
     relabeledReadings: 0,
@@ -279,7 +280,7 @@ export async function applyCustomersTx(
       await audit("subscription.create", "subscription", subscriptionId, subscriptionSummary(c, pkg, passwordEnc !== null));
       result.subscriptions.created.push(c.code);
     }
-    if (passwordEnc) result.pppoePasswords++;
+    if (passwordEnc) result.pppoeFilled++;
     result.statuses[c.isFasum ? "fasum" : c.status]++;
 
     // ----- Foto & redaman instalasi -----

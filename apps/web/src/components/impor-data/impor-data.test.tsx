@@ -9,11 +9,23 @@ import { CompareSection, StepRow, type CompareSectionProps, type StepRowProps } 
 
 const noop = () => {};
 
+/** Teks polos dari markup: karakter di antara "<" dan ">" dilewati (pemindaian satu per satu, bukan penyaring regex). */
+function plainText(markup: string): string {
+  let out = "";
+  let inTag = false;
+  for (const ch of markup) {
+    if (ch === "<") inTag = true;
+    else if (ch === ">") inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
 /** Tag pembuka tombol yang teksnya memuat `text` (kelas Tailwind "disabled:..." tidak boleh dikira atribut disabled). */
 function buttonTag(html: string, text: string): string {
   for (const part of html.split("<button").slice(1)) {
     const seg = part.slice(0, part.indexOf("</button>"));
-    if (seg.replace(/<[^>]+>/g, "").includes(text)) return `<button${seg.slice(0, seg.indexOf(">") + 1)}`;
+    if (plainText(seg).includes(text)) return `<button${seg.slice(0, seg.indexOf(">") + 1)}`;
   }
   throw new Error(`Tombol "${text}" tidak ada`);
 }

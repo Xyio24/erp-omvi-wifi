@@ -87,7 +87,7 @@ export function writesOf(step: SheetImportStep, result: unknown): number {
     }
     case "customers": {
       const r = result as CustomerApplyResult;
-      return sum(r.customers) + sum(r.subscriptions) + sum(r.onus) + r.photos + r.powerReadings + r.relabeledReadings + r.pppoePasswords;
+      return sum(r.customers) + sum(r.subscriptions) + sum(r.onus) + r.photos + r.powerReadings + r.relabeledReadings + r.pppoeFilled;
     }
     case "leads": {
       const r = result as LeadApplyResult;
@@ -152,7 +152,7 @@ export function figuresOf(step: SheetImportStep, plan: unknown, result: unknown)
           count("Layanan FASUM", r.statuses.fasum),
           count("Layanan menunggu pemasangan", r.statuses.pending_install),
           count("ONU dengan kode aset sementara", r.temporaryAssetCodes, r.temporaryAssetCodes > 0 ? "warning" : undefined),
-          count("Layanan dengan password PPPoE terisi", r.pppoePasswords),
+          count("Layanan dengan password PPPoE terisi", r.pppoeFilled),
           count("Link foto baru", r.photos),
           count("Titik redaman", r.powerReadings),
         );

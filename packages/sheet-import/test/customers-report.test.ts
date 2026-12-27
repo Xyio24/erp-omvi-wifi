@@ -18,7 +18,7 @@ function setup() {
     onus: { ...emptyChanges(), created: ["ZTEG00000001", "ZTEG00000002", "ZTEG00000003"] },
     statuses: { active: 1, isolated: 1, fasum: 2, pending_install: 1 },
     temporaryAssetCodes: 2,
-    pppoePasswords: 0,
+    pppoeFilled: 0,
     photos: 27,
     powerReadings: 10,
     relabeledReadings: 0,

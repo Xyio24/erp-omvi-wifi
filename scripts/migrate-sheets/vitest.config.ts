@@ -1,18 +1,12 @@
 import { defineConfig } from "vitest/config";
-import { baseDatabaseUrl, testDatabaseUrl } from "./test/test-db.ts";
 
+// Tes golden membuat dan menghapus database sendiri (lihat test/golden-db.ts), jadi tidak ada globalSetup.
 export default defineConfig({
   test: {
-    globalSetup: ["./test/global-setup.ts"],
-    env: {
-      NODE_ENV: "test",
-      // Tes penulisan berjalan di database <nama>_migrate_test, bukan database development
-      OMVI_BASE_DATABASE_URL: baseDatabaseUrl(),
-      DATABASE_URL: testDatabaseUrl(),
-    },
-    // Tes apply memakai kode & nama yang sama di transaksi masing-masing: jalankan berurutan
+    env: { NODE_ENV: "test" },
+    // Perintah golden berurutan di satu database: satu berkas sekali jalan
     fileParallelism: false,
-    testTimeout: 20_000,
-    hookTimeout: 60_000,
+    testTimeout: 120_000,
+    hookTimeout: 600_000,
   },
 });

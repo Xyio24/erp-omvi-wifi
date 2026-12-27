@@ -8,8 +8,10 @@ Tanggal go-live: ____ / ____ / ________   Pelaksana teknis: ______________   Pem
 - [ ] Prasyarat [cutover.md bagian 2](cutover.md#2-prasyarat-sebelum-go-live) lengkap; halaman **Kesiapan Go-Live**: tidak ada "Belum" selain mode live router/OLT   ____
 - [ ] UAT semua peran selesai; kegagalan punya solusi   ____
 - [ ] Sheet dibekukan (hanya-baca) pukul ______; nota darurat disiapkan untuk transaksi sesudahnya
-- [ ] Export akhir diunduh ke `data/sheets/`; sidik jari dicatat; salinan arsip di NAS
+- [ ] Export akhir diunduh ke `data/sheets/` (di mesin yang membuka Impor Data, atau mesin pelaksana CLI); sidik jari dicatat; salinan arsip di NAS
+- [ ] Jalur migrasi dipilih: [ ] web (Sistem > Impor Data)   [ ] CLI ([cutover.md bagian 7.2](cutover.md#72-lewat-cli-menyambungkan-ke-database-produksi))
 - [ ] Backup penuh sukses (**Status Server**: kartu **Backup malam ke NAS** berstatus **Berhasil**), uji restore sukses (kartu **Uji restore mingguan** berstatus **Berhasil**); ID snapshot: ____________
+- [ ] NAS belum aktif: cadangan manual `pg_dump` dibuat dan disimpan di luar server ([cutover.md bagian 7.1](cutover.md#71-lewat-web-menu-impor-data)); dibuat oleh ______________ pukul ______
 - [ ] Pesan teknisi/kasir sudah dikirim; pemilik, pelaksana, NOC siaga
 
 ## B. Migrasi (H0 pagi): dry-run -> baca laporan -> [OK] -> `--apply`
@@ -24,11 +26,13 @@ Tanggal go-live: ____ / ____ / ________   Pelaksana teknis: ______________   Pem
 | 6 | `cash` | [ ] | ____ | [ ] | [ ] |
 | 7 | `stock` | [ ] | ____ | [ ] | [ ] |
 
-Perintah: `corepack pnpm migrate:sheets <nama>` lalu `... <nama> --apply`. Variabel rahasia hanya di sesi terminal, lalu `unset`.
+Perintah (CLI): `corepack pnpm migrate:sheets <nama>` lalu `... <nama> --apply`. Variabel rahasia hanya di sesi terminal, lalu `unset`.
+Lewat web: **Sistem > Impor Data**, tombol **Simulasikan <nama>** lalu **Simpan** (owner membuka kunci penyimpanan dulu; langkah 5 sampai 7 meminta frasa dan catatan cadangan).
+**Password PPPoE bersama** di Pengaturan diisi SEBELUM langkah 2 bila lewat web (lewat CLI: sesudahnya). Selesai: **Hapus semua berkas** dan tutup kunci penyimpanan.
 
 ## C. Verifikasi
 
-- [ ] `corepack pnpm migrate:sheets compare --strict`: selisih pembayaran 0, kas 0, status pelanggan sesuai, stok/ONT sesuai fisik
+- [ ] `corepack pnpm migrate:sheets compare --strict` (atau **Bandingkan dengan database** di Impor Data): selisih pembayaran 0, kas 0, status pelanggan sesuai, stok/ONT sesuai fisik
 - [ ] 5 pelanggan acak cocok dengan sheet dan lapangan (nama, paket, jatuh tempo, ODP/port, SN ONT)
 - [ ] Saldo kas ERP = uang/rekening nyata: Tunai Rp ________  Bank Rp ________
 - [ ] Kesiapan Go-Live: item "Migrasi data spreadsheet" semua Siap   [OK] ____

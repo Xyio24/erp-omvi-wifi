@@ -81,6 +81,10 @@ export const AUTHZ: Record<string, AuthzRule> = {
   // /api/network
   "DELETE /api/network/routers/:id": ADMIN_NOC,
 
+  // /api/sheet-import (menu Impor Data: semua route hanya owner/super admin; langkah keuangan, timpa, dan PUT /lock lebih ketat lagi di handler)
+  "DELETE /api/sheet-import/files/:id": OWNER_ONLY,
+  "DELETE /api/sheet-import/session": OWNER_ONLY,
+
   // /api/subscriptions
   "DELETE /api/subscriptions/:id/isolation-deferral": ADMIN_KASIR,
 
@@ -270,6 +274,10 @@ export const AUTHZ: Record<string, AuthzRule> = {
   // /api/settings
   "GET /api/settings": ADMIN_NOC,
   "GET /api/settings/customer-id-strategies": ADMIN_NOC,
+
+  // /api/sheet-import
+  "GET /api/sheet-import/runs/:id/report": OWNER_ONLY,
+  "GET /api/sheet-import/state": OWNER_ONLY,
 
   // /api/staff
   "GET /api/staff": ANY_STAFF,
@@ -486,6 +494,12 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "POST /api/payments/:id/void": ADMIN,
   "POST /api/payments/preview": ADMIN_KASIR,
 
+  // /api/sheet-import
+  "POST /api/sheet-import/apply": OWNER_ONLY,
+  "POST /api/sheet-import/files": OWNER_ONLY,
+  "POST /api/sheet-import/session/extend": OWNER_ONLY,
+  "POST /api/sheet-import/simulate": OWNER_ONLY,
+
   // /api/staff
   "POST /api/staff": ADMIN,
 
@@ -553,6 +567,10 @@ export const AUTHZ: Record<string, AuthzRule> = {
   // /api/settings
   // Per kunci: hanya payment_instructions yang boleh diubah admin (diuji di security.test.ts); kunci lain khusus owner/super admin
   "PUT /api/settings/:key": OWNER_ONLY,
+
+  // /api/sheet-import (kunci penyimpanan impor). Owner dan super admin mencapai handler (badan {} dijawab 400); di dalam handler
+  // hanya peran owner yang boleh mengubah kunci, dan membukanya butuh login < 8 jam (diuji di sheet-import.test.ts, blok "kunci penyimpanan")
+  "PUT /api/sheet-import/lock": OWNER_ONLY,
 
   // /api/subscriptions
   "PUT /api/subscriptions/:id/isolation-deferral": ADMIN_KASIR,

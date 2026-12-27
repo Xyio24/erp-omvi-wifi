@@ -31,7 +31,7 @@ const anyOf =
 // Urutan menu: Dashboard; Pelanggan, Lead & Sales, Work Order, Menunggu Validasi, Tiket, Inbox WhatsApp, Tugas Saya, Aplikasi Teknisi (HP),
 // Kasir, Penagihan, Keuangan (termasuk Pembayaran Online), Inventaris, Laporan; Topologi FTTH, Peta Jaringan, NOC, Alarm, Provisioning ONU,
 // Perangkat ACS, Router MikroTik, Voucher Hotspot, Rekonsiliasi MikroTik; Pesan WhatsApp, Template Pesan, Pegawai & Akses, Pengaturan,
-// Status Server, Kesiapan Go-Live, Bantuan (terakhir, semua peran). Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
+// Status Server, Kesiapan Go-Live, Impor Data (owner dan super admin), Bantuan (terakhir, semua peran). Lencana: Menunggu Validasi, Tiket, Inbox (belum dibaca), Alarm (alarm akar aktif).
 export const NAV: readonly NavGroup[] = [
   {
     section: "Utama",
@@ -80,6 +80,11 @@ export const NAV: readonly NavGroup[] = [
       { to: "/settings", label: "Pengaturan", visible: anyOf("admin", "noc") },
       { to: "/system", label: "Status Server", visible: anyOf("admin", "noc") },
       { to: "/go-live", label: "Kesiapan Go-Live", visible: anyOf("admin") },
+      // Permintaan owner: "buatkan menu khusus di web frontend supaya bisa langsung import dari web". Hanya owner dan
+      // super admin (anyOf() tanpa peran tambahan), sama dengan requireRole() di semua route /api/sheet-import;
+      // admin dan peran lain tidak melihat menunya dan jawaban API-nya 403. Menyimpan langkah keuangan lebih ketat lagi
+      // (hanya owner), diatur di halaman dan di server.
+      { to: "/impor-data", label: "Impor Data", visible: anyOf() },
       // Panduan per peran; selalu paling bawah dan terlihat oleh semua peran
       { to: "/bantuan", label: "Bantuan" },
     ],

@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/index.ts",
-    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts src/scripts/rotate-encryption-key.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
+    "build": "node ../../tools/bundle.mjs src/index.ts src/scripts/create-admin.ts src/scripts/healthcheck.ts src/scripts/rotate-encryption-key.ts sheet-parse-child=src/services/sheet-import/parse-child.ts ../../packages/db/src/migrate.ts ../../packages/db/src/seed.ts --copy ../../packages/db/migrations=migrations",
     "start": "node --enable-source-maps dist/index.mjs",
     "create-admin": "tsx src/scripts/create-admin.ts",
     "rotate-encryption-key": "tsx src/scripts/rotate-encryption-key.ts",
@@ -23,6 +23,7 @@
     "@omvi/db": "workspace:*",
     "@omvi/mikrotik": "workspace:*",
     "@omvi/payment-gateway": "workspace:*",
+    "@omvi/sheet-import": "workspace:*",
     "@omvi/waha": "workspace:*",
     "@omvi/zte": "workspace:*",
     "better-auth": "1.7.30",

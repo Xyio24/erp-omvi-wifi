@@ -193,6 +193,10 @@ corepack pnpm migrate:sheets stock               # dry-run model ONT, barang, sa
 
 Urutan lengkap, status tiap langkah, dan aturan lead, WO terbuka serta verifikasi total kas ada di [docs/migrasi.md](docs/migrasi.md).
 
+Langkah yang sama bisa dijalankan dari browser lewat menu **Sistem > Impor Data** (owner dan super admin): berkas diunggah ke memori server, tiap
+penyimpanan didahului simulasi, dan penyimpanan dijaga kunci, frasa, dan catatan cadangan. Prosedurnya ada di [docs/migrasi.md](docs/migrasi.md#prosedur-di-halaman)
+dan, untuk hari cutover, [docs/cutover.md](docs/cutover.md) bagian 7.1.
+
 Laporan lengkap (masalah data per sel, mis. redaman salah ketik atau koordinat yang tidak terbaca)
 ditulis ke `data/reports/`. Migrasi aman diulang: data yang sudah ada dilewati, kecuali dengan `--update`.
 Opsi lain: `--dir <folder>` (lokasi export, default `data/sheets`), `--olt "<nama>"` (khusus topology).

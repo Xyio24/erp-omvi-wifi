@@ -39,6 +39,7 @@ export const HELP_TARGETS = {
   penagihanAdmin: { guide: "admin-cs", section: "penagihan-dan-isolir" },
   penagihanKasir: { guide: "kasir", section: "penagihan-untuk-kasir" },
   provisioning: { guide: "noc", section: "provisioning-onu" },
+  imporData: { guide: "owner", section: "mengimpor-data-dari-spreadsheet" },
 } as const;
 
 export type HelpTargetKey = keyof typeof HELP_TARGETS;

@@ -15,7 +15,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { baseDatabaseUrl } from "./test-db";
 
 const apiDir = fileURLToPath(new URL("..", import.meta.url));
-const ENTRIES = ["index.mjs", "migrate.mjs", "seed.mjs", "create-admin.mjs", "healthcheck.mjs", "rotate-encryption-key.mjs"];
+const ENTRIES = ["index.mjs", "migrate.mjs", "seed.mjs", "create-admin.mjs", "healthcheck.mjs", "rotate-encryption-key.mjs", "sheet-parse-child.mjs"];
 /** Modul opsional yang sengaja tidak dibundel (tidak dipasang, dimuat dalam try/catch / secara malas). */
 const OPTIONAL_EXTERNALS = new Set(["pg-native", "@opentelemetry/api"]);
 

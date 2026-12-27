@@ -33,6 +33,13 @@ database sendiri menolak tulisan) dan tidak mengubah spreadsheet.
 3. Buka laporan `data/reports/perbandingan-parallel-run-<waktu>.md`. Laporan hanya memuat ID pelanggan, nominal, tanggal, SN, dan
    nama barang (tanpa nama, telepon, atau alamat pelanggan).
 
+**Lewat web (owner atau super admin).** Bagian **Bandingkan dengan database** di **Sistem > Impor Data** menjalankan perbandingan yang sama tanpa terminal:
+pilih export terbaru (nama tab yang dikenali, bukan nama berkas), isi **Dari**, **Sampai**, dan **Tanggal acuan** bila perlu (kosong berarti 7 hari terakhir sampai hari ini;
+tanggal acuan kosong berarti hari ini), lalu tekan **Bandingkan dengan database**. Tidak ada kunci penyimpanan, cadangan, atau frasa karena bagian ini hanya membaca.
+Hasilnya ringkasan selisih per bagian di halaman dan laporan `.md` yang sama dengan CLI, yang bisa diunduh selama sesi berkas masih hidup (idle 30 menit; unduh sebelum menutup halaman).
+Web tidak punya `--strict`; nilai selisihnya dibaca dari ringkasan. Peran admin tidak melihat menu ini, jadi prosedur harian oleh admin tetap lewat CLI atau minta owner atau super admin menjalankannya.
+Selesai memakai, tekan **Hapus semua berkas** supaya export tidak menetap di memori server.
+
 ## Yang dibandingkan
 
 | Bagian | Sumber sheet | Sumber ERP | Aturan |

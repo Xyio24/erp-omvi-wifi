@@ -45,6 +45,7 @@ import { reportRoutes } from "./routes/reports";
 import { routerRoutes } from "./routes/routers";
 import { cashierRoutes, paymentRoutes } from "./routes/payments";
 import { settingsRoutes } from "./routes/settings";
+import { sheetImportRoutes } from "./routes/sheet-import";
 import { systemRoutes } from "./routes/system";
 import { ticketRoutes } from "./routes/tickets";
 import { meRoutes, staffRoutes } from "./routes/staff";
@@ -145,7 +146,8 @@ const api = new Hono<AuthedEnv>()
   .route("/inbox", inboxRoutes)
   .route("/olt", oltRoutes)
   .route("/hotspot", hotspotRoutes)
-  .route("/acs", acsRoutes);
+  .route("/acs", acsRoutes)
+  .route("/sheet-import", sheetImportRoutes);
 
 export const app = base.route("/api", api as unknown as Hono<AppEnv>);
 app.onError(errorHandler);

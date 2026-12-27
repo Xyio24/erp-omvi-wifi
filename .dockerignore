@@ -52,3 +52,7 @@ docs
 **/test
 infra
 !infra/caddy
+# Pengecualian: panduan pengguna dibundel ke halaman Bantuan saat build web (apps/web/src/lib/help.ts memakai
+# import.meta.glob atas docs/panduan/*.md). Tanpa ini image produksi memuat Bantuan tanpa satu pun teks panduan.
+!docs/panduan
+!docs/panduan/*.md

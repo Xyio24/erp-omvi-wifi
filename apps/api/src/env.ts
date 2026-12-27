@@ -121,6 +121,11 @@ export const EnvSchema = z.object({
       .refine((u) => acsNbiUrlIssue(u) === null, "harus alamat NBI di jaringan lokal, mis. http://genieacs:7557")
       .optional(),
   ),
+  /**
+   * Titik pusat peta ("lat,lng" atau Plus Code): acuan untuk Plus Code pendek pada impor spreadsheet lewat menu
+   * Impor Data. Nilai yang sama dipakai web dan CLI migrasi; kosong = Plus Code pendek ditandai tidak bisa dibaca.
+   */
+  VITE_MAP_CENTER: z.preprocess(blankToUndefined, z.string().trim().optional()),
   /** Prefix kunci status NOC di Valkey (harus sama dengan poller). */
   NOC_KEY_PREFIX: z.preprocess(
     blankToUndefined,

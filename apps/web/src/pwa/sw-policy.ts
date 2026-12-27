@@ -68,7 +68,7 @@ export function isCacheableResponse(res: { status: number; headers: { get(name: 
  * Chunk halaman desktop berat (peta MapLibre, keuangan, kasir, ...) tidak perlu di-precache untuk teknisi:
  * dipasang di cache saat pertama dibuka online (strategi "static"). Hemat data seluler saat PWA dipasang.
  */
-const PRECACHE_SKIP = /^assets\/(?:nodes|maplibre|map|map-picker|finance|inventory|kasir|messages|noc|history|recap|receipt)[-.]/;
+const PRECACHE_SKIP = /^assets\/(?:nodes|maplibre|map|map-picker|finance|inventory|kasir|messages|noc|impor-data|history|recap|receipt)[-.]/;
 
 /** Daftar aset yang di-precache: shell + hasil build (tanpa sourcemap, kedua service worker, dan chunk desktop berat). */
 export function precacheList(files: readonly string[]): string[] {

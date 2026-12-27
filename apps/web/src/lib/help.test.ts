@@ -78,6 +78,9 @@ describe("panduan yang dibundel", () => {
     expect(can(["admin"], "provisioning")).toBe(true);
     expect(can(["noc"], "provisioning")).toBe(true);
     expect(can(["super_admin"], "validasi")).toBe(true);
+    // Impor Data hanya untuk owner dan super admin, dan keduanya selalu melihat panduan Owner
+    expect(can(["owner"], "imporData")).toBe(true);
+    expect(can(["super_admin"], "imporData")).toBe(true);
   });
 });
 

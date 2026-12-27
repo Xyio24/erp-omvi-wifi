@@ -8,7 +8,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { countImports, MIGRATION_AUDIT_ACTOR, READINESS_ROLES, type GoLiveFacts, type JobFact, type ReadinessRole } from "@omvi/core";
-import { and, count, eq, hotspotProfiles, inArray, isSet, MIGRATIONS_FOLDER, sql } from "@omvi/db";
+import { and, count, eq, hotspotProfiles, inArray, isSet, MIGRATIONS_FOLDER, sql, type DbOrTx } from "@omvi/db";
 import { auditLogs, cashAccounts, isolationEvents, messageOutbox, olts, packages, settings, staff, staffRoles, waTargets } from "@omvi/db/schema";
 import { db } from "../db";
 import { env } from "../env";
@@ -26,6 +26,21 @@ const iso = (v: unknown): string | null => {
 
 function jobFact(s: JobStatus): JobFact {
   return { available: s.available, state: s.state, lastSuccessAt: s.lastSuccessAt, warning: s.warning };
+}
+
+/**
+ * Jumlah catatan audit pelaku migrasi per aksi, beserta waktu terakhirnya. Dipakai kesiapan Go-Live (jumlah impor per
+ * langkah) dan menu Impor Data (langkah mana yang sudah pernah diimpor), baik dari CLI maupun dari web: pustaka impor
+ * menulis baris audit yang sama (pelaku MIGRATION_AUDIT_ACTOR) di kedua jalur.
+ */
+export async function countImportsByAction(tx: DbOrTx = db): Promise<{ action: string; n: number; last: Date | null }[]> {
+  const rows = await tx
+    .select({ action: auditLogs.action, n: sql<number>`count(*)::int`, last: sql<Date | string | null>`max(${auditLogs.at})` })
+    .from(auditLogs)
+    .where(eq(auditLogs.actorLabel, MIGRATION_AUDIT_ACTOR))
+    .groupBy(auditLogs.action);
+  // Agregat SQL mentah tidak dipetakan drizzle: bisa berupa teks, jadi dijadikan Date di sini
+  return rows.map((r) => ({ action: r.action, n: r.n, last: r.last ? new Date(r.last) : null }));
 }
 
 /** Baca satu pengaturan dari hasil query tunggal; kunci hilang atau rusak = null (pemanggil memakai bawaan aman). */
@@ -75,11 +90,7 @@ export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts>
       .innerJoin(staff, eq(staff.id, staffRoles.staffId))
       .where(eq(staff.active, true))
       .groupBy(staffRoles.role),
-    db
-      .select({ action: auditLogs.action, n: sql<number>`count(*)::int` })
-      .from(auditLogs)
-      .where(eq(auditLogs.actorLabel, MIGRATION_AUDIT_ACTOR))
-      .groupBy(auditLogs.action),
+    countImportsByAction(db),
     db
       .select({
         active: sql<number>`count(*)::int`,

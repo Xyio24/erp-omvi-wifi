@@ -58,7 +58,7 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 
 | Butir | Status | Bukti / catatan |
 |---|---|---|
-| Semua route x semua peran dalam satu tabel deklaratif | OK | `authz-matrix.test.ts`: 337 route; tanpa login 401, tanpa role 403, peran di luar tabel 403; entri usang atau route baru tanpa entri gagal |
+| Semua route x semua peran dalam satu tabel deklaratif | OK | `authz-matrix.test.ts`: 358 route; tanpa login 401, tanpa role 403, peran di luar tabel 403; entri usang atau route baru tanpa entri gagal |
 | Daftar route terbuka (tanpa sesi) eksplisit | OK | Hanya `public`, `webhooks`, `portal` (OTP), `auth`; sisanya wajib sesi. `public` = isolir, cek tagihan, dan merek (`GET /api/public/brand`, `GET /api/public/company/logo`: hanya nama perusahaan dan logo, cache publik 5 menit, batas laju per IP) |
 | "Bayar online" di listener isolir | OK | Alamat TCP asli dari rentang PPPoE (`PUBLIC_ISOLIR_TRUSTED_NETS`, via `resolveIsolirCaller`) membuat API mengembalikan `onlinePayUrl: null`; header klien tidak pernah dibaca |
 | Penanda LIVE (`GET /api/system/device-modes`) | OK | Hanya owner, super admin, admin, NOC; hanya nama perangkat dan mode efektif, tanpa host atau kredensial |
@@ -113,6 +113,24 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 | Rotasi kunci enkripsi | OK | Menemukan kolom `*_enc` otomatis dari `information_schema`; diuji (`key-rotation.test.ts`) |
 | `.env*.example` tanpa nilai asli | OK | Semua rahasia kosong atau placeholder; tes `deploy-config` memastikan; CI memindai dengan gitleaks |
 | Token sesi tersimpan apa adanya di tabel `session` | DITERIMA | Standar better-auth; DB tidak terbuka keluar |
+
+### Impor Data (unggahan spreadsheet dari web)
+
+Cara kerja dan kontrak API ada di [migrasi.md](migrasi.md#impor-lewat-web-menu-impor-data). Menu ini menerima berkas dari pengguna dan bisa mengubah data pelanggan dan keuangan, jadi kontrol utama di bawah dicabut satu per satu dan dipastikan ada tes bernama yang gagal.
+
+| Butir | Status | Bukti / catatan |
+|---|---|---|
+| Siapa yang boleh memakai | OK | Sembilan route `/api/sheet-import/*` hanya untuk owner dan super admin (`requireRole()` tanpa peran tambahan); admin dan peran lain 403, tanpa login 401. Ada di `authz-table.ts` dan daftar tulis-tangan `authz-matrix.test.ts` |
+| Menyimpan dibatasi per tingkat | OK | Kunci penyimpanan tertutup secara bawaan, menutup sendiri setelah 4 jam, dicek ulang DI DALAM transaksi penyimpanan. Langkah keuangan dan mode timpa hanya untuk peran `owner` (super admin 403 `owner_only`), butuh login tidak lebih tua dari 8 jam, frasa yang diketik, dan catatan cadangan. Diuji di `sheet-import-apply.test.ts`. Kunci itu sendiri (`PUT /lock`) hanya bisa diubah peran `owner` (super admin 403 `owner_only`), membukanya butuh login tidak lebih tua dari 8 jam (`reauth_required`), dan penolakannya diaudit sebagai `sheet_import.lock_rejected` tanpa data lain; diuji di `sheet-import.test.ts` (blok "kunci penyimpanan") |
+| Simulasi sekali pakai yang terikat | OK | Satu `reviewId` per simulasi, terikat pada langkah, mode, sidik jari berkas, rencana, dan digest; habis setelah dipakai atau 30 menit. Rencana dihitung ulang di dalam transaksi (`plan_changed`), digest hasil tulis dibandingkan (`digest_changed`) |
+| Simulasi tidak menyimpan dan tidak menggantung | OK | Satu jalur transaksi di seluruh server (`pg_try_advisory_xact_lock`, yang kedua dijawab `busy`), `lock_timeout` 3 detik, `statement_timeout` 30 detik, selalu di-rollback; tabel yang dikunci proses lain tidak membuat run menunggu |
+| Berkas jahat | OK | Dibaca di proses anak terpisah (heap 160 MB, dihentikan paksa setelah 20 detik, lingkungan tanpa `DATABASE_URL`/kunci enkripsi, satu pembacaan sekaligus). Pra-pindai zip dan XML menolak rasio kompresi, jumlah entri, DOCTYPE/ENTITY, makro, tag baris/sel yang tidak kanonik, dan melebihi batas baris, kolom, atau sel. Lebih dari 25 kasus jahat diuji lewat proses anak sungguhan (`sheet-import.test.ts`, `sheet-import-parse-host.test.ts`, `packages/sheet-import/test/parse.test.ts`) |
+| Galat database tidak bocor | OK | `formatImportError` hanya menerjemahkan kode PostgreSQL (tanpa SQL, nilai parameter, atau isi sel); galat tak terduga dijawab `internal` dengan nomor permintaan saja |
+| Audit tanpa data pelanggan | OK | Tipe `ImportAuditFacts` hanya membolehkan hitungan, kode, digest, dan 8 karakter pertama hash berkas; tes memindai semua baris audit impor untuk nama berkas, isi sel, dan password |
+| Kunci penyimpanan tidak bisa dibaca atau ditulis lewat pengaturan | OK | `sheet_import_lock` disaring dari `GET /api/settings` dan ditolak oleh `PUT /api/settings/:key` |
+| Laju dan ukuran | OK | Per pengguna per 10 menit: unggah 10, simulasi 20, simpan 10, kunci 10, sesi 30 (Valkey); unggahan maksimal 5 MiB per berkas (badan 5 MiB + 64 KiB), badan JSON 16 KiB, 8 berkas dan 300.000 sel per sesi, 2 sesi di server |
+| Berkas tidak tersimpan permanen | OK | Isi berkas hanya di memori proses API sampai sesi habis; tidak ditulis ke disk dan tidak masuk laporan atau log. Password PPPoE bersama tidak pernah muncul di hasil, laporan, atau audit |
+| Sesi impor tidak tertinggal setelah keluar akun | OK | Satu sesi per pengguna, terikat pada sesi login yang membukanya: login baru milik pengguna yang sama membuang sesi lama beserta berkasnya (server tidak punya hook keluar), login yang lebih lama tidak membuang sesi login yang lebih baru, dan sesi yang sedang menjalankan run tidak dibuang. Menu Keluar juga menghapus sesi impor lebih dulu (`endImportSession`). Diuji di `sheet-import.test.ts` (blok "sesi impor") dan `import-session.test.ts` |
 
 ### Webhook
 
@@ -193,6 +211,8 @@ Tes regresi: `apps/api/test/authz-matrix.test.ts`, `apps/api/test/security.test.
 | R-07 | Kunci 20 gagal login per email per jam (keputusan owner #134, sebelumnya 50) bisa dipakai penyerang mengunci akun korban | Hanya 1 jam dan hanya login password; owner tetap bisa reset. Pertukaran yang disengaja melawan tebakan terdistribusi |
 | R-08 | Admin boleh mengubah data biasa (nomor HP, nama) milik owner | DITUTUP (keputusan owner #133): admin tidak boleh mengubah apa pun pada akun owner atau super admin; akun owner hanya oleh owner sendiri |
 | R-09 | **Satu password PPPoE bersama untuk semua pelanggan** (keputusan pemilik #40, 17 Des 2026; menggantikan keputusan #3 "password unik per layanan") | Pemilik sudah diberi tahu risikonya: username PPPoE = ID pelanggan sehingga mudah ditebak, dan pelanggan yang diisolir bisa masuk memakai ID tetangga (profil isolir bisa dipakai dengan ID aktif orang lain). Mitigasi: **`only-one=yes` di semua profil PPP MikroTik termasuk ISOLIR** (satu username tidak bisa login dua kali; lihat [mikrotik.md](mikrotik.md) bagian 3.3); password bersama tersimpan terenkripsi AES-256-GCM, tidak pernah dikirim ke browser, perubahannya diaudit tanpa nilai, dan hanya owner/super admin yang mengubahnya; membuka password layanan hanya owner/super admin/NOC (diaudit). Mode "unik per layanan" masih tersedia di Pengaturan > Password PPPoE bila keputusan berubah |
+| R-10 | Sesi impor, batas "2 sesi", dan antrean pembaca berkas ada di memori satu proses API | Sengaja: deploy menjalankan SATU API. Dengan lebih dari satu replika, sesi tidak terbagi (unggah dan simpan harus ke replika yang sama) dan batas berlaku per proses; kunci advisory database tetap mencegah dua penyimpanan bersamaan lintas replika. Restart API menghapus unggahan yang belum disimpan, tanpa merusak data |
+| R-11 | Menu Impor Data mengubah data keuangan dan stok dari browser pemilik yang sedang login | Pagar berlapis di atas (owner saja, login baru, frasa, catatan cadangan, kunci 4 jam, simulasi terikat). Catatan cadangan hanya pengakuan: sistem tidak memeriksa bahwa `pg_dump` benar dibuat, dan cadangan ke NAS belum berjalan (pembuatan manual, di luar fitur ini). Terbuka sampai cadangan otomatis aktif |
 
 ## 5. Cara menjaga agar tetap aman
 

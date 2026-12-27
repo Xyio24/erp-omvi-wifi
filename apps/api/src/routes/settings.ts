@@ -1,4 +1,4 @@
-import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS, LIVE_CHART_LIMITS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, MIKROTIK_WRITE_RATE_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
+import { ACS_HIDDEN_SETTING_KEYS, COMPANY_ADDRESS_MAX, COMPANY_LOGO_SETTING_KEY, alarmSettingsSchema, billingJobsSettingsSchema, DEFAULT_INVENTORY_SETTINGS, DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS, LIVE_CHART_LIMITS, DEFAULT_PAYMENT_GATEWAY_SETTINGS, DEFAULT_SSID_TEMPLATE, DEFAULT_WO_VALIDATOR_ROLES, genieacsSettingsSchema, hotspotSettingsSchema, DEFAULT_PPPOE_SETTINGS, PPPOE_HIDDEN_SETTING_KEYS, pppoeSettingsSchema, SHEET_IMPORT_HIDDEN_SETTING_KEYS, INBOX_INTENTS, INBOX_LIMITS, ISOLATION_MODES, listCustomerIdStrategies, MAX_APPROVAL_LIMIT, MIKROTIK_WRITE_RATE_LIMIT, NOC_SETTING_LIMITS, normalizeKeyword, normalizeMsisdn, PAYMENT_INSTRUCTIONS_LIMITS, paymentGatewaySettingsSchema, ssidTemplateIssues, WO_VALIDATOR_ROLES } from "@omvi/core";
 import { cashAccounts, eq, inArray, networkDevices, settings, type DbOrTx } from "@omvi/db";
 import { pppoeRotations } from "@omvi/db/schema";
 import { parseSnmpProfileOverrides } from "@omvi/zte";
@@ -267,8 +267,10 @@ const canReadSettings = requireRole("admin", "noc");
 export const settingsRoutes = new Hono<AuthedEnv>()
   .get("/", canReadSettings, async (c) => {
     const rows = await db.select().from(settings);
-    // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS) tidak pernah dikirim ke browser
-    return c.json(Object.fromEntries(rows.filter((r) => !ACS_HIDDEN_SETTING_KEYS.includes(r.key) && !PPPOE_HIDDEN_SETTING_KEYS.includes(r.key) && r.key !== COMPANY_LOGO_SETTING_KEY).map((r) => [r.key, r.value])));
+    // Baris rahasia/internal (kredensial NBI terenkripsi, status sinkron ACS, kunci penyimpanan impor) tidak pernah dikirim ke browser
+    const hidden = (key: string) =>
+      ACS_HIDDEN_SETTING_KEYS.includes(key) || PPPOE_HIDDEN_SETTING_KEYS.includes(key) || SHEET_IMPORT_HIDDEN_SETTING_KEYS.includes(key) || key === COMPANY_LOGO_SETTING_KEY;
+    return c.json(Object.fromEntries(rows.filter((r) => !hidden(r.key)).map((r) => [r.key, r.value])));
   })
   .get("/customer-id-strategies", canReadSettings, (c) =>
     c.json(listCustomerIdStrategies().map((s) => ({ key: s.key, label: s.label, description: s.description }))),

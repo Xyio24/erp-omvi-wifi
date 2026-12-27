@@ -273,7 +273,17 @@ net.ipv4.conf.all.send_redirects = 0
 net.ipv4.conf.all.accept_source_route = 0
 # ip_forward sengaja tidak diubah: dibutuhkan Docker
 EOF
-  sysctl --system >/dev/null
+  # Di dalam container (LXC di Proxmox) kernel milik host, jadi sebagian kunci menolak ditulis dan
+  # sysctl keluar dengan status galat. Itu bukan alasan menghentikan persiapan server.
+  if ! sysctl --system >/dev/null 2>&1; then
+    virt="$(systemd-detect-virt -c 2>/dev/null || true)"
+    if [[ -n $virt && $virt != none ]]; then
+      warn "server berjalan di container ($virt): kernel milik host, sebagian kunci sysctl tidak bisa diubah dari sini"
+      warn "atur vm.overcommit_memory=1 di HOST (bukan di sini) supaya Valkey bisa menyimpan snapshot, lihat docs/deploy.md bagian 3"
+    else
+      warn "sysctl --system melaporkan galat; periksa dengan: sysctl --system"
+    fi
+  fi
 fi
 
 # --- journald -------------------------------------------------------------------------------

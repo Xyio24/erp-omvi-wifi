@@ -147,6 +147,16 @@ berhasil dulu**).
 
 > **Penting:** anggota grup `docker` setara root di server. Berikan hanya ke admin tepercaya.
 
+> **Server berupa container LXC (Proxmox):** aktifkan fitur `nesting` dan `keyctl` pada container supaya Docker
+> bisa berjalan (sudah diuji dengan mode dikeraskan seperti compose produksi). Kernel milik host, jadi
+> `setup.sh` menampilkan peringatan untuk kunci sysctl yang tidak bisa diubah dari dalam. Atur
+> `vm.overcommit_memory=1` di host Proxmox, bukan di container: tanpa itu Valkey memberi peringatan dan snapshot
+> bisa gagal saat memori ketat. Swap juga diatur dari host, jadi `SWAP_SIZE` tidak perlu diisi.
+
+> **Folder aplikasi bukan `/opt/omvi`:** isi `OMVI_APP_DIR=/var/www/html/omvi` (atau folder pilihan Anda) saat
+> menjalankan `setup.sh`, lalu buat tautan `ln -s /var/www/html/omvi /opt/omvi` supaya unit systemd dan contoh
+> perintah di dokumen ini tetap berlaku tanpa diubah.
+
 Cek dari laptop bahwa login dengan key berhasil: `ssh omvi@192.0.2.10`.
 
 ## 4. Clone repo & mengisi konfigurasi

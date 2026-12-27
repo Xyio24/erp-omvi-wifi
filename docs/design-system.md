@@ -247,6 +247,16 @@ dengan sendirinya:
   kedua versi tidak pernah ada di DOM bersamaan. Pembaca layar selalu menemukan tepat satu landmark "Menu utama".
   Di layar kecil tombol "Buka menu" dan tautan beranda di bilah atas berada di landmark "Navigasi bilah atas", supaya
   halaman tetap punya landmark nav saat laci tertutup.
+- **Dokumen tidak ikut bergulir.** Seluruh isi bergulir di `<main>`; dokumen setinggi layar dan tanpa ruang gulir
+  sendiri. `<main>` berkelas `relative` supaya teks `sr-only` (absolut tanpa offset) di dalamnya memakai `<main>`
+  sebagai acuan, terpotong, dan ikut digulir. Tanpa `relative` acuannya pembungkus kerangka di luar wadah gulir: teks itu
+  lolos, dan posisinya yang melewati tinggi layar (judul tersembunyi dashboard, input berkas `peer sr-only` untuk logo
+  perusahaan dan kolom "Aksi" di Pengaturan) membuat dokumen bisa digulir. Roda di bilah atas atau sidebar, PageDown, dan End lalu menggeser
+  seluruh kerangka ke atas: merek dan bilah atas hilang, area di bawahnya kosong, dan ada dua scrollbar berdampingan.
+  Wadah gulir di dalam pembungkus berposisi yang memuat teks `sr-only` harus berposisi juga (contoh: `Board`).
+  Kerangka teknisi tidak punya pembungkus berposisi dan, di Chromium 151, teks `sr-only` di dalamnya tidak
+  memperluas dokumen (diukur dengan menyisipkan teks 1.500px di bawah lipatan layar HP); Firefox dan Safari belum
+  diukur. Dijaga `tools/shell-scroll-guard.test.ts` (sumber) dan E2E 15 (diukur di browser, `docs/e2e.md`).
 - **Item aktif** dihitung dengan awalan terpanjang (`activeNavTo`), sehingga `/work-orders/validation` hanya
   menyalakan Menunggu Validasi. Item aktif: baris putih padat, teks `primary-ink`, ikon `primary`.
 - **Bilah atas** memuat penanda reboot (kuning, owner/super admin/NOC, menaut ke Status Server), penanda LIVE

@@ -103,6 +103,7 @@ Fixture ditulis ke `apps/e2e/.run/fixtures.json` dan dibaca spec lewat `fixtures
 | `13-csp-produksi` | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen: dashboard (ECharts), peta (MapLibre), NOC, laporan, Bantuan, Kesiapan Go-Live, kuitansi, cetak voucher, halaman publik (CSP portal untuk `/portal`) dan service worker `/teknisi` tanpa pelanggaran CSP; permintaan ke host luar dibatalkan |
 
 | `14-aksesibilitas` | axe (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) pada masuk, kerangka aplikasi, dashboard dan Bantuan, di desktop dan HP sentuh: 0 pelanggaran serius atau kritis (bagian 6) |
+| `15-kerangka-gulir` | Dokumen tidak pernah bisa digulir di 28 menu staf (desktop 1280x720 dan HP 390x844): roda di bilah atas dan tombol End tidak menggeser kerangka, dan teks sr-only di bawah lipatan terpotong oleh `<main>` |
 
 Spec 13 juga memuat kerangka staf di bawah CSP produksi untuk tiga pilihan "Efek kaca" (`omvi.glass`: penuh, ringan, mati).
 Konfigurasi Playwright memakai tema terang dan `reducedMotion: "reduce"` supaya transisi tidak membuat tes goyah.

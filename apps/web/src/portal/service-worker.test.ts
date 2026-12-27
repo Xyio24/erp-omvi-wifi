@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import portalManifest from "../../public/portal.webmanifest?raw";
 import { PORTAL_SW_SCOPE, PORTAL_SW_URL, registerPortalServiceWorker } from "./service-worker";
 
+type NodeEmitter = {
+  on(peristiwa: "unhandledRejection", pendengar: (alasan: unknown) => void): void;
+  off(peristiwa: "unhandledRejection", pendengar: (alasan: unknown) => void): void;
+};
+
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
@@ -47,13 +52,33 @@ describe("registerPortalServiceWorker", () => {
     expect(register).toHaveBeenCalledWith("/portal-sw.js", { scope: "/portal" });
   });
 
-  it("galat pendaftaran ditelan diam-diam (penolakan yang tak tertangani menggagalkan seluruh run Vitest)", async () => {
+  it("galat pendaftaran ditelan: penolakan register tidak menjadi unhandled rejection", async () => {
     vi.stubEnv("PROD", true);
-    const register = vi.fn().mockRejectedValue(new Error("SecurityError"));
+    // Fungsi polos, bukan vi.fn().mockRejectedValue: spy Vitest memasang penangannya sendiri pada promise yang
+    // dikembalikan, jadi penolakan tampak tertangani meski .catch di pendaftar dihapus dan tes ini tidak akan gagal.
+    let panggilan = 0;
+    const register = () => {
+      panggilan++;
+      return Promise.reject(new Error("SecurityError"));
+    };
     vi.stubGlobal("navigator", { serviceWorker: { register } });
-    expect(() => registerPortalServiceWorker()).not.toThrow();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(register).toHaveBeenCalledTimes(1);
+    // Penolakan tanpa penangan dilaporkan Node sesudah antrean mikrotugas habis; tunggu lewat satu putaran timer.
+    // Tanpa .catch di pendaftar, penolakan itu sampai ke pendengar di bawah dan aserti terakhir gagal.
+    // tsconfig src hanya memuat tipe peramban (tanpa @types/node), jadi bentuk process yang dipakai diketik di sini.
+    const proses = (globalThis as unknown as { process: NodeEmitter }).process;
+    const takTertangani: unknown[] = [];
+    const catat = (alasan: unknown) => {
+      takTertangani.push(alasan);
+    };
+    proses.on("unhandledRejection", catat);
+    try {
+      registerPortalServiceWorker();
+      await new Promise((r) => setTimeout(r, 20));
+    } finally {
+      proses.off("unhandledRejection", catat);
+    }
+    expect(panggilan).toBe(1);
+    expect(takTertangani).toEqual([]);
   });
 
   it("server pengembangan: tidak mendaftar", () => {

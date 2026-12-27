@@ -19,8 +19,8 @@ Keterangan: ✅ selesai · 🔄 sedang dikerjakan · ⬜ belum dimulai
 | 5 | NOC (MikroTik, OLT ZTE, ONT) | ██████████ 100% | 9/9 ✅ |
 | 6 | Fitur lanjutan | ██████████ 100% | 7/7 ✅ |
 | 7 | Kualitas & kesiapan go-live | ██████████ 100% | 7/7 ✅ |
-| – | Deploy & operasional | ██░░░░░░░░ 16% | 1/6 |
-| | **Total** | █████████░ **91%** | **65/71** |
+| – | Deploy & operasional | █████░░░░░ 50% | 3/6 |
+| | **Total** | █████████░ **94%** | **67/71** |
 
 ## Sedang dikerjakan
 
@@ -35,15 +35,26 @@ Tiga butir yang GAGAL pada pemeriksaan agen sudah ditutup:
 3. Dokumen (rencana 9.6): lima ketidakcocokan kecil (V4-19 sampai V4-23) disunting. Butir 2 dan 3 belum diverifikasi
    ulang oleh agen, hanya oleh tes web dan CI.
 
-Daftar UAT manual untuk owner ada di bagian 13 laporan, pertanyaan desain terbuka di #177 sampai #191 di bawah. Semua
-pertanyaan owner lain sudah dijawab kecuali #46 (jenis NAS) dan penanggung jawab UAT per peran. Langkah berikutnya
-milik owner, berurutan:
+**Deploy ke server produksi: server siap dan stack berjalan sejak 27 Des 2026, belum bisa diakses dari luar.**
+Server (container LXC di Proxmox) dipersiapkan dengan `infra/server/setup.sh`. Aplikasi ada di `/var/www/html/omvi`
+(tautan `/opt/omvi` supaya unit systemd berlaku apa adanya), image dibangun dari `main`, semua service sehat dan
+migrasi selesai. Semua port hanya di loopback, jadi belum ada akses dari LAN atau internet. Pemantau reboot sudah
+terpasang dan kunci SSH backup sudah dibuat. Preflight: 3 GAGAL dan 1 peringatan, semuanya menunggu isian owner (alamat
+publik, konfigurasi backup, `NPM_BIND`). Dua cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
+container LXC, dan `reboot-watch.sh` tidak berbit eksekusi (kini dijaga tes).
 
-1. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
-2. Siapkan server dan isian deploy ([docs/deploy.md](docs/deploy.md), [Prasyarat sebelum go-live](#prasyarat-sebelum-go-live)).
-3. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
-4. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
-5. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
+Daftar UAT manual untuk owner ada di bagian 13 laporan gerbang. Pertanyaan owner yang masih terbuka: #46 (host dan
+folder NAS), #94 (OLT dan ONU uji) dan #187 (ditampung sampai GenieACS diriset). Langkah berikutnya, berurutan:
+
+1. Owner melengkapi isian deploy: domain publik ERP dan IP host Nginx Proxy Manager (`BETTER_AUTH_URL`, `WEB_ORIGIN`,
+   `NPM_BIND`, `TRUSTED_PROXY`, aturan ufw), serta host, user, dan folder NAS SFTP ([docs/deploy.md](docs/deploy.md)).
+2. Owner mengatur `vm.overcommit_memory=1` di host Proxmox (container tidak bisa mengaturnya) dan memberi email akun
+   owner pertama untuk seed dan `create-admin`.
+3. Tes sintaks ZTE di 1 ONU uji setelah OLT terdaftar di ERP produksi (#94).
+4. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
+5. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
+6. UAT per peran ([docs/uat/](docs/uat/README.md)), termasuk daftar UAT tampilan baru dari laporan gerbang.
+7. Cutover mengikuti [docs/cutover.md](docs/cutover.md).
 
 Ringkasan gelombang yang sudah selesai ada di [Log progres](#log-progres).
 
@@ -54,9 +65,8 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 
 | # | Pertanyaan | Sementara dipakai |
 |---|---|---|
-| 46 | NAS kantor memakai SFTP, NFS, atau SMB? Apa path/host-nya? | Dua opsi didokumentasikan di `backup.env.example`; belum ada yang aktif |
-| 94 | Sintaks CLI ZTE untuk ganti WiFi, reboot ONU & `show onu running config` perlu diverifikasi di OLT C320 asli. Kapan boleh tes di 1 ONU uji? | Dry-run saja; live OFF di semua OLT sampai owner mengetes |
-| 156 | Siapa penanggung jawab tiap peran (admin, kasir, teknisi, NOC, sales) saat UAT dan parallel run? | Belum ditetapkan; UAT mulai setelah server siap, parallel run awal siklus tagihan berikutnya (#138) |
+| 46 | Jenis NAS sudah diputuskan: SFTP lewat SSH (27 Des 2026). Masih dibutuhkan: host atau IP NAS, user, folder tujuan, dan kunci SSH untuk user itu. | Belum ada yang aktif; `/etc/omvi/backup.env` belum diisi dan preflight melaporkannya GAGAL |
+| 94 | Owner mengizinkan tes sintaks CLI ZTE (ganti WiFi, reboot ONU, `show onu running config`) di 1 ONU uji secepatnya (27 Des 2026). Masih dibutuhkan: OLT C320 mana, ONU ujinya (serial atau port), dan OLT itu sudah terdaftar di ERP produksi. | Dry-run saja; live OFF di semua OLT sampai ONU uji ditentukan dan OLT terdaftar |
 | 157 | Menu Pegawai & Akses, Template Pesan, dan Pengaturan: apakah NOC memang tetap boleh melihatnya (hanya baca)? Keputusan #130 hanya menyebut kasir/sales/teknisi. | NOC tetap melihat ketiga menu dan `GET /api/settings` (hanya baca); `GET /api/staff` untuk NOC hanya id, nama, role |
 | 158 | Kasir tidak punya menu Work Order. Bolehkah kasir membuka detail WO yang baru ia buat dari tiket? | Tidak: kode WO tampil sebagai teks di tiket, detailnya dibuka admin, NOC, atau teknisi |
 | 159 | Mengubah password bersama di Pengaturan hanya berlaku untuk layanan baru (router & ONU lama tidak diubah otomatis). Perlu aksi massal untuk menyamakan layanan lama? | Tidak ada aksi massal; layanan lama memakai password tersimpannya dan Kesiapan Go-Live menampilkan peringatan jumlahnya |
@@ -76,21 +86,7 @@ dipakai pilihan paling aman (fitur nonaktif / dry-run).
 | 173 | Skrip host lama yang menulis dump ke dalam container Postgres perlu diubah (container kini read-only, /tmp tmpfs 64 MB)? | Semua skrip repo sudah memakai stdin/stdout; hanya langkah Restore darurat di deploy.md diubah ke stdin |
 | 174 | Siapa pelaksana teknis dan kapan tanggal latihan restore pertama di produksi (H-14 s.d. H-7)? | Dicatat sebagai butir wajib di cutover dan tabel catatan latihan backup-restore.md; nama diisi tim |
 | 176 | Alur provisioning dan topologi/area belum menampilkan Jalur serat penuh, dan pemilih port ODP memakai ringkasan teks, bukan strip port visual. Dikerjakan setelah go-live? | Ditunda; keputusan D-pathless di [docs/design-system.md](docs/design-system.md) bagian 5 |
-| 177 | Portal pelanggan (/portal) tidak memakai service worker (Chrome tetap bisa memasangnya) dan scope manifest ditulis `/portal` tanpa garis miring akhir supaya `start_url` dan tautan Beranda masuk scope. Perlu service worker kecil tanpa cache untuk peramban lama, dan setuju dengan scope itu? | Tidak ada service worker; scope `/portal` (alasannya di [docs/design-system.md](docs/design-system.md) bagian 7) |
-| 178 | Efek kaca Penuh: laci menu di HP dibatasi ke blur CSS karena refraksi membuat judul halaman di belakangnya terbaca samar di sela baris menu. Sidebar desktop dan bilah atas tetap memakai refraksi. Batas ini cukup? | Ya, laci memakai blur CSS ([docs/design-system.md](docs/design-system.md) bagian 3) |
-| 179 | Kesiapan Go-Live (/go-live): "Belum siap go-live" memakai warna kuning (peringatan), bukan merah, karena daftar cutover memang membiarkan mode live router/OLT "Belum" sampai hari cutover dan merah akan hampir selalu tampil. Setuju? | Kuning untuk "Belum siap go-live" dan "Siap dengan catatan"; hijau hanya untuk "Siap go-live" |
-| 180 | Pengaturan (/settings) dibagi 8 bagian, tetapi tidak semua blok punya tempat yang ditetapkan. Apakah penempatan ini sesuai: Fee & cashback di Pembayaran; Work Order dan Coverage di Jaringan & pengaman; SLA Helpdesk dan Inbox di WhatsApp; zona bahaya sebagai blok terakhir Jaringan & pengaman? | Penempatan itu dipakai |
-| 181 | Profil pelanggan: kartu "Pembayaran online" disembunyikan bila pelanggan belum pernah punya tagihan QRIS/VA (keadaan memuat dan galat tetap tampil). Perlu kartu kosong "Belum ada tagihan online" untuk semua pelanggan? | Tetap disembunyikan bila kosong supaya profil tidak ramai |
-| 182 | Penagihan (/penagihan): penanda merah untuk lewat jatuh tempo 7 hari atau lebih dan isolir 6 bulan atau lebih, kuning di bawahnya (sama seperti sebelum gelombang 7). Apakah ambang ini masih sesuai? | Ambang tetap 7 hari dan 6 bulan |
-| 183 | Tab Fee di Keuangan (/finance): tautan ke pengaturan fee menuju /settings dengan teks "Pengaturan, bagian Fee & cashback", tanpa parameter bagian. Perlu tautan langsung ke bagian itu? | Tautan ke /settings saja; tautan langsung menunggu perubahan router dan halaman Pengaturan |
-| 184 | Aksi jaringan di profil pelanggan: API mode perangkat tidak menyebut router mana yang melayani PPPoE. Perlukah semua aksi dianggap LIVE bila ada satu router LIVE? | Ya (aturan hati-hati): satu router LIVE membuat chip mode LIVE dan konfirmasi berakhiran "(LIVE)"; tanpa data router (peran di luar owner, super admin, admin, NOC, atau masih memuat) tampil "Mode tidak diketahui" dan konfirmasi tanpa mode |
-| 185 | Koreksi jatuh tempo layanan tidak menulis ke perangkat. Apakah konfirmasinya tetap perlu akhiran "(LIVE)" bila router LIVE? | Tidak: dialog menampilkan chip mode router sebagai konteks dan menyebut bahwa koreksi tidak mengirim perintah ke router atau ONU, jadi tidak pernah mengklaim tulis ke perangkat |
-| 186 | Kartu layanan di profil pelanggan: semua tombol (Ganti paket, Ubah status, Pindah port, Tunda isolir, Koreksi jatuh tempo, Password PPPoE) hanya ada di menu "Aksi lain". Setuju? | Ya; hanya tombol MikroTik Isolir sekarang, Buka isolir dan Putus sesi yang tetap terlihat, Sinkron, Nonaktifkan dan Adopsi secret pindah ke "Aksi router lain" |
-| 187 | ACS (/noc/acs): "Lepas tautan" hanya mengubah data ERP dan tidak menulis ke ONT. Konfirmasinya tanpa akhiran mode dan chip mode. Sudah benar, atau perlu mode tulis GenieACS? | Konfirmasi merusak tanpa akhiran mode, teksnya menyebut ONT tidak diubah |
-| 188 | Portal pelanggan: tombol Keluar dipindah dari Beranda ke halaman Akun (/portal/profil, menu Akun selalu terlihat). Setuju, atau Keluar juga tetap di Beranda? | Hanya di Akun (Keluar dan Keluar dari semua perangkat) supaya Beranda fokus ke tagihan |
-| 189 | Alarm NOC (/noc/alarms): tombol setuju di kotak konfirmasi pemeliharaan bertuliskan "Ya, hentikan pemeliharaan" (bukan "Batalkan pemeliharaan") supaya tidak tertukar dengan tombol "Batal". Setuju? | Ya; tombol di daftar tetap "Batalkan" |
-| 190 | Voucher hotspot (/voucher-hotspot): kasir tidak bisa melihat saklar global `mikrotik.dryRun`, jadi bilah mode menampilkan LIVE bila liveMode salah satu router menyala, dengan alasan "kecuali saklar global MikroTik di Pengaturan masih simulasi". Cukup, atau /hotspot/options perlu mengembalikan mode efektif (perubahan API)? | Cukup, tanpa perubahan API |
-| 191 | Aplikasi teknisi (/teknisi/wo/:id/isi): papan angka iPhone untuk mode "numeric" tidak punya tombol desimal, jadi kolom dBm tetap `inputMode="decimal"` (angka bulat tetap "numeric"), koma diterima sebagai desimal dan tanda minus lewat tombol ±. Setuju? | Ya, seperti itu |
+| 187 | ACS (/noc/acs): "Lepas tautan" hanya mengubah data ERP dan tidak menulis ke ONT. Konfirmasinya tanpa akhiran mode dan chip mode. Sudah benar, atau perlu mode tulis GenieACS? | Ditampung (27 Des 2026): GenieACS belum siap dan belum diriset owner. Sementara konfirmasi merusak tanpa akhiran mode, teksnya menyebut ONT tidak diubah; dibahas lagi setelah riset GenieACS |
 
 Sembilan pertanyaan dari paket 7a dan 7b sudah terjawab oleh pekerjaan berikutnya dan tidak perlu keputusan: ikon aplikasi
 dengan logo prototipe (A4), efek kaca Penuh sebagai bawaan (A2), bilah Proses kasir yang menempel di HP (commit 588db78),
@@ -258,6 +254,21 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 | W7-Q6 | Kotak "Perlu tindakan" di dashboard dan pita "Kondisi jaringan" di NOC | 18 Des 2026 |
 | W7-D | Keputusan tanpa pertanyaan (D5, D6b, D10, D16, D18, D19a, D20, D-outline, D-bp, D-ignored, D-alarm-path, D-pathless): daftar dan alasannya di [docs/design-system.md](docs/design-system.md) bagian 5 | 18 Des 2026 |
 | 175 | Kenaikan bobot jalur publik (JS /login +9,3%, /isolir dan /cek-tagihan +9,6%, /portal +11,3%, CSS +20,1%, batas +5%) diterima sebagai pengecualian owner; stylesheet publik tidak dipisah. Angka dan penyebab di [docs/performa.md](docs/performa.md) bagian 8, status di [laporan gerbang](docs/redesign-delivery-gate.md) | 25 Des 2026 |
+| 156 | Owner sendiri menjadi penanggung jawab semua peran (admin, kasir, teknisi, NOC, sales) saat UAT dan parallel run | 27 Des 2026 |
+| 177 | Dibuat service worker kecil tanpa cache khusus /portal untuk peramban lama; scope manifest `/portal` dipertahankan. Pengerjaan dan statusnya di [Log progres](#log-progres) | 27 Des 2026 |
+| 178 | Laci menu di HP memakai blur CSS (batas diterima); owner memakai efek kaca Penuh. Alasan di [docs/design-system.md](docs/design-system.md) bagian 3 | 27 Des 2026 |
+| 179 | Kesiapan Go-Live: kuning untuk "Belum siap go-live" dan "Siap dengan catatan", hijau hanya untuk "Siap go-live" | 27 Des 2026 |
+| 180 | Penempatan blok Pengaturan seperti diusulkan: Fee & cashback di Pembayaran; Work Order dan Coverage di Jaringan & pengaman; SLA Helpdesk dan Inbox di WhatsApp; zona bahaya sebagai blok terakhir Jaringan & pengaman | 27 Des 2026 |
+| 181 | Kartu "Pembayaran online" di profil pelanggan tetap disembunyikan bila pelanggan belum pernah punya tagihan online | 27 Des 2026 |
+| 182 | Ambang penanda di Penagihan tetap 7 hari lewat jatuh tempo dan 6 bulan isolir | 27 Des 2026 |
+| 183 | Tab Fee di Keuangan hanya menaut ke /settings, tanpa tautan langsung ke bagian Fee & cashback | 27 Des 2026 |
+| 184 | Satu router LIVE membuat semua aksi jaringan di profil pelanggan dianggap LIVE (aturan hati-hati); tanpa data router tampil "Mode tidak diketahui" dan konfirmasi tanpa mode | 27 Des 2026 |
+| 185 | Koreksi jatuh tempo tanpa akhiran "(LIVE)": dialog menampilkan chip mode router sebagai konteks dan menyebut tidak ada perintah ke router atau ONU | 27 Des 2026 |
+| 186 | Kartu layanan: hanya MikroTik Isolir, Buka isolir, dan Putus sesi yang terlihat; tombol lain di menu "Aksi lain" dan "Aksi router lain" | 27 Des 2026 |
+| 188 | Tombol Keluar portal hanya di halaman Akun (Keluar dan Keluar dari semua perangkat) | 27 Des 2026 |
+| 189 | Tombol setuju konfirmasi pemeliharaan alarm bertuliskan "Ya, hentikan pemeliharaan"; tombol di daftar tetap "Batalkan" | 27 Des 2026 |
+| 190 | Voucher hotspot: bilah mode cukup seperti sekarang, `/hotspot/options` tidak diubah | 27 Des 2026 |
+| 191 | Kolom dBm di aplikasi teknisi tetap `inputMode="decimal"`; koma diterima sebagai desimal dan tanda minus lewat tombol ± | 27 Des 2026 |
 
 ## Prasyarat sebelum go-live
 
@@ -266,7 +277,7 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 - [ ] Profil ISOLIR sudah ada di router dan diuji dengan satu pelanggan percobaan
 - [ ] Alamat IP Nginx Proxy Manager diisi di `.env.production` (`TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`) (#44)
 - [ ] NPM memulihkan IP asli Cloudflare (daftar IP Cloudflare + real_ip_header), 80/443 hanya dari Cloudflare (#45)
-- [ ] Jenis NAS ditentukan (#46), tujuan backup diisi di `backup.env`, lalu uji restore
+- [ ] Jenis NAS: SFTP (#46, diputuskan 27 Des 2026). Kunci SSH backup dan password restic sudah dibuat di server; tinggal host, user, dan folder NAS, kunci publik didaftarkan di NAS, `backup.env` diisi, `restic init`, lalu uji restore
 - [ ] Salinan `.env.production` dan kunci enkripsi tersimpan aman di NAS (#139)
 - [ ] Nomor WhatsApp admin diisi di Pengaturan; chat ID grup NOC dipilih dari daftar grup WAHA setelah WAHA aktif, uji 1 pesan (#47)
 - [ ] Password PPPoE bersama diisi di Pengaturan (#40)
@@ -274,12 +285,13 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 - [ ] Cara pembayaran + info rekening perusahaan diisi di Pengaturan (#87)
 - [ ] Nominal fee PSB/AE & cashback diisi di Pengaturan (#59)
 - [ ] Jaringan listener isolir diisi: `ISOLIR_BIND`, `ISOLIR_ALLOWED_NETS`, `PUBLIC_ISOLIR_TRUSTED_NETS` + dst-nat MikroTik (#86)
-- [ ] Password Valkey dipasang di `.env.production` (#131)
+- [x] Password Valkey dipasang di `.env.production` (#131), dibuat acak di server dan lolos preflight
 - [ ] `WAHA_IMAGE` dikunci ke versi + digest (#35)
 - [ ] GenieACS (bila dipakai) di VLAN manajemen ONT: `ACS_CWMP_BIND` = IP server di VLAN itu, port 7547 dibatasi hanya dari rentang ONT (#119)
 - [ ] OID SNMP ZTE diverifikasi NOC sebelum poller diaktifkan manual oleh owner
 - [x] Konfigurasi on-prem: NPM, backup harian ke NAS, notifikasi reboot ke NOC (artefak siap, belum dijalankan)
-- [ ] Server Ubuntu, hardening & seed produksi dijalankan sesuai `docs/deploy.md`
+- [x] Server Ubuntu 26.04, hardening (ufw, fail2ban, update keamanan otomatis), build image, dan stack produksi dijalankan sesuai `docs/deploy.md` (27 Des 2026)
+- [ ] Seed produksi dan akun owner pertama (`seed.mjs`, `create-admin.mjs`), setelah owner memberi email akun
 - [ ] Latihan restore pertama saat parallel run (H-14 s.d. H-7), target RTO < 1 jam, RPO <= 24 jam (#143)
 - [ ] `./infra/prod.sh preflight --strict` tanpa GAGAL di server produksi (#144)
 - [ ] Halaman **Kesiapan Go-Live** tanpa status Belum untuk pemeriksaan wajib
@@ -380,9 +392,9 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 ## Deploy & operasional
 
 - [x] Artefak deploy siap (Docker, Caddy, Cloudflare Tunnel, backup, hardening), belum dijalankan di server
-- [ ] Server Ubuntu 26.04 + Docker Compose produksi
+- [x] Server Ubuntu 26.04 + Docker Compose produksi (27 Des 2026, semua service sehat; akses hanya loopback sampai NPM terhubung)
 - [ ] HTTPS & akses luar: Cloudflare -> Nginx Proxy Manager -> server
-- [ ] Hardening: ufw, fail2ban, update keamanan otomatis
+- [x] Hardening: ufw, fail2ban, update keamanan otomatis (login SSH dengan key; `SSH_HARDEN` belum dinyalakan)
 - [ ] Backup harian off-site + uji restore
 - [ ] UAT bersama admin, kasir, teknisi & super admin
 
@@ -459,3 +471,4 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - perbaikan gerbang akhir putaran kedua: kotak logo kuitansi A5 dan 58 mm berukuran tetap (CLS kuitansi kasir dan portal 0,155 dan 0,121 menjadi 0 di lab), galat ACS tanpa bilah Mode (CLS lab 0,103 menjadi 0,069), hitungan Pegawai dan daftar pelanggan tanpa lompatan saat galat, kolom pencarian tab Online tidak lagi 125 px di HP, tautan pelanggan di detail alarm 44 px, h1 pada galat detail lead/WO/tiket, halaman portal tidak dikenal, placeholder pencarian yang tidak terpotong, crawler (portal pelanggan kedua, dialog dengan axe dan target sentuh, jawaban validasi klik), alasan ukuran dan lapisan di design-system.md; jalur publik masih di atas +5% (menunggu keputusan #175) |
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - gerbang akhir (antislop, laporan penuh) selesai dengan putusan GAGAL pada tiga butir: bobot jalur publik R-40 (JS +9,3% sampai +11,3%, CSS +20,1%, batas +5%, menunggu #175), klaim label "Baru" pada alarm di dokumen desain, dan lima ketidakcocokan kecil dokumen dengan kode (V4-19 sampai V4-23). Butir lain lulus: penutupan sapuan tombol 909 entri tanpa yang belum terpetakan (crawler 828, E2E 65, UAT 16), E2E dan CI hijau, kontras dan sasaran sentuh, cetak, PWA, kaca. Daftar UAT manual untuk owner di laporan; 15 pertanyaan desain baru #177 sampai #191. Belum digabung ke `main`. Laporan: [docs/redesign-delivery-gate.md](docs/redesign-delivery-gate.md) |
 | 25 Des 2026 | Gelombang 7 (tampilan baru) - penutupan gerbang akhir: owner menerima kenaikan bobot jalur publik (#175, pengecualian R-40), klaim label "Baru" dihapus dan lima ketidakcocokan dokumen (V4-19 sampai V4-23) disunting; putusan akhir lulus dengan satu pengecualian owner, `wave-7` digabung ke `main` |
+| 27 Des 2026 | Keputusan owner #46 (NAS lewat SFTP), #156 (owner untuk semua peran), #177 sampai #191 (kecuali #187 yang ditampung) dicatat; #94 diizinkan, menunggu OLT dan ONU uji. Deploy: server produksi (container LXC) dipersiapkan, aplikasi di `/var/www/html/omvi`, stack berjalan sehat dengan akses hanya loopback, pemantau reboot terpasang, kunci SSH backup dibuat. Dua cacat infra diperbaiki: `setup.sh` berhenti di LXC dan `reboot-watch.sh` tanpa bit eksekusi (kini dijaga tes). Menunggu owner: domain, IP NPM, NAS, `vm.overcommit_memory` di host, email akun owner |

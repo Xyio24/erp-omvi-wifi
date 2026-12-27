@@ -383,7 +383,7 @@ export function AppShell() {
           // scroll-padding: fokus keyboard dan gulir otomatis tidak pernah berhenti di bawah bilah atas (aturan kaca 6).
           // scroll-pb-24: ruang untuk bilah aksi lengket bawah (StickyActionBar, bilah simpan) supaya isian yang
           // difokus tidak tertutup; halaman dengan bilah lebih tinggi menimpanya sendiri.
-          // relative: elemen sr-only (absolute tanpa offset) memakai ancestor berposisi terdekat sebagai acuan. Tanpa ini
+          // relative: elemen sr-only (absolute tanpa offset) memakai pembungkus berposisi terdekat sebagai acuan. Tanpa ini
           // acuannya pembungkus di luar <main>: elemen itu tidak terpotong, dan posisinya yang melewati tinggi layar membuat
           // dokumen ikut bisa digulir (roda di bilah atas, PageDown dan End menggeser seluruh kerangka ke atas).
           // Tanpa cincin fokus: <main> hanya tujuan tautan lewati, bukan kontrol.

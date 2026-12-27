@@ -250,8 +250,8 @@ dengan sendirinya:
 - **Dokumen tidak ikut bergulir.** Seluruh isi bergulir di `<main>`; dokumen setinggi layar dan tanpa ruang gulir
   sendiri. `<main>` berkelas `relative` supaya teks `sr-only` (absolut tanpa offset) di dalamnya memakai `<main>`
   sebagai acuan, terpotong, dan ikut digulir. Tanpa `relative` acuannya pembungkus kerangka di luar wadah gulir: teks itu
-  lolos, dan posisinya yang melewati tinggi layar (judul tersembunyi dashboard, kotak centang `peer sr-only` dan kolom
-  "Aksi" di Pengaturan) membuat dokumen bisa digulir. Roda di bilah atas atau sidebar, PageDown, dan End lalu menggeser
+  lolos, dan posisinya yang melewati tinggi layar (judul tersembunyi dashboard, input berkas `peer sr-only` untuk logo
+  perusahaan dan kolom "Aksi" di Pengaturan) membuat dokumen bisa digulir. Roda di bilah atas atau sidebar, PageDown, dan End lalu menggeser
   seluruh kerangka ke atas: merek dan bilah atas hilang, area di bawahnya kosong, dan ada dua scrollbar berdampingan.
   Wadah gulir di dalam pembungkus berposisi yang memuat teks `sr-only` harus berposisi juga (contoh: `Board`).
   Kerangka teknisi tidak punya pembungkus berposisi dan, di Chromium 151, teks `sr-only` di dalamnya tidak

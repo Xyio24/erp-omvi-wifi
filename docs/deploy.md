@@ -181,7 +181,7 @@ Isi minimal:
 | `OMVI_ENCRYPTION_KEY` | kunci enkripsi password perangkat/PPPoE | `openssl rand -base64 32` |
 | `BETTER_AUTH_URL`, `WEB_ORIGIN` | URL publik ERP, mis. `https://erp.example.com` | |
 | `NPM_BIND`, `TRUSTED_PROXY` | IP LAN server ini & IP host NPM (bagian 6) | `ip -4 addr` di server; IP NPM dari router |
-| `VITE_MAP_CENTER` | titik tengah peta `lat,lng` area layanan | |
+| `VITE_MAP_CENTER` | titik tengah peta `lat,lng` area layanan. Dibakukan ke web saat build, dan DIBACA JUGA oleh API saat runtime (lewat `env_file`) untuk menyelesaikan Plus Code pendek di menu Impor Data (lead dan work order); kosong = titik bawaan dan hasil impor memberi peringatan "titik bawaan" | |
 | `COMPANY_NAME`, `COMPANY_PHONE`, `COMPANY_BANK_INFO` | data perusahaan untuk seed awal | |
 
 Variabel lain sudah punya default yang aman; penjelasannya ada di komentar file.
@@ -356,6 +356,11 @@ proxy_buffering off;
 proxy_set_header X-Forwarded-Proto $scheme;
 proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
 ```
+
+**Menu Impor Data (unggah spreadsheet).** Berkas `.xlsx` diunggah lewat `POST /api/sheet-import/files`. Batas aplikasinya 5 MiB per berkas (badan multipart sampai 5 MiB + 64 KiB), jadi
+`client_max_body_size 25m` di atas dan `CADDY_MAX_BODY` bawaan 25MB sudah cukup; **jangan** menurunkan salah satunya di bawah 6 MiB. Jawaban `413` berbentuk JSON dengan `code`
+`file_too_large` atau `body_too_large` datang dari aplikasi (batas 5 MiB terlewati); `413` tanpa JSON datang dari NPM atau Caddy (batasnya terlalu kecil). Membaca satu berkas butuh sekitar 1 detik,
+jauh di bawah `proxy_read_timeout 300s`. Unggahan tidak perlu dikecualikan dari Cloudflare: ukurannya di bawah batas 100 MB paket gratis.
 
 Header penting yang harus sampai ke server: `Host`, `X-Forwarded-For`, dan `X-Forwarded-Proto`
 (`https`). Caddy membaca rantai `X-Forwarded-For` dari **kanan** dan melewati alamat `TRUSTED_PROXY`,
@@ -1024,6 +1029,8 @@ Mulai selalu dari: `./infra/prod.sh ps` lalu `./infra/prod.sh logs --tail 200 <s
 | Login gagal / `Invalid origin` / CORS | `BETTER_AUTH_URL` & `WEB_ORIGIN` harus sama persis dengan URL di browser (https, tanpa `/` di akhir) |
 | Login berhasil tapi langsung kembali ke halaman login | Dibuka lewat `http://`: cookie sesi `Secure` ditolak browser. Pakai HTTPS (bagian 6, *Akses dari LAN kantor*) |
 | Upload gagal `413` | Perbesar `CADDY_MAX_BODY` (lalu `./infra/prod.sh up -d caddy`) **dan** `client_max_body_size` di tab Advanced proxy host NPM |
+| Impor Data: unggahan `413` | Bila jawabannya JSON dengan `code` `file_too_large` atau `body_too_large`, itu batas aplikasi (5 MiB per berkas), bukan proxy: kecilkan berkasnya atau pakai CLI (`corepack pnpm migrate:sheets`). `413` tanpa JSON: batas NPM atau Caddy terlalu kecil (minimal 6 MiB, lihat bagian 6.2) |
+| Impor Data: `busy` atau `parse_aborted` terus-menerus | `busy` = ada run lain (satu simulasi atau penyimpanan sekaligus di seluruh server) atau tabel sedang dikunci proses lain; coba lagi. `parse_aborted` = pembaca berkas dihentikan (lebih dari 20 detik atau heap 160 MB); berkasnya terlalu rumit |
 | Lewat NPM: `403 Forbidden` dari Caddy | Alamat NPM belum ada di `TRUSTED_PROXY` di `.env.production` (default `127.0.0.1` menolak semua); isi IP NPM lalu `./infra/prod.sh up -d caddy` |
 | NPM: 502 / timeout ke server ERP | `NPM_BIND` harus IP LAN server (bukan `127.0.0.1`), `ufw status` mengizinkan IP NPM ke port 8081, `./infra/prod.sh ps` caddy healthy |
 | Audit log & rate limit melihat IP NPM/Cloudflare, bukan pengunjung | Bagian 6.3 (`set_real_ip_from` Cloudflare di NPM) atau `CLIENT_IP_HEADER`; `TRUSTED_PROXY` harus IP NPM yang sebenarnya |
@@ -1051,9 +1058,16 @@ file `.mjs` mandiri: import tanpa ekstensi, paket workspace `@omvi/*`, dan semua
 ikut masuk, sehingga image runtime tidak membawa `node_modules` maupun dev dependency.
 
 ```bash
-corepack pnpm --filter @omvi/api build    # -> apps/api/dist/{index,migrate,seed,create-admin,healthcheck,rotate-encryption-key}.mjs
+corepack pnpm --filter @omvi/api build    # -> apps/api/dist/{index,migrate,seed,create-admin,healthcheck,rotate-encryption-key,sheet-parse-child}.mjs
 corepack pnpm --filter @omvi/api start    # node dist/index.mjs
 ```
+
+**Pembaca berkas menu Impor Data.** Berkas `.xlsx` yang diunggah dibaca di proses anak (`fork`) dari `dist/sheet-parse-child.mjs`, yang dibangun bersama `index.mjs` dan
+ikut tersalin karena Dockerfile menyalin seluruh `apps/api/dist`. Proses anak berumur satu berkas, heap-nya dibatasi 160 MB (`--max-old-space-size`), dihentikan paksa setelah 20 detik,
+dan lingkungannya hanya `NODE_ENV` (tanpa `DATABASE_URL` atau kunci enkripsi). Ia memakai memori container `api` (batas bawaan 768 MB, `API_MEM_LIMIT`) selama membaca. Pengukuran pada bundel
+produksi (Node 24, Windows, berkas sintetis acak): API diam sekitar 100 MB; dua sesi penuh (600.000 sel di memori) sekitar 178 MB dengan puncak proses 213 MB; proses anak puncak 124 MB
+untuk berkas 4,78 MiB dengan 100.000 sel. Jumlahnya sekitar 340 MB di kasus terburuk, jadi batas 768 MB cukup; angka di Linux bisa lain, ukur ulang bila batas diubah (`docker stats` saat mengunggah). Rinciannya
+ada di [migrasi.md](migrasi.md#ukuran-memori-dan-waktu). Sesi impor hidup di memori satu proses API: jalankan satu instance `api`, dan restart API menghapus unggahan yang belum disimpan.
 
 **Menambah app server baru** (`apps/worker` dan `apps/poller` sudah memakai pola ini):
 

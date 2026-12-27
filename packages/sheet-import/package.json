@@ -1,0 +1,29 @@
+{
+  "name": "@omvi/sheet-import",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pustaka impor export spreadsheet lama ke database OMVI ERP: ekstraksi, simulasi (dry-run), penulisan, dan laporan. Dipakai CLI (scripts/migrate-sheets) dan menu Impor Data di API.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./parse": "./src/parse.ts",
+    "./node": "./src/node.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "fflate": "^0.8.4",
+    "read-excel-file": "^9.3.26"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

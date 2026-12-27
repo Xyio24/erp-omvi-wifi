@@ -113,23 +113,55 @@
       "via": "crawler",
       "ref": "klik terarah gate-c4 19 Des 2026 admin/desktop /tickets?view=board setelah 51 tiket uji Baru dibuat di clone (lajur Baru 53 > batas 50): \"Lihat 3 lainnya di daftar\" -> /tickets?view=table&status=open, chip \"Baru\" aria-pressed true, 53 tiket [evidence-tickets.json TKT-022]"
     },
-    "apps/web/src/components/layout/app-shell.tsx:78": {
+    "apps/web/src/components/impor-data/apply-dialog.tsx:69": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'owner: unggah, simulasi tidak menulis, simpan lewat dialog...': dialog Simpan Topologi terbuka dari tombol Simpan, Escape menutup tanpa menulis, axe tanpa pelanggaran serius; dialog keuangan (frasa ketik) dijalankan lewat skrip runtime di build produksi pada HP 390 dan desktop"
+    },
+    "apps/web/src/components/impor-data/apply-dialog.tsx:80": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'owner: unggah, simulasi tidak menulis, simpan lewat dialog...': tombol kirim dialog menulis ke database (area terbaca dari DB), laporan tersedia; 'jawaban server hilang...' memakai POST /api/sheet-import/apply yang sama; frasa salah menjaga tombol nonaktif (skrip runtime)"
+    },
+    "apps/web/src/components/impor-data/files-section.tsx:61": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'tab kurang...': klik \"Hapus salinan-database-all.xlsx\" lalu \"Hapus contoh-das.xlsx\" mengubah daftar berkas dan status kelengkapan"
+    },
+    "apps/web/src/components/impor-data/files-section.tsx:134": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'berkas salah...': klik \"Tutup pesan untuk catatan.txt\" dan \"Tutup pesan untuk rusak.xlsx\" menghilangkan baris pesan penolakan"
+    },
+    "apps/web/src/components/impor-data/lock-panel.tsx:43": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'owner: unggah, simulasi tidak menulis...': \"Buka kunci penyimpanan\" mengaktifkan tombol Simpan, \"Kunci penyimpanan\" menguncinya lagi; 'peran...': super admin tidak mendapat tombol ini"
+    },
+    "apps/web/src/components/impor-data/result-panel.tsx:25": {
+      "via": "e2e",
+      "ref": "tautan bawaan (anchor biasa) hanya dipakai uji render server di apps/web/src/components/impor-data/impor-data.test.tsx; halaman memberi tautan router sendiri, diuji di 16-impor-data.spec.ts 'Password PPPoE bersama kosong...' (tautan ke /settings#blok-pppoe berpindah halaman)"
+    },
+    "apps/web/src/components/impor-data/result-panel.tsx:298": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'owner: unggah, simulasi tidak menulis...': tombol \"Simpan N perubahan ke database\" nonaktif saat terkunci (aria-describedby alasan) dan membuka dialog setelah kunci dibuka; 'Password PPPoE bersama kosong...': nonaktif dengan alasan"
+    },
+    "apps/web/src/components/impor-data/steps-section.tsx:168": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts: \"Simulasikan Topologi\" menampilkan hasil tanpa menulis ke database, nonaktif dengan alasan saat tab kurang ('tab kurang...') atau urutan salah; tujuh langkah dijalankan lewat skrip runtime di build produksi"
+    },
+    "apps/web/src/components/layout/app-shell.tsx:79": {
       "via": "crawler",
       "ref": "klik terarah gate-fix 19 Des 2026 owner/desktop (D:/Projects/OMVI-qa-out/gate/fix/verify/v1-shell.json NAVROW): Menu utama > Pelanggan -> /customers, aria-current=page; tautan menu utama (NavRow) baru terpindai setelah inventaris mengabaikan komentar di dalam tag; e2e 01-login-menu 'login <role>: menu sesuai role' memeriksa tiap tautan per role"
     },
-    "apps/web/src/components/layout/app-shell.tsx:133": {
+    "apps/web/src/components/layout/app-shell.tsx:134": {
       "via": "crawler",
       "ref": "s1-shell-ABDE.json + s5-focus.json: owner desktop /customers sidebar ShellBrand link \"OMVI NET (QA)\" 215x44, focus ring 2px -> \"/\" Dashboard; mobile/mobile360 di drawer Menu -> \"/\" dan drawer tertutup"
     },
-    "apps/web/src/components/layout/app-shell.tsx:191": {
+    "apps/web/src/components/layout/app-shell.tsx:192": {
       "via": "crawler",
       "ref": "s1-shell-ABDE.json: owner mobile/mobile360 drawer \"Menu\" ShellBrand dengan trailing \"Tutup menu\" tampil; brand -> \"/\" dan dialog tertutup"
     },
-    "apps/web/src/components/layout/app-shell.tsx:193": {
+    "apps/web/src/components/layout/app-shell.tsx:194": {
       "via": "crawler",
       "ref": "s1-shell-ABDE.json + s5-focus.json: owner mobile/mobile360 \"Tutup menu\" 44x44 -> dialog Menu tertutup, aria-expanded false, fokus kembali ke \"Buka menu\"; Escape dan backdrop juga menutup; Enter dari keyboard ok"
     },
-    "apps/web/src/components/layout/app-shell.tsx:404": {
+    "apps/web/src/components/layout/app-shell.tsx:409": {
       "via": "crawler",
       "ref": "s1-shell-ABDE.json + s5-focus.json: owner mobile/mobile360 header MobileBrand link (nama \"OMVI NET (QA)\") 200x44 -> \"/\" Dashboard; crawl-shell/evidence.json header link -> /"
     },
@@ -1560,6 +1592,10 @@
     "apps/web/src/routes/hotspot/print.tsx:176": {
       "via": "crawler",
       "ref": "klik terarah 390: fokus wilayah 'Lembar kartu voucher' + panah kanan menggulir (scrollLeft 40 dari 733/390), halaman tidak melebar"
+    },
+    "apps/web/src/routes/impor-data/index.tsx:418": {
+      "via": "e2e",
+      "ref": "apps/e2e/tests/16-impor-data.spec.ts 'Password PPPoE bersama kosong...': tautan di panel hasil membuka /settings#blok-pppoe (URL dan blok Password PPPoE diperiksa)"
     },
     "apps/web/src/routes/inbox/index.tsx:148": {
       "via": "e2e",

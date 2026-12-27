@@ -37,8 +37,22 @@ describe("menu utama", () => {
       "Pengaturan",
       "Status Server",
       "Kesiapan Go-Live",
+      "Impor Data",
       "Bantuan",
     ]);
+  });
+
+  it("Impor Data hanya terlihat oleh owner dan super admin (permintaan owner; sama dengan requireRole() di API)", () => {
+    expect(labels(["owner"])).toContain("Impor Data");
+    expect(labels(["super_admin"])).toContain("Impor Data");
+    expect(labels(["owner", "admin"])).toContain("Impor Data");
+    for (const role of ["admin", "kasir", "noc", "sales", "teknisi"] as const) expect(labels([role]), role).not.toContain("Impor Data");
+    expect(labels([])).not.toContain("Impor Data");
+    // Letaknya di grup Sistem, setelah Kesiapan Go-Live dan sebelum Bantuan (Bantuan tetap paling bawah)
+    const sistem = NAV.find((g) => g.section === "Sistem")!.items.map((i) => i.label);
+    expect(sistem.indexOf("Impor Data")).toBe(sistem.indexOf("Kesiapan Go-Live") + 1);
+    expect(sistem.at(-1)).toBe("Bantuan");
+    expect(NAV_ICONS["/impor-data"].why).toMatch(/\.$/);
   });
 
   it("setiap tujuan menu punya ikon dengan alasan (R-04)", () => {

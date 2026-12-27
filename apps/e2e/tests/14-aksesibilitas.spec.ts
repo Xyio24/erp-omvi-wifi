@@ -32,6 +32,7 @@ const TARGETS: Target[] = [
   // ECharts menggambar ke canvas; teks di dalamnya tidak dinilai axe
   { key: "dashboard", login: true, path: "/", ready: (p) => expect(p.locator("canvas").first()).toBeVisible(), exclude: ["canvas"] },
   { key: "bantuan", login: true, path: "/bantuan", ready: (p) => expect(p.getByRole("heading", { name: "Bantuan" }).first()).toBeVisible() },
+  { key: "impor-data", login: true, path: "/impor-data", ready: (p) => expect(p.getByRole("heading", { name: "Impor Data" }).first()).toBeVisible() },
 ];
 
 for (const vp of VIEWPORTS) {

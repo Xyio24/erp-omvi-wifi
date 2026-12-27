@@ -11,6 +11,7 @@ import {
   BookOpen,
   Boxes,
   ClipboardCheck,
+  FolderInput,
   ClipboardList,
   Cpu,
   Handshake,
@@ -74,6 +75,7 @@ export const NAV_ICONS = {
   "/settings": { icon: Settings, why: "Pengaturan aplikasi." },
   "/system": { icon: Server, why: "Status server dan layanan." },
   "/go-live": { icon: ListChecks, why: "Kesiapan go-live adalah daftar periksa (bukan roket)." },
+  "/impor-data": { icon: FolderInput, why: "Folder dengan panah masuk menandakan berkas yang dimasukkan ke aplikasi." },
   "/bantuan": { icon: BookOpen, why: "Bantuan: buku panduan per peran." },
 } as const satisfies Record<string, IconEntry>;
 

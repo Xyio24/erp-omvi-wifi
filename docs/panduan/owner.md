@@ -126,6 +126,38 @@ Aktifkan **Poller NOC** setelah NOC memverifikasi OID SNMP (`docs/noc-verifikasi
 
 Gateway (Midtrans atau Xendit) dan portal pelanggan mati sampai Anda memilih penyedia, mengisi kunci, dan memilih akun kas penerima di **Pengaturan**. Simulator hanya untuk uji dan ditolak di produksi. Refund dilakukan manual lewat dashboard penyedia.
 
+## Mengimpor data dari spreadsheet
+
+Menu **Impor Data** (grup Sistem; hanya owner dan super admin) memindahkan data dari export `.xlsx` spreadsheet lama ke ERP tanpa terminal. Berkas hanya hidup di memori server selama sesi dan tidak ditulis ke disk. Setiap penyimpanan didahului simulasi yang tidak menulis apa pun.
+
+**Sebelum mulai**
+
+- Buat cadangan database dengan `pg_dump` lebih dulu. Halaman hanya mengingatkan; ia tidak bisa memeriksa bahwa cadangannya benar ada. Minta pelaksana teknis bila belum tahu caranya.
+- Untuk langkah **Pelanggan**, isi **Pengaturan > Password PPPoE** lebih dulu. Bila masih kosong, simulasi Pelanggan tidak bisa disimpan dan halaman menampilkan tautan **Buka Pengaturan**.
+- Langkah **Pembayaran**, **Kas**, dan **Stok** mengubah angka keuangan dan stok, dan hanya owner yang bisa menyimpannya (super admin bisa menyimulasikan). Login Anda harus kurang dari 8 jam, juga untuk membuka kunci penyimpanan. Bila login sudah lebih lama, keluar lalu masuk lagi **sebelum** mengunggah berkas: berkas yang sudah diunggah dibuang saat Anda masuk lagi dan harus diunggah ulang.
+
+**Urutan kerja**
+
+1. Tekan **Pilih berkas .xlsx** dan pilih export (boleh beberapa sekaligus). Tiap berkas ditandai "Dikenali sebagai ..." dari nama tab di dalamnya, bukan dari nama berkas. Bila dua berkas mengisi satu sumber yang sama, muncul **Berkas ganda**; hapus salah satunya.
+2. Kerjakan langkah dari atas ke bawah: **Topologi**, **Pelanggan**, **Lead**, **Work Order**, **Pembayaran**, **Kas**, **Stok**. Langkah berikutnya terbuka sendiri; bila berkasnya belum lengkap, tab yang belum ada ditulis di bawah tombol. Lead dan Work Order boleh dilewati bila berkasnya memang tidak ada. Pada Topologi, isi **Nama OLT** bila Anda punya lebih dari satu OLT.
+3. Tekan **Simulasikan ...** lalu baca hasilnya. Satu kalimat di bagian atas halaman selalu menyatakan langkah berikutnya.
+4. Tekan **Buka kunci penyimpanan** (menutup sendiri setelah 4 jam), lalu **Simpan ... perubahan ke database**. Dialog memuat ringkasan baris, dan untuk langkah keuangan angka rupiah, total per akun, frasa yang harus diketik, dan catatan cadangan. Tombol simpan di dialog baru aktif setelah semua isian terpenuhi; Batal atau Escape menutup tanpa menyimpan.
+5. Setelah semua langkah wajib tersimpan, jalankan **Bandingkan dengan database** (hanya membaca), unduh laporannya, lalu tekan **Hapus semua berkas** dan kunci kembali penyimpanan.
+
+**Membaca hasil simulasi**
+
+| Yang tampil | Artinya | Yang Anda lakukan |
+|---|---|---|
+| **error** | Ada data yang tidak bisa diimpor; tidak ada yang bisa disimpan | Buka daftar error (alamat sel tertulis), perbaiki di spreadsheet, export ulang, unggah lagi, simulasikan lagi |
+| **peringatan** | Data bisa diimpor tetapi perlu dibaca (mis. nominal berbentuk teks, baris tanpa nama, koordinat dinormalisasi) | Baca satu per satu; dialog meminta Anda mengakui jumlahnya |
+| **catatan** | Informasi saja | Tidak perlu tindakan |
+| Tidak ada perubahan | Isi export sudah ada di database | Lanjut ke langkah berikutnya |
+| Diblokir oleh isi database | Isi database tidak cocok dengan rencana impor | Tidak ada yang disimpan; minta pelaksana teknis memeriksa laporan |
+
+Bila jawaban penyimpanan tidak sampai ke layar (jaringan putus), **jangan menekan Simpan lagi**. Halaman memeriksa status server dan memberi tahu apakah penyimpanan itu tercatat selesai, dibatalkan, atau tidak ada jejak, lengkap dengan tautan laporan bila ada.
+
+Server melayani paling banyak dua sesi impor sekaligus (satu per pengguna; masuk lagi dengan akun yang sama menggantikan sesi lama, bukan menambah sesi). Bila muncul "Dua sesi impor sedang aktif", tunggu salah satunya selesai atau minta rekan menekan **Hapus semua berkas** di sesinya.
+
 ## Go-live
 
 Daftar periksa sebelum cutover dari spreadsheet (lihat juga `docs/deploy.md` dan `docs/parallel-run.md`):
@@ -136,7 +168,7 @@ Daftar periksa sebelum cutover dari spreadsheet (lihat juga `docs/deploy.md` dan
 - [ ] Tujuan backup NAS diisi dan uji restore berhasil.
 - [ ] Rekening di **Cara pembayaran** diisi bila halaman cek tagihan dibuka ke publik.
 - [ ] Nomor WhatsApp admin diisi di **Perusahaan**.
-- [ ] Paralel run dengan spreadsheet: kasir mencatat pembayaran di ERP, hasil dibandingkan dengan perintah `compare` migrasi.
+- [ ] Paralel run dengan spreadsheet: kasir mencatat pembayaran di ERP, hasil dibandingkan lewat **Bandingkan dengan database** di **Impor Data** (atau perintah `compare` migrasi).
 
 ## Masalah yang sering muncul
 

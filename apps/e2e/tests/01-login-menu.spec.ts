@@ -35,10 +35,13 @@ const ALL_MENU = [
   "Pengaturan",
   "Status Server",
   "Kesiapan Go-Live",
+  "Impor Data",
   "Bantuan",
 ];
 
 const MANAGER_MENU = ALL_MENU.filter((m) => m !== "Tugas Saya" && m !== "Aplikasi Teknisi (HP)");
+/** Peran admin memegang semua menu manajer kecuali Impor Data (khusus owner dan super admin, sama dengan API /api/sheet-import). */
+const ADMIN_MENU = MANAGER_MENU.filter((m) => m !== "Impor Data");
 
 /** Menu tanpa pembatas role di navigasi (halaman mengatur sendiri apa yang boleh dilihat). */
 // Template Pesan, Pegawai & Akses dan Pengaturan disembunyikan bagi kasir, sales, teknisi (keputusan owner #130/#153).
@@ -47,7 +50,7 @@ const COMMON = ["Dashboard", "Topologi FTTH", "Peta Jaringan", "Bantuan"];
 const MATRIX: { user: UserKey; label: string; visible: string[]; forbiddenUrl: string }[] = [
   { user: "owner", label: "owner", visible: MANAGER_MENU, forbiddenUrl: "" },
   { user: "superAdmin", label: "super admin", visible: MANAGER_MENU, forbiddenUrl: "" },
-  { user: "admin", label: "admin", visible: MANAGER_MENU, forbiddenUrl: "" },
+  { user: "admin", label: "admin", visible: ADMIN_MENU, forbiddenUrl: "/impor-data" },
   {
     user: "kasir",
     label: "kasir",

@@ -75,6 +75,10 @@ Di **Pesan WhatsApp > Grup tujuan** kelola Chat ID grup (grup teknisi untuk work
 
 Super admin boleh membuka password PPPoE (dengan audit), mengisi/mengubah **password bersama** di **Pengaturan > Jaringan & pengaman > Password PPPoE** (hanya berlaku untuk layanan baru; nilainya tidak pernah ditampilkan lagi dan perubahannya diaudit tanpa nilai), dan satu-satunya bersama owner yang boleh menimpa password satu layanan secara manual dari dialog **Password PPPoE** di profil pelanggan. Pada mode password bersama (bawaan) tombol **Buat ulang password** dan rotasi password tidak tersedia. Gunakan password manual hanya untuk kasus khusus (mis. layanan lama tanpa password tersimpan); kesiapan Go-Live memperingatkan bila ada layanan aktif yang berbeda dari password bersama.
 
+### Impor Data
+
+Menu **Impor Data** juga terbuka untuk super admin. Anda bisa mengunggah export spreadsheet, menjalankan **Simulasikan ...** untuk semua langkah, menyimpan langkah **Topologi**, **Pelanggan**, **Lead**, dan **Work Order** (setelah owner membuka kunci penyimpanan), serta menjalankan **Bandingkan dengan database**. Yang tidak bisa: membuka kunci penyimpanan, menyimpan langkah keuangan (**Pembayaran**, **Kas**, **Stok**), dan memakai mode **Timpa data yang sudah ada**; semuanya hanya owner. Tombol kunci tidak tampil untuk Anda, hanya statusnya. Cara kerja lengkap, urutan langkah, dan arti peringatan ada di [panduan Owner](owner.md#mengimpor-data-dari-spreadsheet).
+
 ### Audit log
 
 Setiap perubahan data tercatat di audit. Gunakan tab **Riwayat** di profil pelanggan atau riwayat di work order dan tiket untuk melacak siapa mengubah apa.

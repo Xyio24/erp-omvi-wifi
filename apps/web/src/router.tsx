@@ -348,6 +348,13 @@ const financeRoute = createRoute({
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: "/settings", component: SettingsPage });
 const systemRoute = createRoute({ getParentRoute: () => appRoute, path: "/system", component: SystemPage });
 const goLiveRoute = createRoute({ getParentRoute: () => appRoute, path: "/go-live", component: GoLivePage });
+// Impor Data (impor export spreadsheet lama dari web) dimuat terpisah saat dibuka: hanya owner dan super admin yang
+// punya menunya, jadi kodenya tidak ikut paket awal (R-40)
+const imporDataRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/impor-data",
+  component: lazyRouteComponent(() => import("./routes/impor-data/index"), "ImporDataPage"),
+});
 // Bantuan (panduan per peran, isi markdown dibundel) dimuat terpisah saat dibuka; ?p=<panduan>&b=<bagian>
 const helpRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -401,6 +408,7 @@ const routeTree = rootRoute.addChildren([
     settingsRoute,
     systemRoute,
     goLiveRoute,
+    imporDataRoute,
     helpRoute,
     appNotFoundRoute,
   ]),

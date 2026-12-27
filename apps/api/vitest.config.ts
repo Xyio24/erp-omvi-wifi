@@ -32,6 +32,8 @@ export default defineConfig({
       // Status NOC di Valkey memakai prefix khusus tes (unik per database uji) supaya tidak bentrok dengan poller sungguhan
       // maupun proses tes lain di mesin yang sama
       NOC_KEY_PREFIX: testKeyPrefix("noc_apitest"),
+      // Titik pusat peta untuk impor spreadsheet (fixture sintetis memakai titik acuan ini)
+      VITE_MAP_CENTER: "-6.18,106.83",
     },
     fileParallelism: false,
     testTimeout: 20_000,

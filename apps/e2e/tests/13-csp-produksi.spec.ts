@@ -71,6 +71,7 @@ test("aplikasi staf di bawah CSP produksi: dashboard, peta, NOC, laporan, Bantua
     { path: "/laporan", ready: (p) => expect(p.getByRole("heading", { level: 1 }).first()).toBeVisible() },
     { path: "/bantuan", ready: (p) => expect(p.getByRole("heading", { name: "Bantuan" }).first()).toBeVisible() },
     { path: "/go-live", ready: (p) => expect(p.getByRole("heading", { name: "Kesiapan Go-Live" }).first()).toBeVisible() },
+    { path: "/impor-data", ready: (p) => expect(p.getByRole("heading", { name: "Impor Data" }).first()).toBeVisible() },
     { path: "/system", ready: (p) => expect(p.getByRole("heading", { level: 1 }).first()).toBeVisible() },
   ];
   if (payment) pages.push({ path: `/kuitansi/${payment.id}?layout=a5`, ready: (p) => expect(p.getByText(/kuitansi/i).first()).toBeVisible() });

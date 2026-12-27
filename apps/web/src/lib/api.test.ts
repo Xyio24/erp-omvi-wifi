@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { ApiError, errorMessage, isForbidden, NETWORK_ERROR_MESSAGE, shouldRetryQuery } from "./api";
+import { afterEach, describe, expect, it } from "vitest";
+import { api, ApiError, errorMessage, isForbidden, NETWORK_ERROR_MESSAGE, shouldRetryQuery } from "./api";
 
 describe("shouldRetryQuery", () => {
   it("galat 4xx (403 tanpa akses, 404, 400, 401) tidak diulang: pesan langsung tampil, bukan 'Memuat data' berlama-lama", () => {
@@ -33,5 +33,31 @@ describe("isForbidden", () => {
     expect(isForbidden(new ApiError("Anda tidak punya akses", 403))).toBe(true);
     expect(isForbidden(new ApiError("x", 401))).toBe(false);
     expect(isForbidden(new Error("403"))).toBe(false);
+  });
+});
+
+describe("api(): kode galat dari server", () => {
+  const original = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = original;
+  });
+
+  const respond = (status: number, body: unknown) => {
+    globalThis.fetch = (async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })) as typeof fetch;
+  };
+
+  it("galat membawa `code` bila server mengirim string, dipakai menu Impor Data untuk membedakan galat", async () => {
+    respond(423, { error: "Penyimpanan impor sedang dikunci.", code: "lock_closed" });
+    const e = await api("/sheet-import/apply", { method: "POST", body: {} }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ApiError);
+    expect((e as ApiError).code).toBe("lock_closed");
+    expect((e as ApiError).status).toBe(423);
+  });
+
+  it("tanpa `code` (galat lama, proxy) nilainya undefined, dan `code` bukan string diabaikan", async () => {
+    respond(400, { error: "Data tidak valid" });
+    expect(((await api("/x").catch((x: unknown) => x)) as ApiError).code).toBeUndefined();
+    respond(500, { error: "Gagal", code: 5 });
+    expect(((await api("/x").catch((x: unknown) => x)) as ApiError).code).toBeUndefined();
   });
 });

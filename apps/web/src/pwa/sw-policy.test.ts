@@ -69,6 +69,14 @@ describe("kebijakan cache service worker", () => {
     expect(precacheList(["assets/x.js"])).toContain("/index.html");
   });
 
+  it("chunk Impor Data (hanya owner dan super admin) tidak di-precache untuk teknisi, dan API-nya tidak pernah di-cache", () => {
+    expect(precacheList(["index.html", "assets/impor-data-a1b2c3.js", "assets/impor-data-a1b2c3.js.map", "assets/index-a.js"])).toEqual(["/assets/index-a.js", "/index.html"]);
+    const origin = "https://erp.example.test";
+    for (const path of ["/api/sheet-import/state", "/api/sheet-import/runs/00000000-0000-4000-8000-000000000000/report"]) {
+      expect(classifyRequest({ method: "GET", url: `${origin}${path}`, origin })).toBe("bypass");
+    }
+  });
+
   it("daftar precache tidak memuat service worker portal pelanggan", () => {
     expect(precacheList(["index.html", "sw.js", "portal-sw.js", "portal.webmanifest", "assets/portal-a.js"])).toEqual(["/assets/portal-a.js", "/index.html", "/portal.webmanifest"]);
   });

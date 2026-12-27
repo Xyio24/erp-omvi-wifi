@@ -8,6 +8,8 @@ export class ApiError extends Error {
     message: string,
     readonly status: number,
     readonly issues: ApiIssue[] = [],
+    /** Kode galat stabil dari server (mis. "lock_closed" pada menu Impor Data); undefined bila server tidak mengirimnya. */
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiError";
@@ -53,8 +55,8 @@ export async function api<T>(
   if (res.status === 204) return undefined as T;
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
-    const d = (data ?? {}) as { error?: string; message?: string; issues?: ApiIssue[] };
-    throw new ApiError(d.error ?? d.message ?? `Gagal (HTTP ${res.status})`, res.status, d.issues);
+    const d = (data ?? {}) as { error?: string; message?: string; issues?: ApiIssue[]; code?: unknown };
+    throw new ApiError(d.error ?? d.message ?? `Gagal (HTTP ${res.status})`, res.status, d.issues, typeof d.code === "string" ? d.code : undefined);
   }
   return data as T;
 }

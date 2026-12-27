@@ -99,7 +99,7 @@ Pilih hari dengan transaksi paling sepi (mis. awal pekan, bukan tanggal penagiha
 | Waktu | Kegiatan | Bagian |
 |---|---|---|
 | H-14 s.d. H-7 | UAT per peran, parallel run mingguan terakhir, **latihan restore pertama di server produksi** (pelaksana teknis + pemilik hadir, target RTO < 1 jam, RPO <= 24 jam; selanjutnya bulanan), preflight tanpa GAGAL | 2, UAT, [backup-restore.md](backup-restore.md) |
-| H-3 | Pemberitahuan ke teknisi dan kasir (jadwal pembekuan); **latihan migrasi produksi lewat socat + terowongan SSH** (keputusan #149) dan uji coba migrasi dry-run di salinan database | 7, 11 |
+| H-3 | Pemberitahuan ke teknisi dan kasir (jadwal pembekuan); **latihan migrasi**: simulasi di menu Impor Data pada database yang sudah ada (jalur web), dan bila jalur CLI dipakai, latihan lewat socat + terowongan SSH (keputusan #149) dengan dry-run di salinan database | 7, 11 |
 | H-1 sore | Pembekuan spreadsheet (read-only) setelah entri terakhir; export akhir; backup penuh | 4, 5, 6 |
 | H0 pagi | Migrasi berurutan (dry-run, **[OK PEMILIK]**, apply), verifikasi compare | 7, 8 |
 | H0 siang | Mode live satu per satu: router, OLT, WhatsApp | 9 |
@@ -123,7 +123,8 @@ Tujuannya: tidak ada pembayaran, pelanggan, atau stok yang berubah di sheet sete
 1. Dari Google Sheets: **File > Unduh > Microsoft Excel (.xlsx)** untuk tiap workbook yang dipakai migrasi. Nama berkas bebas; skrip mengenali
    workbook dari nama tab ([migrasi.md](migrasi.md)).
 2. Simpan hanya di folder `data/sheets/` di mesin pelaksana (folder ini di-ignore git; **jangan** di repo, email, atau chat).
-   Bila export lama ada, pindahkan ke `data/sheets-sebelumnya/` (jangan ditimpa diam-diam).
+   Bila export lama ada, pindahkan ke `data/sheets-sebelumnya/` (jangan ditimpa diam-diam). Jalur web (bagian 7.1) mengunggah berkas dari folder itu lewat browser;
+   berkasnya hanya ada di memori server selama sesi impor dan tidak ditulis ke disk server.
 3. Catat nama berkas, ukuran, dan waktu unduh di lembar cutover. Hitung sidik jari agar bisa dibuktikan bahwa export tidak berubah:
 
    ```bash
@@ -144,14 +145,50 @@ sudo /opt/omvi/infra/backup/restore-test.sh   # uji restore ke container sementa
 
 - Pastikan **Status Server** menampilkan kartu **Backup malam ke NAS** dengan status **Berhasil** (sukses terakhir dalam beberapa menit terakhir) dan baris **.env.production ikut dibackup: Ya**.
 - Catat ID snapshot: ____________ (dipakai pada rollback tingkat D, bagian 10).
+- Bila cadangan ke NAS belum aktif, titik kembali satu-satunya adalah cadangan manual `pg_dump` (perintahnya di bagian 7.1). Simpan berkasnya di luar server,
+  catat siapa yang membuat dan jam berapa (isi **Catatan cadangan** di dialog impor), dan jangan melanjutkan tanpa itu.
 
 ## 7. Urutan migrasi dan titik persetujuan
+
+Ada dua jalur untuk langkah yang sama, memakai pustaka yang sama ([migrasi.md](migrasi.md)), dan hasilnya identik per langkah:
+
+- **Jalur utama: menu Impor Data di web** (bagian 7.1). Pelaksana mengunggah export dari browser: tanpa terowongan SSH, tanpa `DATABASE_URL` atau kunci
+  enkripsi di mesin pelaksana. Setiap penyimpanan didahului simulasi dan dijaga pagar per tingkat (kunci 4 jam, frasa, catatan cadangan, login baru).
+- **Jalur CLI** (bagian 7.2), sebagai alternatif: bila jumlah baris melebihi batas web (kode `too_many_rows`), bila perlu mode timpa untuk langkah yang
+  tidak menawarkannya lewat web (pelanggan, pembayaran, kas, stok, work order), atau bila web tidak bisa dipakai. Dilatih pada H-3 seperti biasa.
+
+Titik persetujuan pemilik di tabel bagian 7.3 berlaku sama untuk kedua jalur. Pilih satu jalur per langkah dan catat di lembar cutover jalur mana yang dipakai.
+
+### 7.1 Lewat web (menu Impor Data)
+
+Prasyarat: pelaksana masuk sebagai **owner** dengan login yang masih baru (kurang dari 8 jam; membuka kunci penyimpanan, langkah 5 sampai 7, dan mode timpa hanya bisa dilakukan owner dengan login baru; masuk lagi membuang berkas yang sudah diunggah, jadi masuk dulu baru unggah),
+export akhir (bagian 5) ada di mesin yang menjalankan browser, dan cadangan bagian 6 selesai. Selama cadangan malam ke NAS belum aktif, cadangan itu
+dibuat manual di server dan disimpan di luar server (jangan di folder repo):
+
+```bash
+# di server ERP, dari folder aplikasi; hasilnya berkas .dump format custom (pulihkan dengan deploy.md bagian 9)
+./infra/prod.sh exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > omvi-sebelum-impor-$(date +%Y%m%d-%H%M).dump
+```
+
+Urutannya:
+
+1. **Isi dulu Pengaturan > Password PPPoE** dengan nilai yang SAMA persis dengan password PPPoE lama bersama (keputusan #40a). Di jalur web, langkah Pelanggan
+   membuat layanan dengan salinan terenkripsi password itu, jadi urutannya **terbalik** dari jalur CLI (bagian 7.3, catatan penting): isi dulu, baru simpan Pelanggan.
+   Bila masih kosong, simulasi Pelanggan tidak bisa disimpan dan halaman menampilkan tautan **Buka Pengaturan**.
+2. Buka **Sistem > Impor Data**, pilih berkas export (boleh beberapa sekaligus), dan pastikan tiap berkas tertulis "Dikenali sebagai ..." sesuai isinya.
+3. Jalankan langkah 1 sampai 7 berurutan seperti tabel di bagian 7.3, tetapi dengan tombol **Simulasikan ...** sebagai pengganti dry-run dan **Simpan** (di bawah hasil
+   simulasi) sebagai pengganti `--apply`. Penyimpanan hanya aktif sesudah owner **membuka kunci penyimpanan** (menutup sendiri setelah 4 jam; tutup lagi begitu selesai).
+   Cara membaca hasil dan arti pesan: [migrasi.md, Prosedur di halaman](migrasi.md#prosedur-di-halaman).
+4. Titik persetujuan sama dengan bagian 7.3: simulasi dibaca bersama pemilik, **[OK PEMILIK]** dicentang di [cutover-checklist.md](cutover-checklist.md) (tertulis untuk langkah 5 sampai 7),
+   baru Simpan. Dialog langkah keuangan meminta frasa dengan jumlah baris dan catatan cadangan: **catatan itu hanya pengakuan**, halaman tidak bisa memeriksa
+   bahwa cadangannya benar ada. Bila jawaban penyimpanan tidak sampai ke layar, jangan menekan Simpan lagi; halaman memeriksa status server dan melaporkan hasil sebenarnya.
+5. Setelah langkah terakhir: jalankan **Bandingkan dengan database** (bagian 8), tekan **Hapus semua berkas**, dan tutup kunci penyimpanan.
+
+### 7.2 Lewat CLI: menyambungkan ke database produksi
 
 Skrip `scripts/migrate-sheets` ada di repo (bukan di image produksi), jadi dijalankan dari checkout repo di mesin pelaksana dengan
 `DATABASE_URL` yang menunjuk ke database ERP **tujuan**. Detail setiap perintah, aturan pencocokan, dan laporan: [migrasi.md](migrasi.md).
 Setiap perintah **dry-run** kecuali diberi `--apply`; `--apply` memakai satu transaksi (ada error = tidak ada yang tersimpan) dan aman diulang.
-
-### 7.1 Menyambungkan ke database produksi
 
 Database produksi tidak dipublikasikan ke host (jaringan `data` internal). Cara yang dipakai (keputusan #149): satu container penerus **socat**
 di loopback server + **terowongan SSH** dari mesin pelaksana (hapus setelah selesai). Cara ini **dilatih pada H-3** (bagian 3), pada salinan
@@ -182,10 +219,11 @@ Sesudah selesai: `unset DATABASE_URL OMVI_ENCRYPTION_KEY LEGACY_PPPOE_PASSWORD`,
 > Jika terowongan seperti ini tidak diinginkan, alternatifnya menjalankan migrasi di salinan database hasil restore, lalu mengganti
 > database produksi dengan salinan itu lewat prosedur restore ([deploy.md](deploy.md) bagian 9). Itu lebih berisiko bila ERP sudah dipakai.
 
-### 7.2 Tabel langkah
+### 7.3 Tabel langkah
 
 Jalankan berurutan; jangan lanjut bila langkah sebelumnya error atau laporan masih memuat peringatan yang belum dipahami.
-Laporan ditulis ke `data/reports/` (di-ignore git; berisi alamat sel dan ID, bukan data pribadi).
+Kolom perintah memakai CLI; di web, nama langkahnya sama (Topologi, Pelanggan, Lead, Work Order, Pembayaran, Kas, Stok).
+Laporan CLI ditulis ke `data/reports/` (di-ignore git; berisi alamat sel dan ID, bukan data pribadi); laporan web diunduh dari hasil simulasi atau penyimpanan.
 
 | # | Perintah (dry-run lalu apply) | Syarat | Titik persetujuan |
 |---|---|---|---|
@@ -209,11 +247,12 @@ Untuk setiap langkah:
 Catatan penting:
 
 - Langkah 1 dan 2 sebelumnya sudah diterapkan ke database lokal/pengembangan, bukan ke produksi. Database produksi mulai kosong (hanya seed).
-- Password PPPoE hasil migrasi memakai password lama bersama (`LEGACY_PPPOE_PASSWORD`). Keputusan pemilik #40: password itu **tetap dipakai oleh semua
+- Password PPPoE hasil migrasi memakai password lama bersama. Keputusan pemilik #40: password itu **tetap dipakai oleh semua
   pelanggan, termasuk pemasangan baru**; tidak ada rotasi (tombol "Buat ulang password" dan rotasi ONU/router dinonaktifkan di mode bersama).
-  Setelah langkah 2 (customers --apply), owner/super admin mengisi **Pengaturan > Password PPPoE** dengan nilai yang SAMA persis dengan
-  `LEGACY_PPPOE_PASSWORD`; Kesiapan Go-Live memberi peringatan bila ada layanan aktif yang password tersimpannya berbeda. Pasang `only-one=yes`
-  di semua profil PPP MikroTik ([mikrotik.md](mikrotik.md) bagian 3.3).
+  **Jalur CLI:** password dibaca dari `LEGACY_PPPOE_PASSWORD`; setelah langkah 2 (customers --apply), owner/super admin mengisi **Pengaturan > Password PPPoE**
+  dengan nilai yang SAMA persis. **Jalur web:** tidak ada variabel lingkungan; langkah Pelanggan membaca **Pengaturan > Password PPPoE** itu sendiri, jadi
+  isi lebih dulu sebelum menyimpan Pelanggan (bagian 7.1, langkah 1). Di kedua jalur, Kesiapan Go-Live memberi peringatan bila ada layanan aktif yang password
+  tersimpannya berbeda. Pasang `only-one=yes` di semua profil PPP MikroTik ([mikrotik.md](mikrotik.md) bagian 3.3).
 - Migrasi tidak mengirim pesan WhatsApp dan tidak menyentuh router/OLT.
 - Bila `--apply` gagal: tidak ada yang tersimpan (satu transaksi). Perbaiki sumber masalah, jalankan dry-run lagi. Bila ragu, pulihkan dari backup bagian 6.
 
@@ -227,6 +266,10 @@ corepack pnpm migrate:sheets compare --from 2026-01-01 --to 2026-12-31 --strict 
 ```
 
 Hasilnya `data/reports/perbandingan-parallel-run-<waktu>.md`. Kode keluar 2 berarti ada selisih (`--strict`).
+
+Lewat web: bagian **Bandingkan dengan database** di halaman **Sistem > Impor Data** (unggah export akhir, isi Dari, Sampai, dan Tanggal acuan bila perlu;
+kosong berarti 7 hari terakhir sampai hari ini). Bagian ini hanya membaca dan tidak butuh kunci penyimpanan. Hasilnya tabel selisih di halaman dan laporan `.md`
+yang bisa diunduh; web tidak punya opsi `--strict`, jadi lulus atau tidaknya dinilai dari angka selisih terhadap kriteria di bawah.
 
 Kriteria lulus (semuanya):
 

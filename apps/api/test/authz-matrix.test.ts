@@ -141,6 +141,16 @@ describe("matriks otorisasi: kelengkapan tabel", () => {
         "PUT /api/pppoe-shared/password",
         "PUT /api/settings/:key",
         "PUT /api/subscriptions/:id/pppoe-password",
+        // Menu Impor Data: seluruh route di bawah /api/sheet-import hanya owner/super admin
+        "DELETE /api/sheet-import/files/:id",
+        "DELETE /api/sheet-import/session",
+        "GET /api/sheet-import/runs/:id/report",
+        "GET /api/sheet-import/state",
+        "POST /api/sheet-import/apply",
+        "POST /api/sheet-import/files",
+        "POST /api/sheet-import/session/extend",
+        "POST /api/sheet-import/simulate",
+        "PUT /api/sheet-import/lock",
       ].sort(),
     );
   });

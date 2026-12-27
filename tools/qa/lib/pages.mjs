@@ -52,6 +52,7 @@ export function buildPages(seed) {
     "/settings",
     "/system",
     "/go-live",
+    "/impor-data",
     "/bantuan",
     "/halaman-tidak-ada",
   ].filter(Boolean);

@@ -218,6 +218,9 @@ importers:
       '@omvi/payment-gateway':
         specifier: workspace:*
         version: link:../../packages/payment-gateway
+      '@omvi/sheet-import':
+        specifier: workspace:*
+        version: link:../../packages/sheet-import
       '@omvi/waha':
         specifier: workspace:*
         version: link:../../packages/waha
@@ -558,6 +561,34 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/sheet-import:
+    dependencies:
+      '@omvi/core':
+        specifier: workspace:*
+        version: link:../core
+      '@omvi/db':
+        specifier: workspace:*
+        version: link:../db
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
+      read-excel-file:
+        specifier: ^9.3.26
+        version: 9.3.26
+    devDependencies:
+      '@types/node':
+        specifier: 26.6.12
+        version: 26.6.12
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.2(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/waha:
     devDependencies:
       '@types/node':
@@ -622,15 +653,12 @@ importers:
 
   scripts/migrate-sheets:
     dependencies:
-      '@omvi/core':
-        specifier: workspace:*
-        version: link:../../packages/core
       '@omvi/db':
         specifier: workspace:*
         version: link:../../packages/db
-      read-excel-file:
-        specifier: ^9.3.26
-        version: 9.3.26
+      '@omvi/sheet-import':
+        specifier: workspace:*
+        version: link:../../packages/sheet-import
     devDependencies:
       '@types/node':
         specifier: 26.6.12

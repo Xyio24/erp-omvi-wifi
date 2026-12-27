@@ -42,6 +42,7 @@ const OFFICE_ROUTES = [
   "/settings",
   "/system",
   "/go-live",
+  "/impor-data",
   "/bantuan",
 ];
 

@@ -100,10 +100,11 @@ Fixture ditulis ke `apps/e2e/.run/fixtures.json` dan dibaca spec lewat `fixtures
 | `10-inbox-whatsapp` | Webhook WAHA bertanda tangan, percakapan, balasan manual wa.me, buat tiket |
 | `11-hotspot-voucher` | Profil, batch (sinkron dry-run), halaman cetak, penjualan, transaksi kas |
 | `12-laporan` | Semua tab laporan dan unduhan CSV serta XLSX |
-| `13-csp-produksi` | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen: dashboard (ECharts), peta (MapLibre), NOC, laporan, Bantuan, Kesiapan Go-Live, kuitansi, cetak voucher, halaman publik (CSP portal untuk `/portal`) dan service worker `/teknisi` tanpa pelanggaran CSP; permintaan ke host luar dibatalkan |
+| `13-csp-produksi` | CSP produksi dari `infra/caddy/Caddyfile` ditempel ke respons dokumen: dashboard (ECharts), peta (MapLibre), NOC, laporan, Bantuan, Kesiapan Go-Live, Impor Data, kuitansi, cetak voucher, halaman publik (CSP portal untuk `/portal`) dan service worker `/teknisi` tanpa pelanggaran CSP; permintaan ke host luar dibatalkan |
 
-| `14-aksesibilitas` | axe (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) pada masuk, kerangka aplikasi, dashboard dan Bantuan, di desktop dan HP sentuh: 0 pelanggaran serius atau kritis (bagian 6) |
-| `15-kerangka-gulir` | Dokumen tidak pernah bisa digulir di 28 menu staf (desktop 1280x720 dan HP 390x844): roda di bilah atas dan tombol End tidak menggeser kerangka, dan teks sr-only di bawah lipatan terpotong oleh `<main>` |
+| `14-aksesibilitas` | axe (WCAG 2.0 A/AA, 2.1 AA, 2.2 AA) pada masuk, kerangka aplikasi, dashboard, Bantuan dan Impor Data, di desktop dan HP sentuh: 0 pelanggaran serius atau kritis (bagian 6) |
+| `15-kerangka-gulir` | Dokumen tidak pernah bisa digulir di 29 menu staf (desktop 1280x720 dan HP 390x844): roda di bilah atas dan tombol End tidak menggeser kerangka, dan teks sr-only di bawah lipatan terpotong oleh `<main>` |
+| `16-impor-data` | Menu Impor Data dengan berkas .xlsx sintetis (`src/import-fixtures.ts`, singkatan area dan kode PON acak per putaran): unggah lewat pemilih berkas, dikenali, simulasi tidak menulis, simpan terkunci lalu dialog konfirmasi, area tersimpan, simulasi ulang "tidak ada perubahan", unduh laporan, Bandingkan, hapus semua berkas; berkas salah (bukan .xlsx, bukan zip, tanpa tab dipakai), tab kurang dan berkas ganda, urutan salah (Pelanggan sebelum Topologi), Password PPPoE bersama kosong, jawaban server hilang (simulasi dan penyimpanan), admin tanpa menu, super admin tanpa tombol kunci; axe pada hasil simulasi dan dialog |
 
 Spec 13 juga memuat kerangka staf di bawah CSP produksi untuk tiga pilihan "Efek kaca" (`omvi.glass`: penuh, ringan, mati).
 Konfigurasi Playwright memakai tema terang dan `reducedMotion: "reduce"` supaya transisi tidak membuat tes goyah.

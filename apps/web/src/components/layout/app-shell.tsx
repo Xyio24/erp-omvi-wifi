@@ -27,6 +27,7 @@ import { meQuery, ticketSummaryQuery } from "../../lib/queries";
 import { DEVICE_MODE } from "../../lib/status";
 import { ROLE_LABELS, type StaffRole } from "../../lib/types";
 import { useMediaQuery } from "../../lib/use-media-query";
+import { endImportSession } from "../../pwa/import-session";
 import { logoutWarning, performLogout } from "../../pwa/logout";
 import { AlarmNavBadge } from "../../routes/alarms/common";
 import { InboxNavBadge } from "../../routes/inbox/badge";
@@ -312,6 +313,7 @@ export function AppShell() {
     const warning = await logoutWarning();
     if (warning && !(await confirm({ title: "Keluar dari aplikasi?", message: warning, confirmLabel: "Keluar dan hapus draf", destructive: true }))) return;
     try {
+      await endImportSession(roles);
       await performLogout();
     } catch (e) {
       toast.error(e instanceof Error ? errorMessage(e) : "Gagal keluar");

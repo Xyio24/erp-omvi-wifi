@@ -639,6 +639,18 @@ describe("Dockerfile & .dockerignore", () => {
       expect(ignore, entry).toContain(entry);
     }
   });
+
+  it("panduan pengguna tetap ikut konteks build web: docs dan **/*.md dikecualikan lalu docs/panduan dimasukkan lagi", () => {
+    const ignore = read(".dockerignore").split(/\r?\n/);
+    // Urutan penting: pengecualian harus sesudah pola yang mengabaikan docs dan semua .md (pola terakhir yang menang)
+    const last = (pattern: string) => ignore.lastIndexOf(pattern);
+    expect(last("docs")).toBeGreaterThanOrEqual(0);
+    expect(last("**/*.md")).toBeGreaterThanOrEqual(0);
+    expect(last("!docs/panduan")).toBeGreaterThan(last("docs"));
+    expect(last("!docs/panduan/*.md")).toBeGreaterThan(last("**/*.md"));
+    // Alasannya: halaman Bantuan membundel berkas ini saat build
+    expect(read("apps/web/src/lib/help.ts")).toContain("docs/panduan/*.md");
+  });
 });
 
 describe("skrip shell infra", () => {

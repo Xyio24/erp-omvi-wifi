@@ -89,8 +89,11 @@ export function countImports(rows: readonly { action: string; n: number }[]): Re
   return out;
 }
 
-/** Impor yang wajib sebelum go-live (lainnya disarankan; boleh kosong bila sheet tidak memuat barisnya). */
-const REQUIRED_IMPORTS: readonly ReadinessImport[] = ["topology", "customers", "payments", "cash", "stock"];
+/**
+ * Impor yang wajib sebelum go-live (lainnya disarankan; boleh kosong bila sheet tidak memuat barisnya).
+ * Diekspor supaya menu Impor Data memakai daftar wajib yang sama untuk menandai langkah "selesai".
+ */
+export const READINESS_REQUIRED_IMPORTS: readonly ReadinessImport[] = ["topology", "customers", "payments", "cash", "stock"];
 
 /** Peran yang wajib punya minimal satu akun login aktif; sisanya hanya peringatan. */
 const REQUIRED_ROLES: readonly ReadinessRole[] = ["owner", "admin", "kasir", "teknisi"];
@@ -674,7 +677,7 @@ function staffChecks(f: GoLiveFacts): Draft[] {
 function importChecks(f: GoLiveFacts): Draft[] {
   return READINESS_IMPORTS.map((name): Draft => {
     const n = f.imports[name];
-    const required = REQUIRED_IMPORTS.includes(name);
+    const required = READINESS_REQUIRED_IMPORTS.includes(name);
     return {
       key: `import_${name}`,
       group: "migrasi",
@@ -684,8 +687,8 @@ function importChecks(f: GoLiveFacts): Draft[] {
         n > 0
           ? `Sudah diterapkan (${n} catatan migrasi di audit log).`
           : required
-            ? `Belum diterapkan. Jalankan "migrate:sheets ${name}" (dry-run dulu) sesuai docs/cutover.md.`
-            : `Belum diterapkan (boleh kosong bila spreadsheet tidak memuat barisnya). Perintah: "migrate:sheets ${name}".`,
+            ? `Belum diterapkan. Jalankan "migrate:sheets ${name}" (dry-run dulu) sesuai docs/cutover.md, atau pakai menu Impor Data (minta owner atau super admin).`
+            : `Belum diterapkan (boleh kosong bila spreadsheet tidak memuat barisnya). Perintah: "migrate:sheets ${name}", atau menu Impor Data (minta owner atau super admin).`,
       link: null,
       required,
     };

@@ -41,15 +41,16 @@ Server (container LXC di Proxmox) dipersiapkan dengan `infra/server/setup.sh`. A
 migrasi selesai. Semua port hanya di loopback, jadi belum ada akses dari LAN atau internet. Pemantau reboot sudah
 terpasang dan kunci SSH backup sudah dibuat. Domain sementara sudah diisi, data awal (seed) sudah dijalankan, dan dua
 akun owner sudah dibuat dan login-nya terbukti di API produksi. Preflight: 1 GAGAL (konfigurasi backup ke NAS) dan
-1 peringatan (`NPM_BIND`), keduanya menunggu isian owner. Tiga cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
+1 peringatan (`NPM_BIND`), keduanya menunggu isian owner; sesudah IP NPM diisi (27 Des 2026), listener NPM terbukti
+menolak sumber selain NPM dengan 403 dan yang tersisa hanya backup ke NAS. Tiga cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
 container LXC, `reboot-watch.sh` tidak berbit eksekusi, dan listener halaman isolir menjawab 200 kosong untuk path
 selain `/isolir` (sekarang mengalihkan 302). Ketiganya kini dijaga tes, yang terakhir juga di smoke test CI.
 
 Daftar UAT manual untuk owner ada di bagian 13 laporan gerbang. Pertanyaan owner yang masih terbuka: #46 (host dan
 folder NAS), #94 (OLT dan ONU uji) dan #187 (ditampung sampai GenieACS diriset). Langkah berikutnya, berurutan:
 
-1. Owner memberi IP host Nginx Proxy Manager (`NPM_BIND`, `TRUSTED_PROXY`, aturan ufw), lalu membuat Proxy Host di NPM
-   dan DNS di Cloudflare ([docs/deploy.md](docs/deploy.md) bagian 6). Host, user, dan folder NAS SFTP menyusul.
+1. Owner membuat Proxy Host di NPM dan DNS di Cloudflare ([docs/deploy.md](docs/deploy.md) bagian 6.2 dan 6.4); sisi
+   server (`NPM_BIND`, `TRUSTED_PROXY`, ufw) sudah diisi. Host, user, dan folder NAS SFTP menyusul.
 2. Owner mengatur `vm.overcommit_memory=1` di host Proxmox (container tidak bisa mengaturnya).
 3. Tes sintaks ZTE di 1 ONU uji setelah OLT terdaftar di ERP produksi (#94).
 4. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
@@ -276,7 +277,7 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 - [x] Sertifikat api-ssl & akun API khusus ERP di router MikroTik (port 8729 dari server ERP sudah diverifikasi, 14 Des 2026)
 - [ ] Sidik jari sertifikat router dicatat dan mode live diaktifkan per router oleh owner, mulai 1 pelanggan percobaan di hari H siang (lihat `docs/mikrotik.md`, #58)
 - [ ] Profil ISOLIR sudah ada di router dan diuji dengan satu pelanggan percobaan
-- [ ] Alamat IP Nginx Proxy Manager diisi di `.env.production` (`TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`) (#44)
+- [x] Alamat IP Nginx Proxy Manager diisi di `.env.production` (`TRUSTED_PROXY`, `NPM_IP`, `NPM_BIND`) (#44), diuji 403 untuk sumber selain NPM (27 Des 2026)
 - [ ] NPM memulihkan IP asli Cloudflare (daftar IP Cloudflare + real_ip_header), 80/443 hanya dari Cloudflare (#45)
 - [ ] Jenis NAS: SFTP (#46, diputuskan 27 Des 2026). Kunci SSH backup dan password restic sudah dibuat di server; tinggal host, user, dan folder NAS, kunci publik didaftarkan di NAS, `backup.env` diisi, `restic init`, lalu uji restore
 - [ ] Salinan `.env.production` dan kunci enkripsi tersimpan aman di NAS (#139)

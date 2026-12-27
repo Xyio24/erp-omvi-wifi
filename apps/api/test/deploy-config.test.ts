@@ -5,7 +5,7 @@
  * job "docker" di CI.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -653,6 +653,33 @@ describe("skrip shell infra", () => {
       const text = read(path);
       expect(text.startsWith("#!/usr/bin/env bash\n")).toBe(true);
       expect(text).toContain("set -Eeuo pipefail");
+    },
+  );
+});
+
+const insideGitWorkTree = spawnSync("git", ["rev-parse", "--is-inside-work-tree"], { cwd: root }).status === 0;
+
+describe.skipIf(!insideGitWorkTree)("bit eksekusi skrip infra", () => {
+  // Unit systemd menjalankan ExecStart langsung, dan panduan memanggil beberapa skrip dengan "sudo ./skrip".
+  // Mode 100644 di git membuatnya gagal di server dengan "Permission denied" (status 203/EXEC).
+  const gitMode = (path: string) =>
+    spawnSync("git", ["ls-files", "-s", "--", path], { cwd: root, encoding: "utf8" }).stdout.split(/\s+/)[0];
+
+  const unitTargets = ["infra/backup/systemd", "infra/server/systemd"].flatMap((dir) =>
+    readdirSync(join(root, dir))
+      .filter((file) => file.endsWith(".service"))
+      .map((file) => /^ExecStart=\/opt\/omvi\/(\S+)/m.exec(read(`${dir}/${file}`))?.[1])
+      .filter((target): target is string => target !== undefined),
+  );
+
+  it("menemukan target ExecStart dari semua unit service", () => {
+    expect(unitTargets.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([...unitTargets, "infra/backup/restore-drill.sh", "infra/prod.sh", "infra/preflight.sh"])(
+    "%s berbit eksekusi di git",
+    (path) => {
+      expect(gitMode(path)).toBe("100755");
     },
   );
 });

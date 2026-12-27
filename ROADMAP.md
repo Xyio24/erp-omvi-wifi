@@ -39,18 +39,18 @@ Tiga butir yang GAGAL pada pemeriksaan agen sudah ditutup:
 Server (container LXC di Proxmox) dipersiapkan dengan `infra/server/setup.sh`. Aplikasi ada di `/var/www/html/omvi`
 (tautan `/opt/omvi` supaya unit systemd berlaku apa adanya), image dibangun dari `main`, semua service sehat dan
 migrasi selesai. Semua port hanya di loopback, jadi belum ada akses dari LAN atau internet. Pemantau reboot sudah
-terpasang dan kunci SSH backup sudah dibuat. Preflight: 3 GAGAL dan 1 peringatan, semuanya menunggu isian owner (alamat
-publik, konfigurasi backup, `NPM_BIND`). Tiga cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
+terpasang dan kunci SSH backup sudah dibuat. Domain sementara sudah diisi, data awal (seed) sudah dijalankan, dan dua
+akun owner sudah dibuat dan login-nya terbukti di API produksi. Preflight: 1 GAGAL (konfigurasi backup ke NAS) dan
+1 peringatan (`NPM_BIND`), keduanya menunggu isian owner. Tiga cacat infra ditemukan dan diperbaiki saat deploy: `setup.sh` berhenti di
 container LXC, `reboot-watch.sh` tidak berbit eksekusi, dan listener halaman isolir menjawab 200 kosong untuk path
 selain `/isolir` (sekarang mengalihkan 302). Ketiganya kini dijaga tes, yang terakhir juga di smoke test CI.
 
 Daftar UAT manual untuk owner ada di bagian 13 laporan gerbang. Pertanyaan owner yang masih terbuka: #46 (host dan
 folder NAS), #94 (OLT dan ONU uji) dan #187 (ditampung sampai GenieACS diriset). Langkah berikutnya, berurutan:
 
-1. Owner melengkapi isian deploy: domain publik ERP dan IP host Nginx Proxy Manager (`BETTER_AUTH_URL`, `WEB_ORIGIN`,
-   `NPM_BIND`, `TRUSTED_PROXY`, aturan ufw), serta host, user, dan folder NAS SFTP ([docs/deploy.md](docs/deploy.md)).
-2. Owner mengatur `vm.overcommit_memory=1` di host Proxmox (container tidak bisa mengaturnya) dan memberi email akun
-   owner pertama untuk seed dan `create-admin`.
+1. Owner memberi IP host Nginx Proxy Manager (`NPM_BIND`, `TRUSTED_PROXY`, aturan ufw), lalu membuat Proxy Host di NPM
+   dan DNS di Cloudflare ([docs/deploy.md](docs/deploy.md) bagian 6). Host, user, dan folder NAS SFTP menyusul.
+2. Owner mengatur `vm.overcommit_memory=1` di host Proxmox (container tidak bisa mengaturnya).
 3. Tes sintaks ZTE di 1 ONU uji setelah OLT terdaftar di ERP produksi (#94).
 4. Baca daftar UAT manual gelombang 7 (perangkat nyata: scanner kamera, GPS, cetak 58 mm dan A5, PWA, kaca di Android lemah).
 5. Parallel run 1 siklus tagihan ([docs/parallel-run.md](docs/parallel-run.md)).
@@ -292,7 +292,7 @@ peta (diperiksa di pemeriksaan dokumen gerbang), bilah mode ACS saat GenieACS ma
 - [ ] OID SNMP ZTE diverifikasi NOC sebelum poller diaktifkan manual oleh owner
 - [x] Konfigurasi on-prem: NPM, backup harian ke NAS, notifikasi reboot ke NOC (artefak siap, belum dijalankan)
 - [x] Server Ubuntu 26.04, hardening (ufw, fail2ban, update keamanan otomatis), build image, dan stack produksi dijalankan sesuai `docs/deploy.md` (27 Des 2026)
-- [ ] Seed produksi dan akun owner pertama (`seed.mjs`, `create-admin.mjs`), setelah owner memberi email akun
+- [x] Seed produksi dan dua akun owner (`seed.mjs`, `create-admin.mjs`, 27 Des 2026); password sementara wajib diganti saat login pertama
 - [ ] Latihan restore pertama saat parallel run (H-14 s.d. H-7), target RTO < 1 jam, RPO <= 24 jam (#143)
 - [ ] `./infra/prod.sh preflight --strict` tanpa GAGAL di server produksi (#144)
 - [ ] Halaman **Kesiapan Go-Live** tanpa status Belum untuk pemeriksaan wajib

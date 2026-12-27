@@ -263,8 +263,40 @@ dengan sendirinya:
 - **Kepala dokumen per jalur** (`head-links.ts`): `/portal` memakai `portal.webmanifest` ("OMVI NET", putih,
   standalone); halaman publik (isolir, cek tagihan) tanpa manifest dan tanpa judul aplikasi Apple; jalur staf
   tetap memakai manifest teknisi. Scope manifest portal `/portal` (bukan `/portal/`) karena `start_url` dan
-  tautan Beranda `/portal` harus berada di dalam scope. Chrome menyatakan portal bisa dipasang tanpa service
-  worker (`Page.getInstallabilityErrors` kosong), jadi portal tidak mendapat service worker.
+  tautan Beranda `/portal` harus berada di dalam scope.
+- **Service worker portal** (keputusan owner #177). Chromium 151 menyatakan portal bisa dipasang dengan maupun tanpa
+  service worker (`Page.getInstallabilityErrors` kosong di kedua keadaan), tetapi peramban lama baru menawarkan
+  "Pasang aplikasi" bila ada worker ber-handler `fetch` untuk `start_url`. Maka portal mendapat satu worker yang
+  sengaja tidak berbuat apa-apa:
+  - **Berkas dan isi.** `apps/web/public/portal-sw.js`, disalin apa adanya ke akar `dist` dan dilayani sebagai
+    `/portal-sw.js`. Hanya dua handler: `install` memanggil `skipWaiting`, dan `fetch` kosong yang tidak pernah memanggil
+    `respondWith`. Setiap permintaan tetap dijawab jaringan seperti tanpa worker, termasuk `/api/portal/*`, Keluar, dan
+    Keluar dari semua perangkat.
+  - **Tanpa cache.** Tidak ada Cache Storage, precache, respons offline, atau skrip tambahan. Portal menampilkan tagihan
+    dan data pribadi per pelanggan, jadi worker ini tidak boleh menyimpan satu byte pun. Cache Storage berlaku untuk
+    seluruh origin: worker portal tidak membuka, mengisi, atau menghapus cache milik worker teknisi.
+  - **Mengapa di akar, bukan `/portal/sw.js`.** Scope maksimum sebuah worker adalah direktori skripnya. Dari
+    `/portal/sw.js` batasnya `/portal/`, sehingga scope `/portal` ditolak (`SecurityError`) kecuali server mengirim
+    `Service-Worker-Allowed: /portal`. Dari `/portal-sw.js` batasnya `/`, jadi
+    `register("/portal-sw.js", { scope: "/portal" })` sah tanpa header khusus. Kedua kasus dicoba di Chromium 151.
+  - **Caddy** (`infra/caddy/Caddyfile`, di dalam `site_body`): blok `handle /portal-sw.js` sendiri dengan
+    `Cache-Control: no-cache` dan `file_server` tanpa `try_files`. Berkas yang hilang menjawab 404, bukan `index.html`
+    dengan jenis isi HTML. Listener isolir `:8082` tidak melayaninya. CSP portal tidak perlu `worker-src`:
+    `script-src 'self'` sudah berlaku untuk worker. Vite tidak butuh aturan karena pendaftaran hanya terjadi di build
+    produksi.
+  - **Cakupan.** Scope `/portal` dicocokkan sebagai awalan string: `/portal` dan `/portal/...`, serta `/portalan`
+    yang tidak punya isi (worker hanya meneruskannya ke jaringan). Aplikasi staf, teknisi, `/isolir`,
+    `/cek-tagihan`, dan `/api` tidak dikontrol. Bila peramban yang sama juga memasang worker teknisi (scope `/`),
+    halaman portal dikontrol worker portal (scope terpanjang menang) dan halaman lain tetap worker teknisi.
+    `sw-policy.ts` memperlakukan `/portal-sw.js` sebagai `bypass` dan tidak memasukkannya ke precache teknisi.
+  - **Pendaftaran.** `registerPortalServiceWorker` (`portal/service-worker.ts`) dipanggil dari `PortalApp`, jadi kodenya
+    hanya ikut paket portal (+168 B mentah, +76 B gzip; paket `/isolir` dan `/cek-tagihan` tidak berubah, jadi tidak
+    ada tambahan bobot di jalur publik lain, R-40). Hanya build produksi, galat ditelan tanpa teks untuk pengguna. Keluar tidak menyentuh
+    worker: tidak ada data yang perlu dihapus, dan pendaftarannya dibiarkan supaya portal tetap bisa dipasang.
+  - **Dijaga** oleh `apps/web/tools/portal-sw.test.ts` (isi berkas, blok Caddy, siapa yang mendaftar),
+    `apps/web/src/portal/service-worker.test.ts` (scope dan pendaftaran), dan `apps/web/src/pwa/sw-policy.test.ts`.
+  - **Belum terbukti.** Manfaat bagi peramban lama tidak bisa diuji di mesin pengembangan karena hanya Chromium 151 yang
+    tersedia; yang terbukti adalah pendaftaran, scope, kontrol halaman, Cache Storage kosong, dan alur Keluar.
 - **Em dash** tidak dipakai di teks UI maupun komentar; `apps/web/tools/emdash-guard.test.ts` memindai
   `apps/web/src` (kecuali `src/vendor`), `index.html`, `public`, `apps/api/src`, `apps/worker/src`,
   `packages/*/src`, `docs/`, `README.md`, dan `ROADMAP.md`.

@@ -125,6 +125,16 @@ http://:2080 {
 		file_server
 	}
 
+	# Service worker portal pelanggan (tanpa cache, scope /portal). Berkas di akar situs: batas scope
+	# maksimumnya "/", jadi scope "/portal" sah tanpa header Service-Worker-Allowed. Blok sendiri, tanpa
+	# try_files: berkas yang hilang menjawab 404, bukan index.html dari SPA fallback. Selalu revalidasi supaya
+	# pembaruan atau pencabutan worker cepat sampai.
+	handle /portal-sw.js {
+		root * /srv
+		header Cache-Control "no-cache"
+		file_server
+	}
+
 	# SPA: path lain jatuh ke index.html. Selalu revalidasi supaya rilis baru langsung terpakai.
 	handle {
 		root * /srv

@@ -13,6 +13,7 @@ import { LOGIN_PATH, linkProps, useLoad, usePath } from "./hooks";
 import { PortalFrameProvider, PortalPage, portalTitle } from "./layout";
 import { LoginPage } from "./login";
 import { PayPage, PaymentsPage, ProfilePage, ReceiptPage, TicketsPage, WifiPage } from "./pages";
+import { registerPortalServiceWorker } from "./service-worker";
 
 /** Portal dimatikan: tampil seperti halaman yang tidak ada (tanpa menu, tanpa petunjuk bahwa portal ada). */
 function NotFoundPage() {
@@ -35,6 +36,8 @@ export function PortalApp() {
     window.addEventListener(PORTAL_DISABLED_EVENT, on);
     return () => window.removeEventListener(PORTAL_DISABLED_EVENT, on);
   }, []);
+  // Worker tanpa cache supaya portal bisa dipasang di peramban lama; tidak menyentuh data portal (portal-sw.js)
+  useEffect(registerPortalServiceWorker, []);
   if (disabled) return <NotFoundPage />;
   if (path === LOGIN_PATH) return <LoginPage />;
   // Kuitansi: halaman cetak tanpa menu

@@ -86,7 +86,7 @@ Status: **OK** = sudah benar dan diuji; **DIPERBAIKI** = ada temuan, sudah diper
 | Pembatas OTP portal dan cek tagihan publik | OK | Pembatas per IP dan per identitas (`PUBLIC_LIMITS`, `limited()` di portal) |
 | Pengungkapan rahasia (reveal) tercatat di audit | OK | Reveal password PPPoE hanya NOC/owner/super admin, dicatat di transaksi yang sama (`reveal_pppoe_password`), tanpa cache |
 | Respons API tidak di-cache browser/proxy | DIPERBAIKI | F-09: `Cache-Control: no-store` bawaan untuk `/api/*` |
-| Service worker tidak menyimpan data sensitif | OK | `sw-policy.ts`: daftar putih data teknisi saja; sesi, lampiran/KTP, `no-store`, `Set-Cookie` tidak pernah di-cache |
+| Service worker tidak menyimpan data sensitif | OK | `sw-policy.ts`: daftar putih data teknisi saja; sesi, lampiran/KTP, `no-store`, `Set-Cookie` tidak pernah di-cache. Worker portal pelanggan (`public/portal-sw.js`, scope `/portal`) tidak memakai Cache Storage sama sekali dan tidak mencegat permintaan; dijaga `apps/web/tools/portal-sw.test.ts` |
 
 ### Input dan output
 

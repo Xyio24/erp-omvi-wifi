@@ -18,12 +18,12 @@
     "@omvi/core": "workspace:*",
     "@omvi/db": "workspace:*",
     "fflate": "^0.8.4",
-    "read-excel-file": "^9.3.26"
+    "read-excel-file": "^9.3.32"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "tsx": "^4.23.15",
-    "typescript": "7.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }

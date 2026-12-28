@@ -19,14 +19,14 @@
     "@omvi/db": "workspace:*",
     "@omvi/mikrotik": "workspace:*",
     "@omvi/zte": "workspace:*",
-    "ioredis": "^6.1.1",
+    "ioredis": "^6.2.0",
     "net-snmp": "^3.29.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }
 }

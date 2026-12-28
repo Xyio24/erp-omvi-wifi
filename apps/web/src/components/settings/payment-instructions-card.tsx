@@ -8,6 +8,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 import { Button, Field, Input, Textarea } from "../ui";
 import { blockDomId } from "./anchors";
 import { BlockNote, SaveBar, SettingsBlock } from "./settings-layout";
@@ -82,11 +83,19 @@ export function PaymentInstructionsCard({ value, canEdit }: { value: Partial<Pay
     ewallets: wallets.map((w) => ({ name: w.label, number: w.number, holder: w.holder })),
     note,
   };
-  const dirty = JSON.stringify(body) !== JSON.stringify(current);
+  // Nilai tersimpan datang dari jsonb dengan urutan kunci lain: bandingkan isinya, bukan teks JSON-nya
+  const dirty = !sameJson(body, current);
   const save = useApiMutation({
-    fn: () => api("/settings/payment_instructions", { method: "PUT", body }),
+    fn: () => api<PaymentInstructions>("/settings/payment_instructions", { method: "PUT", body }),
     invalidate: [["settings"], ["go-live"]],
     success: "Cara pembayaran disimpan",
+    // Server memangkas spasi di tepi isian; isian lokal disamakan dengan yang benar-benar tersimpan
+    onSuccess: (saved) => {
+      const stored: PaymentInstructions = { ...DEFAULT_PAYMENT_INSTRUCTIONS, ...saved };
+      setBanks(toEntries(stored.bankAccounts));
+      setWallets(toEntries(stored.ewallets));
+      setNote(stored.note);
+    },
   });
   const reset = () => {
     setBanks(toEntries(current.bankAccounts));

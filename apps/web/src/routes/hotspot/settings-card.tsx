@@ -10,6 +10,7 @@ import { BlockNote, SaveBar, SettingsBlock } from "../../components/settings/set
 import { Checkbox, Field, Input, Select, StatusTag } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 import type { RouterDevice } from "../../lib/types";
 
 /** Alasan isian belum bisa disimpan (pesan pertama dari skema), atau null. Murni (diuji). */
@@ -35,7 +36,7 @@ const FIELD_LABELS: Record<keyof HotspotSettings, string> = {
 export function HotspotSettingsCard({ value, canEdit, routers }: { value: Partial<HotspotSettings> | undefined; canEdit: boolean; routers: RouterDevice[] }) {
   const initial: HotspotSettings = { ...DEFAULT_HOTSPOT_SETTINGS, ...value };
   const [d, setD] = useState<HotspotSettings>(initial);
-  const dirty = JSON.stringify(d) !== JSON.stringify(initial);
+  const dirty = !sameJson(d, initial);
   const set = <K extends keyof HotspotSettings>(k: K, v: HotspotSettings[K]) => setD((x) => ({ ...x, [k]: v }));
   const save = useApiMutation({
     fn: () => api("/settings/hotspot", { method: "PUT", body: d }),

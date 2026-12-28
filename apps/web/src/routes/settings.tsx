@@ -30,6 +30,7 @@ import { api } from "../lib/api";
 import { useDeviceModes } from "../lib/device-modes";
 import { saveMessage } from "../lib/settings-messages";
 import { meQuery, routersQuery, settingsQuery, useApiMutation } from "../lib/queries";
+import { sameJson } from "../lib/same-json";
 
 type FieldDef =
   | { name: string; label: string; type: "text" | "textarea" | "time"; hint?: string }
@@ -296,7 +297,7 @@ function FormBlockEditor({
   const [draft, setDraft] = useState<Record<string, unknown>>(value);
   // Kunci ulang isian daftar angka saat diurungkan (isian itu tidak terkendali)
   const [resetCount, setResetCount] = useState(0);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(value);
+  const dirty = !sameJson(draft, value);
   const save = useApiMutation({
     fn: () => api(`/settings/${def.key}`, { method: "PUT", body: { ...value, ...draft } }),
     invalidate: [["settings"], ["whatsapp"], ["network"], ["go-live"]],

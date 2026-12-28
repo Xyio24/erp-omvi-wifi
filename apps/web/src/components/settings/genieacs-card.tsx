@@ -14,6 +14,7 @@ import { useConfirm } from "../ui/confirm-dialog";
 import { api } from "../../lib/api";
 import { ACS_KEYS, acsStatusQuery, type AcsRun } from "../../lib/acs";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 import { formatDateTime } from "../../lib/utils";
 import { blockDomId } from "./anchors";
 import { BlockNote, SaveBar, SettingsBlock } from "./settings-layout";
@@ -26,7 +27,7 @@ export function GenieacsSettingsCard({ value, canEdit }: { value: Partial<Geniea
   const status = useQuery(acsStatusQuery);
   const { confirm } = useConfirm();
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(current);
+  const dirty = !sameJson(draft, current);
   const urlIssue = draft.nbiUrl.trim() ? acsNbiUrlIssue(draft.nbiUrl.trim()) : null;
   const set = <K extends keyof GenieacsSettings>(k: K, v: GenieacsSettings[K]) => setDraft((d) => ({ ...d, [k]: v }));
 

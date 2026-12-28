@@ -9,6 +9,7 @@ import { BlockNote, SaveBar, SettingsBlock } from "../../components/settings/set
 import { Checkbox, Field, Input, StatusTag } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 
 const DAYS = [
   [1, "Sen"],
@@ -43,7 +44,7 @@ export function InboxSettingsCard({ value, canEdit }: { value: Partial<InboxSett
   const [draft, setDraft] = useState<InboxSettings>(initial);
   const [words, setWords] = useState<Record<InboxIntent, string>>(() => wordsOf(initial));
   const body: InboxSettings = { ...draft, keywords: Object.fromEntries(INBOX_INTENTS.map((i) => [i, toList(words[i])])) as Record<InboxIntent, string[]> };
-  const dirty = JSON.stringify(body) !== JSON.stringify(initial);
+  const dirty = !sameJson(body, initial);
   const save = useApiMutation({
     fn: () => api("/settings/inbox", { method: "PUT", body }),
     invalidate: [["settings"], ["inbox"]],

@@ -208,7 +208,7 @@ Semua IP di bawah adalah contoh (`192.0.2.x`).
 | ☐ | Jaringan listener halaman isolir: `ISOLIR_BIND`, `ISOLIR_ALLOWED_NETS`, `PUBLIC_ISOLIR_TRUSTED_NETS` | `.env.production` | Bagian 6.6. Rentang PPPoE pelanggan (dua variabel terakhir harus rentang yang sama); `ISOLIR_BIND` = IP LAN server, **bukan** `0.0.0.0` | #86 |
 | ☐ | `dst-nat` HTTP pelanggan terisolir ke `ISOLIR_BIND:ISOLIR_PORT` | MikroTik | [halaman-isolir.md](halaman-isolir.md); tanpa masquerade ke server ERP | #86 |
 | ☐ | `WAHA_IMAGE` **versi + digest** (bukan `:latest`) | `.env.production` | Bagian 7 (WAHA): `docker pull`, ambil digest, isi `devlikeapro/waha:<versi>@sha256:<digest>` | #35, #129 |
-| ☐ | **Chat ID grup NOC** (`noc_group`) dan grup teknisi | ERP, menu **Pesan WhatsApp → Grup tujuan** | Dipilih dari **daftar grup WAHA** (tombol *Pilih*) **setelah WAHA terhubung** (QR sudah discan); lalu uji **satu** pesan ke grup itu sebelum alarm NOC otomatis dinyalakan | #47, #116 |
+| ☐ | **Chat ID grup NOC** (`noc_group`) dan grup teknisi | ERP, **Pengaturan → WhatsApp** (blok *Grup WhatsApp NOC* dan *Grup WhatsApp teknisi*) atau menu **Pesan WhatsApp → Grup tujuan** (isinya sama) | Dipilih dari **daftar grup WAHA** (tombol *Pilih*) **setelah WAHA terhubung** (QR sudah discan); lalu uji **satu** pesan ke grup itu sebelum alarm NOC otomatis dinyalakan | #47, #116 |
 | ☐ | `ACS_CWMP_BIND` = IP server di **VLAN manajemen ONT**, dan firewall port 7547 hanya dari rentang ONT | `.env.production`, MikroTik | Bagian 7 (GenieACS) dan [genieacs.md](genieacs.md) | #119 |
 | ☐ | Arsip image GenieACS ke NAS | `./infra/prod.sh acs-image-archive <folder NAS>` | Setelah `./infra/prod.sh build genieacs-cwmp`; bagian 7 (GenieACS) | #121 |
 

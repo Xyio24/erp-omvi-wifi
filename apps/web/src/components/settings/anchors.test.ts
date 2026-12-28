@@ -32,6 +32,8 @@ describe("tautan Kesiapan Go-Live ke blok Pengaturan", () => {
     expect(settingsAnchorFor("Pengaturan > Password PPPoE")).toBe("blok-pppoe");
     expect(settingsAnchorFor("Pengaturan > Poller NOC")).toBe("blok-noc");
     expect(settingsAnchorFor("Pengaturan > WhatsApp (WAHA)")).toBe("blok-whatsapp");
+    expect(settingsAnchorFor("Pengaturan > Grup WhatsApp NOC")).toBe("blok-wa_group_noc_group");
+    expect(settingsAnchorFor("Pengaturan > Grup WhatsApp teknisi")).toBe("blok-wa_group_technician_group");
     expect(settingsAnchorFor("Pengaturan > Portal pelanggan")).toBe("bagian-portal");
   });
 

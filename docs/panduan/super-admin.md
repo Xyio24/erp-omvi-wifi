@@ -69,7 +69,7 @@ Ubah teks WhatsApp di **Template Pesan**. Perubahan langsung berlaku untuk pesan
 
 ### Pesan WhatsApp dan grup tujuan
 
-Di **Pesan WhatsApp > Grup tujuan** kelola Chat ID grup (grup teknisi untuk work order, grup NOC untuk alarm). Chat ID bisa dipilih dari daftar grup WAHA bila nomor WAHA sudah bergabung. Selama grup NOC kosong, notifikasi alarm dilewati.
+Chat ID grup teknisi (work order) dan grup NOC (alarm) diisi di **Pengaturan > WhatsApp**, blok Grup WhatsApp teknisi dan Grup WhatsApp NOC. Menu **Pesan WhatsApp > Grup tujuan** mengelola baris yang sama dan juga bisa menambah grup lain. Chat ID bisa dipilih dari daftar grup WAHA bila nomor WAHA sudah bergabung. Selama grup NOC kosong, notifikasi alarm dilewati.
 
 ### Password PPPoE
 

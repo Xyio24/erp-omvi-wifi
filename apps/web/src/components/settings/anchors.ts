@@ -2,6 +2,7 @@
  * Bagian halaman Pengaturan (Q3b, disetujui owner 18 Des 2026) dan jangkar tautan langsung. Modul murni (diuji):
  * dipakai halaman Pengaturan dan Kesiapan Go-Live (tautan "Pengaturan > ..." langsung ke blok yang dimaksud).
  */
+import { waGroupBlockKey } from "./wa-group-form";
 
 export const SETTINGS_SECTIONS = [
   { id: "perusahaan", title: "Perusahaan & merek", description: "Nama, kontak, alamat, logo, dan format ID pelanggan." },
@@ -41,6 +42,8 @@ const LABEL_TO_ANCHOR: Readonly<Record<string, string>> = {
   "password pppoe": blockDomId("pppoe"),
   "poller noc": blockDomId("noc"),
   "whatsapp (waha)": blockDomId("whatsapp"),
+  "grup whatsapp noc": blockDomId(waGroupBlockKey("noc_group")),
+  "grup whatsapp teknisi": blockDomId(waGroupBlockKey("technician_group")),
   "portal pelanggan": sectionDomId("portal"),
 };
 

@@ -20,6 +20,7 @@ import { PaymentInstructionsCard } from "../components/settings/payment-instruct
 import { PortalSettingsCard } from "../components/settings/portal-settings-card";
 import { PppoeSettingsCard } from "../components/settings/pppoe-card";
 import { jumpToSettings, SaveBar, SettingsBlock, SettingsDirtyProvider, SettingsIndex, SettingsSection } from "../components/settings/settings-layout";
+import { WaGroupsCards } from "../components/settings/wa-groups-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
 import { AlarmSettingsCard } from "./alarms/settings-card";
@@ -197,7 +198,7 @@ const FORM_BLOCKS: Record<string, FormBlockDef> = {
     description: "Pesan WO yang ditugaskan dikirim ke grup WhatsApp teknisi (kirim manual/otomatis mengikuti template), dan siapa yang boleh memvalidasi.",
     defaults: { ...DEFAULT_WORK_ORDER_SETTINGS },
     fields: [
-      { name: "technicianGroupKey", label: "Kunci grup teknisi", type: "text", hint: "Sama dengan kunci di Pesan WhatsApp › Grup tujuan, mis. technician_group" },
+      { name: "technicianGroupKey", label: "Kunci grup teknisi", type: "text", hint: "Sama dengan kunci di Pesan WhatsApp › Grup tujuan, mis. technician_group. Chat ID grupnya diisi di blok Grup WhatsApp teknisi, bagian WhatsApp." },
       { name: "dispatchOnAssign", label: "Kirim otomatis ke grup saat WO ditugaskan", type: "checkbox" },
       {
         name: "validatorRoles",
@@ -447,6 +448,8 @@ export function SettingsPage() {
   const canEditPayment = canEdit || Boolean(me.data?.roles.includes("admin"));
   // Paket layanan (#145): admin ke atas boleh mengelola (sama dengan POST/PATCH /api/packages)
   const canEditPackages = canEditPayment;
+  // Chat ID grup WhatsApp: sama dengan PATCH /api/wa-targets dan GET /api/whatsapp/groups (admin, NOC; owner & super admin selalu)
+  const canManageWaGroups = canEditPayment || Boolean(me.data?.roles.includes("noc"));
 
   // Tautan langsung (mis. dari Kesiapan Go-Live: /settings#blok-isolation): gulir setelah isi termuat
   const jumped = useRef(false);
@@ -553,6 +556,7 @@ export function SettingsPage() {
               <SettingsSection id="whatsapp">
                 <FormBlock def={FORM_BLOCKS.whatsapp!} all={settings.data} canEdit={canEdit} />
                 <WhatsappStatusCard />
+                <WaGroupsCards canManage={canManageWaGroups} />
                 <InboxSettingsCard key={JSON.stringify(settings.data.inbox ?? null)} value={settings.data.inbox} canEdit={canEdit} />
                 <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
               </SettingsSection>

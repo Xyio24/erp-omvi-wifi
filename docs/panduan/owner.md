@@ -120,7 +120,7 @@ Ubah **Mode isolir** ke **Otomatis** hanya bila siap: setelah itu job harian men
 
 ### Poller NOC dan alarm
 
-Aktifkan **Poller NOC** setelah NOC memverifikasi OID SNMP (`docs/noc-verifikasi-snmp.md`). Di kartu yang sama Anda mengatur batas grafik traffic live: jumlah grafik bersamaan per pengguna (1 sampai 10, bawaan 3), total di server (5 sampai 100, bawaan 30), dan lama satu grafik (1 sampai 30 menit, bawaan 5); berlaku untuk grafik yang dibuka berikutnya. Mesin alarm baru bekerja bila poller aktif. Notifikasi alarm ke grup WhatsApp NOC butuh Chat ID grup diisi di **Pesan WhatsApp > Grup tujuan**.
+Aktifkan **Poller NOC** setelah NOC memverifikasi OID SNMP (`docs/noc-verifikasi-snmp.md`). Di kartu yang sama Anda mengatur batas grafik traffic live: jumlah grafik bersamaan per pengguna (1 sampai 10, bawaan 3), total di server (5 sampai 100, bawaan 30), dan lama satu grafik (1 sampai 30 menit, bawaan 5); berlaku untuk grafik yang dibuka berikutnya. Mesin alarm baru bekerja bila poller aktif. Notifikasi alarm ke grup WhatsApp NOC butuh Chat ID grup diisi di **Pengaturan > WhatsApp** (blok Grup WhatsApp NOC) atau di **Pesan WhatsApp > Grup tujuan**.
 
 ### Payment gateway dan portal pelanggan
 

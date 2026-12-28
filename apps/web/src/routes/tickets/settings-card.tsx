@@ -6,6 +6,7 @@ import { SaveBar, SettingsBlock } from "../../components/settings/settings-layou
 import { Field, Input } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 
 type SlaHours = Record<TicketPriority, number>;
 
@@ -19,7 +20,7 @@ function slaProblem(d: SlaHours): string | null {
 export function HelpdeskSettingsCard({ value, canEdit }: { value: { slaHours?: Partial<SlaHours> } | undefined; canEdit: boolean }) {
   const initial: SlaHours = { ...DEFAULT_HELPDESK_SETTINGS.slaHours, ...value?.slaHours };
   const [draft, setDraft] = useState<SlaHours>(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const dirty = !sameJson(draft, initial);
   const save = useApiMutation({
     fn: () => api("/settings/helpdesk", { method: "PUT", body: { slaHours: draft } }),
     invalidate: [["settings"], ["tickets"]],

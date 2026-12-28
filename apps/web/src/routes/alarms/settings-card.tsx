@@ -9,6 +9,7 @@ import { SaveBar, SettingsBlock } from "../../components/settings/settings-layou
 import { Checkbox, Field, Input, StatusTag } from "../../components/ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 
 type Scope = (typeof ALARM_ACTION_SCOPES)[number];
 
@@ -55,7 +56,7 @@ function ScopeChecks({ legend, hint, value, onChange, disabled }: { legend: stri
 export function AlarmSettingsCard({ value, canEdit }: { value: Partial<AlarmSettings> | undefined; canEdit: boolean }) {
   const initial: AlarmSettings = { ...DEFAULT_ALARM_SETTINGS, ...value };
   const [draft, setDraft] = useState<AlarmSettings>(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const dirty = !sameJson(draft, initial);
   const save = useApiMutation({
     fn: () => api("/settings/alarms", { method: "PUT", body: draft }),
     invalidate: [["settings"], ["alarms"]],

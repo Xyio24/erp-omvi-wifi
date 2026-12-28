@@ -22,6 +22,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 import { gatewayConfigQuery, GATEWAY_KEYS } from "../../routes/online-payments/queries";
 import { accountsQuery } from "../../routes/finance/shared";
 import { Button, Checkbox, ErrorState, Field, Input, Panel, QuerySelect, Select, StatusTag } from "../ui";
@@ -124,7 +125,8 @@ export function PaymentGatewayCard({ value, canEdit }: { value: Partial<PaymentG
   // Daftar akun kas hanya untuk yang boleh mengubah (NOC tidak punya akses Keuangan: tanpa permintaan 403)
   const accounts = useQuery({ ...accountsQuery, enabled: canEdit });
   const { confirm } = useConfirm();
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  // Urutan kunci dari jsonb berbeda dari isian: bandingkan isinya (lib/same-json.ts)
+  const dirty = !sameJson(draft, initial);
   const patch = (p: Partial<PaymentGatewaySettings>) => setDraft((d) => ({ ...d, ...p }));
   const save = useApiMutation({
     fn: () => api("/settings/payment_gateway", { method: "PUT", body: draft }),

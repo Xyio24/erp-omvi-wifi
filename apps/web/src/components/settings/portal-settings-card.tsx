@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Checkbox, StatusTag } from "../ui";
 import { api } from "../../lib/api";
 import { useApiMutation } from "../../lib/queries";
+import { sameJson } from "../../lib/same-json";
 import { blockDomId } from "./anchors";
 import { BlockNote, SaveBar, SettingsBlock } from "./settings-layout";
 
 export function PortalSettingsCard({ value, canEdit }: { value: Partial<PortalSettings> | undefined; canEdit: boolean }) {
   const initial: PortalSettings = { ...DEFAULT_PORTAL_SETTINGS, ...value };
   const [draft, setDraft] = useState<PortalSettings>(initial);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial);
+  const dirty = !sameJson(draft, initial);
   const save = useApiMutation({
     fn: () => api("/settings/portal", { method: "PUT", body: draft }),
     invalidate: [["settings"], ["go-live"]],

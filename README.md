@@ -167,7 +167,7 @@ butuh WAHA. Kirim otomatis dikerjakan `apps/worker` dengan jeda acak & batas har
 
 1. Isi `WAHA_API_KEY`, `WAHA_DASHBOARD_PASSWORD` dan `WAHA_WEBHOOK_HMAC_KEY` (`openssl rand -hex 32`) di `.env`.
 2. `corepack pnpm infra:up:wa`, lalu scan QR di `http://127.0.0.1:3001/dashboard` dengan nomor WhatsApp kantor.
-3. Cek kartu **Status WhatsApp** di Pengaturan, isi chat ID grup teknisi/NOC di *Pesan WhatsApp › Grup tujuan*.
+3. Cek kartu **Status WhatsApp** di Pengaturan, isi chat ID grup teknisi/NOC di Pengaturan › WhatsApp (atau *Pesan WhatsApp › Grup tujuan*, isinya sama).
 4. Aktifkan *Pengaturan › WhatsApp › Kirim otomatis*.
 
 Webhook WAHA (status terkirim/dibaca) hanya diterima bila tanda tangan HMAC SHA-512-nya cocok.

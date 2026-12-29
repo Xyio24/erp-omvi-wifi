@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WaTarget } from "../../lib/types";
-import { draftOf, isWaGroupDirty, WA_GROUP_DEFS, waGroupRequest } from "./wa-group-form";
+import { canManageWaGroups, draftOf, isWaGroupDirty, WA_GROUP_DEFS, waGroupRequest } from "./wa-group-form";
 
 const noc = WA_GROUP_DEFS.find((d) => d.key === "noc_group")!;
 
@@ -76,5 +76,25 @@ describe("waGroupRequest", () => {
 
   it("mengosongkan chat ID mengirim teks kosong (server mengubahnya jadi null)", () => {
     expect(waGroupRequest(noc, row(), { chatId: "   ", active: true }).body).toEqual({ chatId: "", active: true });
+  });
+});
+
+describe("setelah simpan", () => {
+  it("isian disamakan dengan baris dari server, jadi tidak kotor lagi walau server menormalkan chat ID", () => {
+    const diketik = { chatId: " 08123456789 ", active: true };
+    expect(isWaGroupDirty(row(), diketik)).toBe(true);
+    const saved = row({ chatId: "628123456789@c.us" });
+    expect(draftOf(saved)).toEqual({ chatId: "628123456789@c.us", active: true });
+    expect(isWaGroupDirty(saved, draftOf(saved))).toBe(false);
+  });
+});
+
+describe("canManageWaGroups", () => {
+  it("owner, super admin, admin, dan NOC boleh", () => {
+    for (const r of ["owner", "super_admin", "admin", "noc"]) expect(canManageWaGroups([r]), r).toBe(true);
+  });
+  it("kasir, sales, teknisi, dan tanpa peran tidak boleh", () => {
+    for (const r of ["kasir", "sales", "teknisi"]) expect(canManageWaGroups([r]), r).toBe(false);
+    expect(canManageWaGroups([])).toBe(false);
   });
 });

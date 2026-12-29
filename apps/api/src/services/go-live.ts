@@ -99,7 +99,7 @@ export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts>
       .from(packages)
       .where(eq(packages.active, true)),
     db.select({ n: count() }).from(cashAccounts).where(eq(cashAccounts.active, true)),
-    db.select({ key: waTargets.key, chatId: waTargets.chatId }).from(waTargets),
+    db.select({ key: waTargets.key, chatId: waTargets.chatId, active: waTargets.active }).from(waTargets),
     db
       .select({ at: sql<Date | null>`max(${messageOutbox.sentAt})` })
       .from(messageOutbox)
@@ -128,7 +128,11 @@ export async function collectGoLiveFacts(now = new Date()): Promise<GoLiveFacts>
   const inbox = pick(byKey, "inbox");
 
   const isoAt = (result: "ok" | "failed" | "dry_run") => iso(isolationRows.find((r) => r.result === result)?.at);
-  const chatIdFilled = (key: string) => Boolean(targets.find((t) => t.key === key)?.chatId?.trim());
+  // Grup nonaktif tidak menerima pesan (messages.ts menolaknya), jadi dihitung belum siap walau chat ID-nya ada
+  const chatIdFilled = (key: string) => {
+    const t = targets.find((x) => x.key === key);
+    return Boolean(t?.active && t.chatId?.trim());
+  };
   const waha = wahaConfigured();
 
   const staffByRole = Object.fromEntries(READINESS_ROLES.map((r) => [r, { total: 0, withLogin: 0 }])) as GoLiveFacts["staff"];

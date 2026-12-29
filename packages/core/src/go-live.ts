@@ -508,7 +508,7 @@ function oltChecks(f: GoLiveFacts): Draft[] {
     group: "olt_noc",
     label: "Chat ID grup WhatsApp NOC",
     status: f.nocGroupChatId ? "ok" : "pending",
-    detail: f.nocGroupChatId ? "Terisi (tujuan pesan ALARM_NOC)." : "Belum diisi; alarm NOC tidak punya tujuan notifikasi.",
+    detail: f.nocGroupChatId ? "Terisi (tujuan pesan ALARM_NOC)." : "Belum diisi atau grup nonaktif; alarm NOC tidak punya tujuan notifikasi.",
     link: link("/settings", "Pengaturan > Grup WhatsApp NOC"),
   });
   out.push({
@@ -516,7 +516,7 @@ function oltChecks(f: GoLiveFacts): Draft[] {
     group: "olt_noc",
     label: "Chat ID grup WhatsApp teknisi",
     status: f.technicianGroupChatId ? "ok" : "warning",
-    detail: f.technicianGroupChatId ? "Terisi (tujuan dispatch work order)." : "Belum diisi; dispatch WO ke grup teknisi harus dikirim manual.",
+    detail: f.technicianGroupChatId ? "Terisi (tujuan dispatch work order)." : "Belum diisi atau grup nonaktif; dispatch WO ke grup teknisi harus dikirim manual.",
     link: link("/settings", "Pengaturan > Grup WhatsApp teknisi"),
     required: false,
   });

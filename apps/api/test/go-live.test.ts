@@ -178,6 +178,13 @@ describe("GET /api/go-live: fakta dari pengaturan", () => {
     expect(find(await report(), "noc_group").status).toBe("ok");
   });
 
+  it("grup NOC yang dinonaktifkan dihitung belum siap walau chat ID-nya ada", async () => {
+    await db.update(waTargets).set({ chatId: "120363000000000001@g.us", active: false }).where(eq(waTargets.key, "noc_group"));
+    expect(find(await report(), "noc_group").status).toBe("pending");
+    await db.update(waTargets).set({ active: true }).where(eq(waTargets.key, "noc_group"));
+    expect(find(await report(), "noc_group").status).toBe("ok");
+  });
+
   it("fitur opsional membaca pengaturan dan tidak wajib", async () => {
     await setSetting("portal", { enabled: true, otpViaWhatsapp: true, allowWifiChange: true, allowTicket: true });
     const r = await report();

@@ -31,6 +31,9 @@ export const WA_GROUP_DEFS: readonly WaGroupDef[] = [
   },
 ];
 
+/** Sama dengan requireRole("admin", "noc") di PATCH /api/wa-targets dan GET /api/whatsapp/groups (owner dan super admin selalu lolos). */
+export const canManageWaGroups = (roles: readonly string[]): boolean => roles.some((r) => r === "owner" || r === "super_admin" || r === "admin" || r === "noc");
+
 export interface WaGroupDraft {
   chatId: string;
   active: boolean;

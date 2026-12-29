@@ -21,6 +21,7 @@ import { PortalSettingsCard } from "../components/settings/portal-settings-card"
 import { PppoeSettingsCard } from "../components/settings/pppoe-card";
 import { jumpToSettings, SaveBar, SettingsBlock, SettingsDirtyProvider, SettingsIndex, SettingsSection } from "../components/settings/settings-layout";
 import { NocReportCard } from "../components/settings/noc-report-card";
+import { canManageWaGroups } from "../components/settings/wa-group-form";
 import { WaGroupsCards } from "../components/settings/wa-groups-card";
 import { WhatsappStatusCard } from "../components/whatsapp-status-card";
 import { HotspotSettingsCard } from "./hotspot/settings-card";
@@ -449,8 +450,7 @@ export function SettingsPage() {
   const canEditPayment = canEdit || Boolean(me.data?.roles.includes("admin"));
   // Paket layanan (#145): admin ke atas boleh mengelola (sama dengan POST/PATCH /api/packages)
   const canEditPackages = canEditPayment;
-  // Chat ID grup WhatsApp: sama dengan PATCH /api/wa-targets dan GET /api/whatsapp/groups (admin, NOC; owner & super admin selalu)
-  const canManageWaGroups = canEditPayment || Boolean(me.data?.roles.includes("noc"));
+  const canEditWaGroups = canManageWaGroups(me.data?.roles ?? []);
 
   // Tautan langsung (mis. dari Kesiapan Go-Live: /settings#blok-isolation): gulir setelah isi termuat
   const jumped = useRef(false);
@@ -557,14 +557,15 @@ export function SettingsPage() {
               <SettingsSection id="whatsapp">
                 <FormBlock def={FORM_BLOCKS.whatsapp!} all={settings.data} canEdit={canEdit} />
                 <WhatsappStatusCard />
-                <WaGroupsCards canManage={canManageWaGroups} />
+                <WaGroupsCards canManage={canEditWaGroups} />
                 <NocReportCard
                   key={JSON.stringify(settings.data.noc_report ?? null)}
                   value={settings.data.noc_report}
                   canEdit={canEdit}
-                  canSend={canManageWaGroups}
+                  canSend={canEditWaGroups}
                   autoSendOn={settings.data.whatsapp?.autoEnabled === true}
                 />
+
                 <InboxSettingsCard key={JSON.stringify(settings.data.inbox ?? null)} value={settings.data.inbox} canEdit={canEdit} />
                 <HelpdeskSettingsCard key={JSON.stringify(settings.data.helpdesk ?? null)} value={settings.data.helpdesk} canEdit={canEdit} />
               </SettingsSection>

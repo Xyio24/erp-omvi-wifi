@@ -3,7 +3,7 @@
  * Pesan WhatsApp > Grup tujuan (API /wa-targets), jadi kedua tempat selalu menampilkan isi yang sama.
  * Setiap grup satu blok dengan bilah simpannya sendiri, sama seperti blok pengaturan lain.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { useState } from "react";
 import { api, ApiError } from "../../lib/api";
@@ -15,7 +15,7 @@ import { blockDomId } from "./anchors";
 import { BlockNote, SaveBar, SettingsBlock } from "./settings-layout";
 import { draftOf, isWaGroupDirty, WA_GROUP_DEFS, waGroupBlockKey, waGroupRequest, type WaGroupDef, type WaGroupDraft } from "./wa-group-form";
 
-function WaGroupBlock({ def, target, canManage }: { def: WaGroupDef; target: WaTarget | undefined; canManage: boolean }) {
+function WaGroupForm({ def, target, canManage }: { def: WaGroupDef; target: WaTarget | undefined; canManage: boolean }) {
   const [draft, setDraft] = useState<WaGroupDraft>(() => draftOf(target));
   const [picking, setPicking] = useState(false);
   const dirty = isWaGroupDirty(target, draft);
@@ -89,13 +89,15 @@ function WaGroupBlock({ def, target, canManage }: { def: WaGroupDef; target: WaT
   );
 }
 
-/** Dua blok grup bawaan. Role tanpa akses ke daftar grup (403) tidak melihatnya. */
-export function WaGroupsCards({ canManage }: { canManage: boolean }) {
-  const targets = useQuery(waTargetsQuery);
-  if (targets.error instanceof ApiError && targets.error.status === 403) return null;
+/**
+ * Satu blok grup. Selama daftar dimuat atau gagal, blok tetap tampil dengan id dan judulnya supaya tautan langsung
+ * dari Kesiapan Go-Live punya tujuan gulir. Isian dibangun ulang bila baris di server berubah (mis. diubah dari
+ * Pesan WhatsApp), sama seperti kartu pengaturan lain.
+ */
+function WaGroupBlock({ def, targets, canManage }: { def: WaGroupDef; targets: UseQueryResult<WaTarget[]>; canManage: boolean }) {
   if (targets.isPending || targets.isError) {
     return (
-      <SettingsBlock title="Grup WhatsApp tujuan" description="Chat ID grup NOC dan grup teknisi.">
+      <SettingsBlock id={blockDomId(waGroupBlockKey(def.key))} title={def.title} description={def.description}>
         {targets.isPending ? (
           <LoadingState label="Memuat grup tujuan…" />
         ) : (
@@ -104,10 +106,18 @@ export function WaGroupsCards({ canManage }: { canManage: boolean }) {
       </SettingsBlock>
     );
   }
+  const target = targets.data.find((t) => t.key === def.key);
+  return <WaGroupForm key={`${target?.id ?? "baru"}|${target?.chatId ?? ""}|${target?.active ?? true}`} def={def} target={target} canManage={canManage} />;
+}
+
+/** Dua blok grup bawaan. Role tanpa akses ke daftar grup (403) tidak melihatnya. */
+export function WaGroupsCards({ canManage }: { canManage: boolean }) {
+  const targets = useQuery(waTargetsQuery);
+  if (targets.error instanceof ApiError && targets.error.status === 403) return null;
   return (
     <>
       {WA_GROUP_DEFS.map((def) => (
-        <WaGroupBlock key={def.key} def={def} target={targets.data.find((t) => t.key === def.key)} canManage={canManage} />
+        <WaGroupBlock key={def.key} def={def} targets={targets} canManage={canManage} />
       ))}
     </>
   );

@@ -96,7 +96,7 @@ Alarm **akar** di lingkup `autoTicketScopes` (bawaan `odp, rk, pon, olt`) yang s
 ## 6. Notifikasi grup WhatsApp NOC
 
 Template `ALARM_NOC` (saat muncul) dan `ALARM_NOC_PULIH` (saat pulih), otomatis-saja, ke target `noc_group`
-(Pesan WhatsApp > Grup tujuan; chat ID wajib diisi). Lewat `message_outbox` seperti pesan lain:
+(Pengaturan > WhatsApp, blok Grup WhatsApp NOC, atau Pesan WhatsApp > Grup tujuan; chat ID wajib diisi dan grup harus aktif). Lewat `message_outbox` seperti pesan lain:
 selama **kirim otomatis WhatsApp mati** (bawaan) pesan berstatus **ditahan** dan tidak terkirim sungguhan.
 
 - hanya alarm akar di lingkup `notifyScopes`; alarm anak tidak punya pesan sendiri;

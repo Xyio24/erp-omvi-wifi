@@ -236,6 +236,9 @@ export const AUTHZ: Record<string, AuthzRule> = {
   "GET /api/noc/subscriptions/:id/traffic/live": ADMIN_NOC,
   "GET /api/noc/summary": ADMIN_NOC,
 
+  // /api/noc-report
+  "POST /api/noc-report/send": ADMIN_NOC,
+
   // /api/olt
   "GET /api/olt/olts": ADMIN_NOC,
   "GET /api/olt/queue": ADMIN_NOC,

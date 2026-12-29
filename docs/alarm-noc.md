@@ -106,6 +106,22 @@ selama **kirim otomatis WhatsApp mati** (bawaan) pesan berstatus **ditahan** dan
 - pemulihan hanya diumumkan untuk alarm yang pernah diumumkan; banyak pemulihan sekaligus juga diringkas;
 - alarm dalam pemeliharaan terencana tidak diumumkan.
 
+### Laporan harian kestabilan
+
+Template `LAPORAN_HARIAN_NOC`, ke target `noc_group` yang sama, lewat `message_outbox` yang sama (jadi ikut tertahan
+selama kirim otomatis WhatsApp mati). Antrean `noc-report` di worker:
+
+- **Otomatis** tiap hari pukul 16.00 WIB. Bisa dimatikan di Pengaturan > WhatsApp > Laporan harian NOC (kunci `noc_report`,
+  bawaan menyala). Satu laporan terjadwal per tanggal bisnis (kunci idempoten), jadi worker yang restart tidak mengirim ganda.
+- **Manual**: tombol "Kirim laporan sekarang" di blok yang sama (`POST /api/noc-report/send`, Admin, NOC, Owner, Super Admin).
+  Setiap klik membuat satu pesan baru dan tidak terpengaruh saklar jadwal.
+- Isi (24 jam terakhir, hanya layanan aktif): persentase online dibanding kemarin, jumlah online/offline sekarang,
+  alarm baru per tingkat, yang pulih dan yang masih terbuka, gangguan terbesar, pelanggan yang sering putus atau lama
+  offline (hanya ID pelanggan, tanpa nama dan nomor karena dikirim ke grup), redaman ONU di bawah ambang, tiket otomatis,
+  dan catatan bila data poller basi.
+- Hanya membaca database: tidak menghubungi router, OLT, atau pelanggan. Bila Chat ID grup NOC kosong, laporan dilewati
+  dan tercatat di log worker (`[laporan-noc]`).
+
 ## 7. Pemeliharaan terencana
 
 Di tab **Pemeliharaan** halaman Alarm NOC: pilih ODP/RK/PON/OLT/router, rentang waktu (maks. 14 hari) dan alasan.

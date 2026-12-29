@@ -223,6 +223,8 @@ export const SETTING_SCHEMAS = {
   pppoe: pppoeSettingsSchema,
   /** Alarm NOC (mesin apps/worker): debounce, korelasi root cause, tiket otomatis & notifikasi grup NOC. docs/alarm-noc.md */
   alarms: alarmSettingsSchema,
+  /** Laporan harian kestabilan koneksi ke grup NOC (worker, tiap 16.00 WIB). Bawaan menyala; tetap tertahan selama kirim otomatis WhatsApp mati. */
+  noc_report: z.object({ enabled: z.boolean() }),
   /**
    * Koreksi profil OID SNMP ZTE hasil verifikasi NOC (docs/noc-verifikasi-snmp.md), per model OLT:
    * { "C320": { "onuRxPower": { "scale": 0.002 }, "verified": true } }. Kosong = profil bawaan.

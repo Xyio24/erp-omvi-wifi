@@ -44,6 +44,7 @@ import { createHeartbeat } from "./heartbeat";
 import { createHotspotActionProcessor, describeHotspotOutcome } from "./hotspot-actions";
 import { startHotspotActionRunner } from "./hotspot-queue";
 import { describeInboxRetention, startInboxRetentionRunner } from "./inbox-retention";
+import { describeNocReport, startNocReportRunner } from "./noc-report";
 import { createNetworkActionProcessor, describeNetworkOutcome } from "./network-actions";
 import { startNetworkActionRunner } from "./network-queue";
 import { createOltActionProcessor, describeOltOutcome } from "./olt-actions";
@@ -211,6 +212,18 @@ const inboxRetentionRunner = await startInboxRetentionRunner({
   onError: (e) => console.error(formatErrorForLog("[kotak-masuk] Job retensi gagal:", e)),
 });
 
+// Laporan harian kestabilan koneksi ke grup NOC: tiap hari 16.00 WIB, atau manual dari Pengaturan
+const nocReportRunner = await startNocReportRunner({
+  connection: redisConnection(env.REDIS_URL),
+  prefix: env.WORKER_QUEUE_PREFIX,
+  deps: { db, waha: waha.configured ? { configured: true } : { configured: false, reason: waha.reason } },
+  onResult: (o) => {
+    heartbeat.beat();
+    console.log(describeNocReport(o));
+  },
+  onError: (e) => console.error(formatErrorForLog("[laporan-noc] Laporan harian gagal:", e)),
+});
+
 // Payment gateway (QRIS/VA): kedaluwarsa, cek status (hanya bila kunci provider tersimpan), rekonsiliasi harian
 const gatewayProcessor = createGatewayJobProcessor({ db, encryptionKey: env.OMVI_ENCRYPTION_KEY ?? null, log: (line) => console.warn(line) });
 const gatewayRunner = await startGatewayRunner({
@@ -228,7 +241,7 @@ const gatewayRunner = await startGatewayRunner({
 });
 
 heartbeat.beat();
-console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT (+ penyapu), voucher hotspot, GenieACS, mesin alarm NOC, retensi Kotak Masuk, dan payment gateway aktif (${env.NODE_ENV})`);
+console.log(`OMVI worker berjalan: antrean WhatsApp dicek setiap ${env.WORKER_TICK_MS} ms, antrean aksi jaringan, job harian penagihan, aksi OLT (+ penyapu), voucher hotspot, GenieACS, mesin alarm NOC, retensi Kotak Masuk, laporan harian NOC, dan payment gateway aktif (${env.NODE_ENV})`);
 
 let closing = false;
 async function shutdown(signal: string) {
@@ -238,7 +251,7 @@ async function shutdown(signal: string) {
   setTimeout(() => process.exit(1), 30_000).unref();
   try {
     await oltSweeper.close();
-    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close(), inboxRetentionRunner.close(), gatewayRunner.close()]);
+    await Promise.all([runner.close(), networkRunner.close(), billingRunner.close(), oltRunner.close(), hotspotRunner.close(), acsRunner.close(), alarmRunner.close(), inboxRetentionRunner.close(), nocReportRunner.close(), gatewayRunner.close()]);
     nocValkey.disconnect();
     await Promise.all([networkProducer.close(), oltProducer.close(), oltLock.close()]);
     await pool.end();

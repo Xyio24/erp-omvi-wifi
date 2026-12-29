@@ -34,6 +34,7 @@ import { oltRoutes } from "./routes/olt";
 import { onuAssetRoutes } from "./routes/onu-assets";
 import { networkRoutes } from "./routes/network";
 import { nocRoutes } from "./routes/noc";
+import { nocReportRoutes } from "./routes/noc-report";
 import { packageRoutes } from "./routes/packages";
 import { paymentGatewayRoutes } from "./routes/payment-gateway";
 import { pppoeSharedRoutes } from "./routes/pppoe";
@@ -139,6 +140,7 @@ const api = new Hono<AuthedEnv>()
   .route("/payments", paymentRoutes)
   .route("/payment-gateway", paymentGatewayRoutes)
   .route("/noc", nocRoutes)
+  .route("/noc-report", nocReportRoutes)
   .route("/alarms", alarmRoutes)
   .route("/dashboard", dashboardRoutes)
   .route("/reports", reportRoutes)

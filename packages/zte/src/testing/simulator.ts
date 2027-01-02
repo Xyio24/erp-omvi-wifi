@@ -76,6 +76,13 @@ export interface ZteSimulatorOptions {
   onus?: SimulatedOnuInit[];
   uncfg?: SimulatedUncfgOnu[];
   faults?: SimulatorFault[];
+  /**
+   * Alamat listen telnet/SSH; default 127.0.0.1. Hanya lingkungan staging QA (apps/staging, jaringan Docker internal
+   * tanpa akses keluar) yang mengisinya dengan "0.0.0.0". Tes selalu memakai bawaan.
+   */
+  listenHost?: string;
+  /** Port telnet; default 0 (acak). */
+  telnetPort?: number;
 }
 
 type Mode = "user" | "exec" | "config" | "if-olt" | "if-onu" | "onu-mng";
@@ -139,6 +146,8 @@ export class ZteOltSimulator {
   private readonly sshClients = new Set<SshConnection>();
 
   constructor(options: ZteSimulatorOptions = {}) {
+    this.host = options.listenHost ?? LOOPBACK;
+    this.telnetPortOption = options.telnetPort ?? 0;
     this.hostname = options.hostname ?? "ZXAN";
     this.username = options.username ?? "noc-uji";
     this.password = options.password ?? "sandi-uji";
@@ -166,7 +175,8 @@ export class ZteOltSimulator {
     return addr.port;
   }
 
-  readonly host = LOOPBACK;
+  readonly host: string;
+  private readonly telnetPortOption: number;
 
   /** Sidik jari host key SSH ("SHA256:...") setelah startSsh. */
   get sshHostFingerprint(): string | null {
@@ -179,7 +189,7 @@ export class ZteOltSimulator {
     this.telnetServer = server;
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
-      server.listen(0, LOOPBACK, () => resolve());
+      server.listen(this.telnetPortOption, this.host, () => resolve());
     });
     return this.port;
   }
@@ -195,7 +205,7 @@ export class ZteOltSimulator {
       this.sshServer = server;
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
-        server.listen(0, LOOPBACK, () => resolve());
+        server.listen(0, this.host, () => resolve());
       });
     }
     return (this.sshServer.address() as AddressInfo).port;

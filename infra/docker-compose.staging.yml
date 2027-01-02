@@ -1,0 +1,140 @@
+# OMVI ERP: stack STAGING QA. Dipakai BERSAMA infra/docker-compose.prod.yml sebagai lapisan penimpa, selalu lewat
+# pembungkus (jangan memanggil docker compose langsung):
+#   ./infra/staging.sh init     # buat folder & .env.staging (rahasia acak, sekali saja)
+#   ./infra/staging.sh reset    # HAPUS data staging, bangun ulang, isi data sintetis
+#   ./infra/staging.sh ps | logs -f sim | up -d | build
+# Panduan: docs/staging.md
+#
+# Tujuan: lingkungan QA di server yang sama dengan produksi tanpa pernah menyentuh produksi maupun perangkat asli.
+#   - Nama project "omvi-staging": kontainer, volume (database, Valkey) dan jaringan terpisah dari "omvi-prod".
+#   - Image bertag OMVI_IMAGE_TAG=staging (omvi/api:staging, omvi/web:staging): build staging tidak menimpa image produksi.
+#   - Jaringan "edge" dibuat INTERNAL (tanpa akses keluar): api, worker, poller tidak bisa menjangkau router/OLT
+#     asli, WAHA, atau internet. Router & OLT di ERP staging menunjuk ke service "sim" (simulator, apps/staging).
+#   - Hanya caddy yang punya jalan keluar-masuk (jaringan "ingress"), dan hanya mempublikasikan listener NPM
+#     (NPM_BIND:NPM_PORT, bawaan 8091). Port 80/443/isolir produksi tidak ikut dipublikasikan.
+#   - Folder host (storage, host-status, host-approval) milik staging sendiri di /srv/omvi-staging.
+#   - Tanpa WAHA, GenieACS, atau tunnel (COMPOSE_PROFILES kosong).
+name: omvi-staging
+
+services:
+  postgres:
+    mem_limit: ${PG_MEM_LIMIT:-1g}
+
+  valkey:
+    mem_limit: ${VALKEY_MEM_LIMIT:-256m}
+
+  migrate:
+    networks: !override [data]
+
+  api:
+    networks: !override [data, edge]
+
+  worker:
+    # Tanpa jaringan "acs" (bukan internal): worker staging tidak punya jalan keluar sama sekali
+    networks: !override [data, edge]
+
+  poller:
+    networks: !override [data, edge]
+
+  caddy:
+    build:
+      args:
+        VITE_ENV_LABEL: Staging QA
+    environment:
+      ROBOTS_NOINDEX: "1"
+    # Hanya listener NPM; port 80/443 dan listener isolir tidak dipublikasikan di staging
+    ports: !override
+      - "${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8091}:8081"
+    networks: !override [edge, ingress]
+
+  sim:
+    # Simulator router MikroTik (API TLS :8729), OLT ZTE (telnet :2323) dan agen SNMP (udp :161): apps/staging/src/sim.ts
+    image: omvi/api:${OMVI_IMAGE_TAG:-staging}
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "/app/apps/staging/dist/sim.mjs"]
+    working_dir: /app/apps/staging
+    env_file:
+      - path: ${OMVI_ENV_FILE:-../.env.staging}
+        required: true
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Jakarta
+      DATABASE_URL: postgres://${POSTGRES_USER:-omvi}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}@postgres:5432/${POSTGRES_DB:-omvi}
+      # Volume sim_data dipasang di /app/storage (folder milik user aplikasi di image, jadi volume baru ikut bisa ditulis)
+      STAGING_SIM_DATA_DIR: /app/storage
+    volumes:
+      - sim_data:/app/storage
+    # SNMP memakai port 161 (port OLT yang dibaca poller) tanpa capability: izinkan port rendah di namespace jaringan ini saja
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: "0"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(8729,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks: [data, edge]
+
+  seed:
+    # Sekali jalan (profile seed, dipanggil infra/staging.sh reset): data sintetis lewat API. apps/staging/src/seed.ts
+    image: omvi/api:${OMVI_IMAGE_TAG:-staging}
+    pull_policy: never
+    profiles: ["seed"]
+    restart: "no"
+    command: ["node", "/app/apps/staging/dist/seed.mjs"]
+    working_dir: /app/apps/staging
+    env_file:
+      - path: ${OMVI_ENV_FILE:-../.env.staging}
+        required: true
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Jakarta
+      DATABASE_URL: postgres://${POSTGRES_USER:-omvi}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}@postgres:5432/${POSTGRES_DB:-omvi}
+      STAGING_API_URL: http://api:3100
+      STAGING_WEB_ORIGIN: ${WEB_ORIGIN:?WEB_ORIGIN wajib diisi}
+      STAGING_SIM_DATA_DIR: /sim
+      STAGING_OUT_DIR: /out
+    volumes:
+      - type: volume
+        source: sim_data
+        target: /sim
+        read_only: true
+      - type: bind
+        source: ${STAGING_OUT_HOST_DIR:-/srv/omvi-staging/out}
+        target: /out
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    depends_on:
+      api:
+        condition: service_healthy
+      sim:
+        condition: service_healthy
+    networks: [data, edge]
+
+volumes:
+  sim_data:
+
+networks:
+  # Di staging "edge" tanpa akses keluar: tidak ada kontainer app yang bisa menjangkau LAN atau internet
+  edge:
+    internal: true
+  # Satu-satunya jaringan dengan jalan keluar-masuk: hanya caddy (listener NPM yang dipublikasikan)
+  ingress: {}

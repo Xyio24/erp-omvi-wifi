@@ -58,9 +58,12 @@ ARG VITE_MAP_CENTER=""
 ARG VITE_MAP_STYLE_URL=""
 # ID build di kaki menu ("Versi <id>"); konteks build tanpa .git, jadi diisi infra/prod.sh dari hash commit
 ARG OMVI_BUILD_ID=""
+# Label lingkungan non-produksi ("Staging QA") untuk penanda di pojok layar; kosong di produksi
+ARG VITE_ENV_LABEL=""
 ENV VITE_MAP_CENTER=${VITE_MAP_CENTER} \
     VITE_MAP_STYLE_URL=${VITE_MAP_STYLE_URL} \
-    OMVI_BUILD_ID=${OMVI_BUILD_ID}
+    OMVI_BUILD_ID=${OMVI_BUILD_ID} \
+    VITE_ENV_LABEL=${VITE_ENV_LABEL}
 COPY . .
 RUN pnpm --filter @omvi/web build
 

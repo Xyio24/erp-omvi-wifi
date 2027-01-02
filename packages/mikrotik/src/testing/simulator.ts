@@ -73,8 +73,13 @@ export interface RouterOsSimulatorOptions {
   users?: SimulatorUser[];
   /** Sertifikat TLS (PEM). Bila diisi, server memakai TLS seperti layanan api-ssl. */
   tls?: { key: string; cert: string };
-  /** Port; default 0 (acak). Host selalu 127.0.0.1. */
+  /** Port; default 0 (acak). */
   port?: number;
+  /**
+   * Alamat listen; default 127.0.0.1. Hanya lingkungan staging QA (apps/staging, di jaringan Docker internal tanpa
+   * akses keluar) yang mengisinya dengan "0.0.0.0" supaya bisa dijangkau kontainer lain. Tes selalu memakai bawaan.
+   */
+  host?: string;
   /**
    * Kirim balasan terpotong di tick berbeda (menguji data TCP terpotong): potongan 1-3 byte di tempat yang rawan
    * (prefix panjang, awal/akhir word, karakter UTF-8 multibyte), potongan besar di isi word yang seragam
@@ -431,7 +436,7 @@ class SimConnection {
 }
 
 export class RouterOsSimulator {
-  readonly host = "127.0.0.1";
+  readonly host: string;
   /** Semua sentence yang diterima simulator (urut, termasuk /login). */
   readonly received: ReceivedSentence[] = [];
 
@@ -463,6 +468,7 @@ export class RouterOsSimulator {
 
   private constructor(options: RouterOsSimulatorOptions) {
     this.#options = options;
+    this.host = options.host ?? "127.0.0.1";
     this.#users = options.users ?? [{ ...SIMULATOR_DEFAULT_USER }];
     this.#fingerprint256 = options.tls ? new X509Certificate(options.tls.cert).fingerprint256 : undefined;
     for (const path of MENUS.keys()) this.#menus.set(path, []);
@@ -579,6 +585,26 @@ export class RouterOsSimulator {
     this.addInterface({ name: ifaceName, type: "pppoe-in", dynamic: true });
     this.#sessionInterfaces.set(id, ifaceName);
     return id;
+  }
+
+  /**
+   * Putus semua sesi PPPoE atas nama ini, seperti modem pelanggan mati. reconnect=false: tidak dial ulang walau
+   * autoReconnect aktif (dipakai staging QA untuk meniru pelanggan yang putus-sambung). Mengembalikan jumlah sesi.
+   */
+  disconnectSession(name: string, options: { reconnect?: boolean } = {}): number {
+    const active = this.#items("/ppp/active");
+    const targets = active.filter((s) => s.name === name);
+    const auto = this.#options.autoReconnect;
+    if (options.reconnect === false) this.#options.autoReconnect = false;
+    try {
+      for (const session of targets) {
+        active.splice(active.indexOf(session), 1);
+        this.#afterSessionRemoved(session);
+      }
+    } finally {
+      this.#options.autoReconnect = auto;
+    }
+    return targets.length;
   }
 
   addInterface(iface: { name: string; type?: string; running?: boolean; disabled?: boolean; dynamic?: boolean; comment?: string }): string {

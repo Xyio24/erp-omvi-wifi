@@ -358,6 +358,80 @@ describe("docker-compose.prod.yml", () => {
   });
 });
 
+describe("docker-compose.staging.yml (staging QA di server produksi)", () => {
+  // Tag penimpa compose (!override) dibuang sebelum parse: yang diuji isi barunya
+  const stagingText = read("infra/docker-compose.staging.yml");
+  const staging = parse(stagingText.replaceAll("!override ", "").replaceAll("!override", ""), { merge: true }) as {
+    name: string;
+    services: Record<string, Service & { build?: { args?: Record<string, string> }; sysctls?: Record<string, string> }>;
+    networks: Record<string, { internal?: boolean } | null>;
+  };
+  const wrapper = read("infra/staging.sh");
+
+  it("project terpisah dari produksi, image bertag staging", () => {
+    expect(staging.name).toBe("omvi-staging");
+    expect(staging.name).not.toBe(compose.name);
+    expect(wrapper).toContain("-p omvi-staging");
+    expect(wrapper).toContain("OMVI_IMAGE_TAG=staging");
+    for (const name of ["sim", "seed"]) {
+      expect(staging.services[name]!.image, name).toBe("omvi/api:${OMVI_IMAGE_TAG:-staging}");
+      expect(staging.services[name]!.pull_policy, name).toBe("never");
+    }
+  });
+
+  it("tanpa akses keluar: edge internal, app hanya di data+edge, hanya caddy di jaringan ingress", () => {
+    expect(staging.networks.edge?.internal).toBe(true);
+    expect(staging.networks.ingress?.internal).not.toBe(true);
+    for (const name of ["api", "worker", "poller", "sim", "seed"]) {
+      for (const net of staging.services[name]!.networks ?? []) expect(["data", "edge"], `${name}:${net}`).toContain(net);
+    }
+    const onIngress = Object.entries(staging.services).filter(([, s]) => s.networks?.includes("ingress"));
+    expect(onIngress.map(([n]) => n)).toEqual(["caddy"]);
+  });
+
+  it("hanya listener NPM yang dipublikasikan (bawaan 127.0.0.1:8091), situs tidak diindeks, ada label staging", () => {
+    const caddy = staging.services.caddy!;
+    expect(caddy.ports).toEqual(["${NPM_BIND:-127.0.0.1}:${NPM_PORT:-8091}:8081"]);
+    expect(caddy.environment?.ROBOTS_NOINDEX).toBe("1");
+    expect(caddy.build?.args?.VITE_ENV_LABEL).toBeTruthy();
+    for (const [name, s] of Object.entries(staging.services)) if (name !== "caddy") expect(s.ports, name).toBeUndefined();
+    expect(read("infra/caddy/Caddyfile")).toContain('"{$ROBOTS_NOINDEX:0}" == "1"');
+    expect(read("infra/docker/Dockerfile")).toContain("ARG VITE_ENV_LABEL");
+  });
+
+  it("simulator & seeder: read-only tanpa capability; seeder hanya lewat profile seed", () => {
+    for (const name of ["sim", "seed"]) {
+      const s = staging.services[name]!;
+      expect(s.read_only, name).toBe(true);
+      expect(s.cap_drop, name).toEqual(["ALL"]);
+      expect(s.security_opt, name).toContain("no-new-privileges:true");
+      expect(s.mem_limit, name).toBeTruthy();
+    }
+    expect(staging.services.seed!.profiles).toEqual(["seed"]);
+    expect(staging.services.sim!.profiles).toBeUndefined();
+    // Port rendah (SNMP 161) hanya di namespace jaringan kontainer sim, bukan lewat capability
+    expect(staging.services.sim!.sysctls?.["net.ipv4.ip_unprivileged_port_start"]).toBe("0");
+  });
+
+  it("folder host milik staging sendiri (storage, persetujuan reboot) dan rahasia dibuat acak", () => {
+    for (const key of ["OMVI_STORAGE_DIR", "OMVI_HOST_STATUS_DIR", "OMVI_HOST_APPROVAL_DIR", "STAGING_OUT_HOST_DIR"]) {
+      expect(wrapper, key).toMatch(new RegExp(`^${key}=\\$base_dir/`, "m"));
+    }
+    expect(wrapper).toContain('base_dir="${STAGING_BASE_DIR:-/srv/omvi-staging}"');
+    for (const key of ["POSTGRES_PASSWORD", "VALKEY_PASSWORD", "BETTER_AUTH_SECRET", "OMVI_ENCRYPTION_KEY", "STAGING_SIM_ROUTER_PASSWORD", "STAGING_SEED_PASSWORD"]) {
+      expect(wrapper, key).toMatch(new RegExp(`^${key}=\\$\\(rand_`, "m"));
+    }
+    // Tanpa WAHA, tunnel, atau GenieACS
+    expect(wrapper).toMatch(/^COMPOSE_PROFILES=$/m);
+  });
+
+  it("semua variabel interpolasi compose staging terdokumentasi (contoh produksi atau templat staging.sh)", () => {
+    const vars = new Set([...stagingText.matchAll(/\$\{([A-Z_][A-Z0-9_]*)/g)].map((m) => m[1]!));
+    vars.delete("OMVI_ENV_FILE");
+    for (const key of vars) expect(envExample.documented.has(key) || new RegExp(`^${key}=`, "m").test(wrapper), key).toBe(true);
+  });
+});
+
 describe(".env.production.example", () => {
   it("semua rahasia masih kosong (placeholder)", () => {
     for (const key of [

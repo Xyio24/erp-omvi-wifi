@@ -1,0 +1,24 @@
+{
+  "name": "@omvi/staging",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lingkungan staging QA OMVI ERP: simulator router MikroTik, OLT ZTE dan SNMP, serta pengisi data sintetis. Hanya untuk infra/docker-compose.staging.yml.",
+  "type": "module",
+  "scripts": {
+    "build": "node ../../tools/bundle.mjs src/sim.ts src/seed.ts --external cpu-features",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@omvi/core": "workspace:*",
+    "@omvi/db": "workspace:*",
+    "@omvi/mikrotik": "workspace:*",
+    "@omvi/zte": "workspace:*",
+    "net-snmp": "^3.29.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

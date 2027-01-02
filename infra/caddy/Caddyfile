@@ -93,6 +93,13 @@ http://:2080 {
 		defer
 	}
 
+	# Staging QA (ROBOTS_NOINDEX=1 di infra/docker-compose.staging.yml): seluruh situs tidak diindeks mesin pencari
+	@noindex expression `"{$ROBOTS_NOINDEX:0}" == "1"`
+	header @noindex {
+		X-Robots-Tag "noindex, nofollow"
+		defer
+	}
+
 	# HSTS hanya bila pengguna memakai HTTPS (langsung ke Caddy atau lewat Cloudflare)
 	@https expression `{scheme} == "https" || {header.X-Forwarded-Proto} == "https"`
 	header @https >Strict-Transport-Security "max-age=31536000"

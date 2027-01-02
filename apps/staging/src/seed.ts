@@ -82,20 +82,23 @@ async function waitForApi(): Promise<void> {
   throw new Error("API staging tidak siap dalam 3 menit");
 }
 
-/** Tunggu worker mencatat hasil aksi jaringan untuk semua langganan; mengembalikan jumlah per hasil. */
+/**
+ * Tunggu sampai hasil terakhir aksi jaringan setiap langganan "ok". Worker mencatat setiap percobaan
+ * (percobaan gagal lalu diulang dengan jeda), jadi yang dihitung hanya baris terbaru per langganan.
+ */
 async function waitForResults(
   label: string,
   ids: string[],
   query: (ids: string[]) => Promise<{ rows: { result: string; n: number }[] }>,
 ): Promise<Record<string, number>> {
   let counts: Record<string, number> = {};
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 300; i++) {
     const r = await query(ids);
     counts = Object.fromEntries(r.rows.map((x) => [x.result, x.n]));
-    if (Object.values(counts).reduce((a, b) => a + b, 0) >= ids.length) return counts;
+    if ((counts.ok ?? 0) >= ids.length) return counts;
     await sleep(2000);
   }
-  throw new Error(`${label}: worker belum selesai dalam 5 menit (${JSON.stringify(counts)})`);
+  throw new Error(`${label}: belum semua berhasil dalam 10 menit (hasil terakhir: ${JSON.stringify(counts)}); cek: infra/staging.sh logs worker sim`);
 }
 
 await waitForApi();
@@ -242,8 +245,10 @@ try {
   }
   const secrets = await waitForResults("sinkron secret", allIds, (ids) =>
     db.execute<{ result: string; n: number }>(sql`
-      select after->>'result' as result, count(distinct entity_id)::int as n from audit_logs
-      where action = 'network.sync_secret' and entity_id in ${ids} group by 1`),
+      select result, count(*)::int as n from (
+        select distinct on (entity_id) after->>'result' as result from audit_logs
+        where action = 'network.sync_secret' and entity_id in ${ids} order by entity_id, at desc, id desc
+      ) last group by 1`),
   );
 
   // --- Isolir lewat aksi jaringan sungguhan (profil di router simulator ikut berubah) ---
@@ -253,12 +258,12 @@ try {
   }
   const isolated = await waitForResults("isolir", isoIds, (ids) =>
     db.execute<{ result: string; n: number }>(sql`
-      select result, count(distinct subscription_id)::int as n from isolation_events
-      where action = 'isolate' and subscription_id in ${ids} group by 1`),
+      select result, count(*)::int as n from (
+        select distinct on (subscription_id) result from isolation_events
+        where action = 'isolate' and subscription_id in ${ids} order by subscription_id, executed_at desc, id desc
+      ) last group by 1`),
   );
-  log(`${made.length} pelanggan dibuat (secret ok ${secrets.ok ?? 0}), ${isolated.ok ?? 0} diisolir`);
-  const failed = (secrets.failed ?? 0) + (isolated.failed ?? 0);
-  if (failed > 0) throw new Error(`${failed} aksi jaringan gagal ke simulator; cek: infra/staging.sh logs worker sim`);
+  log(`${made.length} pelanggan dibuat, ${secrets.ok} secret PPPoE di router simulator, ${isolated.ok} diisolir`);
 
   const lines = [
     "# Akun uji staging QA (data fiktif). Dibuat ulang setiap reset.",

@@ -103,6 +103,9 @@ cmd_reset() {
   compose exec -T api node dist/seed.mjs < /dev/null
   echo "== Akun owner staging =="
   compose exec -T api node dist/create-admin.mjs --email "$(env_value STAGING_SEED_EMAIL)" --name "Owner Staging" --password "$(env_value STAGING_SEED_PASSWORD)" < /dev/null
+  echo "== Mulai ulang simulator (profil paket sudah ada di router sejak awal) =="
+  compose restart sim
+  compose up -d --wait sim
   echo "== Isi data sintetis =="
   compose --profile seed run --rm seed < /dev/null
   echo "== Selesai =="

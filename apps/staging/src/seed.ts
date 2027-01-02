@@ -11,6 +11,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS } from "@omvi/core";
 import { createDb, eq, sql } from "@omvi/db";
 import { onuDevices, ontModels, subscriptions } from "@omvi/db/schema";
 
@@ -62,10 +63,10 @@ class Api {
     return (text ? JSON.parse(text) : null) as T;
   }
 
-  /** Ubah sebagian isi satu kunci pengaturan (nilai lain dipertahankan). */
-  async patchSetting(key: string, patch: Record<string, unknown>): Promise<void> {
+  /** Ubah sebagian isi satu kunci pengaturan (nilai lain dipertahankan; `defaults` bila kunci belum tersimpan). */
+  async patchSetting(key: string, patch: Record<string, unknown>, defaults: object = {}): Promise<void> {
     const all = await this.req<Record<string, Record<string, unknown> | undefined>>("/settings");
-    await this.req(`/settings/${key}`, { method: "PUT", body: { ...(all[key] ?? {}), ...patch } });
+    await this.req(`/settings/${key}`, { method: "PUT", body: { ...defaults, ...(all[key] ?? {}), ...patch } });
   }
 }
 
@@ -139,7 +140,7 @@ try {
       liveMode: true,
     },
   });
-  await api.patchSetting("mikrotik", { dryRun: false, defaultRouterId: router.id });
+  await api.patchSetting("mikrotik", { dryRun: false, defaultRouterId: router.id }, DEFAULT_MIKROTIK_SETTINGS);
 
   // --- OLT simulator + topologi: 4 PON = 4 area, 2 RK per area, 8 ODP per RK ---
   const olt = await api.req<{ id: string }>("/topology/olts", {
@@ -177,7 +178,7 @@ try {
   log(`topologi: 1 OLT, ${pons.length} PON, ${AREAS.length} area, ${AREAS.length * 16} ODP`);
 
   // --- Poller NOC menyala: data ONU & traffic datang dari simulator ---
-  await api.patchSetting("noc", { enabled: true });
+  await api.patchSetting("noc", { enabled: true }, DEFAULT_NOC_SETTINGS);
 
   // --- Pelanggan ---
   const pkgs = await api.req<{ id: string; name: string }[]>("/packages");

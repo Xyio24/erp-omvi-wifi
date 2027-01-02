@@ -82,6 +82,22 @@ async function waitForApi(): Promise<void> {
   throw new Error("API staging tidak siap dalam 3 menit");
 }
 
+/** Tunggu worker mencatat hasil aksi jaringan untuk semua langganan; mengembalikan jumlah per hasil. */
+async function waitForResults(
+  label: string,
+  ids: string[],
+  query: (ids: string[]) => Promise<{ rows: { result: string; n: number }[] }>,
+): Promise<Record<string, number>> {
+  let counts: Record<string, number> = {};
+  for (let i = 0; i < 150; i++) {
+    const r = await query(ids);
+    counts = Object.fromEntries(r.rows.map((x) => [x.result, x.n]));
+    if (Object.values(counts).reduce((a, b) => a + b, 0) >= ids.length) return counts;
+    await sleep(2000);
+  }
+  throw new Error(`${label}: worker belum selesai dalam 5 menit (${JSON.stringify(counts)})`);
+}
+
 await waitForApi();
 const api = new Api();
 await api.login(env("STAGING_SEED_EMAIL"), env("STAGING_SEED_PASSWORD"));
@@ -219,13 +235,30 @@ try {
     if (i % 50 === 0) log(`${i}/${CUSTOMERS} pelanggan`);
   }
 
-  // --- Isolir lewat aksi jaringan sungguhan (profil di router simulator ikut berubah) ---
-  let isolated = 0;
-  for (const m of made.filter((x) => x.due === 9)) {
-    await api.req(`/network/subscriptions/${m.subscriptionId}/actions`, { method: "POST", body: { action: "isolate" } });
-    isolated++;
+  // --- Secret PPPoE dibuat ERP di router simulator lewat aksi jaringan biasa (antrean worker) ---
+  const allIds = made.map((m) => m.subscriptionId);
+  for (const id of allIds) {
+    await api.req(`/network/subscriptions/${id}/actions`, { method: "POST", body: { action: "sync_secret" } });
   }
-  log(`${made.length} pelanggan dibuat, ${isolated} diisolir`);
+  const secrets = await waitForResults("sinkron secret", allIds, (ids) =>
+    db.execute<{ result: string; n: number }>(sql`
+      select after->>'result' as result, count(distinct entity_id)::int as n from audit_logs
+      where action = 'network.sync_secret' and entity_id in ${ids} group by 1`),
+  );
+
+  // --- Isolir lewat aksi jaringan sungguhan (profil di router simulator ikut berubah) ---
+  const isoIds = made.filter((x) => x.due === 9).map((m) => m.subscriptionId);
+  for (const id of isoIds) {
+    await api.req(`/network/subscriptions/${id}/actions`, { method: "POST", body: { action: "isolate" } });
+  }
+  const isolated = await waitForResults("isolir", isoIds, (ids) =>
+    db.execute<{ result: string; n: number }>(sql`
+      select result, count(distinct subscription_id)::int as n from isolation_events
+      where action = 'isolate' and subscription_id in ${ids} group by 1`),
+  );
+  log(`${made.length} pelanggan dibuat (secret ok ${secrets.ok ?? 0}), ${isolated.ok ?? 0} diisolir`);
+  const failed = (secrets.failed ?? 0) + (isolated.failed ?? 0);
+  if (failed > 0) throw new Error(`${failed} aksi jaringan gagal ke simulator; cek: infra/staging.sh logs worker sim`);
 
   const lines = [
     "# Akun uji staging QA (data fiktif). Dibuat ulang setiap reset.",

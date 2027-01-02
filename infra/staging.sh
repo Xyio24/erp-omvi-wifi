@@ -27,9 +27,11 @@ cmd_init() {
       *) echo "Opsi tidak dikenal: $1" >&2; exit 2 ;;
     esac
   done
-  for d in storage host-status host-approval out; do
+  for d in storage host-approval out; do
     install -d -m 0750 "$base_dir/$d"
   done
+  # Ditulis host (root), dibaca container (uid aplikasi): sama seperti /srv/omvi/host-status
+  install -d -m 0755 "$base_dir/host-status"
   chown "$app_uid:$app_uid" "$base_dir/storage" "$base_dir/host-approval" "$base_dir/out"
   chmod 0700 "$base_dir/out"
   if [[ -f $env_file ]]; then

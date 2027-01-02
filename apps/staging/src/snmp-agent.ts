@@ -27,6 +27,29 @@ function indexColumns(count: 2 | 3): MibProviderColumn[] {
   return ["idxPon", "idxOnu", "idxSub"].slice(0, count).map((name, i) => ({ number: 101 + i, name, type: snmp.ObjectType.Integer, maxAccess: ro() }));
 }
 
+/**
+ * net-snmp 3.x menyimpan provider di Proxy yang trap set/deleteProperty-nya tidak mengembalikan true. Di CommonJS
+ * (mode longgar) itu tidak masalah, tetapi bundel ESM selalu strict sehingga registerProvider melempar TypeError.
+ * Ganti dengan Proxy setara yang mengembalikan true (tetap menjaga providersByOid sinkron).
+ */
+function fixProviderProxy(mib: Mib): void {
+  const m = mib as unknown as { providers: Record<string, { oid: string }>; providersByOid: Record<string, unknown> };
+  const byOid = m.providersByOid;
+  m.providers = new Proxy({} as Record<string, { oid: string }>, {
+    set(target, key: string, value: { oid: string }) {
+      target[key] = value;
+      byOid[value.oid] = value;
+      return true;
+    },
+    deleteProperty(target, key: string) {
+      const v = target[key];
+      if (v) delete byOid[v.oid];
+      delete target[key];
+      return true;
+    },
+  });
+}
+
 export interface SimSnmpAgent {
   replaceOnus(rows: readonly SnmpOnuRow[]): void;
   close(): Promise<void>;
@@ -38,6 +61,7 @@ export function startSnmpAgent(opts: { host: string; port: number; community: st
   const agent: Agent = snmp.createAgent({ port: opts.port, address: opts.host, accessControlModelType: snmp.AccessControlModelType.None }, () => {});
   agent.getAuthorizer().addCommunity(opts.community);
   const mib: Mib = agent.getMib();
+  fixProviderProxy(mib);
 
   mib.registerProvider({ name: "sysDescr", type: snmp.MibProviderType.Scalar, oid: "1.3.6.1.2.1.1.1", scalarType: snmp.ObjectType.OctetString, maxAccess: ro() });
   mib.registerProvider({ name: "sysUpTime", type: snmp.MibProviderType.Scalar, oid: "1.3.6.1.2.1.1.3", scalarType: snmp.ObjectType.TimeTicks, maxAccess: ro() });

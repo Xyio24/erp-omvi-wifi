@@ -12,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_MIKROTIK_SETTINGS, DEFAULT_NOC_SETTINGS } from "@omvi/core";
+import { hashPassword } from "better-auth/crypto";
 import { createDb, eq, sql } from "@omvi/db";
 import { onuDevices, ontModels, subscriptions } from "@omvi/db/schema";
 
@@ -264,6 +265,17 @@ try {
       ) last group by 1`),
   );
   log(`${made.length} pelanggan dibuat, ${secrets.ok} secret PPPoE di router simulator, ${isolated.ok} diisolir`);
+
+  // --- Password bersama (opsional, keputusan owner): ditulis langsung ke database staging, melewati kebijakan password ---
+  const shared = process.env.STAGING_ACCOUNT_PASSWORD ?? "";
+  if (shared) {
+    const hash = await hashPassword(shared);
+    const r = await db.execute(sql`
+      update account a set password = ${hash}, updated_at = now() from "user" u
+      where u.id = a.user_id and a.provider_id = 'credential' and u.email like '%@staging.test'`);
+    for (const a of accounts) a.password = shared;
+    log(`password bersama dipasang pada ${r.rowCount ?? 0} akun uji`);
+  }
 
   const lines = [
     "# Akun uji staging QA (data fiktif). Dibuat ulang setiap reset.",

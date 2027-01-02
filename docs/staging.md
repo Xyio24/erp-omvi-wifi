@@ -77,6 +77,11 @@ port `8091` dari IP NPM saja di ufw. Di NPM buat Proxy Host `<domain staging>` k
 sudo ./infra/staging.sh accounts   # daftar akun uji dan passwordnya
 ```
 
+Bila `STAGING_ACCOUNT_PASSWORD` di `.env.staging` diisi, semua akun uji `@staging.test` memakai password itu setelah
+setiap reset. Nilainya ditulis langsung ke database staging sehingga melewati kebijakan password ERP (password umum
+pun diterima). Karena email akun uji mudah ditebak, siapa pun yang bisa membuka domain staging dapat login; datanya
+tetap fiktif dan staging tidak punya akses keluar.
+
 ## 5. Sehari-hari
 
 ```bash

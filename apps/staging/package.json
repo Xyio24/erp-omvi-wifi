@@ -14,6 +14,7 @@
     "@omvi/db": "workspace:*",
     "@omvi/mikrotik": "workspace:*",
     "@omvi/zte": "workspace:*",
+    "better-auth": "1.7.30",
     "net-snmp": "^3.29.3"
   },
   "devDependencies": {

@@ -74,6 +74,9 @@ STAGING_SIM_OLT_USER=omvi-noc
 STAGING_SIM_OLT_PASSWORD=$(rand_word 12)
 STAGING_SIM_SNMP_COMMUNITY=$(rand_word 10)
 STAGING_CUSTOMERS=200
+# Opsional: satu password untuk SEMUA akun uji (@staging.test), ditulis langsung ke database staging sehingga
+# melewati kebijakan password ERP. Kosong = password acak per akun (lihat: ./infra/staging.sh accounts).
+STAGING_ACCOUNT_PASSWORD=
 EOF
   chmod 0600 "$env_file"
   echo "Dibuat: $env_file (isi NPM_BIND dan TRUSTED_PROXY sebelum reset bila staging dibuka lewat NPM)"

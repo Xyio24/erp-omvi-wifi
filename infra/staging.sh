@@ -99,6 +99,8 @@ cmd_reset() {
   compose build api caddy
   echo "== Jalankan =="
   compose up -d --wait
+  echo "== Seed standar (paket, template pesan, model ONT) =="
+  compose exec -T api node dist/seed.mjs < /dev/null
   echo "== Akun owner staging =="
   compose exec -T api node dist/create-admin.mjs --email "$(env_value STAGING_SEED_EMAIL)" --name "Owner Staging" --password "$(env_value STAGING_SEED_PASSWORD)" < /dev/null
   echo "== Isi data sintetis =="
